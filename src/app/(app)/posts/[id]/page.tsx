@@ -40,7 +40,7 @@ async function Post({ id }: { id: string }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, spotify_url, caption, author:profiles(display_name, avatar_url)",
+        "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles(display_name, avatar_url)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -87,6 +87,7 @@ async function Post({ id }: { id: string }) {
           albumName: row.album_name,
           albumArtUrl: row.album_art_url,
           spotifyUrl: row.spotify_url,
+          previewUrl: row.preview_url,
           caption: row.caption,
         }}
       />

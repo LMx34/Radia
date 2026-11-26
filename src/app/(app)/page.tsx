@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
 import { Countdown, CountdownFace } from "@/components/countdown";
+import { PreviewButton } from "@/components/preview-button";
 import { Stereo } from "@/components/stereo";
 import { getCurrentUser } from "@/lib/auth";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
@@ -72,7 +73,7 @@ async function YourPick() {
   const supabase = await createClient();
   const { data: pick, error } = await supabase
     .from("picks")
-    .select("track_name, artist_name, album_art_url, caption")
+    .select("track_name, artist_name, album_art_url, preview_url, caption")
     .eq("user_id", user.id)
     .eq("reveal_at", new Date(next).toISOString())
     .maybeSingle();
@@ -117,10 +118,17 @@ async function YourPick() {
         ) : (
           <div className="size-16 shrink-0 rounded-xl bg-grape" />
         )}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate font-semibold">{pick.track_name}</p>
           <p className="truncate text-sm text-mist">{pick.artist_name}</p>
         </div>
+        {pick.preview_url && (
+          <PreviewButton
+            src={pick.preview_url}
+            song={`${pick.track_name} by ${pick.artist_name}`}
+            size="sm"
+          />
+        )}
       </div>
       {pick.caption && <p className="mt-3 text-sm text-lilac-soft">“{pick.caption}”</p>}
       <Link

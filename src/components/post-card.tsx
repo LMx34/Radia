@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { GroupTags } from "@/components/group-tag";
+import { PreviewButton } from "@/components/preview-button";
 import type { GroupSummary } from "@/lib/groups";
 
 export type Post = {
@@ -17,6 +18,7 @@ export type Post = {
   albumName: string;
   albumArtUrl: string | null;
   spotifyUrl: string;
+  previewUrl?: string | null; // a 30-second preview from Apple, if one was found
   caption: string | null;
   // On the Feed: how many comments, shown as a link to the post's page.
   commentCount?: number;
@@ -55,19 +57,28 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
         </Link>
       </header>
 
-      {post.albumArtUrl ? (
-        <Image
-          src={post.albumArtUrl}
-          alt={`Album cover for ${post.albumName}`}
-          width={640}
-          height={640}
-          sizes="(max-width: 448px) calc(100vw - 2rem), 416px"
-          preload={first}
-          className="aspect-square w-full bg-grape object-cover"
-        />
-      ) : (
-        <div className="aspect-square w-full bg-grape" />
-      )}
+      <div className="relative">
+        {post.albumArtUrl ? (
+          <Image
+            src={post.albumArtUrl}
+            alt={`Album cover for ${post.albumName}`}
+            width={640}
+            height={640}
+            sizes="(max-width: 448px) calc(100vw - 2rem), 416px"
+            preload={first}
+            className="aspect-square w-full bg-grape object-cover"
+          />
+        ) : (
+          <div className="aspect-square w-full bg-grape" />
+        )}
+        {post.previewUrl && (
+          <PreviewButton
+            src={post.previewUrl}
+            song={`${post.trackName} by ${post.artistName}`}
+            className="absolute right-3 bottom-3"
+          />
+        )}
+      </div>
 
       <div className="p-4">
         <h2 className="text-lg leading-snug font-semibold">{post.trackName}</h2>
