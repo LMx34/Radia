@@ -22,6 +22,9 @@ const pacifico = Pacifico({
 export const metadata: Metadata = {
   title: { default: "Radia", template: "%s · Radia" },
   description: "One song each, revealed together every Sunday.",
+  // Opened from an iPhone home screen: full-screen, called "Radia", with the
+  // clock and battery shown over the app's dark background.
+  appleWebApp: { capable: true, title: "Radia", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

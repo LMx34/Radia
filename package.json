@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:db": "node scripts/test-database-rules.mjs",
-    "test:time": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-weekly-time.mjs"
+    "test:time": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-weekly-time.mjs",
+    "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
