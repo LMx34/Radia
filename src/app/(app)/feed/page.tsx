@@ -1,18 +1,148 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
+import { PostCard, type Post } from "@/components/post-card";
+import { RefreshAt } from "@/components/refresh-at";
+import { getCurrentUser } from "@/lib/auth";
+import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Feed" };
 
-// A placeholder until the Feed is built (Stage 1, step 5).
+// The Feed: everyone's picks from the latest reveal. They stay here until the
+// next reveal replaces them. (The database itself hides picks that haven't
+// been revealed yet.)
 export default function FeedPage() {
   return (
-    <>
-      <h1 className="mb-4 text-2xl font-semibold">Feed</h1>
+    <Suspense fallback={<FeedSkeleton />}>
+      <Feed />
+    </Suspense>
+  );
+}
+
+async function Feed() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const { now, previous, next } = await getRevealTimes();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("picks")
+    .select(
+      "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, caption, author:profiles(display_name)",
+    )
+    .eq("reveal_at", new Date(previous).toISOString())
+    .order("created_at", { ascending: true }); // in the order people first picked
+
+  if (error) {
+    console.error("Loading the Feed failed:", error.code, error.message);
+    return (
       <Card>
-        <p className="text-mist">
-          After each Sunday reveal, everyone’s picks will appear here. Coming soon.
+        <p className="text-rose-300">We couldn’t load the Feed. Please refresh the page.</p>
+      </Card>
+    );
+  }
+
+  const posts: Post[] = (data ?? []).map((row) => ({
+    id: row.id,
+    authorName: row.author?.display_name ?? "Someone",
+    isYou: row.user_id === user.id,
+    trackName: row.track_name,
+    artistName: row.artist_name,
+    albumName: row.album_name,
+    albumArtUrl: row.album_art_url,
+    spotifyUrl: row.spotify_url,
+    caption: row.caption,
+  }));
+
+  if (posts.length === 0) {
+    // Has anything ever been revealed? If not, the first reveal is still to come.
+    const { count } = await supabase
+      .from("picks")
+      .select("id", { count: "exact", head: true })
+      .lte("reveal_at", new Date(now).toISOString());
+    return (
+      <>
+        <RefreshAt time={next} />
+        <EmptyFeed firstReveal={!count} nextReveal={describeRevealTime(next)} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <RefreshAt time={next} />
+      <header className="mb-5">
+        <h1 className="text-2xl font-semibold">This week’s picks</h1>
+        <p className="mt-1 text-sm text-balance text-mist">
+          Revealed {describeRevealTime(previous)} ·{" "}
+          {posts.length === 1 ? "1 pick" : `${posts.length} picks`}
         </p>
+      </header>
+      <div className="flex flex-col gap-6">
+        {posts.map((post, index) => (
+          <PostCard key={post.id} post={post} first={index === 0} />
+        ))}
+      </div>
+      <p className="mt-8 text-center text-sm text-balance text-mist">
+        You’re all caught up. Next reveal: {describeRevealTime(next)}.{" "}
+        <Link href="/pick" className="font-semibold text-lilac hover:underline">
+          Pick your song
+        </Link>
+      </p>
+    </>
+  );
+}
+
+function EmptyFeed({ firstReveal, nextReveal }: { firstReveal: boolean; nextReveal: string }) {
+  return (
+    <>
+      <h1 className="mb-5 text-2xl font-semibold">Feed</h1>
+      <Card>
+        <p className="text-lg font-semibold">
+          {firstReveal ? "Nothing to see… yet" : "No picks this week"}
+        </p>
+        <p className="mt-2 text-mist">
+          {firstReveal
+            ? `Everyone’s songs appear here together at the first reveal: ${nextReveal}.`
+            : `Nobody picked a song for the last reveal. The next one is ${nextReveal}.`}
+        </p>
+        <Link
+          href="/pick"
+          className="mt-5 block rounded-full bg-lilac py-3 text-center font-semibold text-night transition hover:bg-lilac-soft"
+        >
+          Pick your song
+        </Link>
       </Card>
     </>
+  );
+}
+
+// Shown for a moment while the Feed loads.
+function FeedSkeleton() {
+  return (
+    <div className="flex flex-col gap-6 motion-safe:animate-pulse">
+      <p className="sr-only">Loading the Feed…</p>
+      <div aria-hidden="true" className="h-8 w-48 rounded-full bg-grape/40" />
+      {[0, 1].map((key) => (
+        <div
+          key={key}
+          aria-hidden="true"
+          className="overflow-hidden rounded-3xl border border-lilac/10 bg-plum/50"
+        >
+          <div className="flex items-center gap-3 px-4 py-3">
+            <div className="size-8 rounded-full bg-grape/60" />
+            <div className="h-4 w-28 rounded-full bg-grape/60" />
+          </div>
+          <div className="aspect-square bg-grape/40" />
+          <div className="space-y-2 p-4">
+            <div className="h-5 w-40 rounded-full bg-grape/60" />
+            <div className="h-4 w-24 rounded-full bg-grape/40" />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

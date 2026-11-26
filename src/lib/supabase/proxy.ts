@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import type { Database } from "@/lib/database.types";
 
 // Pages that logged-out visitors may see. Everything else needs a login.
 const PUBLIC_PATHS = ["/login", "/signup"];
@@ -15,7 +16,7 @@ export async function updateSession(request: NextRequest) {
   const authHeaders: Record<string, string> = {};
 
   // Make a new client for every request; never share one between requests.
-  const supabase = createServerClient(
+  const supabase = createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {

@@ -1,0 +1,76 @@
+import Image from "next/image";
+import { Avatar } from "@/components/avatar";
+
+export type Post = {
+  id: string;
+  authorName: string;
+  isYou: boolean;
+  trackName: string;
+  artistName: string;
+  albumName: string;
+  albumArtUrl: string | null;
+  spotifyUrl: string;
+  caption: string | null;
+};
+
+// One post on the Feed: who picked it, the album cover, the song, the
+// caption and a button to play it on Spotify.
+export function PostCard({ post, first = false }: { post: Post; first?: boolean }) {
+  return (
+    <article
+      aria-label={`${post.authorName}’s pick`}
+      className="overflow-hidden rounded-3xl border border-lilac/15 bg-plum/80 shadow-xl shadow-black/30"
+    >
+      <header className="flex items-center gap-3 px-4 py-3">
+        <Avatar name={post.authorName} size="sm" />
+        <p className="min-w-0 truncate font-semibold">{post.authorName}</p>
+        {post.isYou && (
+          <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
+            You
+          </span>
+        )}
+      </header>
+
+      {post.albumArtUrl ? (
+        <Image
+          src={post.albumArtUrl}
+          alt={`Album cover for ${post.albumName}`}
+          width={640}
+          height={640}
+          sizes="(max-width: 448px) calc(100vw - 2rem), 416px"
+          preload={first}
+          className="aspect-square w-full bg-grape object-cover"
+        />
+      ) : (
+        <div className="aspect-square w-full bg-grape" />
+      )}
+
+      <div className="p-4">
+        <h2 className="text-lg leading-snug font-semibold">{post.trackName}</h2>
+        <p className="text-mist">{post.artistName}</p>
+        {post.caption && <p className="mt-3 break-words text-lilac-soft">“{post.caption}”</p>}
+        <a
+          href={post.spotifyUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 flex items-center justify-center gap-2 rounded-full bg-lilac py-2.5 font-semibold text-night transition hover:bg-lilac-soft"
+        >
+          Open in Spotify
+          <span className="sr-only">: {post.trackName}</span>
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M7 17L17 7M9 7h8v8" />
+          </svg>
+        </a>
+      </div>
+    </article>
+  );
+}
