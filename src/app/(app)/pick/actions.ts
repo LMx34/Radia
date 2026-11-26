@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { MAX_CAPTION_LENGTH } from "@/lib/pick-rules";
 import { getRevealTimes } from "@/lib/reveal";
+import { findPreviewUrl } from "@/lib/song-previews";
 import { getTrack } from "@/lib/spotify";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,7 +12,8 @@ export type PickFormState = { error?: string };
 
 // Saves your pick for the upcoming reveal, replacing the one you had.
 // The song's details are fetched from Spotify here rather than trusted from
-// the browser, and the database only accepts it before the reveal.
+// the browser, and the database only accepts it before the reveal. A
+// 30-second preview is looked up on iTunes too (it's fine if there isn't one).
 export async function savePick(
   _previous: PickFormState,
   formData: FormData,
@@ -38,17 +40,33 @@ export async function savePick(
 
   // A pick made now is for the upcoming reveal.
   const { next } = await getRevealTimes();
+  const revealAt = new Date(next).toISOString();
   const supabase = await createClient();
+
+  // Keep the preview already found if only the caption changed; otherwise
+  // look the song up on iTunes.
+  const { data: current } = await supabase
+    .from("picks")
+    .select("spotify_track_id, preview_url")
+    .eq("user_id", user.id)
+    .eq("reveal_at", revealAt)
+    .maybeSingle();
+  const previewUrl =
+    current?.spotify_track_id === track.id && current.preview_url
+      ? current.preview_url
+      : await findPreviewUrl({ trackName: track.name, artistName: track.artists, durationMs: track.durationMs });
+
   const { error } = await supabase.from("picks").upsert(
     {
       user_id: user.id,
-      reveal_at: new Date(next).toISOString(),
+      reveal_at: revealAt,
       spotify_track_id: track.id,
       track_name: track.name,
       artist_name: track.artists,
       album_name: track.albumName,
       album_art_url: track.albumArtUrl,
       spotify_url: track.spotifyUrl,
+      preview_url: previewUrl,
       caption: caption || null,
     },
     { onConflict: "user_id,reveal_at" },

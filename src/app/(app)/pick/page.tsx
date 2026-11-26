@@ -51,6 +51,7 @@ async function Picker() {
       albumArtUrl: pick.album_art_url,
       albumArtSmallUrl: pick.album_art_url,
       spotifyUrl: pick.spotify_url,
+      durationMs: null, // not stored; saving looks the song up on Spotify again
     },
     caption: pick.caption ?? "",
   };

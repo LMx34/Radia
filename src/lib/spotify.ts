@@ -22,6 +22,7 @@ export type SpotifyTrack = {
   albumArtUrl: string | null; // the biggest cover, about 640px
   albumArtSmallUrl: string | null; // about 300px, for lists
   spotifyUrl: string;
+  durationMs: number | null; // the song's length, used to find its preview
 };
 
 type SpotifyTrackResponse = {
@@ -30,6 +31,7 @@ type SpotifyTrackResponse = {
   artists: { name: string }[];
   album: { name: string; images: { url: string; width: number | null }[] };
   external_urls: { spotify: string };
+  duration_ms?: number;
 };
 
 export class SpotifyError extends Error {
@@ -144,6 +146,7 @@ function toTrack(track: SpotifyTrackResponse): SpotifyTrack {
     albumArtUrl: images[0]?.url ?? null,
     albumArtSmallUrl: small?.url ?? null,
     spotifyUrl: track.external_urls.spotify,
+    durationMs: typeof track.duration_ms === "number" ? track.duration_ms : null,
   };
 }
 

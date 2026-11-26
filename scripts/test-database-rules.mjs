@@ -549,6 +549,20 @@ async function run() {
   {
     const { error } = await a.client
       .from("picks")
+      .update({ preview_url: "https://example.com/song.m4a" })
+      .eq("id", pickId);
+    check("A song preview must come from Apple's preview server", error?.code === "23514", error?.code ?? "it was saved");
+  }
+  {
+    const { error } = await a.client
+      .from("picks")
+      .update({ preview_url: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/test.m4a" })
+      .eq("id", pickId);
+    check("A preview from Apple is fine", !error, error?.message);
+  }
+  {
+    const { error } = await a.client
+      .from("picks")
       .update({ reveal_at: new Date(serverNow() - DAY).toISOString() })
       .eq("id", pickId);
     check("Nobody can move a pick's reveal into the past", Boolean(error));
