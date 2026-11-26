@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
+import { TrackNavigation } from "@/components/back-link";
 import { BottomNav, BottomNavPlaceholder } from "@/components/bottom-nav";
 import { getCurrentUser } from "@/lib/auth";
 
@@ -20,6 +21,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <main className="flex-1 px-4 pt-2 pb-28">{children}</main>
       <Suspense fallback={<BottomNavPlaceholder />}>
         <BottomNav />
+        <TrackNavigation />
       </Suspense>
     </div>
   );

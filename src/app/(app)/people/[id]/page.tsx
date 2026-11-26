@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { removeFriend } from "@/app/(app)/people/actions";
 import { logOut } from "@/app/auth-actions";
 import { Avatar } from "@/components/avatar";
+import { BackLink } from "@/components/back-link";
 import { Card } from "@/components/card";
 import { GroupTags } from "@/components/group-tag";
 import { ConfirmButton } from "@/components/people-forms";
@@ -17,18 +18,21 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Profile" };
 
-// A profile: the person's name, the groups you share, and a grid of their
-// revealed picks, newest first. Your own profile also has Settings and Log
-// out; a friend's has "Remove friend". The database only shows profiles of
-// people you're connected to (friends, or in a group with you), so anyone
-// else's is "not found".
+// A profile: "← Back" to where you came from, the person's name, the groups
+// you share, and a grid of their revealed picks, newest first. Your own
+// profile also has Settings and Log out; a friend's has "Remove friend". The
+// database only shows profiles of people you're connected to (friends, or in
+// a group with you), so anyone else's is "not found".
 export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
   return (
-    <Suspense fallback={<ProfileSkeleton />}>
-      {params.then(({ id }) => (
-        <Profile id={id} />
-      ))}
-    </Suspense>
+    <>
+      <BackLink />
+      <Suspense fallback={<ProfileSkeleton />}>
+        {params.then(({ id }) => (
+          <Profile id={id} />
+        ))}
+      </Suspense>
+    </>
   );
 }
 
