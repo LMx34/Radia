@@ -51,29 +51,33 @@ export async function updateSession(request: NextRequest) {
   );
 
   if (!loggedIn && !isPublic) {
-    return redirectKeepingLogin("/login", request, response, authHeaders);
+    // The app's own data requests get a plain "not logged in" answer;
+    // people get sent to the log-in page.
+    const blocked = path.startsWith("/api/")
+      ? NextResponse.json({ error: "Please log in again." }, { status: 401 })
+      : NextResponse.redirect(urlFor("/login", request));
+    return keepLogin(blocked, response, authHeaders);
   }
   if (loggedIn && isPublic) {
-    return redirectKeepingLogin("/", request, response, authHeaders);
+    return keepLogin(NextResponse.redirect(urlFor("/", request)), response, authHeaders);
   }
   return response;
 }
 
-// A redirect that still carries any login cookies Supabase just updated.
-function redirectKeepingLogin(
-  pathname: string,
-  request: NextRequest,
-  from: NextResponse,
-  headers: Record<string, string>,
-) {
+function urlFor(pathname: string, request: NextRequest) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
   url.search = "";
+  return url;
+}
 
-  const redirect = NextResponse.redirect(url);
-  from.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
-  Object.entries(headers).forEach(([key, value]) =>
-    redirect.headers.set(key, value),
-  );
-  return redirect;
+// Copies any login cookies Supabase just updated onto a different response.
+function keepLogin(
+  target: NextResponse,
+  from: NextResponse,
+  headers: Record<string, string>,
+) {
+  from.cookies.getAll().forEach((cookie) => target.cookies.set(cookie));
+  Object.entries(headers).forEach(([key, value]) => target.headers.set(key, value));
+  return target;
 }

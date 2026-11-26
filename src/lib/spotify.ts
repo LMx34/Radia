@@ -5,6 +5,7 @@ import "server-only";
 
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const SEARCH_URL = "https://api.spotify.com/v1/search";
+const TRACK_URL = "https://api.spotify.com/v1/tracks";
 
 // With no Spotify user logged in, Spotify needs to know which country's
 // catalogue to search.
@@ -18,7 +19,8 @@ export type SpotifyTrack = {
   name: string;
   artists: string;
   albumName: string;
-  albumArtUrl: string | null;
+  albumArtUrl: string | null; // the biggest cover, about 640px
+  albumArtSmallUrl: string | null; // about 300px, for lists
   spotifyUrl: string;
 };
 
@@ -26,7 +28,7 @@ type SpotifyTrackResponse = {
   id: string;
   name: string;
   artists: { name: string }[];
-  album: { name: string; images: { url: string }[] };
+  album: { name: string; images: { url: string; width: number | null }[] };
   external_urls: { spotify: string };
 };
 
@@ -109,15 +111,40 @@ export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
   };
   return (data.tracks?.items ?? [])
     .filter((track) => track !== null)
-    .map((track) => ({
-      id: track.id,
-      name: track.name,
-      artists: track.artists.map((artist) => artist.name).join(", "),
-      albumName: track.album.name,
-      // Spotify lists album images largest first.
-      albumArtUrl: track.album.images[0]?.url ?? null,
-      spotifyUrl: track.external_urls.spotify,
-    }));
+    .map(toTrack);
+}
+
+// One song by its Spotify ID, or null if Spotify has no such song.
+export async function getTrack(id: string): Promise<SpotifyTrack | null> {
+  if (!/^[0-9A-Za-z]{1,64}$/.test(id)) return null;
+
+  const response = await fetch(`${TRACK_URL}/${id}?market=${MARKET}`, {
+    headers: { Authorization: `Bearer ${await getAccessToken()}` },
+  });
+  if (response.status === 404 || response.status === 400) return null;
+  if (!response.ok) {
+    throw new SpotifyError(
+      "Spotify song lookup failed",
+      response.status,
+      await readBody(response),
+    );
+  }
+  return toTrack((await response.json()) as SpotifyTrackResponse);
+}
+
+function toTrack(track: SpotifyTrackResponse): SpotifyTrack {
+  // Spotify lists album covers largest first (usually 640, 300 and 64px).
+  const images = track.album.images;
+  const small = images.findLast((image) => (image.width ?? 0) >= 150) ?? images[0];
+  return {
+    id: track.id,
+    name: track.name,
+    artists: track.artists.map((artist) => artist.name).join(", "),
+    albumName: track.album.name,
+    albumArtUrl: images[0]?.url ?? null,
+    albumArtSmallUrl: small?.url ?? null,
+    spotifyUrl: track.external_urls.spotify,
+  };
 }
 
 async function readBody(response: Response): Promise<unknown> {
