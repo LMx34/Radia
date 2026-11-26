@@ -1,6 +1,6 @@
 # Radia: project brief
 
-Radia is a "song of the week" web app for a private group of friends. Each week, everyone picks one song. All picks are revealed at the same time every Sunday at 1pm Brisbane time, and they stay visible all week so the group can talk about them. Think BeReal, but for music.
+Radia is a "song of the week" web app for private groups of friends. Each week, everyone picks one song. All picks are revealed at the same time every Sunday at 1pm Brisbane time, and they stay visible all week so people can talk about them. You only ever see the songs of your friends and the people in your groups. Think BeReal, but for music.
 
 ## Who you're working with
 
@@ -16,9 +16,12 @@ Radia is a "song of the week" web app for a private group of friends. Each week,
 
 - **Next.js** (App Router) with **TypeScript** and **Tailwind CSS**.
 - **Supabase** for login (email and password), the database and file storage. Use the free tier.
+  - There are two Supabase projects. **Test** is used by `npm run dev` and the test scripts, and its keys are in `.env.development.local`. **Live** runs the real site, and its keys are in `.env.local` and in Vercel.
+  - Database changes go to test first. They reach live only after they've passed there.
+  - The live database holds real people's accounts and picks. Never delete them when changing the database.
 - **Spotify Web API** for song search and album artwork, called only from the server using the Client Credentials flow. Users never log into Spotify.
 - **Vercel** for hosting, connected to the GitHub repo. Use the free tier.
-- Secrets (Spotify client secret, Supabase keys, invite code) go in `.env.local`. They must never be committed. Check `.gitignore` covers this before the first commit.
+- Secrets (Spotify client secret, Supabase keys) go in `.env.local` and `.env.development.local`. They must never be committed. Check `.gitignore` covers this before the first commit.
 
 ### Spotify notes (2026 rules)
 
@@ -34,21 +37,44 @@ Radia is a "song of the week" web app for a private group of friends. Each week,
 - Reveal time is **Sunday 13:00, Australia/Brisbane** (UTC+10, no daylight saving). Keep this in one config constant so it's easy to change.
 - A "week" is identified by its reveal timestamp.
 - Between reveals, each user can pick a song for the upcoming reveal. They can change it or add a caption as often as they like until the reveal.
-- At the reveal, the picks lock and become visible to everyone. They stay visible on the Feed until the next reveal replaces them.
+- At the reveal, the picks lock and become visible to each picker's friends and group-mates (see "Friends and groups"). They stay visible on the Feed until the next reveal replaces them.
 - Users who didn't pick simply don't appear that week.
-- **Hiding unrevealed picks must be enforced in the database**, using Supabase row-level security based on the reveal time. Hiding them only in the page code isn't enough. Nobody may read another user's pick before its reveal time.
-- Everyone in the app can see everyone. There is no friends system.
+- **Hiding picks must be enforced in the database**, using Supabase row-level security. Hiding them only in the page code isn't enough. Nobody may read another user's pick before its reveal time, and nobody may ever read the pick of someone they aren't connected to.
+
+## Friends and groups
+
+There's no single shared pool of users. You only see people you're connected to: your friends, and the members of the groups you're in.
+
+- **Visibility rule.** You can see someone's songs, profile and past picks only if you're friends with them or you share at least one group with them.
+  - Enforce this in the database security rules (row-level security), not just in the pages.
+  - Test it with accounts that are strangers, friends and members of the same group, and show Lewis the results.
+- **Friends.**
+  - Every user has a personal code and a personal QR code.
+  - Entering someone's code or scanning their QR code makes you mutual friends straight away. There are no friend requests.
+  - Users can unfriend someone.
+- **Groups.**
+  - Anyone can create a group or join one, and a person can be in several groups.
+  - Each group has its own invite code and QR code. The group's creator can replace the code if it leaks.
+  - Users can leave a group.
+  - Each group gets its own colour, assigned automatically for now.
+  - Groups have no chat or messaging.
+- **QR codes and links.** Both kinds of QR code open a link: `/add/CODE` for a person and `/join/CODE` for a group. If the person isn't logged in, the link takes them to sign-up with the code already filled in. The friendship or group membership is created once they've signed up.
+- **The owner account.** Lewis's account is the app owner.
+  - When friends and groups go live, everyone who has already signed up becomes Lewis's friend only. They don't become each other's friends, and they aren't put in a shared group.
+  - Everyone who signs up after that automatically becomes Lewis's friend, whichever code they used. They don't become friends with anyone else unless they add each other or share a group.
+  - The owner account is stored in one config setting, not hard-coded in several places. The setting has an on/off switch for the automatic friending, so Lewis can turn it off later without code changes.
 
 ## Sign-up and privacy
 
-- Sign up with email, password and display name, plus a group **invite code** that must match `INVITE_CODE` in the environment. This keeps strangers out.
-- Users must be logged in to see any page except login and sign-up.
+- Sign up with email, password and display name, plus a code: either a group's invite code or a person's personal code. This keeps strangers out, and it replaces the old single `INVITE_CODE`.
+- The password fields on the login and sign-up screens have an eye icon that shows or hides the password.
+- Users must be logged in to see any page except login and sign-up. The `/add/CODE` and `/join/CODE` links send logged-out visitors to sign-up, with the code filled in.
 
 ## Pages (phone-first)
 
 Design for a phone screen about 390px wide first. It should still look fine on desktop.
 
-1. **Login / Sign up.**
+1. **Login / Sign up.** The password fields have a show/hide eye icon. Sign-up asks for a group or personal code. The code is filled in automatically when someone arrives through a QR code or link.
 2. **Home, the stereo countdown.** This is the landing page after login.
    - A retro portable stereo/radio illustration, built in SVG or CSS and based on Lewis's sketch: carry handle, two dials and buttons on top, a big oval speaker window in the centre with "COUNT" above and "DOWN" below the time, and "Radia" written in script on the front. Don't include any real brand name.
    - The countdown runs live in large red digits inside the oval (days, hours, minutes, seconds) to the next Sunday 1pm reveal.
@@ -59,16 +85,21 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - Results show album cover, song and artist.
    - Tapping a result shows a confirm screen with an optional caption (limit about 150 characters). Saving creates or updates the user's pick for the upcoming week.
 4. **Feed.**
-   - The most recent revealed week, as an Instagram-style vertical scroll of posts.
+   - The most recent revealed week from everyone you're friends with or share a group with, as one combined, Instagram-style vertical scroll of posts. Each person appears only once.
    - Each post has:
      - the user's name and avatar at the top;
+     - small coloured tags for the groups you share with that person;
      - a large album cover;
      - the song title and artist;
      - the caption;
      - an "Open in Spotify" button.
    - Before the very first reveal, show a friendly empty state.
-5. **People.** A list of everyone in the app. Tapping a person opens their profile.
-6. **Profile** (yours and other people's). Shows the avatar (a letter initial until uploads exist), the display name, and a grid of past revealed picks, newest first. Your own profile has a link to settings and log out.
+5. **People** (the planet icon).
+   - Your personal code and QR code.
+   - Your friends and your groups. Each group shows its members, code and QR code.
+   - Buttons to create a group, join a group with a code, and add a friend with a code.
+   - Tapping a person opens their profile.
+6. **Profile** (yours, or that of someone you're connected to). Shows the avatar (their photo, or a letter initial if they haven't added one), the display name, and a grid of past revealed picks, newest first. Your own profile has a link to settings and log out. A friend's profile has an option to unfriend them.
 
 ### Bottom navigation bar
 
@@ -92,18 +123,24 @@ Put the user's avatar in the top-right corner. It opens their profile.
 - `profiles`: `id` (the auth user), `display_name`, `avatar_url`, `created_at`.
 - `picks`: `id`, `user_id`, `reveal_at` (timestamptz), `spotify_track_id`, `track_name`, `artist_name`, `album_name`, `album_art_url`, `spotify_url`, `caption`, `created_at`, `updated_at`. There must be only one pick per user per `reveal_at`.
 - `comments` (Stage 2): `id`, `pick_id`, `user_id`, `body`, `created_at`.
+- Friends and groups (Stage 3):
+  - a personal code for each user, readable only by that user;
+  - `friendships`: `user_id`, `friend_id`, `created_at`. Friendships are always mutual;
+  - `groups`: `id`, `name`, `colour`, `invite_code`, `created_by`, `created_at`;
+  - `group_members`: `group_id`, `user_id`, `joined_at`;
+  - one settings record holding the owner account and the auto-friend switch.
 
 ## Build plan
 
 Work through these in order. Each stage should end with something Lewis can click through on his phone.
 
-### Stage 0: setup
+### Stage 0: setup (done)
 1. Check that Git and Node.js (LTS) are installed. Help install anything that's missing.
 2. Scaffold the Next.js app. Set up Git, and publish to a new private GitHub repo.
 3. Walk Lewis through creating a Supabase project and a Spotify developer app. Put the keys in `.env.local`.
 4. **Spotify test:** a tiny server route that searches a song with Client Credentials and returns the results. Confirm with Lewis before moving on.
 
-### Stage 1: core loop (the first usable version)
+### Stage 1: core loop, the first usable version (done)
 1. Sign up (with invite code), login and logout.
 2. The database tables and row-level security rules above.
 3. Home stereo countdown page.
@@ -114,19 +151,27 @@ Work through these in order. Each stage should end with something Lewis can clic
 
 To test reveals without waiting a week, add a development-only way to simulate the reveal time. It must never be enabled in production.
 
-### Stage 2: social
+### Stage 2: social (done)
 1. Comments on posts.
 2. Profile picture upload (Supabase Storage).
 
-### Stage 3: polish
+### Stage 3: friends and groups (from the first round of invites)
+1. Show/hide password toggle on the login and sign-up screens.
+2. Database: personal codes, friendships, groups, the owner setting, and the new visibility rules. Test them with stranger, friend and same-group accounts.
+3. Sign-up with a group or personal code, the `/add/CODE` and `/join/CODE` links, and automatic friending of the owner.
+4. The new People page, group pages, unfriending and leaving groups.
+5. Coloured group tags on the Feed.
+6. Rolling out: build and test all of this on the test Supabase project first. Apply it to the live project only after Lewis has checked it. Don't delete any existing picks or accounts.
+
+### Stage 4: polish
 1. 30-second song previews on posts. Spotify likely no longer provides these, so use the iTunes Search API to match by track and artist.
-2. Make it installable on a phone home screen (web app manifest and icons) so it opens full-screen like an app.
-3. Optional Google sign-in.
+2. Make it installable on a phone home screen (web app manifest and icons) so it opens full-screen like an app. (Done.)
+3. Optional Google sign-in. New accounts must still need a group or personal code.
 4. Animations and visual polish on the stereo countdown and the reveal moment.
 
 ## Out of scope for now
 
-Friend requests and following, native iOS/Android apps, public sign-up, the BeReal "post to see" rule, and Spotify user login.
+Friend requests (a code makes people friends straight away), following, group chat or messaging, native iOS/Android apps, public sign-up, the BeReal "post to see" rule, and Spotify user login.
 
 ## Next.js notes for Claude
 
