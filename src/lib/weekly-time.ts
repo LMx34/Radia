@@ -55,6 +55,13 @@ export function describeTime(instant: number, timeZone: string): string {
   return `${part("weekday")} ${part("day")} ${part("month")}, ${clock}`;
 }
 
+// A month and year for people, e.g. "November 2026".
+export function describeMonth(instant: number, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone }).format(
+    instant,
+  );
+}
+
 function parseSchedule({ day, time, timeZone }: WeeklyTime) {
   const weekday = DAYS.indexOf(day.trim().toLowerCase());
   const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());

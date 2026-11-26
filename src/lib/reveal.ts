@@ -1,7 +1,7 @@
 import "server-only";
 import { io } from "next/cache";
 import { REVEAL_SCHEDULE } from "@/config";
-import { describeTime, weeklyTimesAround } from "@/lib/weekly-time";
+import { describeMonth, describeTime, weeklyTimesAround } from "@/lib/weekly-time";
 
 export type RevealTimes = {
   now: number;
@@ -33,6 +33,11 @@ export async function getRevealTimes(): Promise<RevealTimes> {
 export function describeRevealTime(instant: number): string {
   const place = REVEAL_SCHEDULE.timeZone.split("/").at(-1)?.replaceAll("_", " ");
   return `${describeTime(instant, REVEAL_SCHEDULE.timeZone)} ${place} time`;
+}
+
+// "November 2026", in the reveal's time zone.
+export function describeMonthOf(instant: number): string {
+  return describeMonth(instant, REVEAL_SCHEDULE.timeZone);
 }
 
 // Test mode, for trying out reveals without waiting a week: add

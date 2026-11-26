@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
-import { BottomNav } from "@/components/bottom-nav";
+import { BottomNav, BottomNavPlaceholder } from "@/components/bottom-nav";
 import { getCurrentUser } from "@/lib/auth";
 
 // The frame around every logged-in page: the name at the top, your avatar in
@@ -18,7 +18,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </Suspense>
       </header>
       <main className="flex-1 px-4 pt-2 pb-28">{children}</main>
-      <BottomNav />
+      <Suspense fallback={<BottomNavPlaceholder />}>
+        <BottomNav />
+      </Suspense>
     </div>
   );
 }
@@ -28,7 +30,7 @@ async function HeaderAvatar() {
   if (!user) return null;
   return (
     <Link
-      href="/profile"
+      href={`/people/${user.id}`}
       aria-label="Your profile"
       className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
     >

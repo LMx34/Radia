@@ -47,6 +47,7 @@ async function Feed() {
 
   const posts: Post[] = (data ?? []).map((row) => ({
     id: row.id,
+    authorId: row.user_id,
     authorName: row.author?.display_name ?? "Someone",
     isYou: row.user_id === user.id,
     trackName: row.track_name,

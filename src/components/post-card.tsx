@@ -1,8 +1,10 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 
 export type Post = {
   id: string;
+  authorId: string;
   authorName: string;
   isYou: boolean;
   trackName: string;
@@ -21,14 +23,19 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
       aria-label={`${post.authorName}’s pick`}
       className="overflow-hidden rounded-3xl border border-lilac/15 bg-plum/80 shadow-xl shadow-black/30"
     >
-      <header className="flex items-center gap-3 px-4 py-3">
-        <Avatar name={post.authorName} size="sm" />
-        <p className="min-w-0 truncate font-semibold">{post.authorName}</p>
-        {post.isYou && (
-          <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
-            You
-          </span>
-        )}
+      <header className="px-4 py-3">
+        <Link
+          href={`/people/${post.authorId}`}
+          className="flex w-fit max-w-full items-center gap-3 rounded-full pr-2 hover:text-lilac-soft"
+        >
+          <Avatar name={post.authorName} size="sm" />
+          <p className="min-w-0 truncate font-semibold">{post.authorName}</p>
+          {post.isYou && (
+            <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
+              You
+            </span>
+          )}
+        </Link>
       </header>
 
       {post.albumArtUrl ? (

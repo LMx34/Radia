@@ -12,8 +12,16 @@ const ITEMS = [
 ];
 
 export function BottomNav() {
-  const pathname = usePathname();
+  return <NavBar pathname={usePathname()} />;
+}
 
+// Shown for a moment while the page's address is still being worked out
+// (on pages like a profile), with nothing highlighted yet.
+export function BottomNavPlaceholder() {
+  return <NavBar pathname={null} />;
+}
+
+function NavBar({ pathname }: { pathname: string | null }) {
   return (
     <nav
       aria-label="Main"
@@ -21,7 +29,8 @@ export function BottomNav() {
     >
       <ul className="mx-auto flex max-w-md items-center justify-around">
         {ITEMS.map(({ href, label, Icon }) => {
-          const current = href === "/" ? pathname === "/" : pathname.startsWith(href);
+          const current =
+            pathname !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
           return (
             <li key={href}>
               <Link

@@ -1,0 +1,144 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { logOut } from "@/app/auth-actions";
+import { Avatar } from "@/components/avatar";
+import { Card } from "@/components/card";
+import { getCurrentUser } from "@/lib/auth";
+import { isUuid } from "@/lib/ids";
+import { describeMonthOf, getRevealTimes } from "@/lib/reveal";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Profile" };
+
+// Anyone's profile: their name and a grid of their revealed picks, newest
+// first. Your own profile also has Settings and Log out.
+export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
+  return (
+    <Suspense fallback={<ProfileSkeleton />}>
+      {params.then(({ id }) => (
+        <Profile id={id} />
+      ))}
+    </Suspense>
+  );
+}
+
+async function Profile({ id }: { id: string }) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (!isUuid(id)) notFound();
+
+  const { now } = await getRevealTimes();
+  const supabase = await createClient();
+  const [{ data: profile }, { data: picks, error }] = await Promise.all([
+    supabase.from("profiles").select("id, display_name, created_at").eq("id", id).maybeSingle(),
+    // Revealed picks only (even on your own profile; your upcoming pick is on Home).
+    supabase
+      .from("picks")
+      .select("id, track_name, artist_name, album_art_url")
+      .eq("user_id", id)
+      .lte("reveal_at", new Date(now).toISOString())
+      .order("reveal_at", { ascending: false }),
+  ]);
+  if (!profile) notFound();
+  if (error) console.error("Loading a profile's picks failed:", error.code, error.message);
+
+  const isYou = profile.id === user.id;
+  const count = picks?.length ?? 0;
+
+  return (
+    <>
+      <section className="flex flex-col items-center pt-2 text-center">
+        <Avatar name={profile.display_name} size="lg" />
+        <h1 className="mt-4 flex items-center gap-2 text-2xl font-semibold">
+          {profile.display_name}
+          {isYou && (
+            <span className="rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
+              You
+            </span>
+          )}
+        </h1>
+        <p className="mt-1 text-sm text-mist">
+          Joined {describeMonthOf(Date.parse(profile.created_at))} ·{" "}
+          {count === 1 ? "1 pick" : `${count} picks`}
+        </p>
+        {isYou && (
+          <div className="mt-5 flex w-full gap-3">
+            <Link
+              href="/settings"
+              className="flex-1 rounded-full border border-lilac/40 py-2.5 text-center font-semibold text-lilac transition hover:bg-lilac/10"
+            >
+              Settings
+            </Link>
+            <form action={logOut} className="flex-1">
+              <button
+                type="submit"
+                className="w-full rounded-full border border-lilac/40 py-2.5 font-semibold text-lilac transition hover:bg-lilac/10"
+              >
+                Log out
+              </button>
+            </form>
+          </div>
+        )}
+      </section>
+
+      <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wider text-mist uppercase">
+        {isYou ? "Your picks" : "Picks"}
+      </h2>
+      {count === 0 ? (
+        <Card>
+          <p className="text-mist">
+            {isYou
+              ? "Your picks will appear here after each reveal."
+              : `${profile.display_name} hasn’t had a pick revealed yet.`}
+          </p>
+        </Card>
+      ) : (
+        <ul className="grid grid-cols-3 gap-1.5">
+          {picks?.map((pick) => (
+            <li key={pick.id}>
+              <Link
+                href={`/posts/${pick.id}`}
+                className="block overflow-hidden rounded-xl bg-grape transition hover:opacity-85"
+              >
+                {pick.album_art_url ? (
+                  <Image
+                    src={pick.album_art_url}
+                    alt=""
+                    width={256}
+                    height={256}
+                    sizes="(max-width: 448px) 33vw, 140px"
+                    className="aspect-square w-full object-cover"
+                  />
+                ) : (
+                  <div className="aspect-square w-full" />
+                )}
+                <span className="sr-only">
+                  {pick.track_name} by {pick.artist_name}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function ProfileSkeleton() {
+  return (
+    <div className="flex flex-col items-center pt-2 motion-safe:animate-pulse">
+      <p className="sr-only">Loading the profile…</p>
+      <div aria-hidden="true" className="size-24 rounded-full bg-grape/60" />
+      <div aria-hidden="true" className="mt-4 h-7 w-40 rounded-full bg-grape/60" />
+      <div aria-hidden="true" className="mt-2 h-4 w-48 rounded-full bg-grape/40" />
+      <div aria-hidden="true" className="mt-10 grid w-full grid-cols-3 gap-1.5">
+        {[0, 1, 2].map((key) => (
+          <div key={key} className="aspect-square rounded-xl bg-grape/40" />
+        ))}
+      </div>
+    </div>
+  );
+}
