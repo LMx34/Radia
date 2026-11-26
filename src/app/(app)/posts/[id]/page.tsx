@@ -39,13 +39,13 @@ async function Post({ id }: { id: string }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, spotify_url, caption, author:profiles(display_name)",
+        "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, spotify_url, caption, author:profiles(display_name, avatar_url)",
       )
       .eq("id", id)
       .maybeSingle(),
     supabase
       .from("comments")
-      .select("id, user_id, body, created_at, author:profiles(display_name)")
+      .select("id, user_id, body, created_at, author:profiles(display_name, avatar_url)")
       .eq("pick_id", id)
       .order("created_at", { ascending: true }),
   ]);
@@ -77,6 +77,7 @@ async function Post({ id }: { id: string }) {
           id: row.id,
           authorId: row.user_id,
           authorName,
+          authorPhoto: row.author?.avatar_url ?? null,
           isYou: isYourPick,
           trackName: row.track_name,
           artistName: row.artist_name,
@@ -110,7 +111,7 @@ async function Post({ id }: { id: string }) {
                         aria-hidden="true"
                         className="shrink-0"
                       >
-                        <Avatar name={name} size="sm" />
+                        <Avatar name={name} photo={comment.author?.avatar_url} size="sm" />
                       </Link>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm">

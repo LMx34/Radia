@@ -5,11 +5,12 @@ import { redirect } from "next/navigation";
 import { logOut } from "@/app/auth-actions";
 import { Card } from "@/components/card";
 import { NameForm } from "@/components/name-form";
+import { PhotoForm } from "@/components/photo-form";
 import { getCurrentUser } from "@/lib/auth";
 
 export const metadata: Metadata = { title: "Settings" };
 
-// Your settings: your name, and logging out. (Profile photos come in Stage 2.)
+// Your settings: your photo, your name, and logging out.
 export default function SettingsPage() {
   return (
     <>
@@ -29,6 +30,9 @@ async function Settings() {
 
   return (
     <div className="flex flex-col gap-5">
+      <Card>
+        <PhotoForm name={user.displayName} photo={user.photo} />
+      </Card>
       <Card>
         <NameForm currentName={user.displayName} />
       </Card>

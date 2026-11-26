@@ -380,6 +380,80 @@ async function run() {
     check("Deleting an account deletes that person's comments", Boolean(cComment) && gone === null);
   }
 
+  console.log("\nProfile photos");
+  const photo = () => new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
+  const photos = (client) => client.storage.from("avatars");
+  const aPath = `${a.id}/${randomUUID()}.jpg`;
+  {
+    const { error } = await photos(a.client).upload(aPath, photo(), { contentType: "image/jpeg" });
+    check("People can upload a photo to their own folder", !error, error?.message);
+  }
+  {
+    const { error } = await photos(b.client).upload(`${a.id}/${randomUUID()}.jpg`, photo(), {
+      contentType: "image/jpeg",
+    });
+    check("Nobody can upload into someone else's folder", Boolean(error));
+  }
+  {
+    const { data, error } = await photos(b.client).download(aPath);
+    check("Signed-in people can see each other's photos", !error && data?.size === 4, error?.message);
+  }
+  {
+    const { data, error } = await photos(loggedOut).download(aPath);
+    check("Logged-out visitors can't see photos", Boolean(error) || !data);
+  }
+  {
+    const { error } = await photos(loggedOut).upload(`${a.id}/${randomUUID()}.jpg`, photo(), {
+      contentType: "image/jpeg",
+    });
+    check("Logged-out visitors can't upload photos", Boolean(error));
+  }
+  {
+    const { error } = await photos(a.client).upload(
+      `${a.id}/${randomUUID()}.jpg`,
+      new Blob(["<script>alert(1)</script>"], { type: "text/html" }),
+      { contentType: "text/html" },
+    );
+    check("Only images can be uploaded", Boolean(error));
+  }
+  {
+    const { data, error } = await a.client
+      .from("profiles")
+      .update({ avatar_url: aPath })
+      .eq("id", a.id)
+      .select();
+    check("People can set their own photo", !error && data.length === 1, error?.message);
+  }
+  {
+    const { error } = await a.client
+      .from("profiles")
+      .update({ avatar_url: `${b.id}/${randomUUID()}.jpg` })
+      .eq("id", a.id);
+    check("People can't use a photo from someone else's folder", error?.code === "23514", error?.code ?? "it was saved");
+  }
+  {
+    const { error } = await a.client
+      .from("profiles")
+      .update({ avatar_url: "https://example.com/me.jpg" })
+      .eq("id", a.id);
+    check("People can't use an outside link as their photo", error?.code === "23514", error?.code ?? "it was saved");
+  }
+  {
+    await b.client.from("profiles").update({ avatar_url: null }).eq("id", a.id);
+    const { data } = await admin.from("profiles").select("avatar_url").eq("id", a.id).single();
+    check("Nobody can change someone else's photo", data?.avatar_url === aPath);
+  }
+  {
+    await photos(b.client).remove([aPath]);
+    const { data } = await photos(admin).list(a.id);
+    check("Nobody can delete someone else's photo", (data ?? []).some((file) => aPath.endsWith(file.name)));
+  }
+  {
+    const { error } = await photos(a.client).remove([aPath]);
+    const { data } = await photos(admin).list(a.id);
+    check("People can delete their own photo", !error && (data ?? []).length === 0, error?.message);
+  }
+
   console.log("\nA live reveal (takes about 20 seconds)");
   const soon = new Date(Math.ceil((serverNow() + 15_000) / 1000) * 1000);
   const { data: live, error: liveError } = await a.client
@@ -398,6 +472,13 @@ async function run() {
 }
 
 async function cleanUp() {
+  for (const id of createdUserIds) {
+    // Photos aren't removed with the account, so delete them first.
+    const { data: files } = await admin.storage.from("avatars").list(id);
+    if (files?.length) {
+      await admin.storage.from("avatars").remove(files.map((file) => `${id}/${file.name}`));
+    }
+  }
   for (const id of createdUserIds) {
     const { error } = await admin.auth.admin.deleteUser(id);
     if (error) console.log(`Couldn't delete test account ${id}: ${error.message}`);

@@ -31,7 +31,7 @@ async function PeopleList() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, display_name, picks(count)")
+    .select("id, display_name, avatar_url, picks(count)")
     .lte("picks.reveal_at", new Date(now).toISOString())
     .order("display_name");
 
@@ -47,6 +47,7 @@ async function PeopleList() {
   const people = data.map((person) => ({
     id: person.id,
     name: person.display_name,
+    photo: person.avatar_url,
     picks: person.picks[0]?.count ?? 0,
     isYou: person.id === user.id,
   }));
@@ -63,7 +64,7 @@ async function PeopleList() {
               href={`/people/${person.id}`}
               className="flex items-center gap-3 rounded-2xl border border-lilac/15 bg-plum/70 p-3 transition hover:border-lilac/40 hover:bg-plum"
             >
-              <Avatar name={person.name} />
+              <Avatar name={person.name} photo={person.photo} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-2">
                   <span className="truncate font-semibold">{person.name}</span>

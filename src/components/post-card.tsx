@@ -6,6 +6,7 @@ export type Post = {
   id: string;
   authorId: string;
   authorName: string;
+  authorPhoto: string | null;
   isYou: boolean;
   trackName: string;
   artistName: string;
@@ -30,7 +31,7 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
           href={`/people/${post.authorId}`}
           className="flex w-fit max-w-full items-center gap-3 rounded-full pr-2 hover:text-lilac-soft"
         >
-          <Avatar name={post.authorName} size="sm" />
+          <Avatar name={post.authorName} photo={post.authorPhoto} size="sm" />
           <p className="min-w-0 truncate font-semibold">{post.authorName}</p>
           {post.isYou && (
             <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">

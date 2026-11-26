@@ -1,20 +1,52 @@
-// A round avatar showing the first letter of someone's name.
-// (Profile photos arrive in Stage 2.)
+import Image from "next/image";
+
+// A round avatar: the person's profile photo if they have one, otherwise the
+// first letter of their name.
 const SIZES = {
-  sm: "size-8 text-sm",
-  md: "size-10 text-base",
-  lg: "size-24 text-4xl",
+  sm: { className: "size-8 text-sm", pixels: 32 },
+  md: { className: "size-10 text-base", pixels: 40 },
+  lg: { className: "size-24 text-4xl", pixels: 96 },
 };
 
-export function Avatar({ name, size = "md" }: { name: string; size?: keyof typeof SIZES }) {
+export function Avatar({
+  name,
+  photo,
+  size = "md",
+}: {
+  name: string;
+  photo?: string | null; // where the photo is kept, e.g. "<user id>/<file>.jpg"
+  size?: keyof typeof SIZES;
+}) {
+  const { className, pixels } = SIZES[size];
+
+  if (photo) {
+    return (
+      <Image
+        src={photoUrl(photo)}
+        alt=""
+        width={pixels}
+        height={pixels}
+        unoptimized // already small, and private: served only to signed-in people
+        loading={size === "lg" ? "eager" : undefined} // big ones sit at the top of a page
+        className={`shrink-0 rounded-full bg-grape object-cover ${className}`}
+      />
+    );
+  }
+
   return (
     <span
       aria-hidden="true"
-      className={`grid shrink-0 place-items-center rounded-full bg-lilac font-bold text-night ${SIZES[size]}`}
+      className={`grid shrink-0 place-items-center rounded-full bg-lilac font-bold text-night ${className}`}
     >
       {initial(name)}
     </span>
   );
+}
+
+// Photos are private, so they're fetched through the app (see
+// src/app/api/avatars), which checks the viewer is logged in.
+export function photoUrl(photo: string): string {
+  return `/api/avatars/${photo}`;
 }
 
 // The first character as people see it (so emoji and accents stay whole).

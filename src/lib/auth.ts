@@ -6,6 +6,7 @@ export type CurrentUser = {
   id: string;
   email: string;
   displayName: string;
+  photo: string | null; // their profile photo in storage, if they have one
 };
 
 // The logged-in user, or null if nobody is logged in. The name comes from
@@ -20,7 +21,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("display_name")
+    .select("display_name, avatar_url")
     .eq("id", claims.sub)
     .maybeSingle();
   const signUpName = claims.user_metadata?.display_name;
@@ -29,5 +30,6 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     id: claims.sub,
     email: typeof claims.email === "string" ? claims.email : "",
     displayName: profile?.display_name ?? (typeof signUpName === "string" ? signUpName : ""),
+    photo: profile?.avatar_url ?? null,
   };
 });

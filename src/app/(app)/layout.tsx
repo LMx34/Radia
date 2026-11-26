@@ -34,7 +34,7 @@ async function HeaderAvatar() {
       aria-label="Your profile"
       className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
     >
-      <Avatar name={user.displayName} />
+      <Avatar name={user.displayName} photo={user.photo} />
     </Link>
   );
 }

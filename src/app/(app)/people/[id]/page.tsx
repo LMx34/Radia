@@ -33,7 +33,11 @@ async function Profile({ id }: { id: string }) {
   const { now } = await getRevealTimes();
   const supabase = await createClient();
   const [{ data: profile }, { data: picks, error }] = await Promise.all([
-    supabase.from("profiles").select("id, display_name, created_at").eq("id", id).maybeSingle(),
+    supabase
+      .from("profiles")
+      .select("id, display_name, avatar_url, created_at")
+      .eq("id", id)
+      .maybeSingle(),
     // Revealed picks only (even on your own profile; your upcoming pick is on Home).
     supabase
       .from("picks")
@@ -51,7 +55,7 @@ async function Profile({ id }: { id: string }) {
   return (
     <>
       <section className="flex flex-col items-center pt-2 text-center">
-        <Avatar name={profile.display_name} size="lg" />
+        <Avatar name={profile.display_name} photo={profile.avatar_url} size="lg" />
         <h1 className="mt-4 flex items-center gap-2 text-2xl font-semibold">
           {profile.display_name}
           {isYou && (
