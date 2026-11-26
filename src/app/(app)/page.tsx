@@ -13,15 +13,20 @@ import { createClient } from "@/lib/supabase/server";
 export default function HomePage() {
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="sr-only">Countdown to the next reveal</h1>
       <Stereo label="Choose your song for the next reveal">
         <Suspense fallback={<CountdownFace />}>
           <LiveCountdown />
         </Suspense>
       </Stereo>
-      <Suspense fallback={<p className="h-5" />}>
-        <NextReveal />
-      </Suspense>
+      <div className="flex flex-col items-center gap-3 text-center">
+        <div>
+          <h1 className="text-xl font-semibold text-balance">What’s your song of the week?</h1>
+          <p className="mt-1 text-sm font-light text-mist italic">pick a songgg, any songgg</p>
+        </div>
+        <Suspense fallback={<p className="h-5" />}>
+          <NextReveal />
+        </Suspense>
+      </div>
       <Suspense
         fallback={
           <Card>
