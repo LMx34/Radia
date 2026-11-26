@@ -1,24 +1,39 @@
-// Checks Radia's database privacy rules against the real Supabase project.
+// Checks Radia's database privacy rules against a real Supabase project.
 //
 // It makes two temporary test accounts ("Test A" and "Test B"), tries the
 // things the rules should allow and block, then deletes the test accounts and
 // their picks again, even if a check fails. Nothing else is changed.
 //
-// Run it with: npm run test:db
+// Run it with: npm run test:db          (the TEST database, like npm run dev)
+//         or:  npm run test:db -- --live (the live database)
 
 import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 
-process.loadEnvFile(fileURLToPath(new URL("../.env.local", import.meta.url)));
+// Same priority as `npm run dev`: .env.development.local (the test database)
+// wins over .env.local (the live one), unless --live is given.
+function readEnvFile(name) {
+  const file = fileURLToPath(new URL(`../${name}`, import.meta.url));
+  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
+}
+const liveEnv = readEnvFile(".env.local");
+const env = process.argv.includes("--live")
+  ? liveEnv
+  : { ...liveEnv, ...readEnvFile(".env.development.local") };
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const SECRET_KEY = process.env.SUPABASE_SECRET_KEY;
+const SUPABASE_URL = env.NEXT_PUBLIC_SUPABASE_URL;
+const PUBLISHABLE_KEY = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const SECRET_KEY = env.SUPABASE_SECRET_KEY;
 if (!SUPABASE_URL || !PUBLISHABLE_KEY || !SECRET_KEY) {
-  console.error("The Supabase settings are missing from .env.local.");
+  console.error("The Supabase settings are missing from .env.development.local or .env.local.");
   process.exit(1);
 }
+console.log(
+  `Checking the ${SUPABASE_URL === liveEnv.NEXT_PUBLIC_SUPABASE_URL ? "LIVE" : "TEST"} database.\n`,
+);
 
 // Test accounts share this prefix, so leftovers from an interrupted run can be
 // found and removed at the start of the next one.
