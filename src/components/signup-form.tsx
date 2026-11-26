@@ -11,7 +11,9 @@ import { PasswordField } from "@/components/password-field";
 
 const initialState: AuthFormState = {};
 
-export function SignupForm() {
+// The sign-up form. `code` is filled in when someone arrives from an invite
+// link or QR code.
+export function SignupForm({ code }: { code?: string }) {
   const [state, formAction, pending] = useActionState(signUp, initialState);
   const values = state.values ?? {};
 
@@ -44,13 +46,20 @@ export function SignupForm() {
       />
       <Field
         label="Invite code"
-        name="inviteCode"
+        name="code"
         autoComplete="off"
-        autoCapitalize="none"
+        autoCapitalize="characters"
+        autoCorrect="off"
         spellCheck={false}
+        maxLength={20}
         required
-        hint="Ask the group for this."
-        defaultValue={values.inviteCode}
+        hint={
+          <>
+            A friend’s code or a group’s code. It looks like{" "}
+            <span className="whitespace-nowrap">K7MP-3QXR</span>.
+          </>
+        }
+        defaultValue={values.code ?? code}
       />
       <FormError message={state.error} />
       <SubmitButton pending={pending}>Create account</SubmitButton>

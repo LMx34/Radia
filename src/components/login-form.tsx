@@ -7,11 +7,13 @@ import { PasswordField } from "@/components/password-field";
 
 const initialState: AuthFormState = {};
 
-export function LoginForm() {
+// The log-in form. `next` is an invite link to go back to afterwards.
+export function LoginForm({ next }: { next?: string }) {
   const [state, formAction, pending] = useActionState(logIn, initialState);
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
+      {next && <input type="hidden" name="next" value={next} />}
       <Field
         label="Email"
         name="email"

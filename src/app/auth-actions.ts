@@ -1,11 +1,11 @@
 "use server";
 
-import { timingSafeEqual } from "node:crypto";
 import { redirect } from "next/navigation";
 import {
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "@/lib/auth-rules";
+import { cleanCode, isCode, isInvitePath } from "@/lib/codes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,8 +23,9 @@ export async function signUp(
   const displayName = field(formData, "displayName").replace(/\s+/g, " ");
   const email = field(formData, "email").toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const inviteCode = field(formData, "inviteCode");
-  const values = { displayName, email, inviteCode };
+  const typedCode = field(formData, "code");
+  const code = cleanCode(typedCode);
+  const values = { displayName, email, code: typedCode };
 
   if (!displayName) {
     return { error: "Please enter your name.", values };
@@ -45,44 +46,70 @@ export async function signUp(
     };
   }
 
-  const expectedCode = process.env.INVITE_CODE?.trim();
-  if (!expectedCode) {
-    return { error: "Sign-up isn’t open yet.", values };
-  }
-  if (!sameCode(inviteCode, expectedCode)) {
+  if (!isCode(code)) {
     return {
-      error: "That invite code isn’t right. Check it with the group.",
+      error: "Please enter the code a friend or group gave you. It has 8 letters and numbers, like K7MP-3QXR.",
       values,
     };
   }
 
-  // Public sign-up is switched off in Supabase, so accounts can only be
-  // created here, after the invite code has been checked. The account is
-  // created already confirmed, so no confirmation email is sent.
-  const { error: createError } = await createAdminClient().auth.admin.createUser(
-    {
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { display_name: displayName },
-    },
-  );
-  if (createError) {
-    if (createError.code === "email_exists") {
+  // The code must belong to a person or a group. Public sign-up is switched
+  // off in Supabase, so accounts can only be created here, after this check.
+  const admin = createAdminClient();
+  const { data: matches, error: checkError } = await admin.rpc("check_code", { p_code: code });
+  if (checkError) {
+    console.error("Checking a sign-up code failed:", checkError.code, checkError.message);
+    return { error: "Something went wrong. Please try again.", values };
+  }
+  if (!matches?.length) {
+    return {
+      error: "That code doesn’t match a friend or a group. Check it and try again.",
+      values,
+    };
+  }
+
+  // The account is created already confirmed, so no confirmation email is
+  // sent. The database gives it a personal code and, while the owner switch
+  // is on, makes it the owner's friend.
+  const { data: created, error: createError } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { display_name: displayName },
+  });
+  if (createError || !created.user) {
+    if (createError?.code === "email_exists") {
       return {
         error: "There’s already an account with that email. Try logging in instead.",
         values,
       };
     }
-    if (createError.code === "weak_password") {
+    if (createError?.code === "weak_password") {
       return { error: "Please choose a stronger password.", values };
     }
-    if (createError.code === "email_address_invalid") {
+    if (createError?.code === "email_address_invalid") {
       return { error: "Please enter a valid email address.", values };
     }
-    console.error("Sign-up failed:", createError.code, createError.message);
+    console.error("Sign-up failed:", createError?.code, createError?.message);
     return {
       error: "Something went wrong creating your account. Please try again.",
+      values,
+    };
+  }
+
+  // Connect the new account using the code: friends with the code's owner,
+  // or a member of the group.
+  const { data: connected, error: connectError } = await admin.rpc("connect_new_account", {
+    p_user_id: created.user.id,
+    p_code: code,
+  });
+  if (connectError || !connected?.length) {
+    // Only happens if the code was replaced a moment ago. Undo the account,
+    // so they can try again with the new code.
+    if (connectError) console.error("Connecting a new account failed:", connectError.code, connectError.message);
+    await admin.auth.admin.deleteUser(created.user.id);
+    return {
+      error: "That code has just stopped working. Ask for the new one and try again.",
       values,
     };
   }
@@ -105,6 +132,8 @@ export async function logIn(
 ): Promise<AuthFormState> {
   const email = field(formData, "email").toLowerCase();
   const password = String(formData.get("password") ?? "");
+  // Where to go afterwards: back to an invite link, if they came from one.
+  const next = field(formData, "next");
   const values = { email };
 
   if (!email || !password) {
@@ -123,7 +152,7 @@ export async function logIn(
     console.error("Log-in failed:", error.code, error.message);
     return { error: "Something went wrong. Please try again.", values };
   }
-  redirect("/");
+  redirect(isInvitePath(next) ? next : "/");
 }
 
 export async function logOut() {
@@ -135,12 +164,4 @@ export async function logOut() {
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? "").trim();
-}
-
-// Compares invite codes, ignoring capital letters and spaces at either end.
-// timingSafeEqual stops anyone working the code out from response times.
-function sameCode(attempt: string, expected: string) {
-  const a = Buffer.from(attempt.trim().toLowerCase());
-  const b = Buffer.from(expected.trim().toLowerCase());
-  return a.length === b.length && timingSafeEqual(a, b);
 }

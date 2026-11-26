@@ -5,10 +5,11 @@ import { usePathname } from "next/navigation";
 
 // The bar along the bottom of every logged-in page, from Lewis's old designs:
 // music note → Feed, house → Home, planet → People.
+// `also`: other pages that belong under the same icon.
 const ITEMS = [
-  { href: "/feed", label: "Feed", Icon: MusicNoteIcon },
-  { href: "/", label: "Home", Icon: HouseIcon },
-  { href: "/people", label: "People", Icon: PlanetIcon },
+  { href: "/feed", label: "Feed", Icon: MusicNoteIcon, also: [] },
+  { href: "/", label: "Home", Icon: HouseIcon, also: [] },
+  { href: "/people", label: "People", Icon: PlanetIcon, also: ["/groups/", "/add/", "/join/"] },
 ];
 
 export function BottomNav() {
@@ -28,9 +29,12 @@ function NavBar({ pathname }: { pathname: string | null }) {
       className="fixed inset-x-0 bottom-0 z-20 border-t border-lilac/15 bg-night/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
     >
       <ul className="mx-auto flex max-w-md items-center justify-around">
-        {ITEMS.map(({ href, label, Icon }) => {
+        {ITEMS.map(({ href, label, Icon, also }) => {
           const current =
-            pathname !== null && (href === "/" ? pathname === "/" : pathname.startsWith(href));
+            pathname !== null &&
+            (href === "/"
+              ? pathname === "/"
+              : [href, ...also].some((prefix) => pathname.startsWith(prefix)));
           return (
             <li key={href}>
               <Link

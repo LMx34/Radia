@@ -1,0 +1,247 @@
+"use client";
+
+import { useActionState, useState, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
+import {
+  addFriendWithCode,
+  createGroup,
+  joinGroupWithCode,
+  type CodeFormState,
+  type GroupFormState,
+} from "@/app/(app)/people/actions";
+import { Field, FormError, SubmitButton } from "@/components/form-parts";
+import type { CodeKind } from "@/lib/codes";
+import { MAX_GROUP_NAME_LENGTH } from "@/lib/groups";
+
+// The one button on an invite page: "Add friend" or "Join group".
+export function AcceptCodeForm({ code, kind, label }: { code: string; kind: CodeKind; label: string }) {
+  const [state, formAction, pending] = useActionState<CodeFormState, FormData>(
+    kind === "group" ? joinGroupWithCode : addFriendWithCode,
+    {},
+  );
+  return (
+    <form action={formAction} className="mt-6 flex flex-col gap-2">
+      <input type="hidden" name="code" value={code} />
+      <SubmitButton pending={pending}>{label}</SubmitButton>
+      <FormError message={state.error} />
+    </form>
+  );
+}
+
+type Panel = "friend" | "join" | "create";
+
+// The three buttons on People. Each opens a small form underneath.
+export function PeopleActions() {
+  const [open, setOpen] = useState<Panel | null>(null);
+  const toggle = (panel: Panel) => setOpen((current) => (current === panel ? null : panel));
+
+  return (
+    <section aria-label="Add people">
+      <div className="grid grid-cols-3 gap-2">
+        <PanelButton panel="friend" open={open} onToggle={toggle} icon={<PersonPlusIcon />}>
+          Add a friend
+        </PanelButton>
+        <PanelButton panel="join" open={open} onToggle={toggle} icon={<KeyIcon />}>
+          Join a group
+        </PanelButton>
+        <PanelButton panel="create" open={open} onToggle={toggle} icon={<PlusIcon />}>
+          Create a group
+        </PanelButton>
+      </div>
+      <div id="people-panel">
+        {open === "friend" && (
+          <CodeForm
+            action={addFriendWithCode}
+            label="Your friend’s code"
+            button="Add friend"
+            hint="It’s on their People page. You’ll be friends straight away."
+          />
+        )}
+        {open === "join" && (
+          <CodeForm
+            action={joinGroupWithCode}
+            label="The group’s code"
+            button="Join group"
+            hint="Anyone in the group can find it on the group’s page."
+          />
+        )}
+        {open === "create" && <CreateGroupForm />}
+      </div>
+    </section>
+  );
+}
+
+function PanelButton({
+  panel,
+  open,
+  onToggle,
+  icon,
+  children,
+}: {
+  panel: Panel;
+  open: Panel | null;
+  onToggle: (panel: Panel) => void;
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  const active = open === panel;
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(panel)}
+      aria-expanded={active}
+      aria-controls="people-panel"
+      className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-sm font-semibold transition ${
+        active
+          ? "border-lilac bg-lilac text-night"
+          : "border-lilac/25 bg-plum/80 text-lilac-soft hover:border-lilac/50"
+      }`}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+const PANEL_CLASS =
+  "mt-3 flex flex-col gap-3 rounded-3xl border border-lilac/20 bg-plum/80 p-5 shadow-xl shadow-black/30";
+
+function CodeForm({
+  action,
+  label,
+  button,
+  hint,
+}: {
+  action: (previous: CodeFormState, formData: FormData) => Promise<CodeFormState>;
+  label: string;
+  button: string;
+  hint: string;
+}) {
+  const [state, formAction, pending] = useActionState<CodeFormState, FormData>(action, {});
+  return (
+    <form action={formAction} className={PANEL_CLASS}>
+      <Field
+        label={label}
+        name="code"
+        autoFocus
+        autoComplete="off"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        spellCheck={false}
+        maxLength={20}
+        placeholder="K7MP-3QXR"
+        required
+        hint={hint}
+        defaultValue={state.values?.code}
+      />
+      <FormError message={state.error} />
+      <SubmitButton pending={pending}>{button}</SubmitButton>
+    </form>
+  );
+}
+
+function CreateGroupForm() {
+  const [state, formAction, pending] = useActionState<GroupFormState, FormData>(createGroup, {});
+  return (
+    <form action={formAction} className={PANEL_CLASS}>
+      <Field
+        label="Group name"
+        name="name"
+        autoFocus
+        autoComplete="off"
+        maxLength={MAX_GROUP_NAME_LENGTH}
+        placeholder="e.g. Uni crew"
+        required
+        hint="You’ll get a code and QR code to invite people."
+        defaultValue={state.values?.name}
+      />
+      <FormError message={state.error} />
+      <SubmitButton pending={pending}>Create group</SubmitButton>
+    </form>
+  );
+}
+
+// A button that asks "Are you sure?" first, for things like leaving a group.
+export function ConfirmButton({
+  action,
+  fields = {},
+  question,
+  children,
+  variant = "outline",
+}: {
+  action: (formData: FormData) => Promise<void>;
+  fields?: Record<string, string>;
+  question: string;
+  children: ReactNode;
+  variant?: "outline" | "danger" | "small";
+}) {
+  return (
+    <form
+      action={action}
+      onSubmit={(event) => {
+        if (!window.confirm(question)) event.preventDefault();
+      }}
+    >
+      {Object.entries(fields).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      <ConfirmSubmit variant={variant}>{children}</ConfirmSubmit>
+    </form>
+  );
+}
+
+const CONFIRM_STYLES = {
+  outline:
+    "rounded-full border border-lilac/40 px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/10",
+  danger:
+    "w-full rounded-full border border-rose-300/40 py-3 font-semibold text-rose-300 transition hover:bg-rose-300/10",
+  small:
+    "rounded-full px-3 py-1.5 text-sm font-semibold text-mist transition hover:bg-rose-300/10 hover:text-rose-300",
+};
+
+function ConfirmSubmit({ variant, children }: { variant: keyof typeof CONFIRM_STYLES; children: ReactNode }) {
+  const { pending } = useFormStatus();
+  return (
+    <button type="submit" disabled={pending} className={`${CONFIRM_STYLES[variant]} disabled:opacity-60`}>
+      {pending ? "One moment…" : children}
+    </button>
+  );
+}
+
+const iconProps = {
+  viewBox: "0 0 24 24",
+  className: "size-6",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+};
+
+function PersonPlusIcon() {
+  return (
+    <svg {...iconProps}>
+      <circle cx="9" cy="8" r="4" />
+      <path d="M2 21a7 7 0 0 1 14 0M19 8v6M16 11h6" />
+    </svg>
+  );
+}
+
+function KeyIcon() {
+  return (
+    <svg {...iconProps}>
+      <circle cx="8" cy="15" r="4" />
+      <path d="M11 12l9-9M17 6l3 3M14 9l2 2" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg {...iconProps}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+  );
+}

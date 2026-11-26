@@ -1,13 +1,18 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { cleanCode, codePath, isCode, isInvitePath } from "@/lib/codes";
 import type { Database } from "@/lib/database.types";
 
 // Pages that logged-out visitors may see. Everything else needs a login.
 const PUBLIC_PATHS = ["/login", "/signup"];
 
+// Invite links from QR codes: /add/CODE (a person) or /join/CODE (a group).
+const INVITE_LINK = /^\/(?:add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
+
 // Called by src/proxy.ts on every request. It refreshes the login cookie,
-// sends logged-out visitors to /login, and sends logged-in people away from
-// the log-in and sign-up pages.
+// sends logged-out visitors to /login (or, from an invite link, to sign-up
+// with the code filled in), and sends logged-in people away from the log-in
+// and sign-up pages.
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -52,23 +57,43 @@ export async function updateSession(request: NextRequest) {
   );
 
   if (!loggedIn && !isPublic) {
-    // The app's own data requests get a plain "not logged in" answer;
-    // people get sent to the log-in page.
+    // The app's own data requests get a plain "not logged in" answer.
+    // Invite links go to sign-up with the code filled in; other pages go to
+    // the log-in page.
+    const invite = path.match(INVITE_LINK);
     const blocked = path.startsWith("/api/")
       ? NextResponse.json({ error: "Please log in again." }, { status: 401 })
-      : NextResponse.redirect(urlFor("/login", request));
+      : NextResponse.redirect(
+          invite ? urlFor("/signup", request, { code: invite[1] }) : urlFor("/login", request),
+        );
     return keepLogin(blocked, response, authHeaders);
   }
   if (loggedIn && isPublic) {
-    return keepLogin(NextResponse.redirect(urlFor("/", request)), response, authHeaders);
+    return keepLogin(
+      NextResponse.redirect(urlFor(inviteToResume(request) ?? "/", request)),
+      response,
+      authHeaders,
+    );
   }
   return response;
 }
 
-function urlFor(pathname: string, request: NextRequest) {
+// A logged-in person opening a sign-up or log-in link that carries an
+// invite goes to the invite instead (where one tap adds the friend or
+// joins the group).
+function inviteToResume(request: NextRequest): string | null {
+  const { pathname, searchParams } = request.nextUrl;
+  const next = searchParams.get("next") ?? "";
+  if (pathname === "/login" && isInvitePath(next)) return next;
+  const code = cleanCode(searchParams.get("code") ?? "");
+  if (pathname === "/signup" && isCode(code)) return codePath("person", code);
+  return null;
+}
+
+function urlFor(pathname: string, request: NextRequest, search: Record<string, string> = {}) {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
-  url.search = "";
+  url.search = new URLSearchParams(search).toString();
   return url;
 }
 

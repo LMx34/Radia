@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from "react";
 export type FieldProps = ComponentProps<"input"> & {
   label: string;
   name: string;
-  hint?: string;
+  hint?: ReactNode;
 };
 
 // The look shared by every text box.
