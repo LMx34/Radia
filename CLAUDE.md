@@ -155,7 +155,7 @@ To test reveals without waiting a week, add a development-only way to simulate t
 1. Comments on posts.
 2. Profile picture upload (Supabase Storage).
 
-### Stage 3: friends and groups (from the first round of invites)
+### Stage 3: friends and groups, from the first round of invites (done)
 1. Show/hide password toggle on the login and sign-up screens.
 2. Database: personal codes, friendships, groups, the owner setting, and the new visibility rules. Test them with stranger, friend and same-group accounts.
 3. Sign-up with a group or personal code, the `/add/CODE` and `/join/CODE` links, and automatic friending of the owner.
