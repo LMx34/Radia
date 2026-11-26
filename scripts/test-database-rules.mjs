@@ -1,8 +1,10 @@
 // Checks Radia's database privacy rules against a real Supabase project.
 //
-// It makes two temporary test accounts ("Test A" and "Test B"), tries the
-// things the rules should allow and block, then deletes the test accounts and
-// their picks again, even if a check fails. Nothing else is changed.
+// It makes temporary test accounts, tries the things the rules should allow
+// and block, then deletes the test accounts again (with their picks,
+// comments, photos, friendships and groups), even if a check fails. On the
+// test database it also borrows the app_settings row to check the owner
+// switch, and puts it back afterwards. Nothing else is changed.
 //
 // Run it with: npm run test:db          (the TEST database, like npm run dev)
 //         or:  npm run test:db -- --live (the live database)
@@ -31,15 +33,17 @@ if (!SUPABASE_URL || !PUBLISHABLE_KEY || !SECRET_KEY) {
   console.error("The Supabase settings are missing from .env.development.local or .env.local.");
   process.exit(1);
 }
-console.log(
-  `Checking the ${SUPABASE_URL === liveEnv.NEXT_PUBLIC_SUPABASE_URL ? "LIVE" : "TEST"} database.\n`,
-);
+const IS_LIVE = SUPABASE_URL === liveEnv.NEXT_PUBLIC_SUPABASE_URL;
+console.log(`Checking the ${IS_LIVE ? "LIVE" : "TEST"} database.\n`);
 
-// Test accounts share this prefix, so leftovers from an interrupted run can be
-// found and removed at the start of the next one.
+// Test accounts and groups share these prefixes, so leftovers from an
+// interrupted run can be found and removed at the start of the next one.
 const TEST_EMAIL_PREFIX = "radia-db-test-";
 const TEST_EMAIL_DOMAIN = "example.com";
+const TEST_GROUP_PREFIX = "DB test";
 const DAY = 24 * 60 * 60 * 1000;
+const CODE_FORMAT = /^[A-HJKMNP-Z2-9]{8}$/;
+const COLOURS = ["coral", "tangerine", "amber", "lime", "mint", "sky", "blue", "pink"];
 const runId = randomBytes(3).toString("hex");
 
 const noSession = { persistSession: false, autoRefreshToken: false };
@@ -51,6 +55,8 @@ const loggedOut = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
 const createdUserIds = [];
 let failures = 0;
 let clockOffset = 0;
+let ownerId = null; // the app owner, who every new account may be friends with
+let settingsToRestore = null;
 
 function check(description, passed, detail) {
   const extra = !passed && detail ? ` (${detail})` : "";
@@ -75,16 +81,29 @@ async function measureClockOffset() {
   return Number.isNaN(serverTime) ? 0 : serverTime + 500 - (before + after) / 2;
 }
 
-async function removeLeftoverTestAccounts() {
+async function removeLeftovers() {
   const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
   if (error) throw new Error(`Couldn't list accounts: ${error.message}`);
   const leftovers = data.users.filter(
     (user) =>
       user.email?.startsWith(TEST_EMAIL_PREFIX) && user.email.endsWith(`@${TEST_EMAIL_DOMAIN}`),
   );
+  for (const user of leftovers) await removePhotos(user.id);
   for (const user of leftovers) await admin.auth.admin.deleteUser(user.id);
-  if (leftovers.length > 0) {
-    console.log(`Removed ${leftovers.length} test account(s) left over from an earlier run.`);
+  // Groups normally go with their last member, but just in case:
+  const { data: groups } = await admin.from("groups").select("id").like("name", `${TEST_GROUP_PREFIX}%`);
+  if (groups?.length) await admin.from("groups").delete().in("id", groups.map((group) => group.id));
+  if (leftovers.length > 0 || groups?.length) {
+    console.log(
+      `Removed ${leftovers.length} test account(s) and ${groups?.length ?? 0} test group(s) left over from an earlier run.`,
+    );
+  }
+}
+
+async function removePhotos(userId) {
+  const { data: files } = await admin.storage.from("avatars").list(userId);
+  if (files?.length) {
+    await admin.storage.from("avatars").remove(files.map((file) => `${userId}/${file.name}`));
   }
 }
 
@@ -105,7 +124,16 @@ async function createTestPerson(label) {
   });
   const { error: logInError } = await client.auth.signInWithPassword({ email, password });
   if (logInError) throw new Error(`Couldn't log in as test account ${label}: ${logInError.message}`);
-  return { id: data.user.id, client };
+  const { data: codeRow } = await client.from("personal_codes").select("code").maybeSingle();
+  return { id: data.user.id, client, label, code: codeRow?.code ?? null };
+}
+
+// Deletes a test account part-way through (to check what happens when an
+// account goes).
+async function deletePerson(person) {
+  await removePhotos(person.id);
+  await admin.auth.admin.deleteUser(person.id);
+  createdUserIds.splice(createdUserIds.indexOf(person.id), 1);
 }
 
 function testPick(revealAt, changes = {}) {
@@ -122,12 +150,34 @@ function testPick(revealAt, changes = {}) {
   };
 }
 
+// A tiny (but real) JPEG, for photo checks.
+const tinyPhoto = () => new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
+const photos = (client) => client.storage.from("avatars");
+
+const addFriend = (person, code) => person.client.rpc("add_friend", { p_code: code });
+const joinGroup = (person, code) => person.client.rpc("join_group", { p_code: code });
+
 async function canSee(client, pickId) {
   const { data, error } = await client.from("picks").select("id").eq("id", pickId);
   return !error && data.length === 1;
 }
 
-// Reads a pick as the server (ignoring the rules), to see what really happened.
+async function canSeeProfile(client, personId) {
+  const { data, error } = await client.from("profiles").select("id").eq("id", personId);
+  return !error && data.length === 1;
+}
+
+async function canSeePhoto(client, path) {
+  const { data, error } = await photos(client).download(path);
+  return !error && Boolean(data) && data.size > 0;
+}
+
+async function canSeeComment(client, commentId) {
+  const { data, error } = await client.from("comments").select("id").eq("id", commentId);
+  return !error && data.length === 1;
+}
+
+// What really happened, read as the server (ignoring the rules).
 async function actualPick(pickId) {
   const { data } = await admin.from("picks").select("*").eq("id", pickId).maybeSingle();
   return data;
@@ -138,26 +188,64 @@ async function actualName(userId) {
   return data?.display_name ?? null;
 }
 
+async function friendsOf(personId) {
+  const { data } = await admin.from("friendships").select("friend_id").eq("user_id", personId);
+  return (data ?? []).map((row) => row.friend_id).filter((id) => id !== ownerId);
+}
+
+async function areFriends(personA, personB) {
+  return (await friendsOf(personA)).includes(personB) && (await friendsOf(personB)).includes(personA);
+}
+
+async function isMember(groupId, personId) {
+  const { data } = await admin
+    .from("group_members")
+    .select("user_id")
+    .eq("group_id", groupId)
+    .eq("user_id", personId);
+  return (data ?? []).length === 1;
+}
+
+async function groupRow(groupId) {
+  const { data } = await admin.from("groups").select("*").eq("id", groupId).maybeSingle();
+  return data;
+}
+
 async function run() {
   clockOffset = await measureClockOffset();
   if (Math.abs(clockOffset) > 5000) {
     console.log(`Note: this computer's clock is ${Math.round(clockOffset / 1000)}s out; allowing for it.`);
   }
-  await removeLeftoverTestAccounts();
+  await removeLeftovers();
+  const { data: settings, error: settingsError } = await admin.from("app_settings").select("*").single();
+  if (settingsError) throw new Error(`Couldn't read app_settings: ${settingsError.message}`);
+  ownerId = settings.auto_friend_owner ? settings.owner_id : null;
+  if (ownerId) console.log("(The owner switch is on, so every test account is also the owner's friend.)");
 
-  console.log("Creating two temporary test accounts…");
+  console.log("Creating temporary test accounts…");
   const a = await createTestPerson("A");
   const b = await createTestPerson("B");
 
-  console.log("\nProfiles");
+  console.log("\nProfiles and personal codes");
   check(
     "A profile is made automatically, with the name given at sign-up",
     (await actualName(a.id)) === "Test A" && (await actualName(b.id)) === "Test B",
   );
+  check(
+    "Everyone gets their own personal code: 8 letters and digits",
+    CODE_FORMAT.test(a.code ?? "") && CODE_FORMAT.test(b.code ?? "") && a.code !== b.code,
+    `${a.code}, ${b.code}`,
+  );
   {
-    const { data, error } = await a.client.from("profiles").select("id").eq("id", b.id);
-    check("Signed-in people can see other people's profiles", !error && data.length === 1, error?.message);
+    const { data, error } = await b.client.from("personal_codes").select("code").eq("user_id", a.id);
+    check("Nobody can read someone else's personal code", !error && data.length === 0, error?.message);
   }
+  {
+    await a.client.from("personal_codes").update({ code: "AAAAAAAA" }).eq("user_id", a.id);
+    const { data } = await admin.from("personal_codes").select("code").eq("user_id", a.id).single();
+    check("Nobody can pick their own code", data?.code === a.code);
+  }
+  check("Strangers can't see each other's profiles", !(await canSeeProfile(b.client, a.id)));
   {
     const { data, error } = await loggedOut.from("profiles").select("id");
     check("Logged-out visitors can't see any profiles", Boolean(error) || data.length === 0);
@@ -179,19 +267,198 @@ async function run() {
     check("A blank name is refused", Boolean(error));
   }
   {
-    const { error } = await a.client
-      .from("profiles")
-      .update({ avatar_url: "https://example.com/photo.png" })
-      .eq("id", a.id);
-    check("People can't set a photo link directly (uploads come later)", Boolean(error));
-  }
-  {
     const { error } = await a.client.from("profiles").insert({ id: randomUUID(), display_name: "Fake" });
     check("People can't create extra profiles", Boolean(error));
   }
   {
     await a.client.from("profiles").delete().eq("id", b.id);
     check("People can't delete profiles", (await actualName(b.id)) === "Test B");
+  }
+
+  console.log("\nFriends");
+  {
+    // Typed loosely: lower case, with a dash in the middle.
+    const typed = `${a.code.slice(0, 4)}-${a.code.slice(4)}`.toLowerCase();
+    const { data, error } = await addFriend(b, typed);
+    check(
+      "Entering someone's code makes you friends (even typed in lower case, with a dash)",
+      !error && data?.[0]?.status === "added" && data[0].target_id === a.id,
+      error?.message ?? data?.[0]?.status,
+    );
+  }
+  check("The friendship goes both ways", await areFriends(a.id, b.id));
+  check("Friends can see each other's profiles", await canSeeProfile(a.client, b.id));
+  {
+    const { data } = await addFriend(a, b.code);
+    check("Entering a friend's code again just says you're already friends", data?.[0]?.status === "already");
+  }
+  {
+    const { data } = await addFriend(a, a.code);
+    check("Entering your own code is spotted", data?.[0]?.status === "yourself");
+  }
+  {
+    const { data } = await addFriend(a, "ZZZZZZZZ");
+    check("A wrong code is turned away", data?.[0]?.status === "not_found");
+  }
+  {
+    const { error } = await a.client.from("friendships").insert({ user_id: a.id, friend_id: randomUUID() });
+    check("Nobody can add friendships directly, without a code", Boolean(error));
+  }
+  {
+    const { error } = await loggedOut.rpc("add_friend", { p_code: a.code });
+    check("Logged-out visitors can't add friends", Boolean(error));
+  }
+  const c = await createTestPerson("C");
+  {
+    const { data: freshCode, error } = await a.client.rpc("new_personal_code");
+    const { data: oldTry } = await addFriend(c, a.code);
+    const { data: newTry } = await addFriend(c, freshCode);
+    check(
+      "People can get a new personal code, and the old one stops working",
+      !error && CODE_FORMAT.test(freshCode ?? "") && freshCode !== a.code &&
+        oldTry?.[0]?.status === "not_found" && newTry?.[0]?.status === "added",
+      error?.message,
+    );
+    a.code = freshCode;
+  }
+  {
+    const { data, error } = await c.client.from("friendships").select("friend_id").eq("user_id", a.id);
+    check("Nobody can see someone else's list of friends", !error && data.length === 0, error?.message);
+  }
+
+  console.log("\nGroups");
+  const k = await createTestPerson("K");
+  const j1 = await createTestPerson("J1");
+  const j2 = await createTestPerson("J2");
+  const z = await createTestPerson("Z");
+  const groupName = `${TEST_GROUP_PREFIX} ${runId}`;
+  {
+    const { error } = await k.client.rpc("create_group", { p_name: "   " });
+    check("A group needs a name", Boolean(error));
+  }
+  {
+    const { error } = await k.client.rpc("create_group", { p_name: "x".repeat(31) });
+    check("Group names over 30 characters are refused", Boolean(error));
+  }
+  const { data: groupId, error: createError } = await k.client.rpc("create_group", { p_name: groupName });
+  check("Anyone can create a group", !createError && Boolean(groupId), createError?.message);
+  if (!groupId) throw new Error("Can't carry on without a group.");
+  {
+    const group = await groupRow(groupId);
+    check(
+      "A new group gets a colour and its own invite code",
+      COLOURS.includes(group?.colour) && CODE_FORMAT.test(group?.invite_code ?? ""),
+      JSON.stringify({ colour: group?.colour, code: group?.invite_code }),
+    );
+    check("Its creator is in it, as its creator", (await isMember(groupId, k.id)) && group?.created_by === k.id);
+  }
+  let groupCode = (await groupRow(groupId)).invite_code;
+  {
+    const { data: seen } = await z.client.from("groups").select("id").eq("id", groupId);
+    const { data: members } = await z.client.from("group_members").select("user_id").eq("group_id", groupId);
+    check("Outsiders can't see the group, its code or its members", seen?.length === 0 && members?.length === 0);
+  }
+  {
+    const { data } = await z.client.rpc("check_code", { p_code: groupCode });
+    check(
+      "Checking a code shows what it's for, without joining",
+      data?.[0]?.kind === "group" && data[0].target_name === groupName && data[0].member_count === 1 &&
+        data[0].status === "new" && !(await isMember(groupId, z.id)),
+      JSON.stringify(data),
+    );
+  }
+  {
+    const { error } = await z.client.from("group_members").insert({ group_id: groupId, user_id: z.id });
+    check("Nobody can join a group without its code", Boolean(error) && !(await isMember(groupId, z.id)));
+  }
+  {
+    const { error } = await z.client
+      .from("groups")
+      .insert({ name: "Sneaky", colour: "coral", invite_code: "AAAAAAAA" });
+    check("Nobody can create groups directly", Boolean(error));
+  }
+  {
+    const { data, error } = await joinGroup(j1, groupCode);
+    check(
+      "Entering a group's code puts you in it",
+      !error && data?.[0]?.status === "joined" && data[0].target_id === groupId && (await isMember(groupId, j1.id)),
+      error?.message ?? data?.[0]?.status,
+    );
+  }
+  {
+    const { data } = await joinGroup(j1, groupCode);
+    check("Entering it again just says you're already in", data?.[0]?.status === "already");
+  }
+  {
+    const { data } = await joinGroup(j1, a.code);
+    check("A personal code is spotted when joining a group", data?.[0]?.status === "person_code");
+  }
+  {
+    const { data } = await addFriend(z, groupCode);
+    check("A group code is spotted when adding a friend", data?.[0]?.status === "group_code");
+  }
+  {
+    const { data: group } = await j1.client.from("groups").select("invite_code").eq("id", groupId);
+    const { data: members } = await j1.client.from("group_members").select("user_id").eq("group_id", groupId);
+    check("Members can see the group's code and who's in it", group?.[0]?.invite_code === groupCode && members?.length === 2);
+  }
+  check("Group members can see each other's profiles", await canSeeProfile(j1.client, k.id));
+  {
+    await k.client.from("groups").update({ name: "Renamed" }).eq("id", groupId);
+    check("Groups can't be changed directly", (await groupRow(groupId))?.name === groupName);
+  }
+  {
+    const { error } = await j1.client.rpc("new_group_code", { p_group_id: groupId });
+    check("Only the creator can replace the group's code", Boolean(error) && (await groupRow(groupId))?.invite_code === groupCode);
+  }
+  {
+    const { data: freshCode, error } = await k.client.rpc("new_group_code", { p_group_id: groupId });
+    const { data: oldTry } = await joinGroup(j2, groupCode);
+    const { data: newTry } = await joinGroup(j2, freshCode);
+    check(
+      "The creator can replace the code, and the old one stops working",
+      !error && CODE_FORMAT.test(freshCode ?? "") && freshCode !== groupCode &&
+        oldTry?.[0]?.status === "not_found" && newTry?.[0]?.status === "joined",
+      error?.message,
+    );
+    groupCode = freshCode;
+  }
+  {
+    const { error } = await j1.client.rpc("remove_group_member", { p_group_id: groupId, p_member_id: j2.id });
+    check("Only the creator can remove people", Boolean(error) && (await isMember(groupId, j2.id)));
+  }
+  {
+    const { error } = await k.client.rpc("remove_group_member", { p_group_id: groupId, p_member_id: j2.id });
+    check("The creator can remove someone", !error && !(await isMember(groupId, j2.id)), error?.message);
+  }
+  {
+    const { data } = await j2.client.from("groups").select("id").eq("id", groupId);
+    check("Someone who's been removed can no longer see the group", data?.length === 0);
+  }
+  {
+    const { error } = await k.client.rpc("leave_group", { p_group_id: groupId });
+    const group = await groupRow(groupId);
+    check(
+      "When the creator leaves, the longest-standing member takes over",
+      !error && !(await isMember(groupId, k.id)) && group?.created_by === j1.id,
+      error?.message,
+    );
+  }
+  {
+    const { error } = await j1.client.rpc("leave_group", { p_group_id: groupId });
+    check("When the last member leaves, the group is deleted", !error && (await groupRow(groupId)) === null, error?.message);
+  }
+  {
+    const { error } = await loggedOut.rpc("create_group", { p_name: "Nope" });
+    check("Logged-out visitors can't create groups", Boolean(error));
+  }
+  {
+    const { data: secondId } = await k.client.rpc("create_group", { p_name: `${groupName} 2` });
+    await joinGroup(z, (await groupRow(secondId)).invite_code);
+    await deletePerson(k);
+    check("If the creator's account is deleted, the next member takes over", (await groupRow(secondId))?.created_by === z.id);
+    await deletePerson(z);
+    check("If the last member's account is deleted, the group goes too", (await groupRow(secondId)) === null);
   }
 
   console.log("\nPicks before the reveal");
@@ -206,7 +473,7 @@ async function run() {
   const pickId = saved.id;
 
   check("People can see their own pick before the reveal", await canSee(a.client, pickId));
-  check("Nobody else can see it before the reveal", !(await canSee(b.client, pickId)));
+  check("Not even friends can see it before the reveal", !(await canSee(b.client, pickId)));
   {
     const { count, error } = await b.client
       .from("picks")
@@ -295,7 +562,9 @@ async function run() {
     .select()
     .single();
   if (revealedError) throw new Error(`Couldn't add a revealed test pick: ${revealedError.message}`);
-  check("Everyone can see a pick once its reveal time has passed", await canSee(b.client, revealed.id));
+  const s = await createTestPerson("S");
+  check("Friends can see a pick once its reveal time has passed", await canSee(b.client, revealed.id));
+  check("Strangers can't see it, even after the reveal", !(await canSee(s.client, revealed.id)));
   check("Logged-out visitors still can't see it", !(await canSee(loggedOut, revealed.id)));
   {
     await a.client.from("picks").update({ caption: "Edited after the reveal" }).eq("id", revealed.id);
@@ -316,15 +585,36 @@ async function run() {
     .insert({ pick_id: revealed.id, body: "Great pick!" })
     .select()
     .single();
-  check("People can comment on a revealed pick", !bCommentError && Boolean(bComment), bCommentError?.message);
+  check("Friends can comment on a revealed pick", !bCommentError && Boolean(bComment), bCommentError?.message);
   if (!bComment) throw new Error("Can't carry on without a comment.");
   {
     const { data, error } = await a.client.from("comments").select("body").eq("pick_id", revealed.id);
     check(
-      "Everyone signed in can read comments on revealed picks",
+      "The pick's owner can read the comments on it",
       !error && data.length === 1 && data[0].body === "Great pick!",
       error?.message,
     );
+  }
+  {
+    const { error } = await s.client.from("comments").insert({ pick_id: revealed.id, body: "Hello stranger" });
+    check("Strangers can't comment on someone's pick", Boolean(error));
+  }
+  check("Strangers can't read the comments on it", !(await canSeeComment(s.client, bComment.id)));
+  {
+    // C is A's friend but not B's.
+    const { data: cComment } = await c.client
+      .from("comments")
+      .insert({ pick_id: revealed.id, body: "From C" })
+      .select()
+      .single();
+    check(
+      "You only see comments from people you're connected to",
+      Boolean(cComment) &&
+        (await canSeeComment(a.client, cComment.id)) &&
+        !(await canSeeComment(b.client, cComment.id)) &&
+        !(await canSeeComment(c.client, bComment.id)),
+    );
+    if (cComment) await a.client.from("comments").delete().eq("id", cComment.id);
   }
   {
     const { data, error } = await loggedOut.from("comments").select("id");
@@ -349,7 +639,6 @@ async function run() {
     const { data: row } = await admin.from("comments").select("body").eq("id", bComment.id).single();
     check("Comments can't be edited", row?.body === "Great pick!", row?.body);
   }
-  const c = await createTestPerson("C");
   {
     await c.client.from("comments").delete().eq("id", bComment.id);
     const { data: still } = await admin.from("comments").select("id").eq("id", bComment.id).maybeSingle();
@@ -369,41 +658,35 @@ async function run() {
     check("The person whose pick it is can remove comments on it", !error && data?.length === 1, error?.message);
   }
   {
-    const { data: cComment } = await c.client
+    const d = await createTestPerson("D");
+    await addFriend(d, a.code);
+    const { data: dComment } = await d.client
       .from("comments")
       .insert({ pick_id: revealed.id, body: "Goodbye" })
       .select()
       .single();
-    await admin.auth.admin.deleteUser(c.id);
-    createdUserIds.splice(createdUserIds.indexOf(c.id), 1);
-    const { data: gone } = await admin.from("comments").select("id").eq("id", cComment?.id).maybeSingle();
-    check("Deleting an account deletes that person's comments", Boolean(cComment) && gone === null);
+    await deletePerson(d);
+    const { data: gone } = await admin.from("comments").select("id").eq("id", dComment?.id).maybeSingle();
+    check("Deleting an account deletes that person's comments", Boolean(dComment) && gone === null);
   }
 
   console.log("\nProfile photos");
-  const photo = () => new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
-  const photos = (client) => client.storage.from("avatars");
   const aPath = `${a.id}/${randomUUID()}.jpg`;
   {
-    const { error } = await photos(a.client).upload(aPath, photo(), { contentType: "image/jpeg" });
+    const { error } = await photos(a.client).upload(aPath, tinyPhoto(), { contentType: "image/jpeg" });
     check("People can upload a photo to their own folder", !error, error?.message);
   }
   {
-    const { error } = await photos(b.client).upload(`${a.id}/${randomUUID()}.jpg`, photo(), {
+    const { error } = await photos(b.client).upload(`${a.id}/${randomUUID()}.jpg`, tinyPhoto(), {
       contentType: "image/jpeg",
     });
     check("Nobody can upload into someone else's folder", Boolean(error));
   }
+  check("Friends can see each other's photos", await canSeePhoto(b.client, aPath));
+  check("Strangers can't see someone's photo", !(await canSeePhoto(s.client, aPath)));
+  check("Logged-out visitors can't see photos", !(await canSeePhoto(loggedOut, aPath)));
   {
-    const { data, error } = await photos(b.client).download(aPath);
-    check("Signed-in people can see each other's photos", !error && data?.size === 4, error?.message);
-  }
-  {
-    const { data, error } = await photos(loggedOut).download(aPath);
-    check("Logged-out visitors can't see photos", Boolean(error) || !data);
-  }
-  {
-    const { error } = await photos(loggedOut).upload(`${a.id}/${randomUUID()}.jpg`, photo(), {
+    const { error } = await photos(loggedOut).upload(`${a.id}/${randomUUID()}.jpg`, tinyPhoto(), {
       contentType: "image/jpeg",
     });
     check("Logged-out visitors can't upload photos", Boolean(error));
@@ -454,6 +737,14 @@ async function run() {
     check("People can delete their own photo", !error && (data ?? []).length === 0, error?.message);
   }
 
+  await whoCanSeeWhat();
+  await signUpCodes(a);
+  if (IS_LIVE) {
+    console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
+  } else {
+    await ownerSwitch(settings);
+  }
+
   console.log("\nA live reveal (takes about 20 seconds)");
   const soon = new Date(Math.ceil((serverNow() + 15_000) / 1000) * 1000);
   const { data: live, error: liveError } = await a.client
@@ -463,37 +754,236 @@ async function run() {
     .single();
   check("A pick due to be revealed in 15 seconds is saved", !liveError && Boolean(live), liveError?.message);
   if (live) {
-    check("Before its reveal time, others can't see it", !(await canSee(b.client, live.id)));
+    check("Before its reveal time, friends can't see it", !(await canSee(b.client, live.id)));
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, soon.getTime() + 3000 - serverNow())));
-    check("Once its reveal time passes, others can see it", await canSee(b.client, live.id));
+    check("Once its reveal time passes, friends can see it", await canSee(b.client, live.id));
+    check("...but strangers still can't", !(await canSee(s.client, live.id)));
     await a.client.from("picks").update({ caption: "Too late" }).eq("id", live.id);
     check("...and it's locked for the owner", (await actualPick(live.id))?.caption === "Live reveal test");
   }
 }
 
-async function cleanUp() {
-  for (const id of createdUserIds) {
-    // Photos aren't removed with the account, so delete them first.
-    const { data: files } = await admin.storage.from("avatars").list(id);
-    if (files?.length) {
-      await admin.storage.from("avatars").remove(files.map((file) => `${id}/${file.name}`));
-    }
+// The heart of it: one person ("Sam") with picks, a photo and a comment, and
+// eight people who are connected to them in different ways (or not at all).
+async function whoCanSeeWhat() {
+  console.log("\nWho can see what");
+  const sam = await createTestPerson("Sam");
+  const friend = await createTestPerson("Friend");
+  const groupMate = await createTestPerson("GroupMate");
+  const stranger = await createTestPerson("Stranger");
+  const friendOfFriend = await createTestPerson("FriendOfFriend");
+  const otherGroup = await createTestPerson("OtherGroup");
+  const exFriend = await createTestPerson("ExFriend");
+  const exGroupMate = await createTestPerson("ExGroupMate");
+
+  // Sam's things: this week's revealed pick, an older one, next week's
+  // (not revealed yet), a photo, and a comment.
+  const { data: picks, error: picksError } = await admin
+    .from("picks")
+    .insert([
+      { ...testPick(new Date(serverNow() - DAY)), user_id: sam.id },
+      { ...testPick(new Date(serverNow() - 8 * DAY)), user_id: sam.id },
+    ])
+    .select("id, reveal_at");
+  if (picksError) throw new Error(`Couldn't add Sam's picks: ${picksError.message}`);
+  const [thisWeek, older] = picks.sort((x, y) => Date.parse(y.reveal_at) - Date.parse(x.reveal_at));
+  const { data: upcoming } = await sam.client
+    .from("picks")
+    .insert(testPick(new Date(serverNow() + 6 * DAY)))
+    .select("id")
+    .single();
+  const photoPath = `${sam.id}/${randomUUID()}.jpg`;
+  await photos(sam.client).upload(photoPath, tinyPhoto(), { contentType: "image/jpeg" });
+  await sam.client.from("profiles").update({ avatar_url: photoPath }).eq("id", sam.id);
+  const { data: comment } = await sam.client
+    .from("comments")
+    .insert({ pick_id: thisWeek.id, body: "My song this week" })
+    .select("id")
+    .single();
+  if (!upcoming || !comment) throw new Error("Couldn't set up Sam's things.");
+
+  // The connections.
+  await addFriend(friend, sam.code);
+  const { data: samsGroup } = await sam.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Sam` });
+  const samsGroupCode = (await groupRow(samsGroup)).invite_code;
+  await joinGroup(groupMate, samsGroupCode);
+  await addFriend(friendOfFriend, friend.code);
+  const { data: otherGroupId } = await groupMate.client.rpc("create_group", {
+    p_name: `${TEST_GROUP_PREFIX} ${runId} Other`,
+  });
+  await joinGroup(otherGroup, (await groupRow(otherGroupId)).invite_code);
+  await addFriend(exFriend, sam.code);
+  const { error: unfriendError } = await exFriend.client.rpc("remove_friend", { p_friend_id: sam.id });
+  await joinGroup(exGroupMate, samsGroupCode);
+  const { error: leaveError } = await exGroupMate.client.rpc("leave_group", { p_group_id: samsGroup });
+  check("Unfriending ends the friendship on both sides", !unfriendError && !(await areFriends(sam.id, exFriend.id)));
+  check("Leaving a group takes you out of it", !leaveError && !(await isMember(samsGroup, exGroupMate.id)));
+
+  const columns = ["Profile", "Photo", "This week's song", "Older songs", "Next week's song", "Comments"];
+  const everything = [true, true, true, true, true, true];
+  const revealedOnly = [true, true, true, true, false, true];
+  const nothing = [false, false, false, false, false, false];
+  const viewers = [
+    ["Sam themself", sam, everything],
+    ["Sam's friend", friend, revealedOnly],
+    ["Someone in a group with Sam", groupMate, revealedOnly],
+    ["A stranger", stranger, nothing],
+    ["A friend of Sam's friend", friendOfFriend, nothing],
+    ["Someone in another group with Sam's group-mate", otherGroup, nothing],
+    ["Someone who unfriended Sam", exFriend, nothing],
+    ["Someone who left Sam's group", exGroupMate, nothing],
+  ];
+
+  const table = [];
+  for (const [label, viewer, expected] of viewers) {
+    const actual = [
+      await canSeeProfile(viewer.client, sam.id),
+      await canSeePhoto(viewer.client, photoPath),
+      await canSee(viewer.client, thisWeek.id),
+      await canSee(viewer.client, older.id),
+      await canSee(viewer.client, upcoming.id),
+      await canSeeComment(viewer.client, comment.id),
+    ];
+    const wrong = columns.filter((_, index) => actual[index] !== expected[index]);
+    check(`${label}: sees exactly what they should`, wrong.length === 0, wrong.length ? `wrong: ${wrong.join(", ")}` : "");
+    table.push([label, actual]);
   }
+  check(
+    "It works both ways: Sam sees their friend and group-mate, not the others",
+    (await canSeeProfile(sam.client, friend.id)) &&
+      (await canSeeProfile(sam.client, groupMate.id)) &&
+      !(await canSeeProfile(sam.client, stranger.id)) &&
+      !(await canSeeProfile(sam.client, friendOfFriend.id)) &&
+      !(await canSeeProfile(sam.client, otherGroup.id)),
+  );
+
+  // A table to show Lewis.
+  const firstWidth = Math.max(...table.map(([label]) => label.length)) + 2;
+  console.log("\n  What each person could see of Sam's things (yes = could see it):\n");
+  console.log(`  ${"".padEnd(firstWidth)}${columns.map((column) => column.padEnd(column.length + 2)).join("")}`);
+  for (const [label, actual] of table) {
+    console.log(
+      `  ${label.padEnd(firstWidth)}${actual
+        .map((seen, index) => (seen ? "yes" : "no").padEnd(columns[index].length + 2))
+        .join("")}`,
+    );
+  }
+}
+
+// Sign-up: the app's server connects each new account using the code it
+// signed up with.
+async function signUpCodes(inviter) {
+  console.log("\nSign-up codes");
+  const { error: notAllowed } = await inviter.client.rpc("connect_new_account", {
+    p_user_id: inviter.id,
+    p_code: inviter.code,
+  });
+  check("Signed-in people can't use the sign-up connector themselves", Boolean(notAllowed));
+
+  const viaFriend = await createTestPerson("SignupFriend");
+  {
+    const { data, error } = await admin.rpc("connect_new_account", {
+      p_user_id: viaFriend.id,
+      p_code: inviter.code.toLowerCase(),
+    });
+    check(
+      "Signing up with someone's personal code makes you their friend",
+      !error && data?.[0]?.kind === "person" && data[0].target_id === inviter.id &&
+        (await areFriends(viaFriend.id, inviter.id)),
+      error?.message,
+    );
+  }
+
+  const { data: groupId } = await inviter.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Signup` });
+  const viaGroup = await createTestPerson("SignupGroup");
+  {
+    const { data, error } = await admin.rpc("connect_new_account", {
+      p_user_id: viaGroup.id,
+      p_code: (await groupRow(groupId)).invite_code,
+    });
+    check(
+      "Signing up with a group's code puts you in the group",
+      !error && data?.[0]?.kind === "group" && data[0].target_id === groupId && (await isMember(groupId, viaGroup.id)),
+      error?.message,
+    );
+    check("...and not anyone's friend", (await friendsOf(viaGroup.id)).length === 0);
+  }
+
+  const wrongCode = await createTestPerson("SignupWrong");
+  {
+    const { data, error } = await admin.rpc("connect_new_account", {
+      p_user_id: wrongCode.id,
+      p_code: "ZZZZZZZZ",
+    });
+    const { data: groups } = await admin.from("group_members").select("group_id").eq("user_id", wrongCode.id);
+    check(
+      "A wrong sign-up code connects you to nobody",
+      !error && data?.length === 0 && (await friendsOf(wrongCode.id)).length === 0 && groups?.length === 0,
+      error?.message,
+    );
+  }
+}
+
+// The owner switch, on the test database only. The real setting is put back
+// afterwards (and again at the very end, if a check stops the run early).
+async function ownerSwitch(settings) {
+  console.log("\nThe owner switch");
+  settingsToRestore = { owner_id: settings.owner_id, auto_friend_owner: settings.auto_friend_owner };
+  try {
+    const owner = await createTestPerson("Owner");
+    const someone = await createTestPerson("Someone");
+    await admin.from("app_settings").update({ owner_id: owner.id, auto_friend_owner: true }).eq("id", true);
+    ownerId = null; // count the owner's friendships in this section
+
+    const newcomer = await createTestPerson("Newcomer");
+    check(
+      "With the switch on, a new account becomes the owner's friend",
+      await areFriends(newcomer.id, owner.id),
+    );
+    check("...and nobody else's", (await friendsOf(newcomer.id)).length === 1 && !(await areFriends(newcomer.id, someone.id)));
+    check("...so they can see each other", await canSeeProfile(newcomer.client, owner.id));
+
+    await admin.from("app_settings").update({ auto_friend_owner: false }).eq("id", true);
+    const later = await createTestPerson("Later");
+    check("With the switch off, a new account isn't made anyone's friend", (await friendsOf(later.id)).length === 0);
+
+    {
+      const { data, error } = await later.client.from("app_settings").select("*");
+      check("Signed-in people can't read the settings", Boolean(error) || data.length === 0);
+    }
+    {
+      await later.client.from("app_settings").update({ auto_friend_owner: true, owner_id: later.id }).eq("id", true);
+      const { data } = await admin.from("app_settings").select("owner_id, auto_friend_owner").single();
+      check("Signed-in people can't change the settings", data?.owner_id === owner.id && data.auto_friend_owner === false);
+    }
+  } finally {
+    await restoreSettings();
+  }
+}
+
+async function restoreSettings() {
+  if (!settingsToRestore) return;
+  const { error } = await admin.from("app_settings").update(settingsToRestore).eq("id", true);
+  if (error) console.log(`Couldn't put the app settings back: ${error.message}`);
+  else settingsToRestore = null;
+}
+
+async function cleanUp() {
+  await restoreSettings();
+  for (const id of createdUserIds) await removePhotos(id);
   for (const id of createdUserIds) {
     const { error } = await admin.auth.admin.deleteUser(id);
     if (error) console.log(`Couldn't delete test account ${id}: ${error.message}`);
   }
   if (createdUserIds.length === 0) return;
-  const { count: profilesLeft } = await admin
-    .from("profiles")
+  const count = async (table, column) =>
+    (await admin.from(table).select("*", { count: "exact", head: true }).in(column, createdUserIds)).count;
+  const { count: groupsLeft } = await admin
+    .from("groups")
     .select("*", { count: "exact", head: true })
-    .in("id", createdUserIds);
-  const { count: picksLeft } = await admin
-    .from("picks")
-    .select("*", { count: "exact", head: true })
-    .in("user_id", createdUserIds);
+    .like("name", `${TEST_GROUP_PREFIX}%`);
   console.log(
-    `\nTidied up: test accounts deleted (profiles left: ${profilesLeft ?? "?"}, picks left: ${picksLeft ?? "?"}).`,
+    `\nTidied up: test accounts deleted (profiles left: ${await count("profiles", "id")}, picks left: ${await count("picks", "user_id")}, friendships left: ${await count("friendships", "user_id")}, test groups left: ${groupsLeft}).`,
   );
 }
 

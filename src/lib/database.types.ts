@@ -1,14 +1,33 @@
 // Generated from the database by the Supabase CLI. Do not edit by hand.
 // Regenerate after each migration (see the database-migrations notes).
 
-
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
   
   "public": {
           Tables: {
-            "comments": {
+            "app_settings": {
+                  Row: {
+                    "auto_friend_owner": boolean,"id": boolean,"owner_id": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auto_friend_owner"?: boolean,"id"?: boolean,"owner_id"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "auto_friend_owner"?: boolean,"id"?: boolean,"owner_id"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "app_settings_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"comments": {
                   Row: {
                     "body": string,"created_at": string,"id": string,"pick_id": string,"user_id": string
                   }
@@ -30,6 +49,98 @@ isOneToOne: false
       foreignKeyName: "comments_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"friendships": {
+                  Row: {
+                    "created_at": string,"friend_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"friend_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"friend_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "friendships_friend_id_fkey"
+      columns: ["friend_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friendships_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"group_members": {
+                  Row: {
+                    "group_id": string,"joined_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "group_id": string,"joined_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "group_id"?: string,"joined_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "group_members_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "group_members_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"groups": {
+                  Row: {
+                    "colour": string,"created_at": string,"created_by": string | null,"id": string,"invite_code": string,"name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "colour": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invite_code": string,"name": string
+                  }
+                  Update: {
+                    "colour"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invite_code"?: string,"name"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "groups_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"personal_codes": {
+                  Row: {
+                    "code": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "personal_codes_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
       referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
@@ -74,7 +185,44 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            [_ in never]: never
+            "add_friend":
+{ Args: { "p_code": string }; Returns: {
+              "status": string,"target_id": string,"target_name": string
+            }[]
+                           },
+"check_code":
+{ Args: { "p_code": string }; Returns: {
+              "kind": string,"member_count": number,"status": string,"target_id": string,"target_name": string
+            }[]
+                           },
+"connect_new_account":
+{ Args: { "p_code": string,"p_user_id": string }; Returns: {
+              "kind": string,"target_id": string,"target_name": string
+            }[]
+                           },
+"create_group":
+{ Args: { "p_name": string }; Returns: string
+                           },
+"join_group":
+{ Args: { "p_code": string }; Returns: {
+              "status": string,"target_id": string,"target_name": string
+            }[]
+                           },
+"leave_group":
+{ Args: { "p_group_id": string }; Returns: undefined
+                           },
+"new_group_code":
+{ Args: { "p_group_id": string }; Returns: string
+                           },
+"new_personal_code":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"remove_friend":
+{ Args: { "p_friend_id": string }; Returns: undefined
+                           },
+"remove_group_member":
+{ Args: { "p_group_id": string,"p_member_id": string }; Returns: undefined
+                           }
           }
           Enums: {
             [_ in never]: never
