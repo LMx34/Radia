@@ -27,7 +27,9 @@ export function Avatar({
         width={pixels}
         height={pixels}
         unoptimized // already small, and private: served only to signed-in people
-        loading={size === "lg" ? "eager" : undefined} // big ones sit at the top of a page
+        // Photos are tiny, usually near the top of the page, and often shown
+        // twice (your own in the corner and on the page), so load them straight away.
+        loading="eager"
         className={`shrink-0 rounded-full bg-grape object-cover ${className}`}
       />
     );
