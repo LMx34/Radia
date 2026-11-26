@@ -1,0 +1,68 @@
+// Checks the date maths behind the weekly reveal (src/lib/weekly-time.ts):
+// normal weeks, the exact moment of a reveal, New Year, and daylight saving.
+// Run it with: npm run test:time
+
+const { weeklyTimesAround, describeTime } = await import(
+  new URL("../src/lib/weekly-time.ts", import.meta.url).href
+);
+
+let failures = 0;
+function expect(label, actual, wanted) {
+  const ok = actual === wanted;
+  if (!ok) failures += 1;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${label}${ok ? "" : `\n        got    ${actual}\n        wanted ${wanted}`}`);
+}
+const iso = (ms) => new Date(ms).toISOString();
+const t = (s) => Date.parse(s);
+
+const brisbane = { day: "Sunday", time: "13:00", timeZone: "Australia/Brisbane" };
+const cases = [
+  ["Thursday afternoon", "2026-11-26T05:31:00.000Z", brisbane, "2026-11-22T03:00:00.000Z", "2026-11-29T03:00:00.000Z"],
+  ["Exactly at a reveal", "2026-11-29T03:00:00.000Z", brisbane, "2026-11-29T03:00:00.000Z", "2026-12-06T03:00:00.000Z"],
+  ["1 ms before a reveal", "2026-11-29T02:59:59.999Z", brisbane, "2026-11-22T03:00:00.000Z", "2026-11-29T03:00:00.000Z"],
+  ["Saturday 23:59 Brisbane", "2026-11-28T13:59:00.000Z", brisbane, "2026-11-22T03:00:00.000Z", "2026-11-29T03:00:00.000Z"],
+  ["Sunday 01:00 Brisbane (still Saturday in UTC)", "2026-11-28T15:00:00.000Z", brisbane, "2026-11-22T03:00:00.000Z", "2026-11-29T03:00:00.000Z"],
+  ["Sunday 15:00 Brisbane (after the reveal)", "2026-11-29T05:00:00.000Z", brisbane, "2026-11-29T03:00:00.000Z", "2026-12-06T03:00:00.000Z"],
+  ["New Year's Day 2027", "2026-12-31T20:00:00.000Z", brisbane, "2026-12-27T03:00:00.000Z", "2027-01-03T03:00:00.000Z"],
+  ["Sydney, daylight saving starts", "2026-10-01T00:00:00.000Z", { ...brisbane, timeZone: "Australia/Sydney" }, "2026-09-27T03:00:00.000Z", "2026-10-04T02:00:00.000Z"],
+  ["Sydney, daylight saving ends", "2027-04-01T00:00:00.000Z", { ...brisbane, timeZone: "Australia/Sydney" }, "2027-03-28T02:00:00.000Z", "2027-04-04T03:00:00.000Z"],
+  ["London, summer time ends", "2026-10-20T00:00:00.000Z", { ...brisbane, timeZone: "Europe/London" }, "2026-10-18T12:00:00.000Z", "2026-10-25T13:00:00.000Z"],
+  ["New York, Friday 18:30", "2026-11-26T12:00:00.000Z", { day: "Friday", time: "18:30", timeZone: "America/New_York" }, "2026-11-20T23:30:00.000Z", "2026-11-27T23:30:00.000Z"],
+];
+for (const [label, now, schedule, previous, next] of cases) {
+  const result = weeklyTimesAround(t(now), schedule);
+  expect(`${label}: previous`, iso(result.previous), previous);
+  expect(`${label}: next`, iso(result.next), next);
+}
+
+// 20,000 random moments over two years in Brisbane: previous <= now < next,
+// exactly a week apart, and always a Sunday at 13:00 local time.
+const sundayOnePm = new Intl.DateTimeFormat("en-GB", { timeZone: "Australia/Brisbane", weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+let bad = 0;
+const start = t("2026-01-01T00:00:00Z");
+for (let i = 0; i < 20000; i += 1) {
+  const now = start + Math.floor(Math.random() * 2 * 365 * 24 * 3600 * 1000);
+  const { previous, next } = weeklyTimesAround(now, brisbane);
+  const ok =
+    previous <= now && now < next && next - previous === 7 * 24 * 3600 * 1000 &&
+    sundayOnePm.format(previous) === "Sunday 13:00" && sundayOnePm.format(next) === "Sunday 13:00";
+  if (!ok) { bad += 1; if (bad <= 3) console.log("  bad case:", iso(now), iso(previous), iso(next)); }
+}
+expect("20,000 random moments are all correct", bad, 0);
+
+let threw = false;
+try { weeklyTimesAround(Date.now(), { day: "Sunnday", time: "13:00", timeZone: "Australia/Brisbane" }); } catch { threw = true; }
+expect("A misspelt day is rejected", threw, true);
+threw = false;
+try { weeklyTimesAround(Date.now(), { day: "Sunday", time: "1pm", timeZone: "Australia/Brisbane" }); } catch { threw = true; }
+expect("A badly written time is rejected", threw, true);
+threw = false;
+try { weeklyTimesAround(Date.now(), { day: "Sunday", time: "13:00", timeZone: "Australia/Brisbaine" }); } catch { threw = true; }
+expect("A misspelt time zone is rejected", threw, true);
+
+expect("Describing a reveal", describeTime(t("2026-11-29T03:00:00Z"), "Australia/Brisbane"), "Sunday 29 November, 1pm");
+expect("Describing a time with minutes", describeTime(t("2026-11-26T05:45:00Z"), "Australia/Brisbane"), "Thursday 26 November, 3:45pm");
+expect("Describing midday", describeTime(t("2026-11-29T02:00:00Z"), "Australia/Brisbane"), "Sunday 29 November, 12pm");
+
+console.log(failures === 0 ? "\nAll date checks passed." : `\n${failures} date check(s) failed.`);
+process.exitCode = failures ? 1 : 0;

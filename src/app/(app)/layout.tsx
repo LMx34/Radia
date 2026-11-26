@@ -1,0 +1,38 @@
+import { Suspense, type ReactNode } from "react";
+import Link from "next/link";
+import { Avatar } from "@/components/avatar";
+import { BottomNav } from "@/components/bottom-nav";
+import { getCurrentUser } from "@/lib/auth";
+
+// The frame around every logged-in page: the name at the top, your avatar in
+// the top-right corner, and the bar along the bottom.
+export default function AppLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
+      <header className="flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-1">
+        <Link href="/" className="font-script text-3xl leading-normal text-lilac">
+          Radia
+        </Link>
+        <Suspense fallback={<span className="size-10 rounded-full bg-grape/60" />}>
+          <HeaderAvatar />
+        </Suspense>
+      </header>
+      <main className="flex-1 px-4 pt-2 pb-28">{children}</main>
+      <BottomNav />
+    </div>
+  );
+}
+
+async function HeaderAvatar() {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  return (
+    <Link
+      href="/profile"
+      aria-label="Your profile"
+      className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
+    >
+      <Avatar name={user.displayName} />
+    </Link>
+  );
+}

@@ -1,5 +1,6 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 
 // A Supabase client for Server Components and Server Actions, acting as the
@@ -7,6 +8,9 @@ import { cookies } from "next/headers";
 // cookie, so pages must call it inside <Suspense>.
 // Make a new client for every request; never share one between requests.
 export async function createClient() {
+  // Checking a login compares its expiry with the clock, so keep everything
+  // personal out of pages Next.js builds ahead of time (including prefetches).
+  await io();
   const cookieStore = await cookies();
 
   return createServerClient(

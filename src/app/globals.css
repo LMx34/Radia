@@ -9,6 +9,7 @@
   --color-lilac-soft: #e9ddff; /* labels and soft text */
   --color-mist: #b3a1d6; /* secondary text */
   --color-signal: #ff3347; /* countdown red */
+  --color-ink: #2a1450; /* dark lettering on light surfaces, like the stereo */
 }
 
 /* Fonts come from next/font in layout.tsx. font-script is for the "Radia" name. */
