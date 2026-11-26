@@ -3,18 +3,25 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { removeFriend } from "@/app/(app)/people/actions";
 import { logOut } from "@/app/auth-actions";
 import { Avatar } from "@/components/avatar";
 import { Card } from "@/components/card";
+import { GroupTags } from "@/components/group-tag";
+import { ConfirmButton } from "@/components/people-forms";
 import { getCurrentUser } from "@/lib/auth";
+import type { GroupSummary } from "@/lib/groups";
 import { isUuid } from "@/lib/ids";
 import { describeMonthOf, getRevealTimes } from "@/lib/reveal";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Profile" };
 
-// Anyone's profile: their name and a grid of their revealed picks, newest
-// first. Your own profile also has Settings and Log out.
+// A profile: the person's name, the groups you share, and a grid of their
+// revealed picks, newest first. Your own profile also has Settings and Log
+// out; a friend's has "Remove friend". The database only shows profiles of
+// people you're connected to (friends, or in a group with you), so anyone
+// else's is "not found".
 export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
   return (
     <Suspense fallback={<ProfileSkeleton />}>
@@ -32,25 +39,41 @@ async function Profile({ id }: { id: string }) {
 
   const { now } = await getRevealTimes();
   const supabase = await createClient();
-  const [{ data: profile }, { data: picks, error }] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, display_name, avatar_url, created_at")
-      .eq("id", id)
-      .maybeSingle(),
-    // Revealed picks only (even on your own profile; your upcoming pick is on Home).
-    supabase
-      .from("picks")
-      .select("id, track_name, artist_name, album_art_url")
-      .eq("user_id", id)
-      .lte("reveal_at", new Date(now).toISOString())
-      .order("reveal_at", { ascending: false }),
-  ]);
+  const isYou = id === user.id;
+  const [{ data: profile }, { data: picks, error }, { data: friendship }, { data: memberships }] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, display_name, avatar_url, created_at")
+        .eq("id", id)
+        .maybeSingle(),
+      // Revealed picks only (even on your own profile; your upcoming pick is on Home).
+      supabase
+        .from("picks")
+        .select("id, track_name, artist_name, album_art_url")
+        .eq("user_id", id)
+        .lte("reveal_at", new Date(now).toISOString())
+        .order("reveal_at", { ascending: false }),
+      supabase
+        .from("friendships")
+        .select("friend_id")
+        .eq("user_id", user.id)
+        .eq("friend_id", id)
+        .maybeSingle(),
+      // Their groups that you can see: exactly the groups you share.
+      isYou
+        ? Promise.resolve({ data: [] })
+        : supabase.from("group_members").select("group:groups(id, name, colour)").eq("user_id", id),
+    ]);
   if (!profile) notFound();
   if (error) console.error("Loading a profile's picks failed:", error.code, error.message);
 
-  const isYou = profile.id === user.id;
   const count = picks?.length ?? 0;
+  const isFriend = Boolean(friendship);
+  const sharedGroups: GroupSummary[] = (memberships ?? [])
+    .flatMap(({ group }) => (group ? [group] : []))
+    .sort((one, other) => one.name.localeCompare(other.name, "en-GB"));
+  const groupNames = sharedGroups.map((group) => group.name).join(" and ");
 
   return (
     <>
@@ -68,6 +91,31 @@ async function Profile({ id }: { id: string }) {
           Joined {describeMonthOf(Date.parse(profile.created_at))} ·{" "}
           {count === 1 ? "1 pick" : `${count} picks`}
         </p>
+        {(isFriend || sharedGroups.length > 0) && (
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            {isFriend && (
+              <span className="rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
+                Friends
+              </span>
+            )}
+            <GroupTags groups={sharedGroups} />
+          </div>
+        )}
+        {isFriend && (
+          <div className="mt-4">
+            <ConfirmButton
+              action={removeFriend}
+              fields={{ friendId: profile.id }}
+              question={
+                sharedGroups.length > 0
+                  ? `Remove ${profile.display_name} as a friend? You’ll still see each other’s songs through ${groupNames}.`
+                  : `Remove ${profile.display_name} as a friend? You’ll stop seeing each other’s songs.`
+              }
+            >
+              Remove friend
+            </ConfirmButton>
+          </div>
+        )}
         {isYou && (
           <div className="mt-5 flex w-full gap-3">
             <Link
@@ -101,7 +149,7 @@ async function Profile({ id }: { id: string }) {
         </Card>
       ) : (
         <ul className="grid grid-cols-3 gap-1.5">
-          {picks?.map((pick) => (
+          {picks?.map((pick, index) => (
             <li key={pick.id}>
               <Link
                 href={`/posts/${pick.id}`}
@@ -114,6 +162,9 @@ async function Profile({ id }: { id: string }) {
                     width={256}
                     height={256}
                     sizes="(max-width: 448px) 33vw, 140px"
+                    // The first two rows are on screen straight away (and often
+                    // the biggest thing there), so don't wait to load them.
+                    loading={index < 6 ? "eager" : "lazy"}
                     className="aspect-square w-full object-cover"
                   />
                 ) : (

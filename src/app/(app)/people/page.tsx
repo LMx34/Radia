@@ -1,118 +1,183 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { newPersonalCode } from "@/app/(app)/people/actions";
 import { Avatar } from "@/components/avatar";
-import { Card } from "@/components/card";
+import { CodeCard } from "@/components/code-card";
+import { GroupDot } from "@/components/group-tag";
+import { ConfirmButton, PeopleActions } from "@/components/people-forms";
 import { getCurrentUser } from "@/lib/auth";
-import { getRevealTimes } from "@/lib/reveal";
+import { codePath } from "@/lib/codes";
+import { getSiteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "People" };
 
-// Everyone in Radia. Tap someone to see their profile and past picks.
+// Your people: your code (so friends can add you), buttons to add a friend
+// or join or create a group, then your groups and your friends. You see
+// these people's songs and they see yours; nobody else does.
 export default function PeoplePage() {
   return (
     <>
       <h1 className="text-2xl font-semibold">People</h1>
+      <p className="mt-1 mb-5 text-sm text-balance text-mist">
+        Your friends and groups. You see each other’s songs, and nobody else does.
+      </p>
       <Suspense fallback={<PeopleSkeleton />}>
-        <PeopleList />
+        <People />
       </Suspense>
     </>
   );
 }
 
-async function PeopleList() {
+async function People() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  // Count only revealed picks, so nobody's upcoming pick is given away.
-  const { now } = await getRevealTimes();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("id, display_name, avatar_url, picks(count)")
-    .lte("picks.reveal_at", new Date(now).toISOString())
-    .order("display_name");
-
-  if (error) {
-    console.error("Loading People failed:", error.code, error.message);
-    return (
-      <Card>
-        <p className="text-rose-300">We couldn’t load everyone. Please refresh the page.</p>
-      </Card>
-    );
+  const [origin, codeResult, friendsResult, groupsResult] = await Promise.all([
+    getSiteOrigin(),
+    supabase.from("personal_codes").select("code").eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("friendships")
+      .select("friend:profiles!friendships_friend_id_fkey(id, display_name, avatar_url)")
+      .eq("user_id", user.id),
+    supabase.from("groups").select("id, name, colour, group_members(count)").order("name"),
+  ]);
+  for (const { error } of [codeResult, friendsResult, groupsResult]) {
+    if (error) console.error("Loading People failed:", error.code, error.message);
   }
 
-  const people = data.map((person) => ({
-    id: person.id,
-    name: person.display_name,
-    photo: person.avatar_url,
-    picks: person.picks[0]?.count ?? 0,
-    isYou: person.id === user.id,
+  const code = codeResult.data?.code;
+  const friends = (friendsResult.data ?? [])
+    .flatMap((row) => (row.friend ? [row.friend] : []))
+    .sort((one, other) => one.display_name.localeCompare(other.display_name, "en-GB"));
+  const groups = (groupsResult.data ?? []).map((group) => ({
+    id: group.id,
+    name: group.name,
+    colour: group.colour,
+    members: group.group_members[0]?.count ?? 0,
   }));
 
   return (
-    <>
-      <p className="mt-1 mb-5 text-sm text-mist">
-        {people.length === 1 ? "1 person" : `${people.length} people`} in Radia
-      </p>
-      <ul className="flex flex-col gap-2">
-        {people.map((person) => (
-          <li key={person.id}>
-            <Link
-              href={`/people/${person.id}`}
-              className="flex items-center gap-3 rounded-2xl border border-lilac/15 bg-plum/70 p-3 transition hover:border-lilac/40 hover:bg-plum"
-            >
-              <Avatar name={person.name} photo={person.photo} />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2">
-                  <span className="truncate font-semibold">{person.name}</span>
-                  {person.isYou && (
-                    <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
-                      You
+    <div className="flex flex-col gap-6">
+      {code && (
+        <CodeCard
+          title="Your code"
+          code={code}
+          link={origin + codePath("person", code)}
+          hint="Friends scan it, or type the code, to add you."
+          share={{
+            title: "Add me on Radia",
+            text: "Add me on Radia: we each pick one song, revealed every Sunday.",
+          }}
+        >
+          <ConfirmButton
+            action={newPersonalCode}
+            question="Get a new code? Your current code and QR code will stop working. Friends you already have stay friends."
+          >
+            New code
+          </ConfirmButton>
+        </CodeCard>
+      )}
+
+      <PeopleActions />
+
+      <section>
+        <SectionHeading count={groups.length}>Your groups</SectionHeading>
+        {groups.length === 0 ? (
+          <Note>No groups yet. Create one, or join one with its code.</Note>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {groups.map((group) => (
+              <li key={group.id}>
+                <Link href={`/groups/${group.id}`} className={ROW_CLASS}>
+                  <span className="grid size-10 shrink-0 place-items-center rounded-full bg-grape">
+                    <GroupDot colour={group.colour} className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold">{group.name}</span>
+                    <span className="block text-sm text-mist">
+                      {group.members === 1 ? "1 member" : `${group.members} members`}
                     </span>
-                  )}
-                </span>
-                <span className="block text-sm text-mist">
-                  {person.picks === 1 ? "1 pick" : `${person.picks} picks`}
-                </span>
-              </span>
-              <svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                className="size-5 shrink-0 text-mist"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </>
+                  </span>
+                  <Chevron />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <SectionHeading count={friends.length}>Your friends</SectionHeading>
+        {friends.length === 0 ? (
+          <Note>No friends yet. Share your code, or add a friend with theirs.</Note>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {friends.map((friend) => (
+              <li key={friend.id}>
+                <Link href={`/people/${friend.id}`} className={ROW_CLASS}>
+                  <Avatar name={friend.display_name} photo={friend.avatar_url} />
+                  <span className="min-w-0 flex-1 truncate font-semibold">{friend.display_name}</span>
+                  <Chevron />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+const ROW_CLASS =
+  "flex items-center gap-3 rounded-2xl border border-lilac/15 bg-plum/70 p-3 transition hover:border-lilac/40 hover:bg-plum";
+
+function SectionHeading({ count, children }: { count: number; children: ReactNode }) {
+  return (
+    <h2 className="mb-3 text-sm font-semibold tracking-wider text-mist uppercase">
+      {children} <span className="font-normal text-mist/70">({count})</span>
+    </h2>
+  );
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <p className="rounded-2xl border border-dashed border-lilac/20 p-4 text-sm text-mist">{children}</p>;
+}
+
+function Chevron() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="size-5 shrink-0 text-mist"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9 6l6 6-6 6" />
+    </svg>
   );
 }
 
 function PeopleSkeleton() {
   return (
-    <div className="mt-11 flex flex-col gap-2 motion-safe:animate-pulse">
-      <p className="sr-only">Loading everyone…</p>
-      {[0, 1, 2].map((key) => (
-        <div
-          key={key}
-          aria-hidden="true"
-          className="flex items-center gap-3 rounded-2xl border border-lilac/10 bg-plum/50 p-3"
-        >
+    <div className="flex flex-col gap-6 motion-safe:animate-pulse">
+      <p className="sr-only">Loading your people…</p>
+      <div aria-hidden="true" className="h-48 rounded-3xl bg-plum/50" />
+      <div aria-hidden="true" className="grid grid-cols-3 gap-2">
+        {[0, 1, 2].map((key) => (
+          <div key={key} className="h-20 rounded-2xl bg-plum/50" />
+        ))}
+      </div>
+      {[0, 1].map((key) => (
+        <div key={key} aria-hidden="true" className="flex items-center gap-3 rounded-2xl bg-plum/50 p-3">
           <div className="size-10 rounded-full bg-grape/60" />
-          <div className="space-y-2">
-            <div className="h-4 w-32 rounded-full bg-grape/60" />
-            <div className="h-3 w-16 rounded-full bg-grape/40" />
-          </div>
+          <div className="h-4 w-32 rounded-full bg-grape/60" />
         </div>
       ))}
     </div>

@@ -1,0 +1,167 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { leaveGroup, newGroupCode, removeGroupMember } from "@/app/(app)/people/actions";
+import { Avatar } from "@/components/avatar";
+import { CodeCard } from "@/components/code-card";
+import { GroupDot } from "@/components/group-tag";
+import { ConfirmButton } from "@/components/people-forms";
+import { getCurrentUser } from "@/lib/auth";
+import { codePath } from "@/lib/codes";
+import { isUuid } from "@/lib/ids";
+import { getSiteOrigin } from "@/lib/site";
+import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Group" };
+
+// One of your groups: its invite code and QR code, and who's in it. The
+// creator can replace the code and remove people; anyone can leave. Only
+// members can open this page (the database hides groups from everyone else).
+export default function GroupPage({ params }: PageProps<"/groups/[id]">) {
+  return (
+    <Suspense fallback={<GroupSkeleton />}>
+      {params.then(({ id }) => (
+        <Group id={id} />
+      ))}
+    </Suspense>
+  );
+}
+
+async function Group({ id }: { id: string }) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (!isUuid(id)) notFound();
+
+  const supabase = await createClient();
+  const [origin, { data: group, error }] = await Promise.all([
+    getSiteOrigin(),
+    supabase
+      .from("groups")
+      .select(
+        "id, name, colour, invite_code, created_by, group_members(joined_at, member:profiles(id, display_name, avatar_url))",
+      )
+      .eq("id", id)
+      .maybeSingle(),
+  ]);
+  if (error) console.error("Loading a group failed:", error.code, error.message);
+  if (!group) notFound();
+
+  const members = group.group_members
+    .flatMap(({ joined_at, member }) => (member ? [{ ...member, joinedAt: joined_at }] : []))
+    .sort((one, other) => Date.parse(one.joinedAt) - Date.parse(other.joinedAt));
+  const isCreator = group.created_by === user.id;
+  const creator = members.find((member) => member.id === group.created_by);
+  const lastOneIn = members.length === 1;
+
+  return (
+    <>
+      <Link href="/people" className="text-sm font-semibold text-lilac hover:underline">
+        ← People
+      </Link>
+      <header className="mt-3 mb-5">
+        <h1 className="flex items-center gap-3 text-2xl font-semibold">
+          <GroupDot colour={group.colour} className="size-4" />
+          <span className="min-w-0 break-words">{group.name}</span>
+        </h1>
+        <p className="mt-1 text-sm text-mist">
+          {members.length === 1 ? "1 member" : `${members.length} members`}
+          {isCreator ? " · You created this group" : creator ? ` · Created by ${creator.display_name}` : ""}
+        </p>
+      </header>
+
+      <CodeCard
+        title="Invite code"
+        code={group.invite_code}
+        link={origin + codePath("group", group.invite_code)}
+        hint="Anyone with this code can join, so only share it with people you want in."
+        share={{
+          title: `Join ${group.name} on Radia`,
+          text: `Join ${group.name} on Radia: we each pick one song, revealed every Sunday.`,
+        }}
+      >
+        {isCreator && (
+          <ConfirmButton
+            action={newGroupCode}
+            fields={{ groupId: group.id }}
+            question="Make a new code? The current code and QR code will stop working. Everyone already in the group stays in it."
+          >
+            New code
+          </ConfirmButton>
+        )}
+      </CodeCard>
+
+      <section className="mt-6">
+        <h2 className="mb-3 text-sm font-semibold tracking-wider text-mist uppercase">Members</h2>
+        <ul className="flex flex-col gap-2">
+          {members.map((member) => {
+            const isYou = member.id === user.id;
+            return (
+              <li
+                key={member.id}
+                className="flex items-center gap-2 rounded-2xl border border-lilac/15 bg-plum/70 p-3"
+              >
+                <Link
+                  href={`/people/${member.id}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 hover:text-lilac-soft"
+                >
+                  <Avatar name={member.display_name} photo={member.avatar_url} />
+                  <span className="min-w-0 truncate font-semibold">{member.display_name}</span>
+                  {isYou && (
+                    <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
+                      You
+                    </span>
+                  )}
+                  {member.id === group.created_by && (
+                    <span className="shrink-0 text-xs text-mist">Creator</span>
+                  )}
+                </Link>
+                {isCreator && !isYou && (
+                  <ConfirmButton
+                    action={removeGroupMember}
+                    fields={{ groupId: group.id, memberId: member.id }}
+                    question={`Remove ${member.display_name} from ${group.name}?`}
+                    variant="small"
+                  >
+                    Remove
+                  </ConfirmButton>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <div className="mt-8">
+        <ConfirmButton
+          action={leaveGroup}
+          fields={{ groupId: group.id }}
+          question={
+            lastOneIn
+              ? `Leave ${group.name}? You’re the last one in it, so the group will be deleted.`
+              : `Leave ${group.name}? You’ll stop seeing the songs of anyone you only know through this group.`
+          }
+          variant="danger"
+        >
+          Leave group
+        </ConfirmButton>
+      </div>
+    </>
+  );
+}
+
+function GroupSkeleton() {
+  return (
+    <div className="flex flex-col gap-5 motion-safe:animate-pulse">
+      <p className="sr-only">Loading the group…</p>
+      <div aria-hidden="true" className="h-8 w-48 rounded-full bg-grape/50" />
+      <div aria-hidden="true" className="h-48 rounded-3xl bg-plum/50" />
+      {[0, 1, 2].map((key) => (
+        <div key={key} aria-hidden="true" className="flex items-center gap-3 rounded-2xl bg-plum/50 p-3">
+          <div className="size-10 rounded-full bg-grape/60" />
+          <div className="h-4 w-32 rounded-full bg-grape/60" />
+        </div>
+      ))}
+    </div>
+  );
+}
