@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { logIn, type AuthFormState } from "@/app/auth-actions";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
+import { PasswordField } from "@/components/password-field";
 
 const initialState: AuthFormState = {};
 
@@ -19,13 +20,7 @@ export function LoginForm() {
         required
         defaultValue={state.values?.email}
       />
-      <Field
-        label="Password"
-        name="password"
-        type="password"
-        autoComplete="current-password"
-        required
-      />
+      <PasswordField label="Password" name="password" autoComplete="current-password" required />
       <FormError message={state.error} />
       <SubmitButton pending={pending}>Log in</SubmitButton>
     </form>

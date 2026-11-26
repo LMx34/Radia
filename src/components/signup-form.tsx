@@ -7,6 +7,7 @@ import {
   MIN_PASSWORD_LENGTH,
 } from "@/lib/auth-rules";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
+import { PasswordField } from "@/components/password-field";
 
 const initialState: AuthFormState = {};
 
@@ -33,10 +34,9 @@ export function SignupForm() {
         required
         defaultValue={values.email}
       />
-      <Field
+      <PasswordField
         label="Password"
         name="password"
-        type="password"
         autoComplete="new-password"
         minLength={MIN_PASSWORD_LENGTH}
         required

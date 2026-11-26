@@ -1,10 +1,14 @@
 import type { ComponentProps, ReactNode } from "react";
 
-type FieldProps = ComponentProps<"input"> & {
+export type FieldProps = ComponentProps<"input"> & {
   label: string;
   name: string;
   hint?: string;
 };
+
+// The look shared by every text box.
+export const INPUT_CLASS =
+  "w-full rounded-2xl border border-lilac/25 bg-grape/60 px-4 py-3 text-base text-white outline-none transition placeholder:text-mist/70 focus:border-lilac focus:ring-2 focus:ring-lilac/40";
 
 // A labelled text box, with an optional hint underneath.
 export function Field({ label, hint, name, id, ...inputProps }: FieldProps) {
@@ -20,15 +24,20 @@ export function Field({ label, hint, name, id, ...inputProps }: FieldProps) {
         id={inputId}
         name={name}
         aria-describedby={hintId}
-        className="rounded-2xl border border-lilac/25 bg-grape/60 px-4 py-3 text-base text-white outline-none transition placeholder:text-mist/70 focus:border-lilac focus:ring-2 focus:ring-lilac/40"
+        className={INPUT_CLASS}
         {...inputProps}
       />
-      {hint && (
-        <p id={hintId} className="text-xs text-mist">
-          {hint}
-        </p>
-      )}
+      <FieldHint id={hintId} hint={hint} />
     </div>
+  );
+}
+
+export function FieldHint({ id, hint }: { id?: string; hint?: ReactNode }) {
+  if (!hint) return null;
+  return (
+    <p id={id} className="text-xs text-mist">
+      {hint}
+    </p>
   );
 }
 
