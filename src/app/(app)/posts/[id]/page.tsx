@@ -9,6 +9,7 @@ import { REVEAL_SCHEDULE } from "@/config";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/ids";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
+import { getSharedGroupsByPerson } from "@/lib/shared-groups";
 import { createClient } from "@/lib/supabase/server";
 import { describeAgo } from "@/lib/weekly-time";
 
@@ -35,7 +36,7 @@ async function Post({ id }: { id: string }) {
 
   const { now } = await getRevealTimes();
   const supabase = await createClient();
-  const [{ data: row }, { data: comments, error: commentsError }] = await Promise.all([
+  const [{ data: row }, { data: comments, error: commentsError }, sharedGroups] = await Promise.all([
     supabase
       .from("picks")
       .select(
@@ -48,6 +49,7 @@ async function Post({ id }: { id: string }) {
       .select("id, user_id, body, created_at, author:profiles(display_name, avatar_url)")
       .eq("pick_id", id)
       .order("created_at", { ascending: true }),
+    getSharedGroupsByPerson(),
   ]);
   if (!row) notFound();
   if (commentsError) console.error("Loading comments failed:", commentsError.code, commentsError.message);
@@ -79,6 +81,7 @@ async function Post({ id }: { id: string }) {
           authorName,
           authorPhoto: row.author?.avatar_url ?? null,
           isYou: isYourPick,
+          groups: sharedGroups.get(row.user_id),
           trackName: row.track_name,
           artistName: row.artist_name,
           albumName: row.album_name,

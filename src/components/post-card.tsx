@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
+import { GroupTags } from "@/components/group-tag";
+import type { GroupSummary } from "@/lib/groups";
 
 export type Post = {
   id: string;
@@ -8,6 +10,8 @@ export type Post = {
   authorName: string;
   authorPhoto: string | null;
   isYou: boolean;
+  // The groups you share with the person who picked it, shown as coloured tags.
+  groups?: GroupSummary[];
   trackName: string;
   artistName: string;
   albumName: string;
@@ -18,9 +22,10 @@ export type Post = {
   commentCount?: number;
 };
 
-// One post on the Feed: who picked it, the album cover, the song, the
-// caption and a button to play it on Spotify.
+// One post on the Feed: who picked it (and the groups you share with them),
+// the album cover, the song, the caption and a button to play it on Spotify.
 export function PostCard({ post, first = false }: { post: Post; first?: boolean }) {
+  const groups = post.isYou ? [] : (post.groups ?? []);
   return (
     <article
       aria-label={`${post.authorName}’s pick`}
@@ -29,15 +34,24 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
       <header className="px-4 py-3">
         <Link
           href={`/people/${post.authorId}`}
-          className="flex w-fit max-w-full items-center gap-3 rounded-full pr-2 hover:text-lilac-soft"
+          className="flex w-fit max-w-full items-center gap-3 rounded-2xl pr-2 hover:text-lilac-soft"
         >
-          <Avatar name={post.authorName} photo={post.authorPhoto} size="sm" />
-          <p className="min-w-0 truncate font-semibold">{post.authorName}</p>
-          {post.isYou && (
-            <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
-              You
+          <Avatar name={post.authorName} photo={post.authorPhoto} size={groups.length ? "md" : "sm"} />
+          <span className="min-w-0">
+            <span className="flex items-center gap-2">
+              <span className="min-w-0 truncate font-semibold">{post.authorName}</span>
+              {post.isYou && (
+                <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
+                  You
+                </span>
+              )}
             </span>
-          )}
+            {groups.length > 0 && (
+              <span className="mt-1 block">
+                <GroupTags groups={groups} />
+              </span>
+            )}
+          </span>
         </Link>
       </header>
 

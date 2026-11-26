@@ -7,13 +7,15 @@ import { PostCard, type Post } from "@/components/post-card";
 import { RefreshAt } from "@/components/refresh-at";
 import { getCurrentUser } from "@/lib/auth";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
+import { getSharedGroupsByPerson } from "@/lib/shared-groups";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Feed" };
 
-// The Feed: everyone's picks from the latest reveal. They stay here until the
-// next reveal replaces them. (The database itself hides picks that haven't
-// been revealed yet.)
+// The Feed: the latest reveal's picks from everyone you're friends with or
+// share a group with, each person once, tagged with the groups you share.
+// They stay here until the next reveal replaces them. (The database itself
+// hides picks that aren't revealed yet, and everyone else's.)
 export default function FeedPage() {
   return (
     <Suspense fallback={<FeedSkeleton />}>
@@ -28,13 +30,16 @@ async function Feed() {
 
   const { now, previous, next } = await getRevealTimes();
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("picks")
-    .select(
-      "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, caption, author:profiles(display_name, avatar_url), comments(count)",
-    )
-    .eq("reveal_at", new Date(previous).toISOString())
-    .order("created_at", { ascending: true }); // in the order people first picked
+  const [{ data, error }, sharedGroups] = await Promise.all([
+    supabase
+      .from("picks")
+      .select(
+        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, caption, author:profiles(display_name, avatar_url), comments(count)",
+      )
+      .eq("reveal_at", new Date(previous).toISOString())
+      .order("created_at", { ascending: true }), // in the order people first picked
+    getSharedGroupsByPerson(),
+  ]);
 
   if (error) {
     console.error("Loading the Feed failed:", error.code, error.message);
@@ -51,6 +56,7 @@ async function Feed() {
     authorName: row.author?.display_name ?? "Someone",
     authorPhoto: row.author?.avatar_url ?? null,
     isYou: row.user_id === user.id,
+    groups: sharedGroups.get(row.user_id),
     trackName: row.track_name,
     artistName: row.artist_name,
     albumName: row.album_name,
@@ -61,7 +67,8 @@ async function Feed() {
   }));
 
   if (posts.length === 0) {
-    // Has anything ever been revealed? If not, the first reveal is still to come.
+    // Have any of your people's picks ever been revealed? If not, the first
+    // reveal is still to come (for you).
     const { count } = await supabase
       .from("picks")
       .select("id", { count: "exact", head: true })
@@ -109,8 +116,8 @@ function EmptyFeed({ firstReveal, nextReveal }: { firstReveal: boolean; nextReve
         </p>
         <p className="mt-2 text-mist">
           {firstReveal
-            ? `Everyone’s songs appear here together at the first reveal: ${nextReveal}.`
-            : `Nobody picked a song for the last reveal. The next one is ${nextReveal}.`}
+            ? `Your friends’ and groups’ songs appear here together at the next reveal: ${nextReveal}.`
+            : `None of your friends or groups picked a song for the last reveal. The next one is ${nextReveal}.`}
         </p>
         <Link
           href="/pick"
