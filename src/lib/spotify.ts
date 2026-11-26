@@ -1,0 +1,130 @@
+import "server-only";
+
+// Talks to the Spotify Web API from the server, using the app's own keys
+// (the "Client Credentials" flow). The client secret never reaches the browser.
+
+const TOKEN_URL = "https://accounts.spotify.com/api/token";
+const SEARCH_URL = "https://api.spotify.com/v1/search";
+
+// With no Spotify user logged in, Spotify needs to know which country's
+// catalogue to search.
+const MARKET = "AU";
+
+// Spotify allows at most 10 results per search request (2026 rules).
+const SEARCH_LIMIT = 10;
+
+export type SpotifyTrack = {
+  id: string;
+  name: string;
+  artists: string;
+  albumName: string;
+  albumArtUrl: string | null;
+  spotifyUrl: string;
+};
+
+type SpotifyTrackResponse = {
+  id: string;
+  name: string;
+  artists: { name: string }[];
+  album: { name: string; images: { url: string }[] };
+  external_urls: { spotify: string };
+};
+
+export class SpotifyError extends Error {
+  status?: number;
+  details?: unknown;
+
+  constructor(message: string, status?: number, details?: unknown) {
+    super(message);
+    this.name = "SpotifyError";
+    this.status = status;
+    this.details = details;
+  }
+}
+
+let cachedToken: { value: string; expiresAt: number } | null = null;
+
+// A Spotify token lasts about an hour, so reuse it until just before it expires.
+async function getAccessToken(): Promise<string> {
+  if (cachedToken && Date.now() < cachedToken.expiresAt) {
+    return cachedToken.value;
+  }
+
+  const clientId = process.env.SPOTIFY_CLIENT_ID;
+  const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
+    throw new SpotifyError(
+      "SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET is missing from .env.local",
+    );
+  }
+
+  const response = await fetch(TOKEN_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ grant_type: "client_credentials" }),
+  });
+  if (!response.ok) {
+    throw new SpotifyError(
+      "Spotify didn't accept the app's keys",
+      response.status,
+      await readBody(response),
+    );
+  }
+
+  const data = (await response.json()) as {
+    access_token: string;
+    expires_in: number;
+  };
+  cachedToken = {
+    value: data.access_token,
+    expiresAt: Date.now() + (data.expires_in - 60) * 1000,
+  };
+  return cachedToken.value;
+}
+
+export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
+  const params = new URLSearchParams({
+    q: query,
+    type: "track",
+    market: MARKET,
+    limit: String(SEARCH_LIMIT),
+  });
+
+  const response = await fetch(`${SEARCH_URL}?${params}`, {
+    headers: { Authorization: `Bearer ${await getAccessToken()}` },
+  });
+  if (!response.ok) {
+    throw new SpotifyError(
+      "Spotify search failed",
+      response.status,
+      await readBody(response),
+    );
+  }
+
+  const data = (await response.json()) as {
+    tracks?: { items?: (SpotifyTrackResponse | null)[] };
+  };
+  return (data.tracks?.items ?? [])
+    .filter((track) => track !== null)
+    .map((track) => ({
+      id: track.id,
+      name: track.name,
+      artists: track.artists.map((artist) => artist.name).join(", "),
+      albumName: track.album.name,
+      // Spotify lists album images largest first.
+      albumArtUrl: track.album.images[0]?.url ?? null,
+      spotifyUrl: track.external_urls.spotify,
+    }));
+}
+
+async function readBody(response: Response): Promise<unknown> {
+  const text = await response.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
