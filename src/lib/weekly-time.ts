@@ -55,6 +55,19 @@ export function describeTime(instant: number, timeZone: string): string {
   return `${part("weekday")} ${part("day")} ${part("month")}, ${clock}`;
 }
 
+// How long ago something happened, for comments: "just now", "5m", "2h",
+// "3d", then the date ("12 Nov") once it's a week or more.
+export function describeAgo(then: number, now: number, timeZone: string): string {
+  const minutes = Math.floor(Math.max(0, now - then) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone }).format(then);
+}
+
 // A month and year for people, e.g. "November 2026".
 export function describeMonth(instant: number, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone }).format(

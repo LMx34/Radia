@@ -6,3 +6,6 @@ export const MAX_CAPTION_LENGTH = 150;
 
 // Searching starts once this many letters have been typed.
 export const MIN_SEARCH_LENGTH = 2;
+
+// Longest comment allowed. The database refuses anything longer too.
+export const MAX_COMMENT_LENGTH = 500;

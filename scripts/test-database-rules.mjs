@@ -306,6 +306,80 @@ async function run() {
     check("After the reveal, even the owner can't remove it", Boolean(await actualPick(revealed.id)));
   }
 
+  console.log("\nComments");
+  {
+    const { error } = await b.client.from("comments").insert({ pick_id: pickId, body: "Too early!" });
+    check("Nobody can comment on a pick before its reveal", Boolean(error));
+  }
+  const { data: bComment, error: bCommentError } = await b.client
+    .from("comments")
+    .insert({ pick_id: revealed.id, body: "Great pick!" })
+    .select()
+    .single();
+  check("People can comment on a revealed pick", !bCommentError && Boolean(bComment), bCommentError?.message);
+  if (!bComment) throw new Error("Can't carry on without a comment.");
+  {
+    const { data, error } = await a.client.from("comments").select("body").eq("pick_id", revealed.id);
+    check(
+      "Everyone signed in can read comments on revealed picks",
+      !error && data.length === 1 && data[0].body === "Great pick!",
+      error?.message,
+    );
+  }
+  {
+    const { data, error } = await loggedOut.from("comments").select("id");
+    check("Logged-out visitors can't read comments", Boolean(error) || data.length === 0);
+  }
+  {
+    const { error } = await b.client
+      .from("comments")
+      .insert({ pick_id: revealed.id, user_id: a.id, body: "Pretending to be A" });
+    check("Nobody can comment in someone else's name", Boolean(error));
+  }
+  {
+    const { error } = await b.client.from("comments").insert({ pick_id: revealed.id, body: "x".repeat(501) });
+    check("Comments over 500 characters are refused", error?.code === "23514", error?.code ?? "it was saved");
+  }
+  {
+    const { error } = await b.client.from("comments").insert({ pick_id: revealed.id, body: " \n\t " });
+    check("Blank comments are refused", error?.code === "23514", error?.code ?? "it was saved");
+  }
+  {
+    await b.client.from("comments").update({ body: "Edited" }).eq("id", bComment.id);
+    const { data: row } = await admin.from("comments").select("body").eq("id", bComment.id).single();
+    check("Comments can't be edited", row?.body === "Great pick!", row?.body);
+  }
+  const c = await createTestPerson("C");
+  {
+    await c.client.from("comments").delete().eq("id", bComment.id);
+    const { data: still } = await admin.from("comments").select("id").eq("id", bComment.id).maybeSingle();
+    check("Nobody else can delete someone's comment", Boolean(still));
+  }
+  {
+    const { data, error } = await b.client.from("comments").delete().eq("id", bComment.id).select();
+    check("People can delete their own comments", !error && data.length === 1, error?.message);
+  }
+  {
+    const { data: cComment } = await c.client
+      .from("comments")
+      .insert({ pick_id: revealed.id, body: "Not very nice" })
+      .select()
+      .single();
+    const { data, error } = await a.client.from("comments").delete().eq("id", cComment?.id).select();
+    check("The person whose pick it is can remove comments on it", !error && data?.length === 1, error?.message);
+  }
+  {
+    const { data: cComment } = await c.client
+      .from("comments")
+      .insert({ pick_id: revealed.id, body: "Goodbye" })
+      .select()
+      .single();
+    await admin.auth.admin.deleteUser(c.id);
+    createdUserIds.splice(createdUserIds.indexOf(c.id), 1);
+    const { data: gone } = await admin.from("comments").select("id").eq("id", cComment?.id).maybeSingle();
+    check("Deleting an account deletes that person's comments", Boolean(cComment) && gone === null);
+  }
+
   console.log("\nA live reveal (takes about 20 seconds)");
   const soon = new Date(Math.ceil((serverNow() + 15_000) / 1000) * 1000);
   const { data: live, error: liveError } = await a.client

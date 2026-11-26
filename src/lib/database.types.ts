@@ -8,7 +8,33 @@ export type Database = {
   
   "public": {
           Tables: {
-            "picks": {
+            "comments": {
+                  Row: {
+                    "body": string,"created_at": string,"id": string,"pick_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"created_at"?: string,"id"?: string,"pick_id": string,"user_id"?: string
+                  }
+                  Update: {
+                    "body"?: string,"created_at"?: string,"id"?: string,"pick_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "comments_pick_id_fkey"
+      columns: ["pick_id"]
+isOneToOne: false
+      referencedRelation: "picks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "comments_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"picks": {
                   Row: {
                     "album_art_url": string | null,"album_name": string,"artist_name": string,"caption": string | null,"created_at": string,"id": string,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at": string,"user_id": string
                   }

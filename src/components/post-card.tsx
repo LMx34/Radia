@@ -13,6 +13,8 @@ export type Post = {
   albumArtUrl: string | null;
   spotifyUrl: string;
   caption: string | null;
+  // On the Feed: how many comments, shown as a link to the post's page.
+  commentCount?: number;
 };
 
 // One post on the Feed: who picked it, the album cover, the song, the
@@ -56,6 +58,30 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
         <h2 className="text-lg leading-snug font-semibold">{post.trackName}</h2>
         <p className="text-mist">{post.artistName}</p>
         {post.caption && <p className="mt-3 break-words text-lilac-soft">“{post.caption}”</p>}
+        {post.commentCount !== undefined && (
+          <Link
+            href={`/posts/${post.id}#comments`}
+            className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-mist hover:text-lilac-soft"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className="size-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z" />
+            </svg>
+            {post.commentCount === 0
+              ? "Be the first to comment"
+              : post.commentCount === 1
+                ? "1 comment"
+                : `${post.commentCount} comments`}
+          </Link>
+        )}
         <a
           href={post.spotifyUrl}
           target="_blank"

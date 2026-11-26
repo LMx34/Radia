@@ -2,7 +2,7 @@
 // normal weeks, the exact moment of a reveal, New Year, and daylight saving.
 // Run it with: npm run test:time
 
-const { weeklyTimesAround, describeTime } = await import(
+const { weeklyTimesAround, describeTime, describeAgo } = await import(
   new URL("../src/lib/weekly-time.ts", import.meta.url).href
 );
 
@@ -63,6 +63,14 @@ expect("A misspelt time zone is rejected", threw, true);
 expect("Describing a reveal", describeTime(t("2026-11-29T03:00:00Z"), "Australia/Brisbane"), "Sunday 29 November, 1pm");
 expect("Describing a time with minutes", describeTime(t("2026-11-26T05:45:00Z"), "Australia/Brisbane"), "Thursday 26 November, 3:45pm");
 expect("Describing midday", describeTime(t("2026-11-29T02:00:00Z"), "Australia/Brisbane"), "Sunday 29 November, 12pm");
+
+const now = t("2026-11-29T05:00:00Z");
+const ago = (ms) => describeAgo(now - ms, now, "Australia/Brisbane");
+expect("Comment time: seconds ago", ago(20_000), "just now");
+expect("Comment time: minutes ago", ago(5 * 60_000), "5m");
+expect("Comment time: hours ago", ago(3 * 3_600_000), "3h");
+expect("Comment time: days ago", ago(2 * 86_400_000), "2d");
+expect("Comment time: over a week ago", ago(10 * 86_400_000), "19 Nov");
 
 console.log(failures === 0 ? "\nAll date checks passed." : `\n${failures} date check(s) failed.`);
 process.exitCode = failures ? 1 : 0;

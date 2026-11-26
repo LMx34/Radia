@@ -2,16 +2,20 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { Avatar } from "@/components/avatar";
+import { CommentForm, DeleteCommentButton } from "@/components/comment-controls";
 import { PostCard } from "@/components/post-card";
+import { REVEAL_SCHEDULE } from "@/config";
 import { getCurrentUser } from "@/lib/auth";
 import { isUuid } from "@/lib/ids";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
 import { createClient } from "@/lib/supabase/server";
+import { describeAgo } from "@/lib/weekly-time";
 
 export const metadata: Metadata = { title: "Post" };
 
-// One pick on its own page (opened from a profile). The database only lets
-// people see someone else's pick once it has been revealed.
+// One pick on its own page, with its comments. The database only lets
+// people see someone else's pick (and its comments) once it's revealed.
 export default function PostPage({ params }: PageProps<"/posts/[id]">) {
   return (
     <Suspense
@@ -31,18 +35,28 @@ async function Post({ id }: { id: string }) {
 
   const { now } = await getRevealTimes();
   const supabase = await createClient();
-  const { data: row } = await supabase
-    .from("picks")
-    .select(
-      "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, spotify_url, caption, author:profiles(display_name)",
-    )
-    .eq("id", id)
-    .maybeSingle();
+  const [{ data: row }, { data: comments, error: commentsError }] = await Promise.all([
+    supabase
+      .from("picks")
+      .select(
+        "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, spotify_url, caption, author:profiles(display_name)",
+      )
+      .eq("id", id)
+      .maybeSingle(),
+    supabase
+      .from("comments")
+      .select("id, user_id, body, created_at, author:profiles(display_name)")
+      .eq("pick_id", id)
+      .order("created_at", { ascending: true }),
+  ]);
   if (!row) notFound();
+  if (commentsError) console.error("Loading comments failed:", commentsError.code, commentsError.message);
 
   const authorName = row.author?.display_name ?? "Someone";
   const revealAt = Date.parse(row.reveal_at);
   const revealed = revealAt <= now;
+  const isYourPick = row.user_id === user.id;
+  const count = comments?.length ?? 0;
 
   return (
     <>
@@ -50,7 +64,7 @@ async function Post({ id }: { id: string }) {
         href={`/people/${row.user_id}`}
         className="text-sm font-semibold text-lilac hover:underline"
       >
-        ← {row.user_id === user.id ? "Your profile" : `${authorName}’s profile`}
+        ← {isYourPick ? "Your profile" : `${authorName}’s profile`}
       </Link>
       <p className="mt-2 mb-4 text-sm text-balance text-mist">
         {revealed
@@ -63,7 +77,7 @@ async function Post({ id }: { id: string }) {
           id: row.id,
           authorId: row.user_id,
           authorName,
-          isYou: row.user_id === user.id,
+          isYou: isYourPick,
           trackName: row.track_name,
           artistName: row.artist_name,
           albumName: row.album_name,
@@ -72,6 +86,66 @@ async function Post({ id }: { id: string }) {
           caption: row.caption,
         }}
       />
+
+      <section id="comments" className="mt-6 scroll-mt-4">
+        <h2 className="text-sm font-semibold tracking-wider text-mist uppercase">
+          Comments{count > 0 ? ` (${count})` : ""}
+        </h2>
+        {!revealed ? (
+          <p className="mt-3 text-sm text-mist">Comments open once it’s revealed.</p>
+        ) : (
+          <>
+            {count === 0 ? (
+              <p className="mt-3 text-sm text-mist">No comments yet. Start the conversation!</p>
+            ) : (
+              <ul className="mt-3 flex flex-col gap-4">
+                {comments?.map((comment) => {
+                  const name = comment.author?.display_name ?? "Someone";
+                  const postedAt = Date.parse(comment.created_at);
+                  return (
+                    <li key={comment.id} className="flex gap-3">
+                      <Link
+                        href={`/people/${comment.user_id}`}
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        className="shrink-0"
+                      >
+                        <Avatar name={name} size="sm" />
+                      </Link>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm">
+                          <Link
+                            href={`/people/${comment.user_id}`}
+                            className="font-semibold hover:text-lilac-soft"
+                          >
+                            {name}
+                          </Link>
+                          <span className="text-mist">
+                            {" · "}
+                            <time
+                              dateTime={new Date(postedAt).toISOString()}
+                              title={describeRevealTime(postedAt)}
+                            >
+                              {describeAgo(postedAt, now, REVEAL_SCHEDULE.timeZone)}
+                            </time>
+                          </span>
+                        </p>
+                        <p className="mt-0.5 break-words whitespace-pre-line text-lilac-soft">
+                          {comment.body}
+                        </p>
+                      </div>
+                      {(comment.user_id === user.id || isYourPick) && (
+                        <DeleteCommentButton commentId={comment.id} />
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <CommentForm pickId={row.id} />
+          </>
+        )}
+      </section>
     </>
   );
 }
