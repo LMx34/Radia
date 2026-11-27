@@ -29,7 +29,11 @@ const TEST_FLOWS = [
   "back-check",
   "friends-flow",
   "preview-flow",
+  "reveal-check",
 ];
+// Not in the list: reveal-moment-check, which watches the countdown reach
+// zero and needs the dev server in its one-minute test mode
+// (DEV_REVEAL_EVERY_MINUTES=1 npm run dev). Run it by name.
 // These only create temporary accounts (deleted afterwards) and don't
 // depend on the test database's settings.
 const LIVE_FLOWS = ["home-check", "password-check", "back-check", "live-invite-check"];

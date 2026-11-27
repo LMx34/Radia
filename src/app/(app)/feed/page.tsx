@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
 import { PostCard, type Post } from "@/components/post-card";
 import { RefreshAt } from "@/components/refresh-at";
+import { RevealSequence } from "@/components/reveal-sequence";
 import { getCurrentUser } from "@/lib/auth";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
 import { getSharedGroupsByPerson } from "@/lib/shared-groups";
@@ -15,16 +16,17 @@ export const metadata: Metadata = { title: "Feed" };
 // The Feed: the latest reveal's picks from everyone you're friends with or
 // share a group with, each person once, tagged with the groups you share.
 // They stay here until the next reveal replaces them. (The database itself
-// hides picks that aren't revealed yet, and everyone else's.)
-export default function FeedPage() {
+// hides picks that aren't revealed yet, and everyone else's.) Opened from
+// "See the reveal" (/feed?reveal=1), the posts unveil one at a time.
+export default function FeedPage({ searchParams }: PageProps<"/feed">) {
   return (
     <Suspense fallback={<FeedSkeleton />}>
-      <Feed />
+      <Feed play={searchParams.then(({ reveal }) => reveal === "1")} />
     </Suspense>
   );
 }
 
-async function Feed() {
+async function Feed({ play }: { play: Promise<boolean> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
@@ -92,11 +94,11 @@ async function Feed() {
           {posts.length === 1 ? "1 pick" : `${posts.length} picks`}
         </p>
       </header>
-      <div className="flex flex-col gap-6">
+      <RevealSequence revealAt={previous} play={await play}>
         {posts.map((post, index) => (
           <PostCard key={post.id} post={post} first={index === 0} />
         ))}
-      </div>
+      </RevealSequence>
       <p className="mt-8 text-center text-sm text-balance text-mist">
         You’re all caught up. Next reveal: {describeRevealTime(next)}.{" "}
         <Link href="/pick" className="font-semibold text-lilac hover:underline">
