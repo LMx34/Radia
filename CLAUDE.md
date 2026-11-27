@@ -77,6 +77,23 @@ You only see the songs, profiles and past picks of people you're connected to: y
 - The password fields on the login and sign-up screens have an eye icon that shows or hides the password.
 - Users must be logged in to see any page except login and sign-up. The `/add/CODE` and `/join/CODE` links send logged-out visitors to sign-up, with the code filled in.
 
+## Notifications (Stage 6)
+
+Push notifications on phones and computers, from Lewis's request on 27 November 2026.
+
+- Each person turns notifications on for each device in Settings. Each kind has its own on/off switch, and all are on by default.
+- The four kinds:
+  1. **Sunday reminder**, 3 hours before the reveal (10am Brisbane time), only to people who haven't picked a song yet: "Don’t forget to submit your song of the week before 1pm today :)"
+  2. **The reveal**, to everyone, at the reveal time: "They’re out! Come and see what songs your friends have been loving this week"
+  3. **Friend request**: "Sam sent you a friend request"
+  4. **Request accepted**: "Sam accepted your friend request"
+- Tapping a notification opens the right page: the song picker, the Feed's reveal, People, or the friend's profile.
+- On iPhone, notifications only work after Radia has been added to the Home Screen and opened from there (iOS 16.4 or later). Settings explains this.
+- The weekly notifications are timed from the reveal setting in `src/config.ts`, so they move with it.
+  - A timer in the database (Supabase Cron) asks the app every 15 minutes whether anything is due.
+  - Vercel's free timers can run up to an hour late, so they aren't used.
+- No new accounts or services are needed. A script generates the notification keys and keeps them in each Supabase project's Vault, never in the code.
+
 ## Pages (phone-first)
 
 Design for a phone screen about 390px wide first. It should still look fine on desktop.
@@ -109,6 +126,10 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - Buttons to create a group, join a group with a code, and add a friend with a code.
    - Tapping a person opens their profile.
 6. **Profile** (yours, or that of someone you're connected to). Shows the avatar (their photo, or a letter initial if they haven't added one), the display name, and a grid of past revealed picks, newest first. Your own profile has a link to settings and log out. A friend's profile has an option to unfriend them. A group-mate's profile has an "Add friend" button, which sends a friend request.
+7. **Settings.** Your photo, your name, notifications and log out. The notifications section has:
+   - a button to turn them on (or off) for this device;
+   - a switch for each kind;
+   - a test button.
 
 ### Bottom navigation bar
 
@@ -139,6 +160,10 @@ Put the user's avatar in the top-right corner. It opens their profile.
   - `group_members`: `group_id`, `user_id`, `joined_at`;
   - one settings record holding the owner account and the auto-friend switch.
 - Friend requests (Stage 5): `friend_requests`: `from_id`, `to_id`, `created_at`. There's at most one per pair. A request is removed once it's accepted, declined or cancelled, or once the two people become friends some other way.
+- Notifications (Stage 6):
+  - `push_subscriptions`: one row per device that has notifications turned on (`endpoint`, `user_id`, `p256dh`, `auth`);
+  - `notification_settings`: one row per user, with a switch for each kind;
+  - `sent_notifications`: a record of the weekly notifications already sent (`kind`, `reveal_at`), so each one goes out only once.
 
 ## Build plan
 
@@ -184,6 +209,13 @@ To test reveals without waiting a week, add a development-only way to simulate t
 2. A search box on the People page, with an "Add friend" button on each result.
 3. An "Add friend" button on group-mates' profiles.
 4. A "Friend requests" section at the top of People, with Accept and Decline, and a dot on the planet icon when a request is waiting.
+5. Rolling out: build and test all of this on the test Supabase project first. Apply it to the live project only after Lewis has checked it. Don't delete any existing picks or accounts.
+
+### Stage 6: notifications, from Lewis's request (27 November 2026)
+1. Database: device subscriptions, notification settings, the record of weekly notifications sent, the keys in Vault, and the 15-minute timer. Test them on the test project.
+2. Settings: a notifications section with a button to turn them on for this device, a switch for each kind, a test notification, and the iPhone Home Screen hint.
+3. Friend request and request-accepted notifications.
+4. The Sunday reminder and the reveal notification.
 5. Rolling out: build and test all of this on the test Supabase project first. Apply it to the live project only after Lewis has checked it. Don't delete any existing picks or accounts.
 
 ## Out of scope for now
