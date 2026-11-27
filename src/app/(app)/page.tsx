@@ -5,20 +5,32 @@ import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
 import { Countdown, CountdownFace } from "@/components/countdown";
 import { PreviewButton } from "@/components/preview-button";
+import { RevealBanner } from "@/components/reveal-banner";
 import { Stereo } from "@/components/stereo";
 import { getCurrentUser } from "@/lib/auth";
+import { getMyUpcomingPick } from "@/lib/my-pick";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
 import { createClient } from "@/lib/supabase/server";
 
-// Home: the stereo counting down to the next reveal, and your pick for it.
+const STEREO_LABEL = "Choose your song for the next reveal";
+
+// Home: the stereo counting down to the next reveal, "The picks are in!"
+// after a reveal, and your pick for the next one.
 export default function HomePage() {
   return (
     <div className="flex flex-col gap-5">
-      <Stereo label="Choose your song for the next reveal">
-        <Suspense fallback={<CountdownFace />}>
-          <LiveCountdown />
-        </Suspense>
-      </Stereo>
+      <Suspense
+        fallback={
+          <Stereo label={STEREO_LABEL}>
+            <CountdownFace />
+          </Stereo>
+        }
+      >
+        <LiveStereo />
+      </Suspense>
+      <Suspense fallback={null}>
+        <LatestReveal />
+      </Suspense>
       <div className="flex flex-col items-center gap-3 text-center">
         <div>
           <h1 className="text-xl font-semibold text-balance">What’s your song of the week?</h1>
@@ -41,9 +53,30 @@ export default function HomePage() {
   );
 }
 
-async function LiveCountdown() {
-  const { now, next } = await getRevealTimes();
-  return <Countdown target={next} serverNow={now} />;
+// The stereo with everything moving: the countdown, the needle travelling
+// through the week, and the "on air" light once you've picked.
+async function LiveStereo() {
+  const [{ now, previous, next }, { pick }] = await Promise.all([getRevealTimes(), getMyUpcomingPick()]);
+  return (
+    <Stereo label={STEREO_LABEL} live={{ next, previous, serverNow: now, onAir: Boolean(pick) }}>
+      <Countdown target={next} previous={previous} serverNow={now} />
+    </Stereo>
+  );
+}
+
+// "The picks are in!", if the latest reveal had songs you can see (the card
+// itself works out whether this device has already watched it).
+async function LatestReveal() {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const { previous } = await getRevealTimes();
+  const supabase = await createClient();
+  const { count } = await supabase
+    .from("picks")
+    .select("id", { count: "exact", head: true })
+    .eq("reveal_at", new Date(previous).toISOString());
+  if (!count) return null;
+  return <RevealBanner revealAt={previous} count={count} when={describeRevealTime(previous)} />;
 }
 
 async function NextReveal() {
@@ -69,16 +102,9 @@ async function YourPick() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const { next } = await getRevealTimes();
-  const supabase = await createClient();
-  const { data: pick, error } = await supabase
-    .from("picks")
-    .select("track_name, artist_name, album_art_url, preview_url, caption")
-    .eq("user_id", user.id)
-    .eq("reveal_at", new Date(next).toISOString())
-    .maybeSingle();
+  const { pick, failed } = await getMyUpcomingPick();
 
-  if (error) {
+  if (failed) {
     return (
       <Card>
         <p className="text-rose-300">We couldn’t load your pick. Please refresh the page.</p>

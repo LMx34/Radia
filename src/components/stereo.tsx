@@ -1,37 +1,63 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { StereoMotion } from "@/components/stereo-motion";
+import { INK, LILAC, OVAL, StereoParts, VIEW } from "@/components/stereo-parts";
 
-// The retro stereo on the Home page, based on Lewis's sketch. The drawing is
-// one SVG. The countdown (passed in as children) sits over the oval speaker
-// window, which is also the link to the song picker.
+// The retro stereo on the Home page, based on Lewis's sketch. The still
+// drawing is one SVG; the parts that move (needle, knobs, "on air" light,
+// speaker pulse) are drawn over it by StereoParts. The countdown (passed in
+// as children) sits over the oval speaker window, which is also the link to
+// the song picker. With `live`, everything moves with the clock (see
+// StereoMotion); without it, the parts rest in place (while the page loads).
 
-// The drawing's size, and where the oval sits in it.
-const VIEW = { width: 400, height: 360 };
-const OVAL = { cx: 178, cy: 247, rx: 112, ry: 63 };
-
-const INK = "#2a1450"; // dark lettering and outlines on the light front
 const HANDLE = "#140a26";
-const LILAC = "#c7a8ff";
 
 const percent = (value: number, of: number) => `${(value / of) * 100}%`;
 
-export function Stereo({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="@container relative mx-auto aspect-[400/360] w-full max-w-[26rem]">
+// Where the oval sits, as a box over the drawing.
+export const OVAL_BOX = {
+  left: percent(OVAL.cx - OVAL.rx, VIEW.width),
+  top: percent(OVAL.cy - OVAL.ry, VIEW.height),
+  width: percent(OVAL.rx * 2, VIEW.width),
+  height: percent(OVAL.ry * 2, VIEW.height),
+};
+
+const FRAME = "@container relative mx-auto aspect-[400/360] w-full max-w-[26rem]";
+
+export function Stereo({
+  label,
+  live,
+  children,
+}: {
+  label: string;
+  live?: { next: number; previous: number; serverNow: number; onAir: boolean };
+  children: ReactNode;
+}) {
+  const content = (
+    <>
       <StereoDrawing />
       <Link
         href="/pick"
         aria-label={label}
         className="absolute rounded-[50%] transition-colors hover:bg-lilac/10 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-lilac active:bg-lilac/25"
-        style={{
-          left: percent(OVAL.cx - OVAL.rx, VIEW.width),
-          top: percent(OVAL.cy - OVAL.ry, VIEW.height),
-          width: percent(OVAL.rx * 2, VIEW.width),
-          height: percent(OVAL.ry * 2, VIEW.height),
-        }}
+        style={OVAL_BOX}
       >
         {children}
       </Link>
+    </>
+  );
+
+  if (live) {
+    return (
+      <StereoMotion {...live} className={FRAME} ovalBox={OVAL_BOX}>
+        {content}
+      </StereoMotion>
+    );
+  }
+  return (
+    <div className={FRAME}>
+      {content}
+      <StereoParts />
     </div>
   );
 }
@@ -125,7 +151,6 @@ function StereoDrawing() {
 
       {/* Speaker section: the arc, the dot and the sparkles from the sketch */}
       <path d="M58 198Q34 247 58 296" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />
-      <circle cx="86" cy="194" r="3" fill={INK} />
       {[
         [48, 186],
         [352, 186],
@@ -209,7 +234,6 @@ function TuningPanel() {
         strokeWidth="3"
         strokeDasharray="0.8 4.9"
       />
-      <line x1="212" y1="114" x2="212" y2="141" stroke="#ff3347" strokeWidth="1.6" strokeLinecap="round" />
 
       {/* Buttons: play/pause, back, forward, mode */}
       {[128, 158, 188, 218].map((x) => (
@@ -262,7 +286,6 @@ function Dial({ cx, cy }: { cx: number; cy: number }) {
         strokeDasharray="1.4 1.4"
       />
       <circle cx={cx} cy={cy} r="10" fill="url(#radia-stereo-dial)" stroke="#8a6ad0" strokeWidth="1" />
-      <line x1={cx} y1={cy - 9} x2={cx} y2={cy - 4} stroke={INK} strokeWidth="2" strokeLinecap="round" />
     </g>
   );
 }

@@ -12,6 +12,109 @@
   --color-ink: #2a1450; /* dark lettering on light surfaces, like the stereo */
 }
 
+/* Movement for the stereo and the reveal, used as Tailwind classes such as
+   motion-safe:animate-digit-in. "motion-safe:" means they're skipped for
+   anyone whose device asks for reduced motion. */
+@theme {
+  --animate-digit-in: digit-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-speaker-pulse: speaker-pulse 0.9s ease-out;
+  --animate-on-air: on-air 2.4s ease-in-out infinite;
+  --animate-stereo-shake: stereo-shake 0.45s ease-in-out infinite;
+  --animate-celebrate: celebrate 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-burst: burst 1.8s cubic-bezier(0.12, 0.7, 0.3, 1) both;
+  --animate-rise-in: rise-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-spin-slow: spin 3s linear infinite;
+
+  /* A number arriving from above, like a flip clock. */
+  @keyframes digit-in {
+    from {
+      transform: translateY(-0.3em);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+  /* A ring spreading out from the speaker and fading, once a second. */
+  @keyframes speaker-pulse {
+    from {
+      transform: scale(1);
+      opacity: 0.6;
+    }
+    to {
+      transform: scale(1.1);
+      opacity: 0;
+    }
+  }
+  /* The "on air" light gently glowing. */
+  @keyframes on-air {
+    0%,
+    100% {
+      opacity: 0.35;
+    }
+    50% {
+      opacity: 0.9;
+    }
+  }
+  /* The stereo trembling in the last ten seconds. */
+  @keyframes stereo-shake {
+    0%,
+    100% {
+      transform: translate(0, 0) rotate(0deg);
+    }
+    25% {
+      transform: translate(-1.5px, 0.5px) rotate(-0.6deg);
+    }
+    50% {
+      transform: translate(1px, -0.5px) rotate(0.4deg);
+    }
+    75% {
+      transform: translate(-0.5px, -1px) rotate(-0.3deg);
+    }
+  }
+  /* "THE PICKS ARE IN!" popping into the oval. */
+  @keyframes celebrate {
+    0% {
+      transform: scale(0.4);
+      opacity: 0;
+    }
+    60% {
+      transform: scale(1.12);
+      opacity: 1;
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+  /* A confetti piece or music note flying out (direction set per piece). */
+  @keyframes burst {
+    0% {
+      transform: translate(-50%, -50%) scale(0.4) rotate(0deg);
+      opacity: 1;
+    }
+    75% {
+      opacity: 1;
+    }
+    100% {
+      transform: translate(calc(-50% + var(--burst-x)), calc(-50% + var(--burst-y))) scale(1)
+        rotate(var(--burst-spin));
+      opacity: 0;
+    }
+  }
+  /* A card arriving: rising a little and fading in. */
+  @keyframes rise-in {
+    from {
+      transform: translateY(12px) scale(0.98);
+      opacity: 0;
+    }
+    to {
+      transform: none;
+      opacity: 1;
+    }
+  }
+}
+
 /* Fonts come from next/font in layout.tsx. font-script is for the "Radia" name. */
 @theme inline {
   --font-sans: var(--font-geist-sans);
