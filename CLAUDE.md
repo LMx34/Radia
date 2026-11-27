@@ -179,7 +179,7 @@ To test reveals without waiting a week, add a development-only way to simulate t
 3. Optional Google sign-in: skipped (Lewis decided on 27 November 2026).
 4. Animations and visual polish on the stereo countdown and the reveal moment. (Done.)
 
-### Stage 5: finding friends by name, from Lewis's feedback (27 November 2026)
+### Stage 5: finding friends by name, from Lewis's feedback (27 November 2026) (done)
 1. Database: friend requests, the name search, and current profile photos visible to everyone signed in (for search results and requests). Test them with stranger, friend and same-group accounts.
 2. A search box on the People page, with an "Add friend" button on each result.
 3. An "Add friend" button on group-mates' profiles.

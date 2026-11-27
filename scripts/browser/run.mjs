@@ -37,7 +37,7 @@ const TEST_FLOWS = [
 // (DEV_REVEAL_EVERY_MINUTES=1 npm run dev). Run it by name.
 // These only create temporary accounts (deleted afterwards) and don't
 // depend on the test database's settings.
-const LIVE_FLOWS = ["home-check", "password-check", "back-check", "live-invite-check"];
+const LIVE_FLOWS = ["home-check", "password-check", "back-check", "live-invite-check", "friend-requests-flow"];
 
 const named = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const flows = named.length ? named : LIVE ? LIVE_FLOWS : TEST_FLOWS;

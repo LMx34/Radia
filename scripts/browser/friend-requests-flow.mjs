@@ -2,7 +2,9 @@
 // search box on People, "Add friend" and "Requested", requests arriving (the
 // dot on the planet icon and the Friend requests list), Accept and Decline,
 // and the button on a group-mate's profile.
-// Run against the local dev server (TEST database) only.
+// Safe on the live site too (with ALLOW_LIVE): it only uses temporary
+// accounts with names unique to the run, which are deleted afterwards (and
+// their group goes with them).
 // Usage: node friend-requests-flow.mjs <project dir> <out dir>
 import { randomBytes } from "node:crypto";
 import { sleep, withEdge } from "./edge-kit.mjs";
@@ -19,7 +21,7 @@ function check(label, passed, detail = "") {
 const run = randomBytes(2).toString("hex");
 
 await withEdge({ projectDir, outDir }, async (kit) => {
-  if (process.env.RADIA_BASE_URL) throw new Error("Run this against the local dev server (test database) only.");
+  if (process.env.RADIA_BASE_URL && !process.env.ALLOW_LIVE) throw new Error("Run this against the live site only through run.mjs --live.");
   const main = () => kit.evaluate(`document.querySelector("main")?.innerText ?? ""`);
   const rowText = (selector) => kit.evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ""`);
   const dot = () => kit.evaluate(`document.querySelector("[data-friend-requests]")?.dataset.friendRequests ?? null`);
