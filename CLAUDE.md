@@ -43,15 +43,22 @@ Radia is a "song of the week" web app for private groups of friends. Each week, 
 
 ## Friends and groups
 
-There's no single shared pool of users. You only see people you're connected to: your friends, and the members of the groups you're in.
+You only see the songs, profiles and past picks of people you're connected to: your friends, and the members of the groups you're in. The one exception is search: anyone on Radia can find anyone else by name, but that shows only their name and profile photo.
 
 - **Visibility rule.** You can see someone's songs, profile and past picks only if you're friends with them or you share at least one group with them.
   - Enforce this in the database security rules (row-level security), not just in the pages.
   - Test it with accounts that are strangers, friends and members of the same group, and show Lewis the results.
+  - Strangers can see only your name and current profile photo, through search and friend requests.
 - **Friends.**
   - Every user has a personal code and a personal QR code.
-  - Entering someone's code or scanning their QR code makes you mutual friends straight away. There are no friend requests.
+  - Entering someone's code or scanning their QR code makes you mutual friends straight away, with no request.
   - Users can unfriend someone.
+- **Finding friends by name** (Stage 5).
+  - On the People page, anyone can search everyone on Radia by name, after typing at least 2 letters. Results show only names and profile photos.
+  - Each result has an "Add friend" button, which sends a friend request. The profiles of people you share a group with have the same button.
+  - The other person accepts or declines the request on their People page. Accepting makes you mutual friends. Declining just removes the request, and the sender isn't told. If two people ask each other, they become friends straight away.
+  - A dot on the planet icon shows when a request is waiting.
+  - Everyone can be found. There's no setting to hide from search (Lewis decided on 27 November 2026).
 - **Groups.**
   - Anyone can create a group or join one, and a person can be in several groups.
   - Each group has its own invite code and QR code. The group's creator can replace the code if it leaks.
@@ -95,18 +102,20 @@ Design for a phone screen about 390px wide first. It should still look fine on d
      - an "Open in Spotify" button.
    - Before the very first reveal, show a friendly empty state.
 5. **People** (the planet icon).
+   - Friend requests waiting for you, at the top, with Accept and Decline.
+   - A search box to find people by name and send them a friend request.
    - Your personal code and QR code.
    - Your friends and your groups. Each group shows its members, code and QR code.
    - Buttons to create a group, join a group with a code, and add a friend with a code.
    - Tapping a person opens their profile.
-6. **Profile** (yours, or that of someone you're connected to). Shows the avatar (their photo, or a letter initial if they haven't added one), the display name, and a grid of past revealed picks, newest first. Your own profile has a link to settings and log out. A friend's profile has an option to unfriend them.
+6. **Profile** (yours, or that of someone you're connected to). Shows the avatar (their photo, or a letter initial if they haven't added one), the display name, and a grid of past revealed picks, newest first. Your own profile has a link to settings and log out. A friend's profile has an option to unfriend them. A group-mate's profile has an "Add friend" button, which sends a friend request.
 
 ### Bottom navigation bar
 
 Keep the three-icon bar from Lewis's old designs:
 - music note → Feed
 - house → Home (countdown)
-- planet → People
+- planet → People, with a dot when a friend request is waiting
 
 Put the user's avatar in the top-right corner. It opens their profile.
 
@@ -129,6 +138,7 @@ Put the user's avatar in the top-right corner. It opens their profile.
   - `groups`: `id`, `name`, `colour`, `invite_code`, `created_by`, `created_at`;
   - `group_members`: `group_id`, `user_id`, `joined_at`;
   - one settings record holding the owner account and the auto-friend switch.
+- Friend requests (Stage 5): `friend_requests`: `from_id`, `to_id`, `created_at`. There's at most one per pair. A request is removed once it's accepted, declined or cancelled, or once the two people become friends some other way.
 
 ## Build plan
 
@@ -169,9 +179,16 @@ To test reveals without waiting a week, add a development-only way to simulate t
 3. Optional Google sign-in: skipped (Lewis decided on 27 November 2026).
 4. Animations and visual polish on the stereo countdown and the reveal moment. (Done.)
 
+### Stage 5: finding friends by name, from Lewis's feedback (27 November 2026)
+1. Database: friend requests, the name search, and current profile photos visible to everyone signed in (for search results and requests). Test them with stranger, friend and same-group accounts.
+2. A search box on the People page, with an "Add friend" button on each result.
+3. An "Add friend" button on group-mates' profiles.
+4. A "Friend requests" section at the top of People, with Accept and Decline, and a dot on the planet icon when a request is waiting.
+5. Rolling out: build and test all of this on the test Supabase project first. Apply it to the live project only after Lewis has checked it. Don't delete any existing picks or accounts.
+
 ## Out of scope for now
 
-Friend requests (a code makes people friends straight away), following, group chat or messaging, native iOS/Android apps, public sign-up, the BeReal "post to see" rule, and Spotify user login.
+Following, group chat or messaging, native iOS/Android apps, public sign-up, the BeReal "post to see" rule, Spotify user login, and a setting to hide from search.
 
 ## Next.js notes for Claude
 
