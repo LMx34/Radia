@@ -55,6 +55,27 @@ export function describeTime(instant: number, timeZone: string): string {
   return `${part("weekday")} ${part("day")} ${part("month")}, ${clock}`;
 }
 
+// Just the time of day, in the given time zone: "1pm" or "3:45pm".
+export function describeClock(instant: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: "h12",
+  }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((piece) => piece.type === type)?.value ?? "";
+  const minute = part("minute");
+  const period = part("dayPeriod").toLowerCase().replace(/[^a-z]/g, "");
+  return `${part("hour")}${minute === "00" ? "" : `:${minute}`}${period}`;
+}
+
+// The day of the week and time of day: "Sunday 10am".
+export function describeWeekdayClock(instant: number, timeZone: string): string {
+  const weekday = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "long" }).format(instant);
+  return `${weekday} ${describeClock(instant, timeZone)}`;
+}
+
 // How long ago something happened, for comments: "just now", "5m", "2h",
 // "3d", then the date ("12 Nov") once it's a week or more.
 export function describeAgo(then: number, now: number, timeZone: string): string {

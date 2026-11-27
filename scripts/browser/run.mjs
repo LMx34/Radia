@@ -29,6 +29,7 @@ const TEST_FLOWS = [
   "back-check",
   "friends-flow",
   "friend-requests-flow",
+  "notifications-flow",
   "preview-flow",
   "reveal-check",
 ];
@@ -37,7 +38,14 @@ const TEST_FLOWS = [
 // (DEV_REVEAL_EVERY_MINUTES=1 npm run dev). Run it by name.
 // These only create temporary accounts (deleted afterwards) and don't
 // depend on the test database's settings.
-const LIVE_FLOWS = ["home-check", "password-check", "back-check", "live-invite-check", "friend-requests-flow"];
+const LIVE_FLOWS = [
+  "home-check",
+  "password-check",
+  "back-check",
+  "live-invite-check",
+  "friend-requests-flow",
+  "live-notifications-check",
+];
 
 const named = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const flows = named.length ? named : LIVE ? LIVE_FLOWS : TEST_FLOWS;
@@ -72,7 +80,9 @@ for (const flow of flows) {
   if (code !== 0) failedFlows += 1;
   console.log(`${flow.padEnd(21)} ${passed} passed, ${failed.length} failed${crashed ? " (stopped early)" : ""}`);
   for (const line of failed) console.log(`    ${line}`);
-  if (crashed) console.log(lines.filter((line) => /Error|Timed out/.test(line)).slice(0, 3).map((line) => `    ${line.trim()}`).join("\n"));
+  // Any error that stopped it (shown even when some checks had already failed).
+  const errors = lines.filter((line) => /Error|Timed out/.test(line)).slice(0, 3);
+  if (code !== 0 && errors.length) console.log(errors.map((line) => `    ${line.trim()}`).join("\n"));
 }
 console.log(failedFlows === 0 ? "\nAll browser checks passed." : `\n${failedFlows} scenario(s) had problems.`);
 process.exitCode = failedFlows === 0 ? 0 : 1;

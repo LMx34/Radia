@@ -46,3 +46,19 @@ for (const { file, size, scale } of outputs) {
   await sharp(Buffer.from(iconSvg(scale))).resize(size, size).png().toFile(file);
   console.log(`Saved ${file} (${size} x ${size})`);
 }
+
+// The small one-colour icon Android shows in the status bar next to a
+// notification: the stereo's outline in white (Android colours it in).
+const badgeSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <mask id="speaker">
+      <rect width="96" height="96" fill="#fff"/>
+      <ellipse cx="48" cy="62" rx="22" ry="12" fill="#000"/>
+      <rect x="22" y="40" width="52" height="5" rx="2.5" fill="#000"/>
+    </mask>
+  </defs>
+  <path d="M26 38V26Q26 18 34 18H62Q70 18 70 26V38" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+  <rect x="10" y="32" width="76" height="52" rx="12" fill="#fff" mask="url(#speaker)"/>
+</svg>`;
+await sharp(Buffer.from(badgeSvg)).resize(96, 96).png().toFile("public/badge-96.png");
+console.log("Saved public/badge-96.png (96 x 96)");

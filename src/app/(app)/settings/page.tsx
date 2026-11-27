@@ -5,12 +5,20 @@ import { redirect } from "next/navigation";
 import { logOut } from "@/app/auth-actions";
 import { Card } from "@/components/card";
 import { NameForm } from "@/components/name-form";
+import { NotificationSettings } from "@/components/notification-settings";
 import { PhotoForm } from "@/components/photo-form";
+import { REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
 import { getCurrentUser } from "@/lib/auth";
+import { getNotificationKeys } from "@/lib/notifications";
+import { getRevealTimes } from "@/lib/reveal";
+import { createClient } from "@/lib/supabase/server";
+import { describeWeekdayClock, weeklyTimesAround } from "@/lib/weekly-time";
 
 export const metadata: Metadata = { title: "Settings" };
 
-// Your settings: your photo, your name, and logging out.
+const HOUR = 60 * 60 * 1000;
+
+// Your settings: your photo, your name, notifications, and logging out.
 export default function SettingsPage() {
   return (
     <>
@@ -28,6 +36,22 @@ async function Settings() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
+  const supabase = await createClient();
+  const [keys, { data: settings, error }, { now }] = await Promise.all([
+    getNotificationKeys(),
+    supabase
+      .from("notification_settings")
+      .select("reminder, reveal, friend_request, request_accepted")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    getRevealTimes(),
+  ]);
+  if (error) console.error("Loading notification settings failed:", error.code, error.message);
+  // No settings yet means everything is on. The times come from the real
+  // schedule (not the dev test mode).
+  const { next } = weeklyTimesAround(now, REVEAL_SCHEDULE);
+  const zone = REVEAL_SCHEDULE.timeZone;
+
   return (
     <div className="flex flex-col gap-5">
       <Card>
@@ -35,6 +59,21 @@ async function Settings() {
       </Card>
       <Card>
         <NameForm currentName={user.displayName} />
+      </Card>
+      <Card>
+        <NotificationSettings
+          publicKey={keys?.publicKey ?? null}
+          switches={{
+            reminder: settings?.reminder ?? true,
+            reveal: settings?.reveal ?? true,
+            friend_request: settings?.friend_request ?? true,
+            request_accepted: settings?.request_accepted ?? true,
+          }}
+          times={{
+            reminder: describeWeekdayClock(next - REMINDER_HOURS_BEFORE_REVEAL * HOUR, zone),
+            reveal: describeWeekdayClock(next, zone),
+          }}
+        />
       </Card>
       <Card>
         <p className="text-sm text-mist">Logged in as</p>

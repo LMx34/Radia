@@ -6,6 +6,10 @@ import type { Database } from "@/lib/database.types";
 // Pages that logged-out visitors may see. Everything else needs a login.
 const PUBLIC_PATHS = ["/login", "/signup"];
 
+// Called by the database's timer, which has its own password instead of a
+// login (see src/app/api/notifications/scheduled).
+const TIMER_PATHS = ["/api/notifications/scheduled"];
+
 // Invite links from QR codes: /add/CODE (a person) or /join/CODE (a group).
 const INVITE_LINK = /^\/(?:add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
 
@@ -56,7 +60,7 @@ export async function updateSession(request: NextRequest) {
     (publicPath) => path === publicPath || path.startsWith(`${publicPath}/`),
   );
 
-  if (!loggedIn && !isPublic) {
+  if (!loggedIn && !isPublic && !TIMER_PATHS.includes(path)) {
     // The app's own data requests get a plain "not logged in" answer.
     // Invite links go to sign-up with the code filled in; other pages go to
     // the log-in page.

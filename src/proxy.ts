@@ -9,8 +9,10 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Everything except Next.js internals, image files and the app manifest
-    // (phones fetch that, maybe before logging in, to add Radia to the home screen).
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // Everything except Next.js internals, image files, the app manifest
+    // (phones fetch that, maybe before logging in, to add Radia to the home
+    // screen) and the service worker (browsers check it for updates by
+    // themselves, logged in or not).
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|sw.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

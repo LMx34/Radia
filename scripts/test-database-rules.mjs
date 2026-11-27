@@ -10,7 +10,7 @@
 // Run it with: npm run test:db          (the TEST database, like npm run dev)
 //         or:  npm run test:db -- --live (the live database)
 
-import { randomBytes, randomUUID } from "node:crypto";
+import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
@@ -767,6 +767,7 @@ async function run() {
   await whoCanSeeWhat();
   await signUpCodes(a);
   await findingFriends();
+  await notifications();
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -1196,6 +1197,134 @@ async function findingFriends() {
   }
 }
 
+// Stage 6: devices with notifications on, the switches, and the keys.
+async function notifications() {
+  console.log("\nNotifications");
+  const ann = await createTestPerson("Ann");
+  const ben = await createTestPerson("Ben");
+  // A device as a browser describes it: an address at a real notification
+  // service, and keys (a real P-256 public key, and 16 random bytes).
+  const device = (label) => ({
+    p_endpoint: `https://fcm.googleapis.com/fcm/send/radia-db-test-${runId}-${label}`,
+    p_p256dh: createECDH("prime256v1").generateKeys().toString("base64url"),
+    p_auth: randomBytes(16).toString("base64url"),
+  });
+  const owner = async (endpoint) =>
+    (await admin.from("push_subscriptions").select("user_id").eq("endpoint", endpoint).maybeSingle()).data?.user_id ?? null;
+  const switchesOf = async (person) =>
+    (await admin.from("notification_settings").select("*").eq("user_id", person.id).maybeSingle()).data;
+
+  const phone = device("phone");
+  {
+    const { error } = await ann.client.rpc("save_push_subscription", phone);
+    check("People can turn notifications on for a device", !error && (await owner(phone.p_endpoint)) === ann.id, error?.message);
+  }
+  {
+    const fake = await ann.client.rpc("save_push_subscription", { ...device("x"), p_endpoint: "https://example.com/push/1" });
+    const plain = await ann.client.rpc("save_push_subscription", {
+      ...device("y"),
+      p_endpoint: "http://fcm.googleapis.com/fcm/send/1",
+    });
+    check("Only real notification services are accepted (so nothing goes anywhere else)", Boolean(fake.error) && Boolean(plain.error));
+  }
+  {
+    const { error } = await ann.client.rpc("save_push_subscription", { ...device("z"), p_p256dh: "not-a-key" });
+    check("Badly formed keys are refused", Boolean(error));
+  }
+  {
+    const mine = await ann.client.from("push_subscriptions").select("endpoint");
+    const theirs = await ben.client.from("push_subscriptions").select("endpoint");
+    check("People see only their own devices", mine.data?.length === 1 && theirs.data?.length === 0);
+  }
+  {
+    const insert = await ben.client.from("push_subscriptions").insert({ ...device("direct"), user_id: ben.id });
+    await ben.client.from("push_subscriptions").update({ user_id: ben.id }).eq("endpoint", phone.p_endpoint);
+    check(
+      "Nobody can add or change devices directly",
+      Boolean(insert.error) && (await owner(phone.p_endpoint)) === ann.id,
+    );
+  }
+  {
+    await ben.client.rpc("remove_push_subscription", { p_endpoint: phone.p_endpoint });
+    check("Nobody can turn off someone else's device", (await owner(phone.p_endpoint)) === ann.id);
+  }
+  {
+    const { error } = await ben.client.rpc("save_push_subscription", phone);
+    check(
+      "When someone else turns notifications on with the same device (a shared phone), it becomes theirs",
+      !error && (await owner(phone.p_endpoint)) === ben.id,
+      error?.message,
+    );
+  }
+  {
+    const { error } = await ben.client.rpc("remove_push_subscription", { p_endpoint: phone.p_endpoint });
+    check("People can turn notifications off for their device", !error && (await owner(phone.p_endpoint)) === null, error?.message);
+  }
+
+  check("Every kind of notification is on until someone changes it", (await switchesOf(ann)) === null);
+  {
+    const { error } = await ann.client.rpc("set_notification_setting", { p_kind: "reminder", p_on: false });
+    const row = await switchesOf(ann);
+    check(
+      "People can switch one kind off, leaving the others on",
+      !error && row?.reminder === false && row.reveal === true && row.friend_request === true && row.request_accepted === true,
+      error?.message,
+    );
+  }
+  {
+    await ann.client.rpc("set_notification_setting", { p_kind: "reminder", p_on: true });
+    check("...and back on", (await switchesOf(ann))?.reminder === true);
+  }
+  {
+    const { error } = await ann.client.rpc("set_notification_setting", { p_kind: "everything", p_on: false });
+    check("Only the four kinds can be switched", Boolean(error));
+  }
+  {
+    await ann.client.rpc("set_notification_setting", { p_kind: "reveal", p_on: false });
+    const seen = await ben.client.from("notification_settings").select("user_id").eq("user_id", ann.id);
+    await ben.client.from("notification_settings").update({ reveal: true }).eq("user_id", ann.id);
+    const own = await ann.client.from("notification_settings").select("reveal").eq("user_id", ann.id);
+    check(
+      "Nobody can see or change someone else's switches",
+      seen.data?.length === 0 && (await switchesOf(ann))?.reveal === false && own.data?.[0]?.reveal === false,
+    );
+  }
+  {
+    const direct = await ben.client.from("notification_settings").insert({ user_id: ben.id, reminder: false });
+    check("Switches can't be written directly (only through the switch function)", Boolean(direct.error));
+  }
+  {
+    const record = await ann.client.from("sent_notifications").select("kind");
+    const keys = await ann.client.rpc("notification_keys");
+    const loggedOutKeys = await loggedOut.rpc("notification_keys");
+    const setup = await ann.client.rpc("setup_notifications", {
+      p_vapid_public_key: "x",
+      p_vapid_private_key: "x",
+      p_cron_secret: "x",
+      p_site_url: null,
+    });
+    check(
+      "The notification keys and the weekly record are for the app's server only",
+      (Boolean(record.error) || record.data.length === 0) && Boolean(keys.error) && Boolean(loggedOutKeys.error) && Boolean(setup.error),
+    );
+  }
+  {
+    const { error } = await loggedOut.rpc("save_push_subscription", device("nobody"));
+    check("Logged-out visitors can't turn notifications on", Boolean(error));
+  }
+  {
+    const leaving = await createTestPerson("Leaving");
+    const laptop = device("laptop");
+    await leaving.client.rpc("save_push_subscription", laptop);
+    await leaving.client.rpc("set_notification_setting", { p_kind: "reveal", p_on: false });
+    await deletePerson(leaving);
+    check(
+      "Deleting an account removes its devices and switches",
+      (await owner(laptop.p_endpoint)) === null && (await switchesOf(leaving)) === null,
+    );
+  }
+}
+
 // The owner switch, on the test database only. The real setting is put back
 // afterwards (and again at the very end, if a check stops the run early).
 async function ownerSwitch(settings) {
@@ -1255,7 +1384,7 @@ async function cleanUp() {
     .select("*", { count: "exact", head: true })
     .like("name", `${TEST_GROUP_PREFIX}%`);
   console.log(
-    `\nTidied up: test accounts deleted (profiles left: ${await count("profiles", "id")}, picks left: ${await count("picks", "user_id")}, friendships left: ${await count("friendships", "user_id")}, friend requests left: ${await count("friend_requests", "from_id")}, test groups left: ${groupsLeft}).`,
+    `\nTidied up: test accounts deleted (profiles left: ${await count("profiles", "id")}, picks left: ${await count("picks", "user_id")}, friendships left: ${await count("friendships", "user_id")}, friend requests left: ${await count("friend_requests", "from_id")}, notification devices left: ${await count("push_subscriptions", "user_id")}, test groups left: ${groupsLeft}).`,
   );
 }
 

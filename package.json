@@ -13,7 +13,9 @@
     "owner": "node scripts/set-owner.mjs",
     "test:previews": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-song-previews.mjs",
     "previews:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/backfill-previews.mjs",
-    "test:browser": "node scripts/browser/run.mjs"
+    "test:browser": "node scripts/browser/run.mjs",
+    "notifications:setup": "node scripts/setup-notifications.mjs",
+    "test:notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-notifications.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

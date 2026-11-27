@@ -151,6 +151,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"notification_settings": {
+                  Row: {
+                    "friend_request": boolean,"reminder": boolean,"request_accepted": boolean,"reveal": boolean,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "friend_request"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "friend_request"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_settings_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"personal_codes": {
                   Row: {
                     "code": string,"created_at": string,"user_id": string
@@ -201,6 +221,40 @@ isOneToOne: false
                   }
                   Update: {
                     "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"push_subscriptions": {
+                  Row: {
+                    "auth": string,"created_at": string,"endpoint": string,"p256dh": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth": string,"created_at"?: string,"endpoint": string,"p256dh": string,"user_id": string
+                  }
+                  Update: {
+                    "auth"?: string,"created_at"?: string,"endpoint"?: string,"p256dh"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "push_subscriptions_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sent_notifications": {
+                  Row: {
+                    "kind": string,"reveal_at": string,"sent_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "kind": string,"reveal_at": string,"sent_at"?: string
+                  }
+                  Update: {
+                    "kind"?: string,"reveal_at"?: string,"sent_at"?: string
                   }
                   Relationships: [
                     
@@ -257,11 +311,22 @@ isOneToOne: false
 "new_personal_code":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"notification_keys":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "cron_secret": string,"vapid_private_key": string,"vapid_public_key": string
+            }[]
+                           },
 "remove_friend":
 { Args: { "p_friend_id": string }; Returns: undefined
                            },
 "remove_group_member":
 { Args: { "p_group_id": string,"p_member_id": string }; Returns: undefined
+                           },
+"remove_push_subscription":
+{ Args: { "p_endpoint": string }; Returns: undefined
+                           },
+"save_push_subscription":
+{ Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
                            },
 "search_people":
 { Args: { "p_query": string }; Returns: {
@@ -270,6 +335,12 @@ isOneToOne: false
                            },
 "send_friend_request":
 { Args: { "p_person_id": string }; Returns: string
+                           },
+"set_notification_setting":
+{ Args: { "p_kind": string,"p_on": boolean }; Returns: undefined
+                           },
+"setup_notifications":
+{ Args: { "p_cron_secret": string,"p_site_url": string,"p_vapid_private_key": string,"p_vapid_public_key": string }; Returns: string
                            }
           }
           Enums: {

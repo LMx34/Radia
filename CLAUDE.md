@@ -93,6 +93,9 @@ Push notifications on phones and computers, from Lewis's request on 27 November 
   - A timer in the database (Supabase Cron) asks the app every 15 minutes whether anything is due.
   - Vercel's free timers can run up to an hour late, so they aren't used.
 - No new accounts or services are needed. A script generates the notification keys and keeps them in each Supabase project's Vault, never in the code.
+  - `npm run notifications:setup` sets up the test project.
+  - `npm run notifications:setup -- --live --site https://radia-omega.vercel.app` sets up live and turns on its timer.
+  - `npm run test:notifications` checks the weekly notifications against the local app.
 
 ## Pages (phone-first)
 

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { TrackNavigation } from "@/components/back-link";
 import { BottomNav, BottomNavPlaceholder } from "@/components/bottom-nav";
+import { NotificationsSync } from "@/components/notifications-sync";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -24,6 +25,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <Suspense fallback={<BottomNavPlaceholder />}>
         <BottomNavWithRequests />
         <TrackNavigation />
+        <DeviceSync />
       </Suspense>
     </div>
   );
@@ -41,6 +43,12 @@ async function BottomNavWithRequests() {
     .eq("to_id", user.id);
   if (error) console.error("Counting friend requests failed:", error.code, error.message);
   return <BottomNav friendRequests={count ?? 0} />;
+}
+
+// Keeps this device's notifications going to whoever is logged in.
+async function DeviceSync() {
+  const user = await getCurrentUser();
+  return user ? <NotificationsSync userId={user.id} /> : null;
 }
 
 async function HeaderAvatar() {

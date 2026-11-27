@@ -2,11 +2,13 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { cleanCode, isCode } from "@/lib/codes";
 import { isRelation, type Relation } from "@/lib/friend-requests";
 import { MAX_GROUP_NAME_LENGTH } from "@/lib/groups";
 import { isUuid } from "@/lib/ids";
+import { MESSAGES, sendNotifications } from "@/lib/notifications";
 import { createClient } from "@/lib/supabase/server";
 
 // Friends and groups. The database checks every rule (codes, who may remove
@@ -127,12 +129,13 @@ const FRIEND_REQUEST_STEPS = {
 // The buttons next to a person, in search results, friend requests and on
 // profiles. The database answers with how you're now linked, so the button
 // changes straight away, and the rest of the page (and the dot on the
-// planet icon) refreshes.
+// planet icon) refreshes. The other person gets a notification when you ask
+// them, or when you say yes to them (sent after the page has its answer).
 export async function changeFriendRequest(
   previous: FriendButtonState,
   formData: FormData,
 ): Promise<FriendButtonState> {
-  await requireUser();
+  const user = await requireUser();
   const personId = String(formData.get("personId") ?? "");
   const step = String(formData.get("step") ?? "");
   if (!isUuid(personId) || !Object.hasOwn(FRIEND_REQUEST_STEPS, step)) {
@@ -147,6 +150,17 @@ export async function changeFriendRequest(
   if (error || !isRelation(data)) {
     console.error("Changing a friend request failed:", error?.code, error?.message);
     return { relation: previous.relation, error: "That didn’t work. Please try again." };
+  }
+
+  // Asking (when they hadn't asked you first) sends a friend request. Saying
+  // yes (Accept, or asking someone who'd already asked you) makes you
+  // friends, which they hear about too.
+  if (step === "ask" && data === "sent") {
+    after(() => sendNotifications([personId], "friend_request", MESSAGES.friendRequest(user.displayName, user.id)));
+  } else if ((step === "ask" || step === "accept") && data === "friend" && previous.relation !== "friend") {
+    after(() =>
+      sendNotifications([personId], "request_accepted", MESSAGES.requestAccepted(user.displayName, user.id)),
+    );
   }
   refresh();
   return { relation: data };
