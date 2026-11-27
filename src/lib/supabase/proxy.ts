@@ -14,8 +14,8 @@ const TIMER_PATHS = ["/api/notifications/scheduled"];
 const INVITE_LINK = /^\/(?:add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
 
 // Called by src/proxy.ts on every request. It refreshes the login cookie,
-// sends logged-out visitors to /login (or, from an invite link, to sign-up
-// with the code filled in), and sends logged-in people away from the log-in
+// sends logged-out visitors to /login (or, from an invite link, to sign-up,
+// which keeps the code), and sends logged-in people away from the log-in
 // and sign-up pages.
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -62,7 +62,7 @@ export async function updateSession(request: NextRequest) {
 
   if (!loggedIn && !isPublic && !TIMER_PATHS.includes(path)) {
     // The app's own data requests get a plain "not logged in" answer.
-    // Invite links go to sign-up with the code filled in; other pages go to
+    // Invite links go to sign-up, which keeps the code; other pages go to
     // the log-in page.
     const invite = path.match(INVITE_LINK);
     const blocked = path.startsWith("/api/")

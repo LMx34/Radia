@@ -234,11 +234,18 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   const problems = kit.takeProblems();
   check("No browser errors or warnings while logged in", problems.length === 0, problems.join(" | "));
 
-  // 12. Logged out: a group's invite link leads to sign-up, code filled in.
+  // 12. Logged out: a group's invite link leads to sign-up, which keeps the
+  // code out of sight and needs none typed in.
   await kit.send("Network.clearBrowserCookies");
   await kit.goto(`/join/${workCode.toLowerCase()}`, 6000);
   check("Logged out, a group's invite link opens sign-up", (await path()) === "/signup");
-  check("...with the code filled in", (await kit.evaluate(`document.querySelector("input[name=code]").value`)) === format(workCode));
+  check(
+    "...carrying the link's code, with no code box to fill in",
+    await kit.evaluate(`(() => {
+      const inputs = [...document.querySelectorAll("input[name=code]")];
+      return inputs.length === 1 && inputs[0].type === "hidden" && inputs[0].value === ${JSON.stringify(workCode)};
+    })()`),
+  );
   check("...saying which group it is", (await main()).includes("You’re joining Work Test"));
   await kit.shot("signup-invite");
   const newbieEmail = `radia-ui-test-signup-${randomBytes(3).toString("hex")}@example.com`;
@@ -284,21 +291,52 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await kit.waitFor(`document.querySelector("main")?.innerText.includes("Add Alex Test")`, 10000).catch(() => {});
   check("After logging in, you're back on the invite", (await main()).includes("Add Alex Test as a friend?"));
 
-  // 14. A wrong code at sign-up is refused, and no account is made.
+  // 14. Signing up needs no code: just a name, email and password.
   await kit.send("Network.clearBrowserCookies");
   await kit.goto("/signup", 5000);
-  const wrongEmail = `radia-ui-test-wrong-${randomBytes(3).toString("hex")}@example.com`;
-  await fill("input[name=displayName]", "Wrong Test");
-  await fill("input[name=email]", wrongEmail);
+  check("Sign-up has no code box", !(await kit.evaluate(`Boolean(document.querySelector("input[name=code]"))`)));
+  await kit.shot("signup-plain");
+  const plainEmail = `radia-ui-test-plain-${randomBytes(3).toString("hex")}@example.com`;
+  await fill("input[name=displayName]", "Plain Test");
+  await fill("input[name=email]", plainEmail);
   await fill("input[name=password]", "a-long-test-password-3");
-  await fill("input[name=code]", "ZZZZ-ZZZZ");
   await clickText("button[type=submit]", "Create account");
-  await kit.waitFor(`document.querySelector("main").innerText.includes("doesn’t match a friend or a group")`, 15000).catch(() => {});
-  const { data: after } = await kit.admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  await kit.waitFor(`location.pathname === "/"`, 25000).catch(() => {});
+  check("Signing up without a code works, and logs you in", (await path()) === "/");
+  const accountsWith = async (email) =>
+    (await kit.admin.auth.admin.listUsers({ page: 1, perPage: 1000 })).data.users.filter((user) => user.email === email);
+  const [plain] = await accountsWith(plainEmail);
+  if (plain) extraAccounts.push(plain.id);
+  const { data: settings } = await kit.admin.from("app_settings").select("owner_id, auto_friend_owner").single();
+  const ownerOnly = settings?.auto_friend_owner && settings.owner_id ? [settings.owner_id] : [];
+  const { data: plainFriends } = await kit.admin.from("friendships").select("friend_id").eq("user_id", plain?.id ?? "");
+  const { data: plainGroups } = await kit.admin.from("group_members").select("group_id").eq("user_id", plain?.id ?? "");
   check(
-    "Sign-up with a wrong code is refused, and no account is made",
-    (await main()).includes("That code doesn’t match a friend or a group") && !after.users.some((user) => user.email === wrongEmail),
+    "...and connects you to nobody but the owner (while that switch is on)",
+    JSON.stringify((plainFriends ?? []).map((row) => row.friend_id)) === JSON.stringify(ownerOnly) && plainGroups?.length === 0,
   );
+
+  // 15. Still one account per email address, whatever the capitals.
+  await kit.send("Network.clearBrowserCookies");
+  await kit.goto("/signup", 5000);
+  await fill("input[name=displayName]", "Plain Again");
+  await fill("input[name=email]", plainEmail.toUpperCase());
+  await fill("input[name=password]", "a-long-test-password-4");
+  await clickText("button[type=submit]", "Create account");
+  await kit.waitFor(`document.querySelector("main").innerText.includes("already an account")`, 15000).catch(() => {});
+  check(
+    "A second account with the same email is refused",
+    (await main()).includes("There’s already an account with that email") && (await accountsWith(plainEmail)).length === 1,
+  );
+
+  // 16. An invite link that has stopped working still lets you sign up.
+  await kit.goto("/signup?code=ZZZZ-ZZZZ", 5000);
+  check(
+    "An invite link that has stopped working says so, and sends no code",
+    (await main()).includes("That invite link has stopped working") &&
+      !(await kit.evaluate(`Boolean(document.querySelector("input[name=code]"))`)),
+  );
+  await kit.shot("signup-link-stopped");
 
   const loggedOutProblems = kit.takeProblems();
   check("No browser errors or warnings while logged out", loggedOutProblems.length === 0, loggedOutProblems.join(" | "));

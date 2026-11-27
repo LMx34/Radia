@@ -65,17 +65,19 @@ You only see the songs, profiles and past picks of people you're connected to: y
   - Users can leave a group.
   - Each group gets its own colour, assigned automatically for now.
   - Groups have no chat or messaging.
-- **QR codes and links.** Both kinds of QR code open a link: `/add/CODE` for a person and `/join/CODE` for a group. If the person isn't logged in, the link takes them to sign-up with the code already filled in. The friendship or group membership is created once they've signed up.
+- **QR codes and links.** Both kinds of QR code open a link: `/add/CODE` for a person and `/join/CODE` for a group. If the person isn't logged in, the link takes them to sign-up, which says who invited them. The friendship or group membership is created once they've signed up.
 - **The owner account.** Lewis's account is the app owner.
   - When friends and groups go live, everyone who has already signed up becomes Lewis's friend only. They don't become each other's friends, and they aren't put in a shared group.
-  - Everyone who signs up after that automatically becomes Lewis's friend, whichever code they used. They don't become friends with anyone else unless they add each other or share a group.
+  - Everyone who signs up after that automatically becomes Lewis's friend, whether or not they came through someone's link. They don't become friends with anyone else unless they add each other or share a group.
   - The owner account is stored in one config setting, not hard-coded in several places. The setting has an on/off switch for the automatic friending, so Lewis can turn it off later without code changes.
 
 ## Sign-up and privacy
 
-- Sign up with email, password and display name, plus a code: either a group's invite code or a person's personal code. This keeps strangers out, and it replaces the old single `INVITE_CODE`.
+- Sign up with email, password and display name. No code is needed, so anyone can sign up (Lewis decided on 27 November 2026; until then sign-up needed a personal or group code).
+- There's one account per email address.
+- Accounts are created only by the app's server. Supabase's own public sign-up stays switched off, so nobody can skip the server's checks.
 - The password fields on the login and sign-up screens have an eye icon that shows or hides the password.
-- Users must be logged in to see any page except login and sign-up. The `/add/CODE` and `/join/CODE` links send logged-out visitors to sign-up, with the code filled in.
+- Users must be logged in to see any page except login and sign-up. The `/add/CODE` and `/join/CODE` links send logged-out visitors to sign-up, and they're connected once they've signed up.
 
 ## Notifications (Stage 6)
 
@@ -101,7 +103,7 @@ Push notifications on phones and computers, from Lewis's request on 27 November 
 
 Design for a phone screen about 390px wide first. It should still look fine on desktop.
 
-1. **Login / Sign up.** The password fields have a show/hide eye icon. Sign-up asks for a group or personal code. The code is filled in automatically when someone arrives through a QR code or link.
+1. **Login / Sign up.** The password fields have a show/hide eye icon. Sign-up asks only for a name, email and password. Someone who arrives through a QR code or link sees who invited them, and is connected once they've signed up.
 2. **Home, the stereo countdown.** This is the landing page after login.
    - A retro portable stereo/radio illustration, built in SVG or CSS and based on Lewis's sketch: carry handle, two dials and buttons on top, a big oval speaker window in the centre with "COUNT" above and "DOWN" below the time, and "Radia" written in script on the front. Don't include any real brand name.
    - The countdown runs live in large red digits inside the oval (days, hours, minutes, seconds) to the next Sunday 1pm reveal.
@@ -221,9 +223,13 @@ To test reveals without waiting a week, add a development-only way to simulate t
 4. The Sunday reminder and the reveal notification.
 5. Rolling out: build and test all of this on the test Supabase project first. Apply it to the live project only after Lewis has checked it. Don't delete any existing picks or accounts. (For this stage, Lewis said to put it live without waiting for his check.)
 
+### Stage 7: open sign-up, from Lewis's request (27 November 2026)
+1. Sign-up without a code, keeping one account per email address. Invite links still connect people once they've signed up.
+2. Rolling out: this changes only the app, not the database. Lewis checks it on the test version first, then it goes live.
+
 ## Out of scope for now
 
-Following, group chat or messaging, native iOS/Android apps, public sign-up, the BeReal "post to see" rule, Spotify user login, and a setting to hide from search.
+Following, group chat or messaging, native iOS/Android apps, the BeReal "post to see" rule, Spotify user login, and a setting to hide from search.
 
 ## Next.js notes for Claude
 

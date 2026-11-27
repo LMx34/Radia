@@ -1,7 +1,8 @@
 // After going live: the invite and sign-up path on the real site, end to end.
 // A temporary person makes a group; a logged-out visitor opens its invite
-// link, signs up with the code filled in, and lands in the group. Everything
-// made here is deleted at the end.
+// link, signs up (the link's code goes along unseen) and lands in the group.
+// Then a plain sign-up with no code, and a second try with the same email,
+// which is refused. Everything made here is deleted at the end.
 // Usage: RADIA_BASE_URL=https://radia-omega.vercel.app node live-invite-check.mjs <project dir> <out dir>
 import { randomBytes } from "node:crypto";
 import { BASE, withEdge } from "./edge-kit.mjs";
@@ -56,11 +57,17 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   const { data: groupId } = await host.client.rpc("create_group", { p_name: "Live check" });
   const groupCode = (await kit.admin.from("groups").select("invite_code").eq("id", groupId).single()).data.invite_code;
 
-  // Logged out: the group's link → sign-up with the code filled in.
+  // Logged out: the group's link → sign-up, carrying the code unseen.
   await kit.send("Network.clearBrowserCookies");
   await kit.goto(`/join/${groupCode}`, 6000);
   check("Logged out, an invite link opens sign-up", (await path()) === "/signup");
-  check("...with the code filled in", (await kit.evaluate(`document.querySelector("input[name=code]")?.value`)) === format(groupCode));
+  check(
+    "...carrying the link's code, with no code box to fill in",
+    await kit.evaluate(`(() => {
+      const inputs = [...document.querySelectorAll("input[name=code]")];
+      return inputs.length === 1 && inputs[0].type === "hidden" && inputs[0].value === ${JSON.stringify(groupCode)};
+    })()`),
+  );
   check("...and says which group", (await main()).includes("You’re joining Live check"));
   await kit.shot("live-signup");
 
@@ -84,6 +91,44 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   );
   await kit.goto("/people", 6000);
   check("Their People page shows the group", (await main()).includes("Live check"));
+
+  // Logged out again: a plain sign-up, with no code at all.
+  await kit.send("Network.clearBrowserCookies");
+  await kit.goto("/signup", 6000);
+  check("Sign-up has no code box", !(await kit.evaluate(`Boolean(document.querySelector("input[name=code]"))`)));
+  const plainEmail = `radia-ui-test-live-plain-${randomBytes(3).toString("hex")}@example.com`;
+  await fill("input[name=displayName]", "Live Plain");
+  await fill("input[name=email]", plainEmail);
+  await fill("input[name=password]", "a-long-live-test-password-2");
+  await clickText("button[type=submit]", "Create account");
+  await kit.waitFor(`location.pathname === "/"`, 30000).catch(() => {});
+  check("Signing up without a code works on the live site", (await path()) === "/", await path());
+  const accountsWith = async (address) =>
+    (await kit.admin.auth.admin.listUsers({ page: 1, perPage: 1000 })).data.users.filter((user) => user.email === address);
+  const [plain] = await accountsWith(plainEmail);
+  if (plain) madeAccounts.push(plain.id);
+  const { data: plainFriends } = await kit.admin.from("friendships").select("friend_id").eq("user_id", plain?.id ?? "");
+  const { data: plainGroups } = await kit.admin.from("group_members").select("group_id").eq("user_id", plain?.id ?? "");
+  check(
+    "...making them the owner's friend, nobody else's, and in no group",
+    settings.auto_friend_owner &&
+      plainFriends?.length === 1 &&
+      plainFriends[0].friend_id === settings.owner_id &&
+      plainGroups?.length === 0,
+  );
+
+  // Still one account per email address.
+  await kit.send("Network.clearBrowserCookies");
+  await kit.goto("/signup", 6000);
+  await fill("input[name=displayName]", "Live Plain Again");
+  await fill("input[name=email]", plainEmail);
+  await fill("input[name=password]", "a-long-live-test-password-3");
+  await clickText("button[type=submit]", "Create account");
+  await kit.waitFor(`document.querySelector("main")?.innerText.includes("already an account")`, 20000).catch(() => {});
+  check(
+    "A second account with the same email is refused",
+    (await main()).includes("There’s already an account with that email") && (await accountsWith(plainEmail)).length === 1,
+  );
 
   const problems = kit.takeProblems();
   check("No browser errors or warnings", problems.length === 0, problems.join(" | "));
