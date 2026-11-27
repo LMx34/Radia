@@ -164,7 +164,7 @@ To test reveals without waiting a week, add a development-only way to simulate t
 6. Rolling out: build and test all of this on the test Supabase project first. Apply it to the live project only after Lewis has checked it. Don't delete any existing picks or accounts.
 
 ### Stage 4: polish
-1. 30-second song previews on posts. Spotify likely no longer provides these, so use the iTunes Search API to match by track and artist.
+1. 30-second song previews on posts. Spotify likely no longer provides these, so use the iTunes Search API to match by track and artist. (Done.)
 2. Make it installable on a phone home screen (web app manifest and icons) so it opens full-screen like an app. (Done.)
 3. Optional Google sign-in. New accounts must still need a group or personal code.
 4. Animations and visual polish on the stereo countdown and the reveal moment.
