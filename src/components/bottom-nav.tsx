@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 // The bar along the bottom of every logged-in page, from Lewis's old designs:
-// music note → Feed, house → Home, planet → People.
+// music note → Feed, house → Home, planet → People (with a red dot when a
+// friend request is waiting).
 // `also`: other pages that belong under the same icon.
 const ITEMS = [
   { href: "/feed", label: "Feed", Icon: MusicNoteIcon, also: [] },
@@ -12,17 +13,17 @@ const ITEMS = [
   { href: "/people", label: "People", Icon: PlanetIcon, also: ["/groups/", "/add/", "/join/"] },
 ];
 
-export function BottomNav() {
-  return <NavBar pathname={usePathname()} />;
+export function BottomNav({ friendRequests = 0 }: { friendRequests?: number }) {
+  return <NavBar pathname={usePathname()} friendRequests={friendRequests} />;
 }
 
 // Shown for a moment while the page's address is still being worked out
 // (on pages like a profile), with nothing highlighted yet.
 export function BottomNavPlaceholder() {
-  return <NavBar pathname={null} />;
+  return <NavBar pathname={null} friendRequests={0} />;
 }
 
-function NavBar({ pathname }: { pathname: string | null }) {
+function NavBar({ pathname, friendRequests }: { pathname: string | null; friendRequests: number }) {
   return (
     <nav
       aria-label="Main"
@@ -35,6 +36,7 @@ function NavBar({ pathname }: { pathname: string | null }) {
             (href === "/"
               ? pathname === "/"
               : [href, ...also].some((prefix) => pathname.startsWith(prefix)));
+          const waiting = href === "/people" ? friendRequests : 0;
           return (
             <li key={href}>
               <Link
@@ -44,8 +46,20 @@ function NavBar({ pathname }: { pathname: string | null }) {
                   current ? "text-lilac" : "text-mist/70 hover:text-lilac-soft"
                 }`}
               >
-                <Icon />
-                <span className="sr-only">{label}</span>
+                <span className="relative">
+                  <Icon />
+                  {waiting > 0 && (
+                    <span
+                      aria-hidden="true"
+                      data-friend-requests={waiting}
+                      className="absolute -top-0.5 -right-1 size-3 rounded-full bg-signal ring-2 ring-night"
+                    />
+                  )}
+                </span>
+                <span className="sr-only">
+                  {label}
+                  {waiting > 0 && `, ${waiting === 1 ? "1 friend request" : `${waiting} friend requests`}`}
+                </span>
                 <span
                   aria-hidden="true"
                   className={`size-1 rounded-full ${current ? "bg-lilac" : "bg-transparent"}`}

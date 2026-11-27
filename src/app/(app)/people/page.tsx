@@ -5,8 +5,10 @@ import { redirect } from "next/navigation";
 import { newPersonalCode } from "@/app/(app)/people/actions";
 import { Avatar } from "@/components/avatar";
 import { CodeCard } from "@/components/code-card";
+import { FriendButtons } from "@/components/friend-buttons";
 import { GroupDot } from "@/components/group-tag";
 import { ConfirmButton, PeopleActions } from "@/components/people-forms";
+import { PeopleSearch } from "@/components/people-search";
 import { getCurrentUser } from "@/lib/auth";
 import { codePath } from "@/lib/codes";
 import { getSiteOrigin } from "@/lib/site";
@@ -14,9 +16,10 @@ import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "People" };
 
-// Your people: your code (so friends can add you), buttons to add a friend
-// or join or create a group, then your groups and your friends. You see
-// these people's songs and they see yours; nobody else does.
+// Your people: friend requests waiting for you, a search to find friends by
+// name, your code (so friends can add you), buttons to add a friend or join
+// or create a group, then your groups and your friends. You see these
+// people's songs and they see yours; nobody else does.
 export default function PeoplePage() {
   return (
     <>
@@ -36,7 +39,7 @@ async function People() {
   if (!user) redirect("/login");
 
   const supabase = await createClient();
-  const [origin, codeResult, friendsResult, groupsResult] = await Promise.all([
+  const [origin, codeResult, friendsResult, groupsResult, requestsResult] = await Promise.all([
     getSiteOrigin(),
     supabase.from("personal_codes").select("code").eq("user_id", user.id).maybeSingle(),
     supabase
@@ -44,11 +47,13 @@ async function People() {
       .select("friend:profiles!friendships_friend_id_fkey(id, display_name, avatar_url)")
       .eq("user_id", user.id),
     supabase.from("groups").select("id, name, colour, group_members(count)").order("name"),
+    supabase.rpc("my_friend_requests"),
   ]);
-  for (const { error } of [codeResult, friendsResult, groupsResult]) {
+  for (const { error } of [codeResult, friendsResult, groupsResult, requestsResult]) {
     if (error) console.error("Loading People failed:", error.code, error.message);
   }
 
+  const requests = requestsResult.data ?? [];
   const code = codeResult.data?.code;
   const friends = (friendsResult.data ?? [])
     .flatMap((row) => (row.friend ? [row.friend] : []))
@@ -62,6 +67,55 @@ async function People() {
 
   return (
     <div className="flex flex-col gap-6">
+      {requests.length > 0 && (
+        <section aria-label="Friend requests">
+          <SectionHeading count={requests.length}>Friend requests</SectionHeading>
+          <ul className="flex flex-col gap-2">
+            {requests.map((request) => {
+              const person = (
+                <>
+                  <Avatar name={request.person_name} photo={request.person_photo} />
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{request.person_name}</span>
+                    <span className="block truncate text-sm text-mist">Wants to be friends</span>
+                  </span>
+                </>
+              );
+              return (
+                <li
+                  key={request.person_id}
+                  data-request-from={request.person_id}
+                  className="rounded-2xl border border-lilac/40 bg-plum p-3"
+                >
+                  {/* Only people you're in a group with have a profile you can open. */}
+                  {request.connected ? (
+                    <Link
+                      href={`/people/${request.person_id}`}
+                      className="flex items-center gap-3 hover:text-lilac-soft"
+                    >
+                      {person}
+                    </Link>
+                  ) : (
+                    <div className="flex items-center gap-3">{person}</div>
+                  )}
+                  {/* Under the name, lined up with it (past the photo). */}
+                  <div className="mt-2.5 pl-[3.25rem]">
+                    <FriendButtons
+                      personId={request.person_id}
+                      name={request.person_name}
+                      relation="received"
+                      align="start"
+                    />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      <PeopleSearch />
+
       {code && (
         <CodeCard
           title="Your code"
@@ -168,6 +222,7 @@ function PeopleSkeleton() {
   return (
     <div className="flex flex-col gap-6 motion-safe:animate-pulse">
       <p className="sr-only">Loading your people…</p>
+      <div aria-hidden="true" className="h-[5.5rem] rounded-3xl bg-plum/50" />
       <div aria-hidden="true" className="h-48 rounded-3xl bg-plum/50" />
       <div aria-hidden="true" className="grid grid-cols-3 gap-2">
         {[0, 1, 2].map((key) => (

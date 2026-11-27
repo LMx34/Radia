@@ -28,6 +28,7 @@ const TEST_FLOWS = [
   "photo-flow",
   "back-check",
   "friends-flow",
+  "friend-requests-flow",
   "preview-flow",
   "reveal-check",
 ];
@@ -69,7 +70,7 @@ for (const flow of flows) {
   const failed = lines.filter((line) => line.startsWith("FAIL"));
   const crashed = code !== 0 && failed.length === 0;
   if (code !== 0) failedFlows += 1;
-  console.log(`${flow.padEnd(18)} ${passed} passed, ${failed.length} failed${crashed ? " (stopped early)" : ""}`);
+  console.log(`${flow.padEnd(21)} ${passed} passed, ${failed.length} failed${crashed ? " (stopped early)" : ""}`);
   for (const line of failed) console.log(`    ${line}`);
   if (crashed) console.log(lines.filter((line) => /Error|Timed out/.test(line)).slice(0, 3).map((line) => `    ${line.trim()}`).join("\n"));
 }

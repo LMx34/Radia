@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { cleanCode, isCode } from "@/lib/codes";
+import { isRelation, type Relation } from "@/lib/friend-requests";
 import { MAX_GROUP_NAME_LENGTH } from "@/lib/groups";
 import { isUuid } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/server";
@@ -13,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 
 export type CodeFormState = { error?: string; values?: { code: string } };
 export type GroupFormState = { error?: string; values?: { name: string } };
+export type FriendButtonState = { relation: Relation; error?: string };
 
 const WRONG_SHAPE = "Codes have 8 letters and numbers, like K7MP-3QXR.";
 const WENT_WRONG = "Something went wrong. Please try again.";
@@ -112,6 +114,42 @@ export async function newPersonalCode(): Promise<void> {
   const { error } = await supabase.rpc("new_personal_code");
   if (error) console.error("Making a new personal code failed:", error.code, error.message);
   refresh();
+}
+
+// What each friend-request button asks the database to do.
+const FRIEND_REQUEST_STEPS = {
+  ask: "send_friend_request", // "Add friend"
+  cancel: "cancel_friend_request", // "Requested": take it back
+  accept: "accept_friend_request",
+  decline: "decline_friend_request",
+} as const;
+
+// The buttons next to a person, in search results, friend requests and on
+// profiles. The database answers with how you're now linked, so the button
+// changes straight away, and the rest of the page (and the dot on the
+// planet icon) refreshes.
+export async function changeFriendRequest(
+  previous: FriendButtonState,
+  formData: FormData,
+): Promise<FriendButtonState> {
+  await requireUser();
+  const personId = String(formData.get("personId") ?? "");
+  const step = String(formData.get("step") ?? "");
+  if (!isUuid(personId) || !Object.hasOwn(FRIEND_REQUEST_STEPS, step)) {
+    return { relation: previous.relation, error: "That didn’t work. Please try again." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    FRIEND_REQUEST_STEPS[step as keyof typeof FRIEND_REQUEST_STEPS],
+    { p_person_id: personId },
+  );
+  if (error || !isRelation(data)) {
+    console.error("Changing a friend request failed:", error?.code, error?.message);
+    return { relation: previous.relation, error: "That didn’t work. Please try again." };
+  }
+  refresh();
+  return { relation: data };
 }
 
 // Unfriends someone, for both of you.

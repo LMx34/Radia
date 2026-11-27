@@ -4,9 +4,11 @@ import { Avatar } from "@/components/avatar";
 import { TrackNavigation } from "@/components/back-link";
 import { BottomNav, BottomNavPlaceholder } from "@/components/bottom-nav";
 import { getCurrentUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 
 // The frame around every logged-in page: the name at the top, your avatar in
-// the top-right corner, and the bar along the bottom.
+// the top-right corner, and the bar along the bottom (with a dot on the
+// planet when a friend request is waiting).
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
@@ -20,11 +22,25 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       </header>
       <main className="flex-1 px-4 pt-2 pb-28">{children}</main>
       <Suspense fallback={<BottomNavPlaceholder />}>
-        <BottomNav />
+        <BottomNavWithRequests />
         <TrackNavigation />
       </Suspense>
     </div>
   );
+}
+
+// The bottom bar, told how many friend requests are waiting for you. (It's
+// worked out when a page loads, and again whenever you answer a request.)
+async function BottomNavWithRequests() {
+  const user = await getCurrentUser();
+  if (!user) return <BottomNav />;
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("friend_requests")
+    .select("*", { count: "exact", head: true })
+    .eq("to_id", user.id);
+  if (error) console.error("Counting friend requests failed:", error.code, error.message);
+  return <BottomNav friendRequests={count ?? 0} />;
 }
 
 async function HeaderAvatar() {

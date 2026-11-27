@@ -8,9 +8,11 @@ import { logOut } from "@/app/auth-actions";
 import { Avatar } from "@/components/avatar";
 import { BackLink } from "@/components/back-link";
 import { Card } from "@/components/card";
+import { FriendButtons } from "@/components/friend-buttons";
 import { GroupTags } from "@/components/group-tag";
 import { ConfirmButton } from "@/components/people-forms";
 import { getCurrentUser } from "@/lib/auth";
+import type { Relation } from "@/lib/friend-requests";
 import type { GroupSummary } from "@/lib/groups";
 import { isUuid } from "@/lib/ids";
 import { describeMonthOf, getRevealTimes } from "@/lib/reveal";
@@ -20,7 +22,8 @@ export const metadata: Metadata = { title: "Profile" };
 
 // A profile: "← Back" to where you came from, the person's name, the groups
 // you share, and a grid of their revealed picks, newest first. Your own
-// profile also has Settings and Log out; a friend's has "Remove friend". The
+// profile also has Settings and Log out; a friend's has "Remove friend"; a
+// group-mate's has "Add friend" (or the friend request between you). The
 // database only shows profiles of people you're connected to (friends, or in
 // a group with you), so anyone else's is "not found".
 export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
@@ -44,7 +47,7 @@ async function Profile({ id }: { id: string }) {
   const { now } = await getRevealTimes();
   const supabase = await createClient();
   const isYou = id === user.id;
-  const [{ data: profile }, { data: picks, error }, { data: friendship }, { data: memberships }] =
+  const [{ data: profile }, { data: picks, error }, { data: friendship }, { data: memberships }, { data: requests }] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -68,12 +71,24 @@ async function Profile({ id }: { id: string }) {
       isYou
         ? Promise.resolve({ data: [] })
         : supabase.from("group_members").select("group:groups(id, name, colour)").eq("user_id", id),
+      // A friend request between you, either way (the database shows you
+      // only requests you've sent or been sent).
+      isYou
+        ? Promise.resolve({ data: [] })
+        : supabase.from("friend_requests").select("from_id").or(`from_id.eq.${id},to_id.eq.${id}`),
     ]);
   if (!profile) notFound();
   if (error) console.error("Loading a profile's picks failed:", error.code, error.message);
 
   const count = picks?.length ?? 0;
   const isFriend = Boolean(friendship);
+  const relation: Relation = isFriend
+    ? "friend"
+    : requests?.some((request) => request.from_id === id)
+      ? "received"
+      : requests?.length
+        ? "sent"
+        : "none";
   const sharedGroups: GroupSummary[] = (memberships ?? [])
     .flatMap(({ group }) => (group ? [group] : []))
     .sort((one, other) => one.name.localeCompare(other.name, "en-GB"));
@@ -118,6 +133,20 @@ async function Profile({ id }: { id: string }) {
             >
               Remove friend
             </ConfirmButton>
+          </div>
+        )}
+        {!isYou && !isFriend && (
+          <div className="mt-4 flex flex-col items-center gap-2">
+            {relation === "received" && (
+              <p className="text-sm text-lilac-soft">{profile.display_name} wants to be friends.</p>
+            )}
+            <FriendButtons
+              key={relation}
+              personId={profile.id}
+              name={profile.display_name}
+              relation={relation}
+              size="large"
+            />
           </div>
         )}
         {isYou && (

@@ -245,6 +245,27 @@ export async function withEdge({ projectDir, outDir, displayName = "Test Viewer"
           await send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 });
         }
       },
+      // Clicks the visible element matching the selector whose text includes
+      // `text`, once React has made it interactive (the dev server can be slow).
+      async clickText(selector, text) {
+        const find = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(
+          (candidate) => candidate.checkVisibility() && candidate.textContent.trim().includes(${JSON.stringify(text)}),
+        )`;
+        await kit
+          .waitFor(`(() => { const e = ${find}; return Boolean(e) && Object.keys(e).some((key) => key.startsWith("__reactProps")); })()`, 30000)
+          .catch(() => {});
+        const box = await evaluate(`(() => {
+          const element = ${find};
+          if (!element) return null;
+          element.scrollIntoView({ block: "center" });
+          const r = element.getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        })()`);
+        if (!box) throw new Error(`Nothing to click: ${selector} "${text}"`);
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 });
+        }
+      },
       async type(text) {
         await send("Input.insertText", { text });
       },
