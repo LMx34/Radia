@@ -2,7 +2,8 @@
 //
 // It makes temporary test accounts, tries the things the rules should allow
 // and block, then deletes the test accounts again (with their picks,
-// comments, photos, friendships and groups), even if a check fails. On the
+// comments, photos, friendships, friend requests and groups), even if a
+// check fails. On the
 // test database it also borrows the app_settings row to check the owner
 // switch, and puts it back afterwards. Nothing else is changed.
 //
@@ -107,14 +108,14 @@ async function removePhotos(userId) {
   }
 }
 
-async function createTestPerson(label) {
+async function createTestPerson(label, { name = `Test ${label}` } = {}) {
   const email = `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`;
   const password = randomBytes(24).toString("base64url");
   const { data, error } = await admin.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
-    user_metadata: { display_name: `Test ${label}` },
+    user_metadata: { display_name: name },
   });
   if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
   createdUserIds.push(data.user.id);
@@ -697,7 +698,7 @@ async function run() {
     check("Nobody can upload into someone else's folder", Boolean(error));
   }
   check("Friends can see each other's photos", await canSeePhoto(b.client, aPath));
-  check("Strangers can't see someone's photo", !(await canSeePhoto(s.client, aPath)));
+  check("Strangers can't see a photo that isn't someone's profile photo", !(await canSeePhoto(s.client, aPath)));
   check("Logged-out visitors can't see photos", !(await canSeePhoto(loggedOut, aPath)));
   {
     const { error } = await photos(loggedOut).upload(`${a.id}/${randomUUID()}.jpg`, tinyPhoto(), {
@@ -720,6 +721,18 @@ async function run() {
       .eq("id", a.id)
       .select();
     check("People can set their own photo", !error && data.length === 1, error?.message);
+  }
+  // Since Stage 5, search results and friend requests show profile photos.
+  check("Once it's their profile photo, anyone signed in can see it", await canSeePhoto(s.client, aPath));
+  check("...but logged-out visitors still can't", !(await canSeePhoto(loggedOut, aPath)));
+  {
+    const otherPath = `${a.id}/${randomUUID()}.jpg`;
+    await photos(a.client).upload(otherPath, tinyPhoto(), { contentType: "image/jpeg" });
+    check(
+      "Someone's other photos stay private to their people",
+      !(await canSeePhoto(s.client, otherPath)) && (await canSeePhoto(b.client, otherPath)),
+    );
+    await photos(a.client).remove([otherPath]);
   }
   {
     const { error } = await a.client
@@ -753,6 +766,7 @@ async function run() {
 
   await whoCanSeeWhat();
   await signUpCodes(a);
+  await findingFriends();
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -836,16 +850,18 @@ async function whoCanSeeWhat() {
   const columns = ["Profile", "Photo", "This week's song", "Older songs", "Next week's song", "Comments"];
   const everything = [true, true, true, true, true, true];
   const revealedOnly = [true, true, true, true, false, true];
-  const nothing = [false, false, false, false, false, false];
+  // Since Stage 5, anyone signed in can see someone's current profile photo
+  // (search results and friend requests show it), but nothing else.
+  const photoOnly = [false, true, false, false, false, false];
   const viewers = [
     ["Sam themself", sam, everything],
     ["Sam's friend", friend, revealedOnly],
     ["Someone in a group with Sam", groupMate, revealedOnly],
-    ["A stranger", stranger, nothing],
-    ["A friend of Sam's friend", friendOfFriend, nothing],
-    ["Someone in another group with Sam's group-mate", otherGroup, nothing],
-    ["Someone who unfriended Sam", exFriend, nothing],
-    ["Someone who left Sam's group", exGroupMate, nothing],
+    ["A stranger", stranger, photoOnly],
+    ["A friend of Sam's friend", friendOfFriend, photoOnly],
+    ["Someone in another group with Sam's group-mate", otherGroup, photoOnly],
+    ["Someone who unfriended Sam", exFriend, photoOnly],
+    ["Someone who left Sam's group", exGroupMate, photoOnly],
   ];
 
   const table = [];
@@ -938,6 +954,248 @@ async function signUpCodes(inviter) {
   }
 }
 
+// Stage 5: finding people by name, and friend requests. Everyone here has a
+// name unique to this run, so the searches find only them.
+async function findingFriends() {
+  console.log("\nFinding friends by name, and friend requests");
+  const sender = await createTestPerson("Sender", { name: `Sender ${runId}` });
+  const robin = await createTestPerson("Robin", { name: `Robin Fairweather ${runId}` });
+  const jo = await createTestPerson("Jo", { name: `Fairweather ${runId} Jo` });
+  const taylor = await createTestPerson("Taylor", { name: `Taylor ${runId}` });
+
+  const search = async (person, query) => {
+    const { data, error } = await person.client.rpc("search_people", { p_query: query });
+    if (error) throw new Error(`Search failed: ${error.message}`);
+    return data;
+  };
+  const ask = (from, to) => from.client.rpc("send_friend_request", { p_person_id: to.id });
+  const answer = (person, verb, other) => person.client.rpc(`${verb}_friend_request`, { p_person_id: other.id });
+  const waitingFor = async (person) => {
+    const { data, error } = await person.client.rpc("my_friend_requests");
+    if (error) throw new Error(`Listing requests failed: ${error.message}`);
+    return data;
+  };
+  // Requests between two people, either way, read as the server.
+  const requestsBetween = async (one, other) => {
+    const { data } = await admin
+      .from("friend_requests")
+      .select("from_id")
+      .or(`and(from_id.eq.${one.id},to_id.eq.${other.id}),and(from_id.eq.${other.id},to_id.eq.${one.id})`);
+    return (data ?? []).length;
+  };
+
+  {
+    const found = await search(sender, `fairweather ${runId}`);
+    check(
+      "Anyone signed in can find people by part of their name, even strangers",
+      found.length === 2 &&
+        found.some(
+          (row) =>
+            row.person_id === robin.id &&
+            row.person_name === `Robin Fairweather ${runId}` &&
+            row.relation === "none" &&
+            row.connected === false,
+        ),
+      JSON.stringify(found.map((row) => [row.person_name, row.relation, row.connected])),
+    );
+    check("Names that start with what was typed come first", found[0]?.person_id === jo.id && found[1]?.person_id === robin.id);
+    check(
+      "Search shows only a name, a photo and how you're linked",
+      found.every((row) => Object.keys(row).sort().join() === "connected,person_id,person_name,person_photo,relation"),
+      Object.keys(found[0] ?? {}).join(),
+    );
+  }
+  check("Capitals don't matter", (await search(sender, `ROBIN FAIRWEATHER ${runId.toUpperCase()}`)).length === 1);
+  check(
+    "Search needs at least 2 letters",
+    (await search(sender, "r")).length === 0 && (await search(sender, "  r  ")).length === 0,
+  );
+  check(
+    "% and _ are plain letters, not wildcards",
+    (await search(sender, "%%")).length === 0 && (await search(sender, "__")).length === 0,
+  );
+  check("You don't find yourself", (await search(robin, `robin fairweather ${runId}`)).length === 0);
+  check("At most 10 people are shown", (await search(sender, "test")).length === 10);
+  {
+    const { error } = await loggedOut.rpc("search_people", { p_query: "test" });
+    check("Logged-out visitors can't search", Boolean(error));
+  }
+
+  {
+    const { data, error } = await ask(sender, robin);
+    check(
+      "Anyone can send a friend request to someone they've found",
+      !error && data === "sent" && (await requestsBetween(sender, robin)) === 1,
+      error?.message ?? data,
+    );
+  }
+  {
+    const { data } = await ask(sender, robin);
+    check("Sending it again changes nothing", data === "sent" && (await requestsBetween(sender, robin)) === 1, data);
+  }
+  {
+    const waiting = await waitingFor(robin);
+    check(
+      "The other person sees the request, with the sender's name",
+      waiting.length === 1 &&
+        waiting[0].person_id === sender.id &&
+        waiting[0].person_name === `Sender ${runId}` &&
+        waiting[0].connected === false,
+      JSON.stringify(waiting),
+    );
+  }
+  {
+    const fromSender = await search(sender, `robin fairweather ${runId}`);
+    const fromRobin = await search(robin, `sender ${runId}`);
+    check(
+      "Search shows the request on both sides",
+      fromSender[0]?.relation === "sent" && fromRobin[0]?.relation === "received",
+    );
+  }
+  {
+    const { data: rows } = await jo.client.from("friend_requests").select("from_id");
+    check("Nobody else can see it", rows?.length === 0 && (await waitingFor(jo)).length === 0);
+  }
+  // A revealed pick for the sender (the server adds it, as people can't backdate picks).
+  const { data: senderPick, error: senderPickError } = await admin
+    .from("picks")
+    .insert({ ...testPick(new Date(serverNow() - DAY)), user_id: sender.id })
+    .select("id")
+    .single();
+  if (senderPickError) throw new Error(`Couldn't add a revealed test pick: ${senderPickError.message}`);
+  check(
+    "While it's waiting, they still can't see each other's profiles or songs",
+    !(await canSee(robin.client, senderPick.id)) &&
+      !(await canSeeProfile(robin.client, sender.id)) &&
+      !(await canSeeProfile(sender.client, robin.id)),
+  );
+  {
+    const own = await jo.client.from("friend_requests").insert({ from_id: jo.id, to_id: robin.id });
+    const forged = await jo.client.from("friend_requests").insert({ from_id: sender.id, to_id: jo.id });
+    check(
+      "Nobody can add requests directly, in their own name or anyone else's",
+      Boolean(own.error) && Boolean(forged.error) &&
+        (await requestsBetween(jo, robin)) === 0 && (await requestsBetween(sender, jo)) === 0,
+    );
+  }
+  {
+    await robin.client.from("friend_requests").delete().eq("from_id", sender.id);
+    await robin.client.from("friend_requests").update({ from_id: jo.id }).eq("from_id", sender.id);
+    check("Nobody can change or remove requests directly", (await requestsBetween(sender, robin)) === 1);
+  }
+  {
+    const { data } = await answer(sender, "accept", robin);
+    check("The sender can't accept their own request", data === "sent" && !(await areFriends(sender.id, robin.id)), data);
+  }
+  {
+    const { error } = await ask(sender, sender);
+    check("Nobody can send themselves a request", Boolean(error));
+  }
+  {
+    const { error } = await sender.client.rpc("send_friend_request", { p_person_id: randomUUID() });
+    check("A request to someone who doesn't exist is refused", Boolean(error));
+  }
+
+  {
+    const { data, error } = await answer(robin, "decline", sender);
+    check(
+      "Declining removes the request, and they stay strangers",
+      !error && data === "none" && (await requestsBetween(sender, robin)) === 0 && !(await areFriends(sender.id, robin.id)),
+      error?.message ?? data,
+    );
+  }
+  {
+    await ask(sender, robin);
+    const { data, error } = await answer(sender, "cancel", robin);
+    check(
+      "The sender can take back a request",
+      !error && data === "none" && (await waitingFor(robin)).length === 0,
+      error?.message ?? data,
+    );
+  }
+  {
+    await ask(sender, robin);
+    const { data, error } = await answer(robin, "accept", sender);
+    check(
+      "Accepting makes them friends, both ways, and the request goes",
+      !error && data === "friend" && (await areFriends(sender.id, robin.id)) && (await requestsBetween(sender, robin)) === 0,
+      error?.message ?? data,
+    );
+  }
+  {
+    const { data: upcoming } = await sender.client
+      .from("picks")
+      .insert(testPick(new Date(serverNow() + 6 * DAY)))
+      .select("id")
+      .single();
+    check(
+      "Now they see each other's revealed songs (but still not next week's)",
+      (await canSee(robin.client, senderPick.id)) && Boolean(upcoming) && !(await canSee(robin.client, upcoming.id)),
+    );
+  }
+  {
+    const { data } = await ask(sender, robin);
+    check("Asking a friend just says you're friends already", data === "friend" && (await requestsBetween(sender, robin)) === 0, data);
+  }
+  {
+    await ask(jo, robin);
+    const { data } = await ask(robin, jo);
+    check(
+      "If two people ask each other, they become friends straight away",
+      data === "friend" && (await areFriends(jo.id, robin.id)) && (await requestsBetween(jo, robin)) === 0,
+      data,
+    );
+  }
+  {
+    await ask(sender, jo);
+    const { data } = await addFriend(jo, sender.code);
+    check(
+      "Becoming friends with a code clears any waiting request",
+      data?.[0]?.status === "added" && (await requestsBetween(sender, jo)) === 0,
+      data?.[0]?.status,
+    );
+  }
+  {
+    await ask(taylor, sender);
+    await answer(taylor, "cancel", sender);
+    const { data } = await answer(sender, "accept", taylor);
+    check(
+      "Accepting a request that was taken back does nothing",
+      data === "none" && !(await areFriends(sender.id, taylor.id)),
+      data,
+    );
+  }
+  {
+    const { data: groupId } = await taylor.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Requests` });
+    await joinGroup(sender, (await groupRow(groupId)).invite_code);
+    const found = await search(sender, `taylor ${runId}`);
+    await ask(sender, taylor);
+    const waiting = await waitingFor(taylor);
+    const { data } = await answer(taylor, "accept", sender);
+    check(
+      "Group-mates show as connected, and can send each other requests",
+      found[0]?.connected === true && found[0]?.relation === "none" && waiting[0]?.connected === true && data === "friend",
+      JSON.stringify({ found: found[0], waiting: waiting[0], data }),
+    );
+  }
+  {
+    const leaver = await createTestPerson("Leaver", { name: `Leaver ${runId}` });
+    await ask(leaver, robin);
+    await deletePerson(leaver);
+    check("A request goes when the sender's account is deleted", (await waitingFor(robin)).length === 0);
+  }
+  {
+    const attempts = await Promise.all([
+      loggedOut.rpc("send_friend_request", { p_person_id: robin.id }),
+      loggedOut.rpc("accept_friend_request", { p_person_id: robin.id }),
+      loggedOut.rpc("decline_friend_request", { p_person_id: robin.id }),
+      loggedOut.rpc("cancel_friend_request", { p_person_id: robin.id }),
+      loggedOut.rpc("my_friend_requests"),
+    ]);
+    check("Logged-out visitors can't send, answer or list requests", attempts.every(({ error }) => Boolean(error)));
+  }
+}
+
 // The owner switch, on the test database only. The real setting is put back
 // afterwards (and again at the very end, if a check stops the run early).
 async function ownerSwitch(settings) {
@@ -997,7 +1255,7 @@ async function cleanUp() {
     .select("*", { count: "exact", head: true })
     .like("name", `${TEST_GROUP_PREFIX}%`);
   console.log(
-    `\nTidied up: test accounts deleted (profiles left: ${await count("profiles", "id")}, picks left: ${await count("picks", "user_id")}, friendships left: ${await count("friendships", "user_id")}, test groups left: ${groupsLeft}).`,
+    `\nTidied up: test accounts deleted (profiles left: ${await count("profiles", "id")}, picks left: ${await count("picks", "user_id")}, friendships left: ${await count("friendships", "user_id")}, friend requests left: ${await count("friend_requests", "from_id")}, test groups left: ${groupsLeft}).`,
   );
 }
 

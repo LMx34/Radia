@@ -53,6 +53,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"friend_requests": {
+                  Row: {
+                    "created_at": string,"from_id": string,"to_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"from_id": string,"to_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"from_id"?: string,"to_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "friend_requests_from_id_fkey"
+      columns: ["from_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friend_requests_to_id_fkey"
+      columns: ["to_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"friendships": {
                   Row: {
                     "created_at": string,"friend_id": string,"user_id": string
@@ -185,10 +211,16 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "add_friend":
+            "accept_friend_request":
+{ Args: { "p_person_id": string }; Returns: string
+                           },
+"add_friend":
 { Args: { "p_code": string }; Returns: {
               "status": string,"target_id": string,"target_name": string
             }[]
+                           },
+"cancel_friend_request":
+{ Args: { "p_person_id": string }; Returns: string
                            },
 "check_code":
 { Args: { "p_code": string }; Returns: {
@@ -203,6 +235,9 @@ isOneToOne: false
 "create_group":
 { Args: { "p_name": string }; Returns: string
                            },
+"decline_friend_request":
+{ Args: { "p_person_id": string }; Returns: string
+                           },
 "join_group":
 { Args: { "p_code": string }; Returns: {
               "status": string,"target_id": string,"target_name": string
@@ -210,6 +245,11 @@ isOneToOne: false
                            },
 "leave_group":
 { Args: { "p_group_id": string }; Returns: undefined
+                           },
+"my_friend_requests":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "connected": boolean,"person_id": string,"person_name": string,"person_photo": string,"requested_at": string
+            }[]
                            },
 "new_group_code":
 { Args: { "p_group_id": string }; Returns: string
@@ -222,6 +262,14 @@ isOneToOne: false
                            },
 "remove_group_member":
 { Args: { "p_group_id": string,"p_member_id": string }; Returns: undefined
+                           },
+"search_people":
+{ Args: { "p_query": string }; Returns: {
+              "connected": boolean,"person_id": string,"person_name": string,"person_photo": string,"relation": string
+            }[]
+                           },
+"send_friend_request":
+{ Args: { "p_person_id": string }; Returns: string
                            }
           }
           Enums: {
