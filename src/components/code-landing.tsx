@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { Card } from "@/components/card";
+import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
 import { AcceptCodeForm } from "@/components/people-forms";
 import { getCurrentUser } from "@/lib/auth";
 import { cleanCode, isCode } from "@/lib/codes";
@@ -11,14 +12,18 @@ import { createClient } from "@/lib/supabase/server";
 // The page an invite link or QR code opens: /add/CODE (a person) or
 // /join/CODE (a group). It says whose code it is; one tap makes you friends
 // or puts you in the group. (Logged-out visitors never see this: they're
-// sent to sign-up with the code filled in.)
+// sent to sign-up, which keeps the code.) In an app's built-in browser it
+// also suggests switching to Safari or Chrome.
 export function CodeLanding({ code }: { code: Promise<string> }) {
   return (
-    <Suspense fallback={<div className="h-72 rounded-3xl bg-plum/50 motion-safe:animate-pulse" />}>
-      {code.then((typed) => (
-        <Landing typed={typed} />
-      ))}
-    </Suspense>
+    <>
+      <InAppBrowserNotice />
+      <Suspense fallback={<div className="h-72 rounded-3xl bg-plum/50 motion-safe:animate-pulse" />}>
+        {code.then((typed) => (
+          <Landing typed={typed} />
+        ))}
+      </Suspense>
+    </>
   );
 }
 

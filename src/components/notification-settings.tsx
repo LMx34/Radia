@@ -1,24 +1,11 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import {
-  removeDevice,
-  saveDevice,
-  sendTestNotification,
-  setNotificationSwitch,
-} from "@/app/(app)/settings/notification-actions";
+import { sendTestNotification, setNotificationSwitch } from "@/app/(app)/settings/notification-actions";
 import type { NotificationKind } from "@/lib/notifications";
+import { findDeviceState, turnOffThisDevice, turnOnThisDevice, type DeviceState } from "@/lib/push-device";
 
 export type NotificationSwitches = Record<NotificationKind, boolean>;
-
-// How notifications stand on this device:
-//   checking           still finding out
-//   unsupported        this browser can't do notifications
-//   needs-home-screen  an iPhone or iPad where Radia isn't on the Home Screen yet
-//   needs-update       an iPhone or iPad that's too old (iOS 16.4 is needed)
-//   blocked            notifications were refused for Radia
-//   off / on           ready, and whether they're on
-type DeviceState = "checking" | "unsupported" | "needs-home-screen" | "needs-update" | "blocked" | "off" | "on";
 
 const SWITCHES: { kind: NotificationKind; label: string; hint: (times: Times) => string }[] = [
   { kind: "reminder", label: "Sunday reminder", hint: (times) => `${times.reminder}, if you haven’t picked a song yet` },
@@ -55,56 +42,28 @@ export function NotificationSettings({
     };
   }, []);
 
+  // The same steps as the first-run setup's button (src/lib/push-device.ts).
   async function turnOn() {
     setBusy(true);
     setNote("");
-    try {
-      // Asking must come first, straight from the tap (iPhones insist).
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        setDevice(permission === "denied" ? "blocked" : "off");
-        return;
-      }
-      const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
-      await navigator.serviceWorker.ready;
-      const subscription =
-        (await registration.pushManager.getSubscription()) ??
-        (await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: keyBytes(publicKey ?? ""),
-        }));
-      const { ok } = await saveDevice(subscription.toJSON());
-      if (!ok) {
-        await subscription.unsubscribe().catch(() => {});
-        setNote("Couldn’t turn on notifications. Please try again.");
-        return;
-      }
+    const result = await turnOnThisDevice(publicKey ?? "");
+    if (result === "on") {
       setDevice("on");
       setNote("Done! Tap “Send a test” to try one.");
-    } catch (error) {
-      console.error("Turning on notifications failed:", error);
+    } else if (result === "failed") {
       setNote("Couldn’t turn on notifications. Please try again.");
-    } finally {
-      setBusy(false);
+    } else {
+      setDevice(result);
     }
+    setBusy(false);
   }
 
   async function turnOff() {
     setBusy(true);
     setNote("");
-    try {
-      const subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
-      if (subscription) {
-        await removeDevice(subscription.endpoint);
-        await subscription.unsubscribe();
-      }
-      setDevice("off");
-    } catch (error) {
-      console.error("Turning off notifications failed:", error);
-      setNote("Couldn’t turn off notifications. Please try again.");
-    } finally {
-      setBusy(false);
-    }
+    if (await turnOffThisDevice()) setDevice("off");
+    else setNote("Couldn’t turn off notifications. Please try again.");
+    setBusy(false);
   }
 
   async function sendTest() {
@@ -272,37 +231,4 @@ function Switch({
       </button>
     </div>
   );
-}
-
-// Works out how notifications stand on this device.
-async function findDeviceState(): Promise<DeviceState> {
-  const apple =
-    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-    (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
-  const onHomeScreen =
-    window.matchMedia("(display-mode: standalone)").matches ||
-    (navigator as Navigator & { standalone?: boolean }).standalone === true;
-  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-
-  if (!supported) {
-    if (apple) return onHomeScreen ? "needs-update" : "needs-home-screen";
-    return "unsupported";
-  }
-  if (Notification.permission === "denied") return "blocked";
-  if (Notification.permission !== "granted") return "off";
-  try {
-    const registration = await navigator.serviceWorker.getRegistration();
-    return (await registration?.pushManager.getSubscription()) ? "on" : "off";
-  } catch {
-    return "off";
-  }
-}
-
-// The app's public key, as the bytes the browser wants.
-function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
-  const base64 = (base64url + "=".repeat((4 - (base64url.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
-  const text = atob(base64);
-  const bytes = new Uint8Array(text.length);
-  for (let index = 0; index < text.length; index += 1) bytes[index] = text.charCodeAt(index);
-  return bytes;
 }

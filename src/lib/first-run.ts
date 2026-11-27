@@ -1,0 +1,131 @@
+// The first-run setup's memory, kept on this device only (never in the
+// database, so each phone or computer is set up on its own):
+//   - whether Radia has been added to this device's Home Screen, for
+//     browsers that can't tell by themselves (Safari can't);
+//   - "Not now", which hides the setup until Radia is next opened.
+// Browsers can refuse storage (private windows), so every read and write is
+// wrapped: the worst that can happen is seeing the setup again.
+//
+// Also: Android's offer to install Radia, which can arrive before the page is
+// ready, so a tiny script in the root layout catches it early.
+
+const ADDED_KEY = "radia:setup:home-screen";
+// Also set by the browser tests (scripts/browser/edge-kit.mjs), which press
+// "Not now" for every walk-through except the setup's own.
+export const SNOOZE_KEY = "radia:setup:snoozed";
+// "Not now" lasts until Radia is next opened (the browser's session ends),
+// or at most this long, for tabs that stay open for days.
+const SNOOZE_MS = 12 * 60 * 60 * 1000;
+
+// Whether Radia is running as an app from the Home Screen (or an installed
+// app on a computer), rather than in a browser tab.
+export function isRunningAsApp(): boolean {
+  try {
+    if ((navigator as Navigator & { standalone?: boolean }).standalone === true) return true;
+    return ["standalone", "fullscreen", "minimal-ui"].some(
+      (mode) => window.matchMedia(`(display-mode: ${mode})`).matches,
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function homeScreenAdded(): boolean {
+  try {
+    return localStorage.getItem(ADDED_KEY) === "added";
+  } catch {
+    return false;
+  }
+}
+
+export function markHomeScreenAdded() {
+  try {
+    localStorage.setItem(ADDED_KEY, "added");
+  } catch {
+    // Not kept; they'll see the setup again next time.
+  }
+}
+
+export function snoozedNow(now: number): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(SNOOZE_KEY));
+    return at > 0 && now - at < SNOOZE_MS;
+  } catch {
+    return false;
+  }
+}
+
+export function snooze() {
+  try {
+    sessionStorage.setItem(SNOOZE_KEY, String(Date.now()));
+  } catch {
+    // Not kept; closing still works for now.
+  }
+}
+
+// "Show the setup again" (in Settings) opens Home with ?setup=1.
+export function showAgainRequested(): boolean {
+  try {
+    return new URL(window.location.href).searchParams.get("setup") === "1";
+  } catch {
+    return false;
+  }
+}
+
+// Afterwards the address is tidied, so a refresh doesn't show it again.
+export function forgetShowAgain() {
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("setup")) return;
+    url.searchParams.delete("setup");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  } catch {
+    // The address keeps ?setup=1; harmless.
+  }
+}
+
+// Android's offer to install Radia (Chrome's "beforeinstallprompt"): kept
+// here once it arrives, until it's used.
+export type InstallOffer = Event & {
+  prompt(): Promise<unknown>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
+declare global {
+  interface Window {
+    __radiaInstallOffer?: InstallOffer | null;
+  }
+}
+
+const OFFER_EVENT = "radia:install-offer";
+
+export function currentInstallOffer(): InstallOffer | null {
+  return typeof window === "undefined" ? null : (window.__radiaInstallOffer ?? null);
+}
+
+export function onInstallOfferChange(callback: () => void): () => void {
+  window.addEventListener(OFFER_EVENT, callback);
+  return () => window.removeEventListener(OFFER_EVENT, callback);
+}
+
+// Once the offer has been shown, Chrome won't show it again on this page.
+export function forgetInstallOffer() {
+  window.__radiaInstallOffer = null;
+  window.dispatchEvent(new Event(OFFER_EVENT));
+}
+
+// Runs before anything else on every page (see src/app/layout.tsx). It keeps
+// Chrome's install offer for the setup's "Install Radia" button, instead of
+// Chrome's own pop-up, and remembers when Radia has been installed.
+export const INSTALL_OFFER_SCRIPT = `(function () {
+  window.addEventListener("beforeinstallprompt", function (event) {
+    event.preventDefault();
+    window.__radiaInstallOffer = event;
+    window.dispatchEvent(new Event(${JSON.stringify(OFFER_EVENT)}));
+  });
+  window.addEventListener("appinstalled", function () {
+    window.__radiaInstallOffer = null;
+    try { localStorage.setItem(${JSON.stringify(ADDED_KEY)}, "added"); } catch (error) {}
+    window.dispatchEvent(new Event(${JSON.stringify(OFFER_EVENT)}));
+  });
+})();`;

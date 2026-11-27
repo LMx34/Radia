@@ -76,6 +76,20 @@ async function Settings() {
         />
       </Card>
       <Card>
+        <h2 className="text-lg font-semibold">Set up this device</h2>
+        <p className="mt-1 text-sm text-balance text-mist">
+          Adding Radia to your Home Screen and turning on notifications, step by step.
+        </p>
+        {/* Opens Home with the first-run setup, even on a device that's done it. */}
+        <Link
+          href="/?setup=1"
+          data-show-setup
+          className="mt-4 block rounded-full border border-lilac/40 py-2.5 text-center font-semibold text-lilac transition hover:bg-lilac/10"
+        >
+          Show the setup again
+        </Link>
+      </Card>
+      <Card>
         <p className="text-sm text-mist">Logged in as</p>
         <p className="font-semibold break-all">{user.email}</p>
         <form action={logOut} className="mt-5">

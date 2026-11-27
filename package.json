@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test:db": "node scripts/test-database-rules.mjs",
     "test:time": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-weekly-time.mjs",
+    "test:device": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-device.mjs",
     "icons": "node scripts/make-icons.mjs",
     "owner": "node scripts/set-owner.mjs",
     "test:previews": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-song-previews.mjs",

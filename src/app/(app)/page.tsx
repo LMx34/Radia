@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
 import { Countdown, CountdownFace } from "@/components/countdown";
+import { FirstRunSetup } from "@/components/first-run/first-run-setup";
 import { PreviewButton } from "@/components/preview-button";
 import { RevealBanner } from "@/components/reveal-banner";
 import { Stereo } from "@/components/stereo";
@@ -15,10 +16,13 @@ import { createClient } from "@/lib/supabase/server";
 const STEREO_LABEL = "Choose your song for the next reveal";
 
 // Home: the stereo counting down to the next reveal, "The picks are in!"
-// after a reveal, and your pick for the next one.
+// after a reveal, and your pick for the next one. Also where the first-run
+// setup appears (Home Screen and notifications), since Radia opens here and
+// sign-up lands here.
 export default function HomePage() {
   return (
     <div className="flex flex-col gap-5">
+      <FirstRunSetup />
       <Suspense
         fallback={
           <Stereo label={STEREO_LABEL}>

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AppLoginNote } from "@/components/app-login-note";
 import { Card } from "@/components/card";
 import { LoginForm } from "@/components/login-form";
 import { isInvitePath } from "@/lib/codes";
@@ -24,10 +25,12 @@ function Login({ next }: { next?: string }) {
   return (
     <>
       <Card>
-        {next && (
+        {next ? (
           <p className="mb-5 rounded-2xl bg-lilac/10 px-4 py-3 text-balance text-lilac-soft">
             Log in, and you’ll go straight back to your invite.
           </p>
+        ) : (
+          <AppLoginNote />
         )}
         <h2 className="mb-5 text-2xl font-semibold">Log in</h2>
         <LoginForm next={next} />

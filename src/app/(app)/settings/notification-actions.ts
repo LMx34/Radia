@@ -2,7 +2,13 @@
 
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { MESSAGES, NOTIFICATION_KINDS, sendNotifications, type NotificationKind } from "@/lib/notifications";
+import {
+  getNotificationKeys,
+  MESSAGES,
+  NOTIFICATION_KINDS,
+  sendNotifications,
+  type NotificationKind,
+} from "@/lib/notifications";
 import { createClient } from "@/lib/supabase/server";
 
 // Notifications in Settings: turning them on and off for a device, the
@@ -48,6 +54,16 @@ export async function setNotificationSwitch(kind: NotificationKind, on: boolean)
   const { error } = await supabase.rpc("set_notification_setting", { p_kind: kind, p_on: on });
   if (error) console.error("Changing a notification switch failed:", error.code, error.message);
   return { ok: !error };
+}
+
+// The app's public key for notifications, which a browser needs to sign up a
+// device (it's public, so it's fine to hand out). Null until notifications
+// are set up for this database. Used by the first-run setup; Settings gets
+// it with the page.
+export async function getPushPublicKey(): Promise<string | null> {
+  await requireUser();
+  const keys = await getNotificationKeys().catch(() => null);
+  return keys?.publicKey ?? null;
 }
 
 // "Send a test": a notification to all your devices. Says how many.

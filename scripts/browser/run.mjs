@@ -32,6 +32,7 @@ const TEST_FLOWS = [
   "notifications-flow",
   "preview-flow",
   "reveal-check",
+  "setup-flow",
 ];
 // Not in the list: reveal-moment-check, which watches the countdown reach
 // zero and needs the dev server in its one-minute test mode
@@ -45,6 +46,7 @@ const LIVE_FLOWS = [
   "live-invite-check",
   "friend-requests-flow",
   "live-notifications-check",
+  "setup-check",
 ];
 
 const named = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));

@@ -55,7 +55,15 @@ export function loadRadiaEnv(projectDir) {
   console.log(`(using the ${env.NEXT_PUBLIC_SUPABASE_URL === live.NEXT_PUBLIC_SUPABASE_URL ? "LIVE" : "TEST"} database, site ${BASE})`);
 }
 
-export async function withEdge({ projectDir, outDir, displayName = "Test Viewer" }, scenario) {
+// The first-run setup (Home Screen and notifications) would cover Home in
+// every walk-through, so the kit presses its "Not now" for them, the same
+// way the app does (sessionStorage; see src/lib/first-run.ts). The setup's
+// own walk-throughs pass { firstRun: true } to see it.
+const SETUP_SNOOZE = `try {
+  if (location.origin === ${JSON.stringify(new URL(BASE).origin)}) sessionStorage.setItem("radia:setup:snoozed", String(Date.now()));
+} catch (error) {}`;
+
+export async function withEdge({ projectDir, outDir, displayName = "Test Viewer", firstRun = false }, scenario) {
   loadRadiaEnv(projectDir);
   const requireFromProject = createRequire(join(projectDir, "package.json"));
   const load = (name) => import(pathToFileURL(requireFromProject.resolve(name)).href);
@@ -176,6 +184,7 @@ export async function withEdge({ projectDir, outDir, displayName = "Test Viewer"
     await send("Log.enable");
     await send("Network.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    if (!firstRun) await send("Page.addScriptToEvaluateOnNewDocument", { source: SETUP_SNOOZE });
     await send("Network.setCookies", {
       cookies: [...cookieJar.values()]
         .filter((cookie) => cookie.value)
@@ -198,6 +207,14 @@ export async function withEdge({ projectDir, outDir, displayName = "Test Viewer"
       problems,
       dialogs,
       send,
+      // For the browser as a whole (such as granting permissions).
+      browserSend: (method, params) => browser.send(method, params),
+      // Hears the page's events, such as network requests ("Network.requestWillBeSent").
+      // Returns a function that stops listening.
+      listen: (listener) =>
+        browser.listen((message) => {
+          if (message.sessionId === sessionId) listener(message);
+        }),
       evaluate,
       createExtraPerson,
       async shotFull(name) {
@@ -352,8 +369,10 @@ async function connect() {
       socket.send(JSON.stringify({ id, method, params, sessionId }));
       return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
     },
+    // Returns a function that stops listening.
     listen(listener) {
       listeners.add(listener);
+      return () => listeners.delete(listener);
     },
     waitFor(method, sessionId, timeout) {
       return new Promise((resolve, reject) => {

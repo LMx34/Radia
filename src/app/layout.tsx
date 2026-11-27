@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Pacifico } from "next/font/google";
+import Script from "next/script";
+import { INSTALL_OFFER_SCRIPT } from "@/lib/first-run";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -40,7 +42,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en-GB"
       className={`${geistSans.variable} ${geistMono.variable} ${pacifico.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        {/* Catches Android's offer to install Radia, which can come before the
+            page is ready (for the first-run setup's "Install Radia" button). */}
+        <Script id="radia-install-offer" strategy="beforeInteractive">
+          {INSTALL_OFFER_SCRIPT}
+        </Script>
+        {children}
+      </body>
     </html>
   );
 }
