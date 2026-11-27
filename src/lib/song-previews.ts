@@ -27,12 +27,26 @@ export type ItunesSong = {
 const SEARCH_URL = "https://itunes.apple.com/search";
 const PREVIEW_URL = /^https:\/\/audio-ssl\.itunes\.apple\.com\//;
 
+// Apple's stores differ a little from country to country. Most songs are in
+// the Australian one, and the US one fills the gaps. Previews from either
+// play anywhere.
+const STORES = ["AU", "US"];
+
 // Looks the song up on iTunes and returns the best preview's address, or null.
-// Never throws: a pick without a preview is fine.
+// Never throws: a pick without a preview is fine. Makes at most one search
+// per store.
 export async function findPreviewUrl(query: PreviewQuery): Promise<string | null> {
   const term = `${stripExtras(query.trackName)} ${splitArtists(query.artistName)[0] ?? ""}`.trim();
   if (!term) return null;
-  const params = new URLSearchParams({ term, media: "music", entity: "song", limit: "15", country: "AU" });
+  for (const country of STORES) {
+    const found = await searchStore(term, country, query);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function searchStore(term: string, country: string, query: PreviewQuery): Promise<string | null> {
+  const params = new URLSearchParams({ term, media: "music", entity: "song", limit: "15", country });
   try {
     const response = await fetch(`${SEARCH_URL}?${params}`, { signal: AbortSignal.timeout(6000) });
     if (!response.ok) return null;

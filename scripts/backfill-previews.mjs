@@ -73,7 +73,8 @@ const token = picks.length ? await spotifyToken() : null;
 let found = 0;
 let missing = 0;
 for (const [index, pick] of picks.entries()) {
-  if (index > 0) await new Promise((resolve) => setTimeout(resolve, 3500));
+  // Up to two searches per song (the Australian store, then the US one).
+  if (index > 0) await new Promise((resolve) => setTimeout(resolve, 7000));
   const durationMs = await spotifyLength(token, pick.spotify_track_id);
   const previewUrl = await findPreviewUrl({ trackName: pick.track_name, artistName: pick.artist_name, durationMs });
   // Song names only on the test database; the live one just gets counts.

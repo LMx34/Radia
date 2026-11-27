@@ -118,6 +118,42 @@ console.log("\nChoosing the right song");
 }
 check("No results, no preview", choosePreview({ trackName: "Anything", artistName: "Anyone" }, []) === null);
 
+console.log("\nLooking in Apple's stores (with a pretend iTunes)");
+{
+  const realFetch = globalThis.fetch;
+  const brightside = { trackName: "Mr. Brightside", artistName: "The Killers", durationMs: 222973 };
+  // A pretend iTunes that answers with `byStore[country]`, noting which stores were asked.
+  const pretend = (byStore, asked) => async (url) => {
+    const country = new URL(url).searchParams.get("country");
+    asked.push(country);
+    const results = byStore[country] ?? [];
+    return new Response(JSON.stringify({ resultCount: results.length, results }), { status: 200 });
+  };
+  try {
+    let asked = [];
+    globalThis.fetch = pretend({ US: [song("Mr. Brightside", "The Killers", 222973, "us-store")] }, asked);
+    let found = await findPreviewUrl(brightside);
+    check("If the Australian store has no match, the US store is tried", found === apple("us-store") && asked.join() === "AU,US", asked.join());
+
+    asked = [];
+    globalThis.fetch = pretend({ AU: [song("Mr. Brightside", "The Killers", 222973, "au-store")] }, asked);
+    found = await findPreviewUrl(brightside);
+    check("If the Australian store has it, the US store isn't asked", found === apple("au-store") && asked.join() === "AU", asked.join());
+
+    asked = [];
+    globalThis.fetch = pretend({}, asked);
+    found = await findPreviewUrl(brightside);
+    check("If neither store has it, there's no preview", found === null && asked.join() === "AU,US", asked.join());
+
+    globalThis.fetch = async () => {
+      throw new Error("offline");
+    };
+    check("If iTunes doesn't answer, there's simply no preview", (await findPreviewUrl(brightside)) === null);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
 if (process.argv.includes("--online")) {
   console.log("\nReal songs on iTunes (needs the internet)");
   const songs = [
