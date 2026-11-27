@@ -214,12 +214,12 @@ To test reveals without waiting a week, add a development-only way to simulate t
 4. A "Friend requests" section at the top of People, with Accept and Decline, and a dot on the planet icon when a request is waiting.
 5. Rolling out: build and test all of this on the test Supabase project first. Apply it to the live project only after Lewis has checked it. Don't delete any existing picks or accounts.
 
-### Stage 6: notifications, from Lewis's request (27 November 2026)
+### Stage 6: notifications, from Lewis's request (27 November 2026) (done)
 1. Database: device subscriptions, notification settings, the record of weekly notifications sent, the keys in Vault, and the 15-minute timer. Test them on the test project.
 2. Settings: a notifications section with a button to turn them on for this device, a switch for each kind, a test notification, and the iPhone Home Screen hint.
 3. Friend request and request-accepted notifications.
 4. The Sunday reminder and the reveal notification.
-5. Rolling out: build and test all of this on the test Supabase project first. Apply it to the live project only after Lewis has checked it. Don't delete any existing picks or accounts.
+5. Rolling out: build and test all of this on the test Supabase project first. Apply it to the live project only after Lewis has checked it. Don't delete any existing picks or accounts. (For this stage, Lewis said to put it live without waiting for his check.)
 
 ## Out of scope for now
 
