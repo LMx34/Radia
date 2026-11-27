@@ -4,9 +4,9 @@ Radia is a "song of the week" web app for groups of friends. Each week, everyone
 
 The live site is https://radia-omega.vercel.app. Friends have been using it since 26 November 2026.
 
-## Current status (27 November 2026)
+## Current status (28 November 2026)
 
-All seven stages are built and live. Nothing is in progress.
+All eight stages are built and live. Nothing is in progress.
 
 ### Built and live
 
@@ -47,6 +47,7 @@ All seven stages are built and live. Nothing is in progress.
   - no code is needed;
   - there's still one account per email address;
   - invite links still connect people.
+- **Stage 8, first-run setup** (live since 28 November 2026). A short setup on each device: (1) add Radia to the Home Screen, then (2) turn on notifications (see "Pages"). It's built on Stage 4's Home Screen support and Stage 6's notifications, with no database changes. Lewis approved putting it live overnight without checking it first, as long as every check passed.
 
 ### Changed from the original brief
 
@@ -96,6 +97,10 @@ All seven stages are built and live. Nothing is in progress.
   - Previews sit behind Vercel's login.
 - **Old branches.** `preview-fallback`, `reveal-animations` and `song-previews` are merged into `main` and could be deleted.
 - **Testing the reveal.** The countdown reaching zero can only be tried locally, in test mode, because previews are production builds without it.
+- **The first-run setup on real phones.**
+  - It was tested by pretending to be iPhones, Android phones and in-app browsers inside a desktop browser. Lewis's iPhone is its first real test.
+  - Safari can't tell when Radia is already on the Home Screen, so its "I’ve added it" button marks it done in that browser.
+- **Pre-approved commands.** Lewis's `.claude/settings.local.json` is on his computer only, not in Git. It pre-approves the commands for the overnight Stage 8 build, including pushing to `main`. He can delete it.
 - **README.** `README.md` is still the default one from creating the app.
 
 ## Who you're working with
@@ -210,7 +215,7 @@ You only see the songs, profiles and past picks of people you're connected to: y
 
 Push notifications on phones and computers, from Lewis's request on 27 November 2026.
 
-- Each person turns notifications on for each device in Settings. Each kind has its own on/off switch, and all are on by default.
+- Each person turns notifications on for each device, in the first-run setup or in Settings. Each kind has its own on/off switch, and all are on by default.
 - The four kinds:
   1. **Sunday reminder**, 3 hours before the reveal (10am Brisbane time), only to people who haven't picked a song yet: "Don’t forget to submit your song of the week before 1pm today :)"
   2. **The reveal**, to everyone, at the reveal time: "They’re out! Come and see what songs your friends have been loving this week"
@@ -234,6 +239,8 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - The password fields have a show/hide eye icon.
    - Sign-up asks only for a name, email and password.
    - Someone who arrives through a QR code or link sees who invited them, and is connected once they've signed up.
+   - In an app's built-in browser (Instagram, Messenger, WhatsApp, TikTok, Snapchat…), these pages and the `/add/` and `/join/` pages say to open Radia in Safari (or Chrome on Android), with a "Copy link" button.
+   - In the Home Screen app, log-in says "Welcome to the Radia app! Log in once more to finish setting up."
 2. **Home, the stereo countdown.** This is the landing page after login.
    - **The stereo.** A retro portable stereo/radio illustration in SVG, based on Lewis's sketch:
      - a carry handle;
@@ -251,6 +258,7 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - Under the stereo: "What’s your song of the week?" and, smaller and in italics, "pick a songgg, any songgg".
    - The user's current pick for the upcoming week, if they have one, with its preview and an option to change it.
    - After a reveal, a banner links to the Feed's reveal until this device has seen it.
+   - The first-run setup appears here when this device needs it (item 10).
 3. **Song picker.**
    - A search bar that searches Spotify as you type (at least 2 letters), with a short delay.
    - Results show album cover, song and artist.
@@ -291,6 +299,27 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - a switch for each kind;
    - a test button;
    - the iPhone Home Screen hint.
+   - A "Set up this device" card has "Show the setup again", which opens Home with the first-run setup (`/?setup=1`), even on a device that has finished it.
+10. **First-run setup** (Stage 8). A full-screen window on Home, one screen per step, that gets each device to (1) add Radia to its Home Screen and (2) turn on notifications. There's no tour of the rest of the app.
+    - **Who sees it:** a device only ever needs one step at a time.
+      - Step 1 shows in a phone's browser. It appears straight after sign-up, and each time Radia is opened there, until it's done.
+      - Step 2 shows inside the Home Screen app, or on a computer, while this device has no notifications.
+    - **Never in the way.**
+      - Every screen has a small "Not now", and Esc or the back gesture does the same. "Not now" lasts until Radia is next opened (at most 12 hours).
+      - If anything goes wrong, the setup quietly stays away.
+      - It respects "reduce motion".
+    - **Step 1, iPhone:** "Radia works best from your Home Screen: it opens like an app and can tell you when the songs drop."
+      - First, a note that they'll log in once more inside the app, because it doesn't share Safari's login.
+      - Then illustrated steps: ⋯ → Share → Add to Home Screen → keep "Open as Web App" on → Add → open Radia from the Home Screen and log in.
+      - "I’ve added it" marks it done in that browser, because Safari can't tell.
+    - **Step 1, Android:** Chrome's install offer (caught early by a script in the root layout) becomes an "Install Radia" button. Written steps are the fallback.
+    - **Step 1, in an app's browser:** "Open Radia in Safari" (or Chrome), with "Copy link".
+    - **Step 2:**
+      - It explains what they'll get: the Sunday 10am reminder, the 1pm reveal and friend requests. On iPhone it adds that the phone only asks once.
+      - "Turn on notifications" runs the same code as Settings (`src/lib/push-device.ts`), then sends the usual test notification.
+      - If notifications are refused or blocked, it shows how to allow them (iPhone: Settings → Notifications → Radia), with "Done, check again".
+      - Then "You’re all set" → Home.
+    - **Progress** is kept on each device (see "Data"), never per account.
 
 ### Bottom navigation bar
 
@@ -331,6 +360,10 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
 - `notification_settings`: one row per user, with a switch for each kind. No row means everything is on.
 - `sent_notifications`: the weekly notifications already sent (`kind`, `reveal_at`).
 - **Profile photos** are in a private storage bucket, `avatars`. The app shows them through `/api/avatars/…`, so the storage rules apply.
+- **On each device, not in the database** (`src/lib/first-run.ts`):
+  - the first-run setup's `radia:setup:home-screen` ("added") in localStorage;
+  - `radia:setup:snoozed` ("Not now") in sessionStorage.
+  - Whether notifications are on is read from the device's push subscription.
 - Changes to data go through database functions where the rules need it, for example sign-up connections, friend requests and groups.
 
 ## Development and testing
@@ -345,6 +378,9 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
     - It runs against the local app and the test project. It needs `npm run dev` running.
     - `-- --live` runs the ones that are safe on the live site.
     - Screenshots go to `.browser-shots/`.
+    - The kit presses the first-run setup's "Not now" for every walk-through except the setup's own (`firstRun: true`).
+    - `setup-flow` pretends to be iPhones, Android phones and in-app browsers. On the live site, `setup-check` only looks and closes.
+  - `npm run test:device`: telling devices and browsers apart (`src/lib/device.ts`).
   - `npm run test:notifications`, `npm run test:time` and `npm run test:previews`.
   - `npm run lint` and `npx next build`.
 - **Other scripts:**
