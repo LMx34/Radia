@@ -85,14 +85,23 @@ async function measureClockOffset() {
 async function removeLeftovers() {
   const { data, error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
   if (error) throw new Error(`Couldn't list accounts: ${error.message}`);
+  // Only ones over an hour old: the test project is shared, and newer ones
+  // may belong to someone else's run that's still going.
+  const anHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const leftovers = data.users.filter(
     (user) =>
-      user.email?.startsWith(TEST_EMAIL_PREFIX) && user.email.endsWith(`@${TEST_EMAIL_DOMAIN}`),
+      user.email?.startsWith(TEST_EMAIL_PREFIX) &&
+      user.email.endsWith(`@${TEST_EMAIL_DOMAIN}`) &&
+      user.created_at < anHourAgo,
   );
   for (const user of leftovers) await removePhotos(user.id);
   for (const user of leftovers) await admin.auth.admin.deleteUser(user.id);
   // Groups normally go with their last member, but just in case:
-  const { data: groups } = await admin.from("groups").select("id").like("name", `${TEST_GROUP_PREFIX}%`);
+  const { data: groups } = await admin
+    .from("groups")
+    .select("id")
+    .like("name", `${TEST_GROUP_PREFIX}%`)
+    .lt("created_at", anHourAgo);
   if (groups?.length) await admin.from("groups").delete().in("id", groups.map((group) => group.id));
   if (leftovers.length > 0 || groups?.length) {
     console.log(

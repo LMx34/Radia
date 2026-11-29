@@ -4,6 +4,33 @@ Radia is a "song of the week" web app for groups of friends. Each week, everyone
 
 The live site is https://radia-omega.vercel.app. Friends have been using it since 26 November 2026.
 
+## Working together
+
+Every collaborator's Claude Code must follow these rules. New collaborators start with `SETUP.md`.
+
+- **Who.** Three people work on Radia: Lewis (the owner) and two collaborators, each using Claude Code on their own computer.
+- **Branches and pull requests.**
+  - Never commit or push to `main`.
+  - For each task: pull the latest `main`, create a new branch named `<name>/<task>` (for example `sam/most-liked-crown`), work there, push it, and open a pull request when it's done.
+  - Pushing a branch makes a Vercel preview of it, which uses the test database.
+- **Merging.** Only Lewis merges pull requests into `main`, and GitHub enforces this. Merging deploys the live site. Collaborators never try to merge, never bypass the rules, and never deploy to Vercel.
+- **Test project only.**
+  - Collaborators use the test Supabase project only (`.env.development.local`).
+  - Never use live keys, `--live` commands, or the live database.
+- **Database changes.**
+  - One person at a time, agreed in the group chat first.
+  - Pull `main` before writing a migration, so you have everyone's latest migrations.
+  - Apply it to the test project only.
+  - When a pull request with a migration is approved, Lewis's Claude Code applies that migration to the live database just before merging.
+- **Pull requests.**
+  - Keep them small and focused on one area.
+  - Before opening one, run `npm run lint`, `npx next build`, `npm run test:db` (if the database changed) and `npm run test:browser`.
+  - In the pull request, explain in plain language what changed and how Lewis can try it.
+- **Keeping up.** If `main` has moved on, update your branch from `main` and resolve any conflicts on your branch before asking for a merge.
+- **CLAUDE.md.** Don't rewrite the "Current status" section in feature branches. Describe the change in the pull request, and Lewis's Claude Code updates the status after merging. This avoids clashes in CLAUDE.md.
+- **Secrets.** Never commit `.env` files or print keys.
+- **Who you're explaining to.** The "Who you're working with" section describes Lewis. Collaborators may have more coding experience, so adjust explanations to the person you're working with.
+
 ## Current status (29 November 2026)
 
 All eight stages and the Feed redesign are built and live. Nothing is in progress.
@@ -86,7 +113,7 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 - **Lewis's additions.** Profiles have a "← Back" link. Home has the lines "What’s your song of the week?" and "pick a songgg, any songgg".
 - **Song previews.** They come from iTunes, because Spotify no longer provides them. Search, artwork and "Open in Spotify" still use Spotify.
 - **Two Supabase projects,** test and live, since 26 November 2026, so testing never touches friends' data.
-- **Hosting.** Vercel's free (Hobby) plan, with the server code in Sydney (`vercel.json`). Every push to `main` goes live automatically.
+- **Hosting.** Vercel's free (Hobby) plan, with the server code in Sydney (`vercel.json`). Merging a pull request into `main` puts it live automatically.
 - **Notifications.**
   - They use a timer in the database (Supabase Cron), because Vercel's free timers can run up to an hour late.
   - Their keys are kept in Supabase Vault.
@@ -96,22 +123,19 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 - Nothing is in progress, and no next stage has been agreed.
 - Ideas raised with Lewis but not decided:
   - "Most liked song of the week", for example a small crown on the post with the most likes (Lewis, 29 November 2026: an idea for later, not to build yet);
-  - limits on sign-ups and friend requests, if spam appears;
+  - sign-up and friend-request limits, to keep spam out (Lewis, 30 November 2026);
   - confirming email addresses. That would need an email service, because Supabase's free sender only sends 2 emails an hour.
 
 ### Known issues and loose ends
 
-- **Spam risk.**
-  - Anyone can sign up, and email addresses aren't checked, so one person could make several accounts with made-up addresses.
-  - There are no limits on sign-ups or friend requests.
-  - A declined request can be sent again, and each request sends a notification.
+- **Spam.** There are no limits on sign-ups or friend requests yet (see the ideas list).
 - **Strangers and the owner.** While the owner switch is on, every new account becomes Lewis's friend, including strangers' accounts.
-- **Old code.** `INVITE_CODE` is still saved in Vercel and `.env.local`, but nothing reads it. It can be deleted.
+- **Old code.** `INVITE_CODE` is still in Lewis's `.env.local`, but nothing reads it, and it was removed from Vercel on 30 November 2026. It can be deleted.
 - **Demo data.** The test project still has demo accounts ("Sam (demo)", "Alex (demo)", "Jordan (demo)", "Riley (demo)" and "Casey (demo)") and the "Radia Demo" group. On 29 November 2026 the demo accounts got songs for that week's reveal, with a few likes and comments, so Lewis's test account ("lmx") has a Feed to try in the preview.
-- **Previews.**
-  - Vercel's previews of other branches use the live database unless the branch has its own test settings.
-  - Only `friends-and-groups` and `song-previews` have them, so preview work on `friends-and-groups`.
-  - Previews sit behind Vercel's login.
+- **Previews.** Since 30 November 2026:
+  - every preview (any branch except `main`) uses the test Supabase project and the "Radia Test" Spotify app;
+  - only Production has live values;
+  - previews are public (Vercel's login is off), so treat anything on the test project as public too.
 - **Old branches.** `preview-fallback`, `reveal-animations` and `song-previews` are merged into `main` and could be deleted.
 - **Testing the reveal.** The countdown reaching zero can only be tried locally, in test mode, because previews are production builds without it.
 - **The first-run setup on real phones.**
@@ -153,7 +177,7 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 - **Spotify Web API** for song search and album artwork, called only from the server using the Client Credentials flow. Users never log into Spotify.
 - **Apple's iTunes Search API** for 30-second previews. It needs no key.
 - **Web Push** (the `web-push` library) for notifications.
-- **Vercel** (free Hobby plan) for hosting, connected to the GitHub repo. Every push to `main` deploys the live site.
+- **Vercel** (free Hobby plan) for hosting, connected to the GitHub repo, which is public (Vercel's free plan only allows collaborators on public repositories). Merging into `main` deploys the live site; every other branch gets a preview that uses the test project.
 - **Secrets.**
   - The Spotify client secret and the Supabase keys go in `.env.local` and `.env.development.local`. These must never be committed, and `.gitignore` covers them.
   - The notification keys live only in each Supabase project's Vault.
@@ -164,6 +188,9 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 - Search results are capped at 10 per request.
 - Some endpoints and fields have been removed, so check the current docs rather than relying on memory.
 - Client Credentials search works for this app (confirmed on 26 November 2026).
+- There are two Spotify apps:
+  - the live one, whose keys are only in Vercel's Production settings;
+  - "Radia Test" (30 November 2026), for local work and previews, whose keys are in `.env.development.local` and Vercel's Preview settings.
 - Spotify no longer provides 30-second previews. Radia finds them on iTunes instead:
   - by title, artist and length;
   - in the Australian store first, then the US one;
@@ -456,11 +483,15 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
   2. Apply it to the test project with the Supabase CLI (`supabase db push`).
   3. Run the checks, and only then apply it to live.
   4. Regenerate `src/lib/database.types.ts`.
-- **Rolling out.**
-  1. Build on the `friends-and-groups` branch. Its Vercel preview uses the test project.
-  2. Lewis checks it.
-  3. Fast-forward `main` to the branch and push.
-  4. Afterwards, run `npm run test:browser -- --live` and confirm the live data is unchanged.
+- **Rolling out.** Nobody pushes to `main` any more (see "Working together").
+  1. Work on a branch named `<name>/<task>` and push it. Its Vercel preview uses the test project.
+  2. Open a pull request. Lewis checks the preview.
+  3. If it includes a migration, Lewis's Claude Code applies it to the live database just before merging. If the code on `main` would break with the new database, release in steps, as with likes:
+     - first a change that works with both the old and new database;
+     - then the migration;
+     - then the rest.
+  4. Lewis merges the pull request. Only he can: GitHub's "Protect main" ruleset enforces it. Merging deploys the live site.
+  5. Afterwards, run `npm run test:browser -- --live`, confirm the live data is unchanged, and update "Current status".
 - **Privacy when checking the live database.** Print counts only. Never print anyone's email, or the songs picked for a reveal that hasn't happened yet.
 
 ## Out of scope for now

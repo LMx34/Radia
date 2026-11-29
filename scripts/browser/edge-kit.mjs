@@ -1,5 +1,6 @@
-// A small kit for driving Radia in headless Microsoft Edge, logged in as a
-// temporary test account (deleted afterwards). Used by the scenario scripts.
+// A small kit for driving Radia in headless Microsoft Edge (or Google
+// Chrome), logged in as a temporary test account (deleted afterwards). Used
+// by the scenario scripts.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +9,20 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 
-const EDGE = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+// The browser to drive: Edge, or Chrome, wherever it's installed on Windows,
+// a Mac or Linux. RADIA_BROWSER=<path> picks another one.
+const BROWSERS = [
+  process.env.RADIA_BROWSER,
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/microsoft-edge",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+].filter(Boolean);
+const EDGE = BROWSERS.find((path) => existsSync(path));
 const PORT = 9333;
 export const BASE = process.env.RADIA_BASE_URL ?? "http://localhost:3000";
 const PREFIX = "radia-ui-test-";
@@ -64,6 +78,7 @@ const SETUP_SNOOZE = `try {
 } catch (error) {}`;
 
 export async function withEdge({ projectDir, outDir, displayName = "Test Viewer", firstRun = false }, scenario) {
+  if (!EDGE) throw new Error("Couldn't find Microsoft Edge or Google Chrome. Install one, or set RADIA_BROWSER to a browser's path.");
   loadRadiaEnv(projectDir);
   const requireFromProject = createRequire(join(projectDir, "package.json"));
   const load = (name) => import(pathToFileURL(requireFromProject.resolve(name)).href);
@@ -114,9 +129,13 @@ export async function withEdge({ projectDir, outDir, displayName = "Test Viewer"
   }
 
   try {
+    // Leftovers from earlier runs that stopped part-way. Only ones over an
+    // hour old: the test project is shared, and newer ones may belong to
+    // someone else's run that's still going.
     const { data: list } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
     for (const user of list?.users ?? []) {
-      if (user.email?.startsWith(PREFIX)) await admin.auth.admin.deleteUser(user.id);
+      const stale = Date.now() - Date.parse(user.created_at) > 60 * 60 * 1000;
+      if (user.email?.startsWith(PREFIX) && stale) await admin.auth.admin.deleteUser(user.id);
     }
 
     const email = `${PREFIX}${randomBytes(3).toString("hex")}@example.com`;
