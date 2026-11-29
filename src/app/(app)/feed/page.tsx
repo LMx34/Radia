@@ -36,10 +36,14 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles(display_name, avatar_url), comments(count)",
+        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles(display_name, avatar_url), comment_count:comments(count), latest_comments:comments(id, body, created_at, author:profiles(display_name))",
       )
       .eq("reveal_at", new Date(previous).toISOString())
-      .order("created_at", { ascending: true }), // in the order people first picked
+      .order("created_at", { ascending: true }) // in the order people first picked
+      // Just each post's two newest comments (the database only shows ones
+      // from people you're connected to, and counts only those too).
+      .order("created_at", { referencedTable: "latest_comments", ascending: false })
+      .limit(2, { referencedTable: "latest_comments" }),
     getSharedGroupsByPerson(),
   ]);
 
@@ -66,7 +70,16 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     spotifyUrl: row.spotify_url,
     previewUrl: row.preview_url,
     caption: row.caption,
-    commentCount: row.comments[0]?.count ?? 0,
+    comments: {
+      count: row.comment_count[0]?.count ?? 0,
+      latest: row.latest_comments
+        .map((comment) => ({
+          id: comment.id,
+          authorName: comment.author?.display_name ?? "Someone",
+          body: comment.body,
+        }))
+        .reverse(), // oldest first, as in a conversation
+    },
   }));
 
   if (posts.length === 0) {
@@ -87,7 +100,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   return (
     <>
       <RefreshAt time={next} />
-      <header className="mb-5">
+      <header className="mb-4">
         <h1 className="text-2xl font-semibold">This week’s picks</h1>
         <p className="mt-1 text-sm text-balance text-mist">
           Revealed {describeRevealTime(previous)} ·{" "}
@@ -133,27 +146,26 @@ function EmptyFeed({ firstReveal, nextReveal }: { firstReveal: boolean; nextReve
   );
 }
 
-// Shown for a moment while the Feed loads.
+// Shown for a moment while the Feed loads, in the shape of the posts.
 function FeedSkeleton() {
   return (
-    <div className="flex flex-col gap-6 motion-safe:animate-pulse">
+    <div className="flex flex-col gap-5 motion-safe:animate-pulse">
       <p className="sr-only">Loading the Feed…</p>
       <div aria-hidden="true" className="h-8 w-48 rounded-full bg-grape/40" />
       {[0, 1].map((key) => (
         <div
           key={key}
           aria-hidden="true"
-          className="overflow-hidden rounded-3xl border border-lilac/10 bg-plum/50"
+          className="overflow-hidden rounded-3xl border border-lilac/10 bg-plum/50 pb-4"
         >
-          <div className="flex items-center gap-3 px-4 py-3">
+          <div className="flex items-center gap-2.5 px-3.5 pt-3 pb-2.5">
             <div className="size-8 rounded-full bg-grape/60" />
             <div className="h-4 w-28 rounded-full bg-grape/60" />
           </div>
-          <div className="aspect-square bg-grape/40" />
-          <div className="space-y-2 p-4">
-            <div className="h-5 w-40 rounded-full bg-grape/60" />
-            <div className="h-4 w-24 rounded-full bg-grape/40" />
-          </div>
+          <div className="mx-auto aspect-square w-[68%] rounded-2xl bg-grape/40" />
+          <div className="mx-auto mt-3 h-5 w-40 rounded-full bg-grape/60" />
+          <div className="mx-auto mt-2 h-4 w-24 rounded-full bg-grape/40" />
+          <div className="mx-3.5 mt-4 h-4 w-3/4 rounded-full bg-grape/40" />
         </div>
       ))}
     </div>

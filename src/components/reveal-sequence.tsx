@@ -69,7 +69,7 @@ export function RevealSequence({
           <span aria-hidden="true">↻</span> Replay the reveal
         </button>
       )}
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5">
         {posts.map((post, index) => {
           const sealed = animating && index >= shown;
           return (

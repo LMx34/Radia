@@ -42,8 +42,12 @@ await withEdge({ projectDir, outDir }, async (kit) => {
 
   // The Feed invites comments.
   await kit.goto("/feed", 4000);
-  const links = await kit.evaluate(`[...document.querySelectorAll('article a[href*="#comments"]')].map((a) => a.innerText.trim())`);
-  check("Each Feed post has a comments link", links.length === 2 && links.every((text) => text === "Be the first to comment"), JSON.stringify(links));
+  const invites = await kit.evaluate(`[...document.querySelectorAll("article [data-comments-preview]")].map((a) => a.innerText.trim() + "|" + a.getAttribute("href"))`);
+  check(
+    "Each Feed post invites a comment (“Add a comment…”), linking to its comments",
+    invites.length === 2 && invites.every((text) => text.startsWith("Add a comment…|/posts/") && text.endsWith("#comments")),
+    JSON.stringify(invites),
+  );
 
   // Open Robin's post from the Feed and comment.
   await kit.click(`article a[href="/posts/${robinPick.id}#comments"]`);
@@ -77,10 +81,10 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await kit.waitFor(`${visibleComments}.length === 1`, 15000).catch(() => {});
   check("Deleting asks first, then removes your comment", kit.dialogs.includes("Delete this comment?") && (await kit.evaluate(visibleComments)).length === 1);
 
-  // The Feed's link shows the count.
+  // The Feed shows the comment that's left, under the post.
   await kit.goto("/feed", 3000);
-  const robinLink = await kit.evaluate(`document.querySelector('article a[href="/posts/${robinPick.id}#comments"]')?.innerText.trim()`);
-  check("The Feed shows the comment count", robinLink === "1 comment", robinLink);
+  const robinPreview = await kit.evaluate(`document.querySelector('article:has(a[href="/posts/${robinPick.id}#comments"]) [data-comments-preview]')?.innerText.trim()`);
+  check("The Feed shows the latest comment under the post", robinPreview === "Robin Test Thanks! Proper banger.", robinPreview);
 
   // On your own pick, you can remove anyone's comment.
   await robin.client.from("comments").insert({ pick_id: yourPick.id, body: "Not this song again" });
