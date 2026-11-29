@@ -36,7 +36,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles(display_name, avatar_url), comment_count:comments(count), latest_comments:comments(id, body, created_at, author:profiles(display_name))",
+        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comment_count:comments(count), latest_comments:comments(id, body, created_at, author:profiles(display_name))",
       )
       .eq("reveal_at", new Date(previous).toISOString())
       .order("created_at", { ascending: true }) // in the order people first picked
