@@ -4,6 +4,7 @@ import { Avatar } from "@/components/avatar";
 import { TrackNavigation } from "@/components/back-link";
 import { BottomNav, BottomNavPlaceholder } from "@/components/bottom-nav";
 import { NotificationsSync } from "@/components/notifications-sync";
+import { ResumeTracker } from "@/components/resume-tracker";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -25,6 +26,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <Suspense fallback={<BottomNavPlaceholder />}>
         <BottomNavWithRequests />
         <TrackNavigation />
+        <ResumeTracker />
         <DeviceSync />
       </Suspense>
     </div>

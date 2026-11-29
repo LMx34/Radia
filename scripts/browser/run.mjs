@@ -34,6 +34,7 @@ const TEST_FLOWS = [
   "preview-flow",
   "reveal-check",
   "setup-flow",
+  "resume-flow",
 ];
 // Not in the list: reveal-moment-check, which watches the countdown reach
 // zero and needs the dev server in its one-minute test mode

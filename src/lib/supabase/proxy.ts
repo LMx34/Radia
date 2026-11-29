@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { cleanCode, codePath, isCode, isInvitePath } from "@/lib/codes";
 import type { Database } from "@/lib/database.types";
+import { RESUMABLE_PATH, RESUME_COOKIE } from "@/lib/resume";
 
 // Pages that logged-out visitors may see. Everything else needs a login.
 const PUBLIC_PATHS = ["/login", "/signup"];
@@ -15,8 +16,9 @@ const INVITE_LINK = /^\/(?:add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
 
 // Called by src/proxy.ts on every request. It refreshes the login cookie,
 // sends logged-out visitors to /login (or, from an invite link, to sign-up,
-// which keeps the code), and sends logged-in people away from the log-in
-// and sign-up pages.
+// which keeps the code), sends logged-in people away from the log-in and
+// sign-up pages, and puts the Home Screen app back where you were when iOS
+// reopens it on Home.
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -79,7 +81,34 @@ export async function updateSession(request: NextRequest) {
       authHeaders,
     );
   }
+  const resumeAt = loggedIn ? placeToResume(request) : null;
+  if (resumeAt) {
+    return keepLogin(NextResponse.redirect(urlFor(resumeAt, request)), response, authHeaders);
+  }
   return response;
+}
+
+// The Home Screen app notes the page you're on in a cookie that lasts 30
+// minutes (see src/lib/resume.ts). If the app opens on Home while it's
+// there (iOS can close it in the background, then start it afresh on
+// Home), go straight back to that page. Only for Home opening as a whole
+// page: moving to Home within Radia doesn't count (and clears the cookie).
+function placeToResume(request: NextRequest): string | null {
+  const { pathname, search } = request.nextUrl;
+  if (pathname !== "/" || search || request.method !== "GET") return null;
+  const headers = request.headers;
+  const wholePage =
+    !headers.has("rsc") &&
+    !headers.has("next-router-prefetch") &&
+    (headers.get("sec-fetch-dest") ?? "document") === "document";
+  if (!wholePage) return null;
+  let path = "";
+  try {
+    path = decodeURIComponent(request.cookies.get(RESUME_COOKIE)?.value ?? "");
+  } catch {
+    return null;
+  }
+  return RESUMABLE_PATH.test(path) ? path : null;
 }
 
 // A logged-in person opening a sign-up or log-in link that carries an
