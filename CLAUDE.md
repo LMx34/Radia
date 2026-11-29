@@ -4,6 +4,33 @@ Radia is a "song of the week" web app for groups of friends. Each week, everyone
 
 The live site is https://radia-omega.vercel.app. Friends have been using it since 26 November 2026.
 
+## Working together
+
+Every collaborator's Claude Code must follow these rules. New collaborators start with `SETUP.md`.
+
+- **Who.** Three people work on Radia: Lewis (the owner) and two collaborators, each using Claude Code on their own computer.
+- **Branches and pull requests.**
+  - Never commit or push to `main`.
+  - For each task: pull the latest `main`, create a new branch named `<name>/<task>` (for example `sam/most-liked-crown`), work there, push it, and open a pull request when it's done.
+  - Pushing a branch makes a Vercel preview of it, which uses the test database.
+- **Merging.** Only Lewis merges pull requests into `main`, and GitHub enforces this. Merging deploys the live site. Collaborators never try to merge, never bypass the rules, and never deploy to Vercel.
+- **Test project only.**
+  - Collaborators use the test Supabase project only (`.env.development.local`).
+  - Never use live keys, `--live` commands, or the live database.
+- **Database changes.**
+  - One person at a time, agreed in the group chat first.
+  - Pull `main` before writing a migration, so you have everyone's latest migrations.
+  - Apply it to the test project only.
+  - When a pull request with a migration is approved, Lewis's Claude Code applies that migration to the live database just before merging.
+- **Pull requests.**
+  - Keep them small and focused on one area.
+  - Before opening one, run `npm run lint`, `npx next build`, `npm run test:db` (if the database changed) and `npm run test:browser`.
+  - In the pull request, explain in plain language what changed and how Lewis can try it.
+- **Keeping up.** If `main` has moved on, update your branch from `main` and resolve any conflicts on your branch before asking for a merge.
+- **CLAUDE.md.** Don't rewrite the "Current status" section in feature branches. Describe the change in the pull request, and Lewis's Claude Code updates the status after merging. This avoids clashes in CLAUDE.md.
+- **Secrets.** Never commit `.env` files or print keys.
+- **Who you're explaining to.** The "Who you're working with" section describes Lewis. Collaborators may have more coding experience, so adjust explanations to the person you're working with.
+
 ## Current status (29 November 2026)
 
 All eight stages and the Feed redesign are built and live. Nothing is in progress.
