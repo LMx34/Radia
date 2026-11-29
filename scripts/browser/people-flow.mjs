@@ -65,7 +65,17 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await sleep(1000);
   const postText = await main();
   check("Tapping a cover opens that post", postText.includes(newer.track_name) && postText.includes("Last week") && postText.includes("Revealed"));
-  check("The post links back to Robin's profile", await kit.evaluate(`!!document.querySelector('main > a[href="/people/${robin.id}"]')`));
+  check(
+    "The post has “← Back” (to Robin's profile), and Robin's name on it opens their profile",
+    (await kit.evaluate(`document.querySelector("[data-back-link]")?.innerText.trim()`)) === "← Back" &&
+      (await kit.evaluate(`!!document.querySelector('article header a[href="/people/${robin.id}"]')`)),
+  );
+  await kit.click("[data-back-link]");
+  await kit.waitFor(`location.pathname === "/people/${robin.id}"`, 15000).catch(() => {});
+  check("...and “← Back” returns to Robin's profile", (await kit.evaluate("location.pathname")) === `/people/${robin.id}`);
+  await kit.click("main ul li:first-child a");
+  await kit.waitFor(`location.pathname === "/posts/${newerRow.id}" && !!document.querySelector("article")`, 15000);
+  await sleep(1000);
   await kit.shot("post");
 
   // Robin's upcoming pick can't be opened, even with its address

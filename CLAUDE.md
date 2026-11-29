@@ -78,9 +78,15 @@ All eight stages are built and live. In progress: a Feed redesign, on the `frien
 ### In progress and next
 
 - **The Feed redesign.** Lewis asked on 29 November 2026 for the app to feel smooth, like Instagram. It's built in stages on `friends-and-groups`, committed after each one, and isn't live yet.
-  1. Compact, Instagram-style posts: done (see "Pages", Feed).
-  2. Likes: done. The database change (the `likes` table) is on the test project only.
-  3. Lewis's message was cut off after stage 2, so the rest (probably comments in the slide-up sheet, and interaction polish) is still to come.
+  1. Compact, Instagram-style posts (see "Pages", Feed).
+  2. Likes. The database change (the `likes` table) is on the test project only.
+  3. Comments in the slide-up sheet, over the Feed.
+  4. Coming back from Spotify: the Home Screen app picks up where you left off (see "On a phone").
+  5. A wider check of how the app feels on a phone: small fixes made (see "On a phone"). Bigger suggestions are waiting for Lewis's go-ahead:
+     - People: put "Your code" (the big QR card) behind a button that opens it in the slide-up sheet, so requests, search, groups and friends come first. The same for a group's invite code.
+     - Radia's own slide-up "Are you sure?" instead of the browser's pop-ups (Remove friend, Leave group, Remove member, New code, Delete comment).
+     - Profiles: "Remove friend" behind a "Friends" button, like Instagram's "Following", rather than a big button.
+  - All five stages are built and checked. Next: Lewis tries them in the `friends-and-groups` preview on his iPhone. They go live only once he says so.
 - **Going live with likes** has to happen in this order, or the Feed breaks for a minute:
   1. Fast-forward `main` to the commit "Name each post's author link explicitly", and push.
   2. Apply the likes migration to the live project.
@@ -99,7 +105,7 @@ All eight stages are built and live. In progress: a Feed redesign, on the `frien
   - A declined request can be sent again, and each request sends a notification.
 - **Strangers and the owner.** While the owner switch is on, every new account becomes Lewis's friend, including strangers' accounts.
 - **Old code.** `INVITE_CODE` is still saved in Vercel and `.env.local`, but nothing reads it. It can be deleted.
-- **Demo data.** The test project still has demo accounts ("Sam (demo)", "Alex (demo)", "Jordan (demo)", "Riley (demo)" and "Casey (demo)") and the "Radia Demo" group.
+- **Demo data.** The test project still has demo accounts ("Sam (demo)", "Alex (demo)", "Jordan (demo)", "Riley (demo)" and "Casey (demo)") and the "Radia Demo" group. On 29 November 2026 the demo accounts got songs for that week's reveal, with a few likes and comments, so Lewis's test account ("lmx") has a Feed to try in the preview.
 - **Previews.**
   - Vercel's previews of other branches use the live database unless the branch has its own test settings.
   - Only `friends-and-groups` and `song-previews` have them, so preview work on `friends-and-groups`.
@@ -109,7 +115,9 @@ All eight stages are built and live. In progress: a Feed redesign, on the `frien
 - **The first-run setup on real phones.**
   - It was tested by pretending to be iPhones, Android phones and in-app browsers inside a desktop browser. Lewis's iPhone is its first real test.
   - Safari can't tell when Radia is already on the Home Screen, so its "I’ve added it" button marks it done in that browser.
-- **Pre-approved commands.** Lewis's `.claude/settings.local.json` is on his computer only, not in Git. It pre-approves the commands for the overnight Stage 8 build, including pushing to `main`. He can delete it.
+- **The Feed redesign on real phones.** The keyboard handling (the comments sheet, the caption, forms and search boxes) and picking up where you left off were tested in a desktop browser, by shrinking the screen and pretending to be the Home Screen app. Lewis's iPhone is their first real test.
+- **Coming back from Spotify.** iOS can close or reset a Home Screen app in the background. There's an open WebKit bug ([259492](https://bugs.webkit.org/show_bug.cgi?id=259492)) where one resets after an external link that redirects. Radia can't stop that, so it puts you back where you were instead (see "On a phone").
+- **Pre-approved commands.** Lewis's `.claude/settings.local.json` is on his computer only, not in Git. Since 29 November 2026 it pre-approves only local things: lint, the build, the test scripts, the dev server, Git's status, diff, log, add and commit, and pushing to `friends-and-groups`. Pushing to `main`, Vercel, the Supabase CLI and anything with `--live` always ask him first.
 - **README.** `README.md` is still the default one from creating the app.
 
 ## Who you're working with
@@ -291,10 +299,17 @@ Design for a phone screen about 390px wide first. It should still look fine on d
      - "Liked by Sam" for one like, "Liked by Sam and 3 others" for more, and nothing when there are none. It names someone else if anyone else liked it, otherwise "you".
      - Tapping it opens a sheet that slides up from the bottom, listing everyone who liked it, newest first. Tapping a name opens their profile.
      - You only see likes from people you're connected to (and your own). The post's owner sees everyone who liked it.
-   - **The slide-up sheet** (`src/components/bottom-sheet.tsx`) closes when you swipe it down, tap the dimmed page behind it, or press Esc / use the back gesture. It's built to hold comments too.
+   - **Comments** open in the same slide-up sheet, over the Feed (never a new page): from the comment button, "View all N comments", the inline comments, or "Add a comment…".
+     - The comment button and "Add a comment…" open it with the box focused, so the keyboard comes straight up.
+     - It lists every comment, oldest first, starting at the newest, with the box pinned at the bottom. With the iPhone keyboard up, it fits the space above the keyboard.
+     - Posting keeps you in the sheet: the comment appears straight away, the box clears, and the post's inline comments update behind it. If it can't be saved, it disappears and your words go back in the box with a note.
+     - Deleting (your own comments, and any on your own post) asks first and works the same way.
+     - The Feed loads each post's comments with it (only a week's worth), so the sheet opens instantly.
+   - **The slide-up sheet** (`src/components/bottom-sheet.tsx`) closes when you swipe it down, tap the dimmed page behind it, tap ✕, or press Esc / use the back gesture, and leaves the Feed exactly where it was.
    - **The reveal.** The first visit after a reveal plays it: each post unveils in turn as you scroll, with a burst at the end. "Replay the reveal" plays it again.
    - Before the very first reveal, the Feed shows a friendly empty state.
-5. **Post.** One pick on its own page, with its likes and its comments (up to 500 characters each).
+5. **Post.** One pick on its own page, for links from elsewhere (such as a profile's grid), with its likes and its comments (up to 500 characters each) listed under it, and the box below them.
+   - "← Back" returns to where you came from. If it was opened from a link, it says "← Feed" and goes there.
 6. **People** (the planet icon).
    - Friend requests waiting for you, at the top, with Accept and Decline.
    - A search box to find people by name and send them a friend request.
@@ -308,11 +323,11 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - For the creator: "New code" and "Remove" next to each member.
    - "Leave group".
 8. **Profile** (yours, or that of someone you're connected to).
-   - "← Back", the avatar (their photo, or a letter initial if they haven't added one), the display name, and a grid of past revealed picks, newest first.
+   - "← Back" (or "← People" when opened from a link), the avatar (their photo, or a letter initial if they haven't added one), the display name, and a grid of past revealed picks, newest first.
    - Your own profile has Settings and Log out.
    - A friend's profile has "Remove friend".
    - A group-mate's profile has "Add friend", which sends a friend request.
-9. **Settings.** Your photo, your name, notifications and log out. The notifications section has:
+9. **Settings.** "← Back" at the top, then your photo, your name, notifications and log out. The notifications section has:
    - a button to turn them on (or off) for this device;
    - a switch for each kind;
    - a test button;
@@ -346,7 +361,22 @@ Keep the three-icon bar from Lewis's old designs:
 - house → Home (countdown)
 - planet → People, with a dot when a friend request is waiting
 
-Put the user's avatar in the top-right corner. It opens their profile.
+Put the user's avatar in the top-right corner. It opens their profile. Tapping the icon of the page you're already on scrolls it back to the top, as in Instagram.
+
+### On a phone
+
+From the Feed redesign (29 November 2026), so Radia feels like an app:
+
+- **Picking up where you left off** (the Home Screen app only; a browser tab keeps its own place).
+  - iOS can close or reset Radia in the background (while you're in Spotify, say), and then opens it again on Home.
+  - So Radia notes where you are: the page in a cookie that lasts 30 minutes from when you leave, and the post at the top of the screen in localStorage (`src/lib/resume.ts`, `src/components/resume-tracker.tsx`).
+  - If the app opens on Home while the cookie is there, the server sends it straight back to that page (`src/lib/supabase/proxy.ts`), and the page scrolls back to the same post.
+  - Moving to Home within Radia clears the note. The note is only the page, so the reveal never replays.
+- **The keyboard doesn't hide things** (`src/lib/keyboard.ts`; nothing changes on computers):
+  - the slide-up sheet sits just above it;
+  - a form's button (such as "Save pick" under the caption) stays in view while you type, without pushing the box off the top;
+  - search boxes (Find friends, the song picker) move to the top while you type, so the results have room.
+- A double tap doesn't zoom the page (pinching still does).
 
 ### Visual style
 
@@ -382,9 +412,9 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
 - `notification_settings`: one row per user, with a switch for each kind. No row means everything is on.
 - `sent_notifications`: the weekly notifications already sent (`kind`, `reveal_at`).
 - **Profile photos** are in a private storage bucket, `avatars`. The app shows them through `/api/avatars/…`, so the storage rules apply.
-- **On each device, not in the database** (`src/lib/first-run.ts`):
-  - the first-run setup's `radia:setup:home-screen` ("added") in localStorage;
-  - `radia:setup:snoozed` ("Not now") in sessionStorage.
+- **On each device, not in the database:**
+  - the first-run setup's `radia:setup:home-screen` ("added") in localStorage, and `radia:setup:snoozed` ("Not now") in sessionStorage (`src/lib/first-run.ts`);
+  - in the Home Screen app, where you were (`src/lib/resume.ts`): the page in the `radia-resume` cookie (30 minutes), and the post in view in localStorage (`radia:resume`).
   - Whether notifications are on is read from the device's push subscription.
 - Changes to data go through database functions where the rules need it, for example sign-up connections, friend requests and groups.
 
@@ -403,6 +433,9 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
     - The kit presses the first-run setup's "Not now" for every walk-through except the setup's own (`firstRun: true`).
     - `setup-flow` pretends to be iPhones, Android phones and in-app browsers. On the live site, `setup-check` only looks and closes.
     - `likes-flow` covers likes and the slide-up sheet, including a like that fails to save.
+    - `comments-flow` covers comments in the sheet (and on a post's own page), including a comment that fails to save and a shorter screen, as with a keyboard.
+    - `resume-flow` pretends to be the Home Screen app to check picking up where you left off.
+    - Keyboard behaviour is checked by shrinking the screen on a pretend touch screen (`pick-flow`, `friend-requests-flow`).
   - `npm run test:device`: telling devices and browsers apart (`src/lib/device.ts`).
   - `npm run test:notifications`, `npm run test:time` and `npm run test:previews`.
   - `npm run lint` and `npx next build`.
