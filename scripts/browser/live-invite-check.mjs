@@ -5,7 +5,7 @@
 // which is refused. Everything made here is deleted at the end.
 // Usage: RADIA_BASE_URL=https://radia-omega.vercel.app node live-invite-check.mjs <project dir> <out dir>
 import { randomBytes } from "node:crypto";
-import { BASE, withEdge } from "./edge-kit.mjs";
+import { BASE, sleep, withEdge } from "./edge-kit.mjs";
 
 const [projectDir, outDir] = process.argv.slice(2);
 let failures = 0;
@@ -48,8 +48,12 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await kit.goto("/people", 6000);
   const myCode = (await kit.admin.from("personal_codes").select("code").eq("user_id", kit.userId).single()).data.code;
   check("People shows your personal code", (await main()).includes(format(myCode)));
+  // Tapping "Your code" opens its QR code in the slide-up sheet.
+  await kit.click("[data-code-button]");
+  await kit.waitFor(`!!document.querySelector("dialog[open] svg[role=img]")`, 10000).catch(() => {});
+  await sleep(500);
   const label = await kit.evaluate(`[...document.querySelectorAll('svg[role=img][aria-label^="QR code"]')].find((e) => e.checkVisibility())?.getAttribute("aria-label")`);
-  check("...with its QR code", label === `QR code for ${format(myCode)}`, label);
+  check("...and tapping it opens its QR code", label === `QR code for ${format(myCode)}`, label);
   await kit.shot("live-people");
 
   // A temporary person makes a group.

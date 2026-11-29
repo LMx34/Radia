@@ -6,7 +6,7 @@ The live site is https://radia-omega.vercel.app. Friends have been using it sinc
 
 ## Current status (29 November 2026)
 
-All eight stages are built and live. In progress: a Feed redesign, on the `friends-and-groups` branch (not live yet).
+All eight stages and the Feed redesign are built and live. Nothing is in progress.
 
 ### Built and live
 
@@ -48,6 +48,22 @@ All eight stages are built and live. In progress: a Feed redesign, on the `frien
   - there's still one account per email address;
   - invite links still connect people.
 - **Stage 8, first-run setup** (live since 28 November 2026). A short setup on each device: (1) add Radia to the Home Screen, then (2) turn on notifications (see "Pages"). It's built on Stage 4's Home Screen support and Stage 6's notifications, with no database changes. Lewis approved putting it live overnight without checking it first, as long as every check passed.
+- **The Feed redesign** (live since 29 November 2026). Lewis asked for the app to feel smooth, like Instagram. It was built in stages:
+  1. compact, Instagram-style posts (see "Pages", Feed);
+  2. likes, with the `likes` table (see "Data");
+  3. comments in a slide-up sheet over the Feed;
+  4. coming back from Spotify: the Home Screen app picks up where you left off (see "On a phone");
+  5. a wider check of how the app feels on a phone, with small fixes (see "On a phone"), then three bigger changes Lewis approved:
+     - your code, and a group's invite code, open in the slide-up sheet from a compact row;
+     - Radia's own slide-up "Are you sure?" replaces the browser's pop-ups;
+     - a friend's profile has "✓ Friends", which offers "Remove friend".
+  - Lewis tried stages 1–5 in the preview and asked for one change: make captions and comments easier to tell apart. Captions are now white and a little larger; comments are smaller and muted.
+  - He approved putting everything live, including the bigger changes, without previewing them.
+  - It went live in three steps:
+    1. a code change that names each post's author link (`profiles!picks_user_id_fkey`), which works with or without the likes table;
+    2. the likes migration on the live project;
+    3. the rest.
+  - The order mattered: the `likes` table also links posts and people, so Supabase refuses a request that doesn't say which link it means.
 
 ### Changed from the original brief
 
@@ -77,21 +93,7 @@ All eight stages are built and live. In progress: a Feed redesign, on the `frien
 
 ### In progress and next
 
-- **The Feed redesign.** Lewis asked on 29 November 2026 for the app to feel smooth, like Instagram. It's built in stages on `friends-and-groups`, committed after each one, and isn't live yet.
-  1. Compact, Instagram-style posts (see "Pages", Feed).
-  2. Likes. The database change (the `likes` table) is on the test project only.
-  3. Comments in the slide-up sheet, over the Feed.
-  4. Coming back from Spotify: the Home Screen app picks up where you left off (see "On a phone").
-  5. A wider check of how the app feels on a phone: small fixes (see "On a phone"), then three bigger changes Lewis approved:
-     - your code, and a group's invite code, open in the slide-up sheet from a compact row;
-     - Radia's own slide-up "Are you sure?" replaces the browser's pop-ups;
-     - a friend's profile has "✓ Friends" (like Instagram's "Following"), which offers "Remove friend".
-  - Lewis tried stages 1–5 in the preview on 29 November 2026 and asked for one change: captions and comments easier to tell apart (captions are now white and a little larger; comments smaller and muted). He approved putting everything live, including the bigger changes, without previewing them.
-- **Going live with likes** has to happen in this order, or the Feed breaks for a minute:
-  1. Fast-forward `main` to the commit "Name each post's author link explicitly", and push.
-  2. Apply the likes migration to the live project.
-  3. Fast-forward `main` to the rest, and push.
-  - Why: the `likes` table links posts and people, so Supabase's API sees two links from a post to a profile (its author, or the people who liked it). Requests must name the author link (`profiles!picks_user_id_fkey`), and the code on `main` before step 1 doesn't.
+- Nothing is in progress, and no next stage has been agreed.
 - Ideas raised with Lewis but not decided:
   - "Most liked song of the week", for example a small crown on the post with the most likes (Lewis, 29 November 2026: an idea for later, not to build yet);
   - limits on sign-ups and friend requests, if spam appears;
@@ -115,7 +117,10 @@ All eight stages are built and live. In progress: a Feed redesign, on the `frien
 - **The first-run setup on real phones.**
   - It was tested by pretending to be iPhones, Android phones and in-app browsers inside a desktop browser. Lewis's iPhone is its first real test.
   - Safari can't tell when Radia is already on the Home Screen, so its "I’ve added it" button marks it done in that browser.
-- **The Feed redesign on real phones.** The keyboard handling (the comments sheet, the caption, forms and search boxes) and picking up where you left off were tested in a desktop browser, by shrinking the screen and pretending to be the Home Screen app. Lewis's iPhone is their first real test.
+- **The Feed redesign on real phones.**
+  - Lewis tried stages 1–5 on his iPhone in the preview.
+  - Picking up where you left off after Spotify only works in the Home Screen app, so it could only be tried on the live site. It was tested in a desktop browser pretending to be the Home Screen app.
+  - The three bigger changes went live without a preview.
 - **Coming back from Spotify.** iOS can close or reset a Home Screen app in the background. There's an open WebKit bug ([259492](https://bugs.webkit.org/show_bug.cgi?id=259492)) where one resets after an external link that redirects. Radia can't stop that, so it puts you back where you were instead (see "On a phone").
 - **Pre-approved commands.** Lewis's `.claude/settings.local.json` is on his computer only, not in Git. Since 29 November 2026 it pre-approves only local things: lint, the build, the test scripts, the dev server, Git's status, diff, log, add and commit, and pushing to `friends-and-groups`. Pushing to `main`, Vercel, the Supabase CLI and anything with `--live` always ask him first.
 - **README.** `README.md` is still the default one from creating the app.
