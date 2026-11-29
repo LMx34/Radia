@@ -151,6 +151,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"likes": {
+                  Row: {
+                    "created_at": string,"pick_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"pick_id": string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"pick_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "likes_pick_id_fkey"
+      columns: ["pick_id"]
+isOneToOne: false
+      referencedRelation: "picks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "likes_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"notification_settings": {
                   Row: {
                     "friend_request": boolean,"reminder": boolean,"request_accepted": boolean,"reveal": boolean,"updated_at": string,"user_id": string

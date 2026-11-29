@@ -3,6 +3,7 @@ import Image from "next/image";
 // A round avatar: the person's profile photo if they have one, otherwise the
 // first letter of their name.
 const SIZES = {
+  xs: { className: "size-5 text-[0.625rem]", pixels: 20 },
   sm: { className: "size-8 text-sm", pixels: 32 },
   md: { className: "size-10 text-base", pixels: 40 },
   lg: { className: "size-24 text-4xl", pixels: 96 },

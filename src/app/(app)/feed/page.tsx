@@ -36,14 +36,16 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comment_count:comments(count), latest_comments:comments(id, body, created_at, author:profiles(display_name))",
+        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comment_count:comments(count), latest_comments:comments(id, body, created_at, author:profiles(display_name)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
       )
       .eq("reveal_at", new Date(previous).toISOString())
       .order("created_at", { ascending: true }) // in the order people first picked
       // Just each post's two newest comments (the database only shows ones
       // from people you're connected to, and counts only those too).
       .order("created_at", { referencedTable: "latest_comments", ascending: false })
-      .limit(2, { referencedTable: "latest_comments" }),
+      .limit(2, { referencedTable: "latest_comments" })
+      // Every like you're allowed to see, newest first.
+      .order("created_at", { referencedTable: "likes", ascending: false }),
     getSharedGroupsByPerson(),
   ]);
 
@@ -79,6 +81,14 @@ async function Feed({ play }: { play: Promise<boolean> }) {
           body: comment.body,
         }))
         .reverse(), // oldest first, as in a conversation
+    },
+    likes: {
+      likers: row.likes.map((like) => ({
+        id: like.user_id,
+        name: like.liker?.display_name ?? null,
+        photo: like.liker?.avatar_url ?? null,
+      })),
+      you: { id: user.id, name: user.displayName, photo: user.photo },
     },
   }));
 

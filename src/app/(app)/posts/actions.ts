@@ -64,3 +64,25 @@ export async function deleteComment(formData: FormData): Promise<void> {
   if (error) console.error("Deleting a comment failed:", error.code, error.message);
   refresh();
 }
+
+// Likes (liked: true) or unlikes a pick, as you. The database refuses likes
+// on your own pick and on picks you can't see. Says whether it worked, so
+// the heart (already filled in on screen) can go back if it didn't.
+export async function setLike(pickId: string, liked: boolean): Promise<{ ok: boolean }> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (!isUuid(pickId)) return { ok: false };
+
+  const supabase = await createClient();
+  const { error } = liked
+    ? await supabase.from("likes").insert({ pick_id: pickId, user_id: user.id })
+    : await supabase.from("likes").delete().eq("pick_id", pickId).eq("user_id", user.id);
+  // Already liked (from another tab, say) is fine too.
+  if (error && error.code !== "23505") {
+    console.error("Saving a like failed:", error.code, error.message);
+    return { ok: false };
+  }
+
+  refresh();
+  return { ok: true };
+}

@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { GroupTags } from "@/components/group-tag";
+import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/components/post-likes";
 import { PreviewButton } from "@/components/preview-button";
 import type { GroupSummary } from "@/lib/groups";
 
@@ -26,21 +27,45 @@ export type Post = {
   // On the Feed: how many comments there are, and the latest two (oldest
   // first), shown under the caption.
   comments?: { count: number; latest: CommentPreview[] };
+  // Who liked it (newest first; the database only shows the ones you're
+  // allowed to see), and you, the viewer.
+  likes?: { likers: Liker[]; you: Liker };
 };
 
 // One post, Instagram-style: who picked it (and the groups you share with
-// them), the album cover, the song, a row of actions (comments, and "Open in
-// Spotify"), the caption after the person's name, and on the Feed the
-// latest comments. The cover is kept smaller than the screen, so the next
-// post peeks in below.
+// them), the album cover (double-tap it to like), the song, a row of actions
+// (like, comments, and "Open in Spotify"), who liked it, the caption after
+// the person's name, and on the Feed the latest comments. The cover is kept
+// smaller than the screen, so the next post peeks in below.
 export function PostCard({ post, first = false }: { post: Post; first?: boolean }) {
-  const groups = post.isYou ? [] : (post.groups ?? []);
-  const commentsHref = `/posts/${post.id}#comments`;
+  const body = <PostBody post={post} first={first} />;
   return (
     <article
       aria-label={`${post.authorName}’s pick`}
       className="relative isolate overflow-hidden rounded-3xl border border-lilac/10 bg-plum/80"
     >
+      {post.likes ? (
+        <PostLikes
+          pickId={post.id}
+          author={post.authorName}
+          likers={post.likes.likers}
+          you={post.likes.you}
+          canLike={!post.isYou}
+        >
+          {body}
+        </PostLikes>
+      ) : (
+        body
+      )}
+    </article>
+  );
+}
+
+function PostBody({ post, first }: { post: Post; first: boolean }) {
+  const groups = post.isYou ? [] : (post.groups ?? []);
+  const commentsHref = `/posts/${post.id}#comments`;
+  return (
+    <>
       <header className="px-3.5 pt-3 pb-2.5">
         <Link
           href={`/people/${post.authorId}`}
@@ -60,7 +85,9 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
         </Link>
       </header>
 
-      <Cover post={post} first={first} />
+      <LikeableCover>
+        <Cover post={post} first={first} />
+      </LikeableCover>
 
       <div className="px-3.5 pt-2.5 pb-3.5">
         <div className="text-center">
@@ -68,7 +95,8 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
           <p className="text-sm text-balance text-mist">{post.artistName}</p>
         </div>
 
-        <div className="mt-1.5 -ml-2 flex items-center gap-1">
+        <div className="mt-1.5 -ml-2 flex items-center">
+          <LikeButton />
           <Link
             href={commentsHref}
             aria-label={`Comments on ${post.authorName}’s pick`}
@@ -91,6 +119,8 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
           <SpotifyPill href={post.spotifyUrl} song={`${post.trackName} by ${post.artistName}`} />
         </div>
 
+        <LikedBy />
+
         {post.caption && (
           <p data-caption className="mt-1 text-sm break-words">
             <span className="font-semibold">{post.authorName}</span>{" "}
@@ -102,7 +132,7 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
           <CommentsPreview href={commentsHref} count={post.comments.count} latest={post.comments.latest} />
         )}
       </div>
-    </article>
+    </>
   );
 }
 
@@ -122,6 +152,9 @@ function Cover({ post, first }: { post: Post; first: boolean }) {
             width={640}
             height={640}
             sizes={sizes}
+            // The top post's glow can count as the page's main picture, so
+            // load it straight away, like its cover.
+            loading={first ? "eager" : undefined}
             className="pointer-events-none absolute inset-0 -z-10 size-full scale-110 object-cover opacity-55 blur-2xl saturate-150"
           />
           <Image

@@ -4,9 +4,9 @@ Radia is a "song of the week" web app for groups of friends. Each week, everyone
 
 The live site is https://radia-omega.vercel.app. Friends have been using it since 26 November 2026.
 
-## Current status (28 November 2026)
+## Current status (29 November 2026)
 
-All eight stages are built and live. Nothing is in progress.
+All eight stages are built and live. In progress: a Feed redesign, on the `friends-and-groups` branch (not live yet).
 
 ### Built and live
 
@@ -77,7 +77,15 @@ All eight stages are built and live. Nothing is in progress.
 
 ### In progress and next
 
-- Nothing is in progress, and no next stage has been agreed.
+- **The Feed redesign.** Lewis asked on 29 November 2026 for the app to feel smooth, like Instagram. It's built in stages on `friends-and-groups`, committed after each one, and isn't live yet.
+  1. Compact, Instagram-style posts: done (see "Pages", Feed).
+  2. Likes: done. The database change (the `likes` table) is on the test project only.
+  3. Lewis's message was cut off after stage 2, so the rest (probably comments in the slide-up sheet, and interaction polish) is still to come.
+- **Going live with likes** has to happen in this order, or the Feed breaks for a minute:
+  1. Fast-forward `main` to the commit "Name each post's author link explicitly", and push.
+  2. Apply the likes migration to the live project.
+  3. Fast-forward `main` to the rest, and push.
+  - Why: the `likes` table links posts and people, so Supabase's API sees two links from a post to a profile (its author, or the people who liked it). Requests must name the author link (`profiles!picks_user_id_fkey`), and the code on `main` before step 1 doesn't.
 - Ideas raised with Lewis but not decided:
   - limits on sign-ups and friend requests, if spam appears;
   - confirming email addresses. That would need an email service, because Supabase's free sender only sends 2 emails an hour.
@@ -166,6 +174,7 @@ You only see the songs, profiles and past picks of people you're connected to: y
   - Test it with accounts that are strangers, friends and members of the same group (`npm run test:db` does).
   - Strangers can see only your name and current profile photo, through search and friend requests.
   - Comments follow the same rule: you only see comments from people you're connected to.
+  - So do likes, except that a post's owner sees every like on it.
 - **Friends.**
   - Every user has a personal code and a personal QR code.
   - A code is 8 capital letters and digits, without the easily confused 0, O, 1, I and L. It's shown in two halves, like K7MP-3QXR.
@@ -266,17 +275,25 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - Saving creates or updates the user's pick for the upcoming week. It also looks up the song's preview.
 4. **Feed.**
    - The most recent revealed week from everyone you're friends with or share a group with, as one combined, Instagram-style vertical scroll of posts. Each person appears only once.
-   - Each post has:
-     - the user's name and avatar at the top;
-     - small coloured tags for the groups you share with that person;
-     - a large album cover, with a button to play the 30-second preview;
+   - Each post is compact, so the next one peeks in on a phone. It has:
+     - the person's name and avatar at the top, with small coloured tags for the groups you share;
+     - the album cover, about two-thirds of the width, with its colours glowing softly behind it and a button to play the 30-second preview;
      - the song title and artist;
-     - the caption;
-     - an "Open in Spotify" button;
-     - a link to its comments ("Be the first to comment", "2 comments").
+     - an action row: a heart (like), comments, and a small "Open in Spotify" pill with Spotify's logo;
+     - "Liked by Sam and 3 others", with up to three small faces (see "Likes" below);
+     - the caption, after the person's name in bold (no quotation marks);
+     - the latest two comments (each cut off after two lines), then "View all N comments", or a quiet "Add a comment…" when there are none.
+   - **Likes.**
+     - Double-tap the cover (a heart bursts out) or tap the heart. Tap the heart again to unlike. Double-tapping never unlikes.
+     - The heart fills in straight away and saves in the background. If saving fails, it goes back and a short note says so.
+     - You can't like your own post, and there's one like per person per post.
+     - "Liked by Sam" for one like, "Liked by Sam and 3 others" for more, and nothing when there are none. It names someone else if anyone else liked it, otherwise "you".
+     - Tapping it opens a sheet that slides up from the bottom, listing everyone who liked it, newest first. Tapping a name opens their profile.
+     - You only see likes from people you're connected to (and your own). The post's owner sees everyone who liked it.
+   - **The slide-up sheet** (`src/components/bottom-sheet.tsx`) closes when you swipe it down, tap the dimmed page behind it, or press Esc / use the back gesture. It's built to hold comments too.
    - **The reveal.** The first visit after a reveal plays it: each post unveils in turn as you scroll, with a burst at the end. "Replay the reveal" plays it again.
    - Before the very first reveal, the Feed shows a friendly empty state.
-5. **Post.** One pick on its own page, with its comments (up to 500 characters each).
+5. **Post.** One pick on its own page, with its likes and its comments (up to 500 characters each).
 6. **People** (the planet icon).
    - Friend requests waiting for you, at the top, with Accept and Decline.
    - A search box to find people by name and send them a friend request.
@@ -348,6 +365,10 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
   - There's only one pick per user per `reveal_at`.
   - `preview_url` is an iTunes preview address, or empty.
 - `comments`: `id`, `pick_id`, `user_id`, `body`, `created_at`.
+- `likes`: `pick_id`, `user_id`, `created_at`.
+  - One like per person per pick, and never on your own pick.
+  - You see likes from people you're connected to on picks you can see, and every like on your own picks.
+  - If someone who liked your pick later unfriends you, their like stays, but you can't see their profile any more, so it shows as "Someone".
 - `personal_codes`: `user_id`, `code`, `created_at`. Each is readable only by its owner.
 - `friendships`: `user_id`, `friend_id`, `created_at`. Friendships are always mutual, stored once each way.
 - `groups`: `id`, `name`, `colour`, `invite_code`, `created_by`, `created_at`.
@@ -380,9 +401,11 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
     - Screenshots go to `.browser-shots/`.
     - The kit presses the first-run setup's "Not now" for every walk-through except the setup's own (`firstRun: true`).
     - `setup-flow` pretends to be iPhones, Android phones and in-app browsers. On the live site, `setup-check` only looks and closes.
+    - `likes-flow` covers likes and the slide-up sheet, including a like that fails to save.
   - `npm run test:device`: telling devices and browsers apart (`src/lib/device.ts`).
   - `npm run test:notifications`, `npm run test:time` and `npm run test:previews`.
   - `npm run lint` and `npx next build`.
+- **If a change doesn't show up** in `npm run dev` (this has happened with `src/app/globals.css`), stop the server, delete `.next/dev` and start it again.
 - **Other scripts:**
   - `npm run owner` sets the owner account;
   - `npm run icons` makes the app icons;

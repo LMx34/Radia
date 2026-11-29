@@ -2,7 +2,7 @@
 //
 // It makes temporary test accounts, tries the things the rules should allow
 // and block, then deletes the test accounts again (with their picks,
-// comments, photos, friendships, friend requests and groups), even if a
+// comments, likes, photos, friendships, friend requests and groups), even if a
 // check fails. On the
 // test database it also borrows the app_settings row to check the owner
 // switch, and puts it back afterwards. Nothing else is changed.
@@ -685,6 +685,87 @@ async function run() {
     check("Deleting an account deletes that person's comments", Boolean(dComment) && gone === null);
   }
 
+  console.log("\nLikes");
+  const likesSeenBy = async (client, pick) => {
+    const { data } = await client.from("likes").select("user_id").eq("pick_id", pick);
+    return (data ?? []).map((row) => row.user_id).sort();
+  };
+  const likeRow = async (pick, personId) =>
+    (await admin.from("likes").select("*").eq("pick_id", pick).eq("user_id", personId).maybeSingle()).data;
+  {
+    const { error } = await b.client.from("likes").insert({ pick_id: pickId, user_id: b.id });
+    check("Nobody can like a pick before its reveal", Boolean(error));
+  }
+  {
+    const { error } = await b.client.from("likes").insert({ pick_id: revealed.id, user_id: b.id });
+    check("Friends can like a revealed pick", !error, error?.message);
+  }
+  {
+    const { error } = await b.client.from("likes").insert({ pick_id: revealed.id, user_id: b.id });
+    check("One like per person per pick", error?.code === "23505", error?.code ?? "it was saved twice");
+  }
+  {
+    const { error } = await a.client.from("likes").insert({ pick_id: revealed.id, user_id: a.id });
+    check("Nobody can like their own pick", Boolean(error) && !(await likeRow(revealed.id, a.id)));
+  }
+  {
+    const { error } = await s.client.from("likes").insert({ pick_id: revealed.id, user_id: s.id });
+    check("Strangers can't like someone's pick", Boolean(error));
+  }
+  {
+    const { error } = await b.client.from("likes").insert({ pick_id: revealed.id, user_id: c.id });
+    check("Nobody can like in someone else's name", Boolean(error) && !(await likeRow(revealed.id, c.id)));
+  }
+  {
+    // C is A's friend but not B's.
+    const { error } = await c.client.from("likes").insert({ pick_id: revealed.id, user_id: c.id });
+    check(
+      "You only see likes from people you're connected to (and your own)",
+      !error &&
+        JSON.stringify(await likesSeenBy(b.client, revealed.id)) === JSON.stringify([b.id]) &&
+        JSON.stringify(await likesSeenBy(c.client, revealed.id)) === JSON.stringify([c.id]),
+      error?.message,
+    );
+    check(
+      "The person whose pick it is sees everyone who liked it",
+      JSON.stringify(await likesSeenBy(a.client, revealed.id)) === JSON.stringify([b.id, c.id].sort()),
+    );
+  }
+  check("Strangers can't see the likes on it", (await likesSeenBy(s.client, revealed.id)).length === 0);
+  {
+    const { data, error } = await loggedOut.from("likes").select("user_id");
+    check("Logged-out visitors can't read likes", Boolean(error) || data.length === 0);
+  }
+  {
+    await b.client
+      .from("likes")
+      .update({ created_at: new Date(0).toISOString() })
+      .eq("pick_id", revealed.id)
+      .eq("user_id", b.id);
+    const row = await likeRow(revealed.id, b.id);
+    check("Likes can't be changed", Boolean(row) && Date.parse(row.created_at) > 0, row?.created_at);
+  }
+  {
+    await c.client.from("likes").delete().eq("pick_id", revealed.id).eq("user_id", b.id);
+    await a.client.from("likes").delete().eq("pick_id", revealed.id).eq("user_id", b.id);
+    check("Nobody else can remove someone's like, not even the pick's owner", Boolean(await likeRow(revealed.id, b.id)));
+  }
+  {
+    const { data, error } = await b.client.from("likes").delete().eq("pick_id", revealed.id).eq("user_id", b.id).select();
+    check(
+      "People can unlike (remove their own like)",
+      !error && data.length === 1 && !(await likeRow(revealed.id, b.id)),
+      error?.message,
+    );
+  }
+  {
+    const liker = await createTestPerson("Liker");
+    await addFriend(liker, a.code);
+    const { error } = await liker.client.from("likes").insert({ pick_id: revealed.id, user_id: liker.id });
+    await deletePerson(liker);
+    check("Deleting an account deletes that person's likes", !error && !(await likeRow(revealed.id, liker.id)), error?.message);
+  }
+
   console.log("\nProfile photos");
   const aPath = `${a.id}/${randomUUID()}.jpg`;
   {
@@ -841,9 +922,16 @@ async function whoCanSeeWhat() {
     p_name: `${TEST_GROUP_PREFIX} ${runId} Other`,
   });
   await joinGroup(otherGroup, (await groupRow(otherGroupId)).invite_code);
+  // Everyone connected to Sam likes Sam's song this week, including the two
+  // who disconnect afterwards (they like it first).
+  const like = async (person) =>
+    (await person.client.from("likes").insert({ pick_id: thisWeek.id, user_id: person.id })).error;
+  const likeErrors = [await like(friend), await like(groupMate)];
   await addFriend(exFriend, sam.code);
+  likeErrors.push(await like(exFriend));
   const { error: unfriendError } = await exFriend.client.rpc("remove_friend", { p_friend_id: sam.id });
   await joinGroup(exGroupMate, samsGroupCode);
+  likeErrors.push(await like(exGroupMate));
   const { error: leaveError } = await exGroupMate.client.rpc("leave_group", { p_group_id: samsGroup });
   check("Unfriending ends the friendship on both sides", !unfriendError && !(await areFriends(sam.id, exFriend.id)));
   check("Leaving a group takes you out of it", !leaveError && !(await isMember(samsGroup, exGroupMate.id)));
@@ -887,6 +975,25 @@ async function whoCanSeeWhat() {
       !(await canSeeProfile(sam.client, friendOfFriend.id)) &&
       !(await canSeeProfile(sam.client, otherGroup.id)),
   );
+
+  const likesSeen = async (viewer) => {
+    const { data } = await viewer.client.from("likes").select("user_id").eq("pick_id", thisWeek.id);
+    return (data ?? []).map((row) => row.user_id).sort();
+  };
+  check("Friends and group-mates can like Sam's song", likeErrors.every((error) => !error), likeErrors.find(Boolean)?.message);
+  check(
+    "Sam sees every like on their song, even from people who've since unfriended them or left the group",
+    JSON.stringify(await likesSeen(sam)) === JSON.stringify([friend.id, groupMate.id, exFriend.id, exGroupMate.id].sort()),
+  );
+  check(
+    "Sam's friend and group-mate each see only their own like (they aren't connected to each other)",
+    JSON.stringify(await likesSeen(friend)) === JSON.stringify([friend.id]) &&
+      JSON.stringify(await likesSeen(groupMate)) === JSON.stringify([groupMate.id]),
+  );
+  {
+    const seen = await Promise.all([stranger, friendOfFriend, otherGroup, exFriend, exGroupMate].map(likesSeen));
+    check("Nobody else sees any likes on it (not even the two who disconnected)", seen.every((ids) => ids.length === 0));
+  }
 
   // A table to show Lewis.
   const firstWidth = Math.max(...table.map(([label]) => label.length)) + 2;

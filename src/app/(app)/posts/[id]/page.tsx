@@ -40,9 +40,10 @@ async function Post({ id }: { id: string }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url)",
+        "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
       )
       .eq("id", id)
+      .order("created_at", { referencedTable: "likes", ascending: false })
       .maybeSingle(),
     supabase
       .from("comments")
@@ -89,6 +90,17 @@ async function Post({ id }: { id: string }) {
           spotifyUrl: row.spotify_url,
           previewUrl: row.preview_url,
           caption: row.caption,
+          // Likes open once it's revealed.
+          likes: revealed
+            ? {
+                likers: row.likes.map((like) => ({
+                  id: like.user_id,
+                  name: like.liker?.display_name ?? null,
+                  photo: like.liker?.avatar_url ?? null,
+                })),
+                you: { id: user.id, name: user.displayName, photo: user.photo },
+              }
+            : undefined,
         }}
       />
 
