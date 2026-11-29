@@ -67,7 +67,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
     await sleep(50);
   }
 
-  const post = (pick) => `article:has(a[href="/posts/${pick}#comments"])`;
+  const post = (pick) => `article[data-post="${pick}"]`;
   const likedBy = (pick) => kit.evaluate(`document.querySelector('${post(pick)} [data-liked-by] > span:last-child')?.innerText.trim() ?? null`);
   const faces = (pick) => kit.evaluate(`document.querySelectorAll('${post(pick)} [data-liked-by] > span:first-child > span').length`);
   const pressed = (pick) => kit.evaluate(`document.querySelector('${post(pick)} [data-action="like"]')?.getAttribute("aria-pressed") ?? null`);
@@ -222,6 +222,10 @@ await withEdge({ projectDir, outDir }, async (kit) => {
     await kit.send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   }
   check("Esc (or the back gesture) closes it", await waitForClosed());
+
+  await openSheet();
+  await kit.click("dialog[data-sheet] [data-sheet-close]");
+  check("✕ closes it", await waitForClosed());
 
   const dragHandle = async (distance) => {
     const start = await kit.evaluate(`(() => {

@@ -36,14 +36,13 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comment_count:comments(count), latest_comments:comments(id, body, created_at, author:profiles(display_name)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
+        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, body, created_at, author:profiles(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
       )
       .eq("reveal_at", new Date(previous).toISOString())
       .order("created_at", { ascending: true }) // in the order people first picked
-      // Just each post's two newest comments (the database only shows ones
-      // from people you're connected to, and counts only those too).
-      .order("created_at", { referencedTable: "latest_comments", ascending: false })
-      .limit(2, { referencedTable: "latest_comments" })
+      // Each post's comments, oldest first (the database only shows the ones
+      // from people you're connected to). There are only a week's worth.
+      .order("created_at", { referencedTable: "comments", ascending: true })
       // Every like you're allowed to see, newest first.
       .order("created_at", { referencedTable: "likes", ascending: false }),
     getSharedGroupsByPerson(),
@@ -72,23 +71,24 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     spotifyUrl: row.spotify_url,
     previewUrl: row.preview_url,
     caption: row.caption,
-    comments: {
-      count: row.comment_count[0]?.count ?? 0,
-      latest: row.latest_comments
-        .map((comment) => ({
-          id: comment.id,
-          authorName: comment.author?.display_name ?? "Someone",
-          body: comment.body,
-        }))
-        .reverse(), // oldest first, as in a conversation
-    },
+    viewer: { id: user.id, name: user.displayName, photo: user.photo },
     likes: {
       likers: row.likes.map((like) => ({
         id: like.user_id,
         name: like.liker?.display_name ?? null,
         photo: like.liker?.avatar_url ?? null,
       })),
-      you: { id: user.id, name: user.displayName, photo: user.photo },
+    },
+    comments: {
+      list: row.comments.map((comment) => ({
+        id: comment.id,
+        authorId: comment.user_id,
+        name: comment.author?.display_name ?? null,
+        photo: comment.author?.avatar_url ?? null,
+        body: comment.body,
+        postedAt: Date.parse(comment.created_at),
+      })),
+      now,
     },
   }));
 

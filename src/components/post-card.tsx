@@ -2,12 +2,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { GroupTags } from "@/components/group-tag";
+import {
+  CommentButton,
+  CommentsPreview,
+  PostComments,
+  type PostComment,
+} from "@/components/post-comments";
 import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/components/post-likes";
 import { PreviewButton } from "@/components/preview-button";
 import type { GroupSummary } from "@/lib/groups";
-
-// One of the latest comments on a post, shown under it on the Feed.
-export type CommentPreview = { id: string; authorName: string; body: string };
 
 export type Post = {
   id: string;
@@ -24,12 +27,15 @@ export type Post = {
   spotifyUrl: string;
   previewUrl?: string | null; // a 30-second preview from Apple, if one was found
   caption: string | null;
-  // On the Feed: how many comments there are, and the latest two (oldest
-  // first), shown under the caption.
-  comments?: { count: number; latest: CommentPreview[] };
-  // Who liked it (newest first; the database only shows the ones you're
-  // allowed to see), and you, the viewer.
-  likes?: { likers: Liker[]; you: Liker };
+  // You, the person looking at it (for likes and comments).
+  viewer?: Liker;
+  // Who liked it, newest first (the database only shows the ones you're
+  // allowed to see).
+  likes?: { likers: Liker[] };
+  // On the Feed: its comments, oldest first, which open in a sheet over the
+  // Feed (the latest two show under the caption). `now` is for "2h ago".
+  // (A post's own page lists its comments under the post instead.)
+  comments?: { list: PostComment[]; now: number };
 };
 
 // One post, Instagram-style: who picked it (and the groups you share with
@@ -38,32 +44,47 @@ export type Post = {
 // the person's name, and on the Feed the latest comments. The cover is kept
 // smaller than the screen, so the next post peeks in below.
 export function PostCard({ post, first = false }: { post: Post; first?: boolean }) {
-  const body = <PostBody post={post} first={first} />;
+  let content = <PostBody post={post} first={first} />;
+  if (post.viewer && post.likes) {
+    content = (
+      <PostLikes
+        pickId={post.id}
+        author={post.authorName}
+        likers={post.likes.likers}
+        you={post.viewer}
+        canLike={!post.isYou}
+      >
+        {content}
+      </PostLikes>
+    );
+  }
+  if (post.viewer && post.comments) {
+    content = (
+      <PostComments
+        pickId={post.id}
+        author={post.authorName}
+        comments={post.comments.list}
+        you={post.viewer}
+        isYourPick={post.isYou}
+        now={post.comments.now}
+      >
+        {content}
+      </PostComments>
+    );
+  }
   return (
     <article
       aria-label={`${post.authorName}’s pick`}
+      data-post={post.id}
       className="relative isolate overflow-hidden rounded-3xl border border-lilac/10 bg-plum/80"
     >
-      {post.likes ? (
-        <PostLikes
-          pickId={post.id}
-          author={post.authorName}
-          likers={post.likes.likers}
-          you={post.likes.you}
-          canLike={!post.isYou}
-        >
-          {body}
-        </PostLikes>
-      ) : (
-        body
-      )}
+      {content}
     </article>
   );
 }
 
 function PostBody({ post, first }: { post: Post; first: boolean }) {
   const groups = post.isYou ? [] : (post.groups ?? []);
-  const commentsHref = `/posts/${post.id}#comments`;
   return (
     <>
       <header className="px-3.5 pt-3 pb-2.5">
@@ -97,25 +118,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
 
         <div className="mt-1.5 -ml-2 flex items-center">
           <LikeButton />
-          <Link
-            href={commentsHref}
-            aria-label={`Comments on ${post.authorName}’s pick`}
-            data-action="comments"
-            className="grid size-10 place-items-center rounded-full text-white transition hover:text-lilac-soft active:scale-90"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              className="size-6"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z" />
-            </svg>
-          </Link>
+          <CommentButton />
           <SpotifyPill href={post.spotifyUrl} song={`${post.trackName} by ${post.artistName}`} />
         </div>
 
@@ -128,9 +131,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
           </p>
         )}
 
-        {post.comments && (
-          <CommentsPreview href={commentsHref} count={post.comments.count} latest={post.comments.latest} />
-        )}
+        <CommentsPreview />
       </div>
     </>
   );
@@ -208,33 +209,5 @@ function SpotifyLogo({ className }: { className: string }) {
         <path d="M7.3 15.8c2.8-.7 6-.5 8.6 1" strokeWidth="1.6" />
       </g>
     </svg>
-  );
-}
-
-// Under the caption on the Feed: the latest comments (each cut off after
-// two lines), then "View all N comments" if there are more, or a quiet
-// "Add a comment…" if there are none. Tapping it opens the comments.
-function CommentsPreview({
-  href,
-  count,
-  latest,
-}: {
-  href: string;
-  count: number;
-  latest: CommentPreview[];
-}) {
-  return (
-    <Link href={href} data-comments-preview className="mt-1.5 block space-y-0.5 text-sm">
-      {latest.map((comment) => (
-        <p key={comment.id} className="line-clamp-2 break-words text-lilac-soft">
-          <span className="font-semibold text-white">{comment.authorName}</span>{" "}
-          {comment.body.replace(/\s+/g, " ")}
-        </p>
-      ))}
-      {count > latest.length && (
-        <p className="text-mist">{count === 1 ? "View 1 comment" : `View all ${count} comments`}</p>
-      )}
-      {count === 0 && <p className="text-mist/75">Add a comment…</p>}
-    </Link>
   );
 }

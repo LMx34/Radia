@@ -29,7 +29,7 @@ export const metadata: Metadata = { title: "Profile" };
 export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
   return (
     <>
-      <BackLink />
+      <BackLink fallbackLabel="People" />
       <Suspense fallback={<ProfileSkeleton />}>
         {params.then(({ id }) => (
           <Profile id={id} />

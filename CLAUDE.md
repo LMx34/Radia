@@ -87,6 +87,7 @@ All eight stages are built and live. In progress: a Feed redesign, on the `frien
   3. Fast-forward `main` to the rest, and push.
   - Why: the `likes` table links posts and people, so Supabase's API sees two links from a post to a profile (its author, or the people who liked it). Requests must name the author link (`profiles!picks_user_id_fkey`), and the code on `main` before step 1 doesn't.
 - Ideas raised with Lewis but not decided:
+  - "Most liked song of the week", for example a small crown on the post with the most likes (Lewis, 29 November 2026: an idea for later, not to build yet);
   - limits on sign-ups and friend requests, if spam appears;
   - confirming email addresses. That would need an email service, because Supabase's free sender only sends 2 emails an hour.
 

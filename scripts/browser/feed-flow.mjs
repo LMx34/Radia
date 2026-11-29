@@ -113,9 +113,9 @@ await withEdge({ projectDir, outDir }, async (kit) => {
     "...as a small pill with Spotify's logo, in the row under the cover",
     await kit.evaluate(`[...document.querySelectorAll('[data-action="spotify"]')].every((a) => a.innerText.trim().startsWith("Open in Spotify") && a.querySelector("svg") && a.getBoundingClientRect().height <= 36)`),
   );
-  check("Each post has a comments button", await kit.evaluate(`[...document.querySelectorAll("article")].every((a) => a.querySelector('[data-action="comments"]')?.getAttribute("href")?.endsWith("#comments"))`));
+  check("Each post has a comments button", await kit.evaluate(`[...document.querySelectorAll("article")].every((a) => a.querySelector('button[data-action="comments"]'))`));
   check("Group tags still show (Sam is in Uni Crew with you)", await kit.evaluate(`[...document.querySelectorAll("article")][0].querySelector('[data-group-tag="Uni Crew"]') !== null`));
-  const previews = await kit.evaluate(`[...document.querySelectorAll("[data-comments-preview]")].map((p) => [...p.children].map((line) => line.innerText))`);
+  const previews = await kit.evaluate(`[...document.querySelectorAll("[data-comments-preview]")].map((preview) => [...preview.children].map((line) => line.innerText))`);
   check(
     "Sam's post shows the newest two comments, oldest first, then “View all 3 comments”",
     previews[0]?.length === 3 && previews[0][0].startsWith("Alex Test This takes me straight back") && previews[0][1] === "Sam Test Ha, love that" && previews[0][2] === "View all 3 comments",
@@ -125,7 +125,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   check("A post with no comments shows a quiet “Add a comment…”", JSON.stringify(previews[2]) === JSON.stringify(["Add a comment…"]), JSON.stringify(previews[2]));
   check(
     "A long comment is cut off after two lines",
-    await kit.evaluate(`(() => { const line = document.querySelector("[data-comments-preview] p"); const height = parseFloat(getComputedStyle(line).lineHeight); return line.scrollHeight > line.clientHeight && line.clientHeight <= height * 2 + 1; })()`),
+    await kit.evaluate(`(() => { const line = document.querySelector("[data-comments-preview] > span"); const height = parseFloat(getComputedStyle(line).lineHeight); return line.scrollHeight > line.clientHeight && line.clientHeight <= height * 2 + 1; })()`),
   );
   const sizes = await kit.evaluate(`(() => { const [first, second] = document.querySelectorAll("main article"); const cover = first.querySelector("img[alt^='Album cover']"); return { post: first.getBoundingClientRect().height, gap: second.getBoundingClientRect().top - first.getBoundingClientRect().bottom, cover: cover.getBoundingClientRect().width, card: first.getBoundingClientRect().width }; })()`);
   // An iPhone shows about 595px of the Feed in Safari (between the browser's

@@ -40,8 +40,8 @@ await withEdge({ projectDir, outDir }, async (kit) => {
       await kit.send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 });
     }
   }
-  async function goBackTo(expected) {
-    await clickVisible("main a", "← Back");
+  async function goBackTo(expected, label = "← Back") {
+    await clickVisible("main a", label);
     await kit.waitFor(`location.pathname === ${JSON.stringify(expected)}`, 15000).catch(() => {});
     return (await path()) === expected;
   }
@@ -81,7 +81,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
 
   // 4. Opened straight from a link: nowhere in Radia to go back to.
   await kit.goto(`/people/${robin.id}`, 6000);
-  check("Opened from a link, Back goes to People", await goBackTo("/people"));
+  check("Opened from a link, it says “← People” and goes there", await goBackTo("/people", "← People"));
 
   // 5. Your own profile, from the corner.
   await kit.goto("/feed", 6000);
