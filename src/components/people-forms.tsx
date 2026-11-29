@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useState, type ReactNode } from "react";
-import { useFormStatus } from "react-dom";
 import {
   addFriendWithCode,
   createGroup,
@@ -9,6 +8,7 @@ import {
   type CodeFormState,
   type GroupFormState,
 } from "@/app/(app)/people/actions";
+import { ConfirmSheet } from "@/components/confirm-sheet";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
 import type { CodeKind } from "@/lib/codes";
 import { MAX_GROUP_NAME_LENGTH } from "@/lib/groups";
@@ -161,32 +161,54 @@ function CreateGroupForm() {
   );
 }
 
-// A button that asks "Are you sure?" first, for things like leaving a group.
+// A button that asks "Are you sure?" first, in Radia's own slide-up sheet,
+// for things like leaving a group, then does it.
+//   friends: the "✓ Friends" button on a friend's profile, which offers
+//            "Remove friend" (like Instagram's "Following").
 export function ConfirmButton({
   action,
   fields = {},
-  question,
+  title,
+  message,
+  confirmLabel,
   children,
   variant = "outline",
 }: {
   action: (formData: FormData) => Promise<void>;
   fields?: Record<string, string>;
-  question: string;
+  title: string; // the question, e.g. "Leave Uni Crew?"
+  message?: string; // what it means
+  confirmLabel: string; // e.g. "Leave group"
   children: ReactNode;
-  variant?: "outline" | "danger" | "small";
+  variant?: keyof typeof CONFIRM_STYLES;
 }) {
+  const [asking, setAsking] = useState(false);
   return (
-    <form
-      action={action}
-      onSubmit={(event) => {
-        if (!window.confirm(question)) event.preventDefault();
-      }}
-    >
-      {Object.entries(fields).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-      <ConfirmSubmit variant={variant}>{children}</ConfirmSubmit>
-    </form>
+    <>
+      <button
+        type="button"
+        data-confirm-trigger
+        onClick={() => setAsking(true)}
+        className={CONFIRM_STYLES[variant]}
+      >
+        {variant === "friends" && <TickIcon />}
+        {children}
+        {variant === "friends" && <ChevronDownIcon />}
+      </button>
+      {asking && (
+        <ConfirmSheet
+          title={title}
+          message={message}
+          confirmLabel={confirmLabel}
+          onConfirm={async () => {
+            const formData = new FormData();
+            for (const [name, value] of Object.entries(fields)) formData.set(name, value);
+            await action(formData);
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -197,14 +219,23 @@ const CONFIRM_STYLES = {
     "w-full rounded-full border border-rose-300/40 py-3 font-semibold text-rose-300 transition hover:bg-rose-300/10",
   small:
     "rounded-full px-3 py-1.5 text-sm font-semibold text-mist transition hover:bg-rose-300/10 hover:text-rose-300",
+  friends:
+    "inline-flex items-center gap-1.5 rounded-full bg-lilac/15 px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/25 active:scale-95",
 };
 
-function ConfirmSubmit({ variant, children }: { variant: keyof typeof CONFIRM_STYLES; children: ReactNode }) {
-  const { pending } = useFormStatus();
+function TickIcon() {
   return (
-    <button type="submit" disabled={pending} className={`${CONFIRM_STYLES[variant]} disabled:opacity-60`}>
-      {pending ? "One moment…" : children}
-    </button>
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+function ChevronDownIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 9l6 6 6-6" />
+    </svg>
   );
 }
 

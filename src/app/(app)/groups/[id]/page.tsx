@@ -5,10 +5,11 @@ import { notFound, redirect } from "next/navigation";
 import { leaveGroup, newGroupCode, removeGroupMember } from "@/app/(app)/people/actions";
 import { Avatar } from "@/components/avatar";
 import { CodeCard } from "@/components/code-card";
+import { CodeSheetButton } from "@/components/code-sheet";
 import { GroupDot } from "@/components/group-tag";
 import { ConfirmButton } from "@/components/people-forms";
 import { getCurrentUser } from "@/lib/auth";
-import { codePath } from "@/lib/codes";
+import { codePath, formatCode } from "@/lib/codes";
 import { isUuid } from "@/lib/ids";
 import { getSiteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
@@ -70,26 +71,34 @@ async function Group({ id }: { id: string }) {
         </p>
       </header>
 
-      <CodeCard
-        title="Invite code"
+      <CodeSheetButton
+        label="Invite people"
         code={group.invite_code}
-        link={origin + codePath("group", group.invite_code)}
-        hint="Anyone with this code can join, so only share it with people you want in."
-        share={{
-          title: `Join ${group.name} on Radia`,
-          text: `Join ${group.name} on Radia: we each pick one song, revealed every Sunday.`,
-        }}
+        shownCode={formatCode(group.invite_code)}
+        title={`Invite people to ${group.name}`}
       >
-        {isCreator && (
-          <ConfirmButton
-            action={newGroupCode}
-            fields={{ groupId: group.id }}
-            question="Make a new code? The current code and QR code will stop working. Everyone already in the group stays in it."
-          >
-            New code
-          </ConfirmButton>
-        )}
-      </CodeCard>
+        <CodeCard
+          code={group.invite_code}
+          link={origin + codePath("group", group.invite_code)}
+          hint="Anyone with this code can join, so only share it with people you want in."
+          share={{
+            title: `Join ${group.name} on Radia`,
+            text: `Join ${group.name} on Radia: we each pick one song, revealed every Sunday.`,
+          }}
+        >
+          {isCreator && (
+            <ConfirmButton
+              action={newGroupCode}
+              fields={{ groupId: group.id }}
+              title="Make a new code?"
+              message="The current code and QR code will stop working. Everyone already in the group stays in it."
+              confirmLabel="Make a new code"
+            >
+              New code
+            </ConfirmButton>
+          )}
+        </CodeCard>
+      </CodeSheetButton>
 
       <section className="mt-6">
         <h2 className="mb-3 text-sm font-semibold tracking-wider text-mist uppercase">Members</h2>
@@ -120,7 +129,8 @@ async function Group({ id }: { id: string }) {
                   <ConfirmButton
                     action={removeGroupMember}
                     fields={{ groupId: group.id, memberId: member.id }}
-                    question={`Remove ${member.display_name} from ${group.name}?`}
+                    title={`Remove ${member.display_name} from ${group.name}?`}
+                    confirmLabel="Remove"
                     variant="small"
                   >
                     Remove
@@ -136,11 +146,13 @@ async function Group({ id }: { id: string }) {
         <ConfirmButton
           action={leaveGroup}
           fields={{ groupId: group.id }}
-          question={
+          title={`Leave ${group.name}?`}
+          message={
             lastOneIn
-              ? `Leave ${group.name}? You’re the last one in it, so the group will be deleted.`
-              : `Leave ${group.name}? You’ll stop seeing the songs of anyone you only know through this group.`
+              ? "You’re the last one in it, so the group will be deleted."
+              : "You’ll stop seeing the songs of anyone you only know through this group."
           }
+          confirmLabel="Leave group"
           variant="danger"
         >
           Leave group

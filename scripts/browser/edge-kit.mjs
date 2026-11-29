@@ -201,11 +201,15 @@ export async function withEdge({ projectDir, outDir, displayName = "Test Viewer"
       return result.value;
     };
 
+    // The questions asked in Radia's own "Are you sure?" sheets ({ title, message }).
+    const confirms = [];
+
     const kit = {
       admin,
       userId,
       problems,
       dialogs,
+      confirms,
       send,
       // For the browser as a whole (such as granting permissions).
       browserSend: (method, params) => browser.send(method, params),
@@ -300,6 +304,22 @@ export async function withEdge({ projectDir, outDir, displayName = "Test Viewer"
       },
       takeProblems() {
         return problems.splice(0, problems.length);
+      },
+      // Answers Radia's own "Are you sure?" sheet: waits for it, notes its
+      // question (in kit.confirms), and taps the button to go ahead. Give a
+      // name to save a screenshot of it first.
+      async confirmSheet(shotName) {
+        const ready = `!!document.querySelector("dialog[open] [data-confirm-sheet] [data-confirm]")`;
+        await kit.waitFor(ready, 15000);
+        await sleep(500); // let it slide up
+        confirms.push(
+          await evaluate(`(() => {
+            const sheet = document.querySelector("dialog[open] [data-confirm-sheet]").closest("dialog");
+            return { title: sheet.querySelector("h2")?.innerText ?? "", message: sheet.querySelector("[data-confirm-sheet] p")?.innerText ?? "" };
+          })()`),
+        );
+        if (shotName) await kit.shot(shotName);
+        await kit.click("dialog[open] [data-confirm-sheet] [data-confirm]");
       },
       // Picks files for an <input type="file">, as if chosen in the file dialog.
       async chooseFiles(selector, paths) {

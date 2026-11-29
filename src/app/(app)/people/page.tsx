@@ -5,20 +5,22 @@ import { redirect } from "next/navigation";
 import { newPersonalCode } from "@/app/(app)/people/actions";
 import { Avatar } from "@/components/avatar";
 import { CodeCard } from "@/components/code-card";
+import { CodeSheetButton } from "@/components/code-sheet";
 import { FriendButtons } from "@/components/friend-buttons";
 import { GroupDot } from "@/components/group-tag";
 import { ConfirmButton, PeopleActions } from "@/components/people-forms";
 import { PeopleSearch } from "@/components/people-search";
 import { getCurrentUser } from "@/lib/auth";
-import { codePath } from "@/lib/codes";
+import { codePath, formatCode } from "@/lib/codes";
 import { getSiteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "People" };
 
 // Your people: friend requests waiting for you, a search to find friends by
-// name, your code (so friends can add you), buttons to add a friend or join
-// or create a group, then your groups and your friends. You see these
+// name, your code (a row that opens it, with its QR code, in a slide-up
+// sheet, so friends can add you), buttons to add a friend or join or create
+// a group, then your groups and your friends. You see these
 // people's songs and they see yours; nobody else does.
 export default function PeoplePage() {
   return (
@@ -117,23 +119,26 @@ async function People() {
       <PeopleSearch />
 
       {code && (
-        <CodeCard
-          title="Your code"
-          code={code}
-          link={origin + codePath("person", code)}
-          hint="Friends scan it, or type the code, to add you."
-          share={{
-            title: "Add me on Radia",
-            text: "Add me on Radia: we each pick one song, revealed every Sunday.",
-          }}
-        >
-          <ConfirmButton
-            action={newPersonalCode}
-            question="Get a new code? Your current code and QR code will stop working. Friends you already have stay friends."
+        <CodeSheetButton label="Your code" code={code} shownCode={formatCode(code)} title="Your code">
+          <CodeCard
+            code={code}
+            link={origin + codePath("person", code)}
+            hint="Friends scan it, or type the code, to add you."
+            share={{
+              title: "Add me on Radia",
+              text: "Add me on Radia: we each pick one song, revealed every Sunday.",
+            }}
           >
-            New code
-          </ConfirmButton>
-        </CodeCard>
+            <ConfirmButton
+              action={newPersonalCode}
+              title="Get a new code?"
+              message="Your current code and QR code will stop working. Friends you already have stay friends."
+              confirmLabel="Get a new code"
+            >
+              New code
+            </ConfirmButton>
+          </CodeCard>
+        </CodeSheetButton>
       )}
 
       <PeopleActions />

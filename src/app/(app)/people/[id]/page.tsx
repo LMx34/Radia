@@ -110,28 +110,27 @@ async function Profile({ id }: { id: string }) {
           Joined {describeMonthOf(Date.parse(profile.created_at))} ·{" "}
           {count === 1 ? "1 pick" : `${count} picks`}
         </p>
-        {(isFriend || sharedGroups.length > 0) && (
+        {sharedGroups.length > 0 && (
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">
-            {isFriend && (
-              <span className="rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
-                Friends
-              </span>
-            )}
             <GroupTags groups={sharedGroups} />
           </div>
         )}
+        {/* "✓ Friends", like Instagram's "Following": tap it to remove them. */}
         {isFriend && (
           <div className="mt-4">
             <ConfirmButton
+              variant="friends"
               action={removeFriend}
               fields={{ friendId: profile.id }}
-              question={
+              title={`Remove ${profile.display_name} as a friend?`}
+              message={
                 sharedGroups.length > 0
-                  ? `Remove ${profile.display_name} as a friend? You’ll still see each other’s songs through ${groupNames}.`
-                  : `Remove ${profile.display_name} as a friend? You’ll stop seeing each other’s songs.`
+                  ? `You’ll still see each other’s songs through ${groupNames}.`
+                  : "You’ll stop seeing each other’s songs."
               }
+              confirmLabel="Remove friend"
             >
-              Remove friend
+              Friends
             </ConfirmButton>
           </div>
         )}

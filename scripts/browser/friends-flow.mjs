@@ -88,8 +88,14 @@ await withEdge({ projectDir, outDir }, async (kit) => {
 
   // 1. People: your code and QR code, and nobody yet.
   await kit.goto("/people", 6000);
-  check("People shows your personal code", (await shownCode()) === myCode && (await main()).includes(format(myCode)));
-  check("Its QR code opens your /add/ link on this site", (await shownQr()) === qrPath(`${BASE}/add/${myCode}`));
+  check("People shows your personal code, in a compact row", (await shownCode()) === myCode && (await main()).includes(format(myCode)));
+  await kit.click("[data-code-button]");
+  await kit.waitFor(`!!document.querySelector("dialog[open] svg[role=img]")`, 10000).catch(() => {});
+  await sleep(500);
+  check("Tapping it opens your QR code in a sheet, which opens your /add/ link on this site", (await shownQr()) === qrPath(`${BASE}/add/${myCode}`));
+  await kit.shot("people-code-sheet");
+  await kit.click("dialog[open] [data-sheet-close]");
+  await kit.waitFor(`!document.querySelector("dialog[data-sheet]")`, 5000).catch(() => {});
   check("With nobody yet, it says how to start", (await main()).includes("No groups yet") && (await main()).includes("No friends yet"));
   await kit.shot("people-empty");
 
@@ -111,8 +117,11 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await clickText("#people-panel button[type=submit]", "Add friend");
   await kit.waitFor(`location.pathname === "/people/${robin.id}"`, 15000).catch(() => {});
   check("Adding a friend's code opens their profile", (await path()) === `/people/${robin.id}`);
-  await kit.waitFor(`document.querySelector("main").innerText.includes("Remove friend")`, 10000).catch(() => {});
-  check("Their profile says you're friends, with Remove friend", (await main()).includes("Friends") && (await main()).includes("Remove friend"));
+  await kit.waitFor(`!!document.querySelector("main [data-confirm-trigger]")`, 10000).catch(() => {});
+  check(
+    "Their profile says you're friends, with a “✓ Friends” button (not a big Remove friend)",
+    (await kit.evaluate(`document.querySelector("main [data-confirm-trigger]")?.innerText.trim()`)) === "Friends" && !(await main()).includes("Remove friend"),
+  );
 
   // 3. Create a group.
   await kit.goto("/people", 4000);
@@ -123,14 +132,17 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await kit.waitFor(`location.pathname.startsWith("/groups/")`, 15000).catch(() => {});
   const groupId = (await path()).split("/")[2] ?? "";
   check("Creating a group opens its page", /^[0-9a-f-]{36}$/.test(groupId), await path());
-  await kit.waitFor(`document.querySelector("main").innerText.toLowerCase().includes("invite code")`, 10000).catch(() => {});
+  await kit.waitFor(`document.querySelector("main").innerText.includes("Invite people")`, 10000).catch(() => {});
   const groupText = await main();
-  check(
-    "The group page shows its name, that you created it, and its code",
-    groupText.includes("Uni Crew") && groupText.includes("You created this group") && groupText.toLowerCase().includes("invite code"),
-  );
   const groupCode = await groupCodeOf(groupId);
-  check("The group's QR code opens its /join/ link", (await shownQr()) === qrPath(`${BASE}/join/${groupCode}`));
+  check(
+    "The group page shows its name, that you created it, and “Invite people” with its code",
+    groupText.includes("Uni Crew") && groupText.includes("You created this group") && groupText.includes("Invite people") && groupText.includes(format(groupCode)),
+  );
+  await kit.click("[data-code-button]");
+  await kit.waitFor(`!!document.querySelector("dialog[open] svg[role=img]")`, 10000).catch(() => {});
+  await sleep(500);
+  check("“Invite people” opens the group's QR code, which opens its /join/ link", (await shownQr()) === qrPath(`${BASE}/join/${groupCode}`));
 
   // 4. Someone joins with the code; the creator sees Remove next to them.
   const sam = await kit.createExtraPerson("Sam Test", { friend: false });
@@ -143,13 +155,17 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   );
   await kit.shot("group-page");
 
-  // 5. New code: asks first, and the old code stops working.
-  await clickText("button", "New code");
+  // 5. New code (in the invite sheet): asks first, and the old code stops working.
+  await kit.click("[data-code-button]");
+  await kit.waitFor(`!!document.querySelector("dialog[open] svg[role=img]")`, 10000).catch(() => {});
+  await sleep(500);
+  await clickText("dialog[open] button", "New code");
+  await kit.confirmSheet();
   await kit.waitFor(`(() => { const e = [...document.querySelectorAll("[data-code]")].find((x) => x.checkVisibility()); return e && e.dataset.code !== ${JSON.stringify(groupCode)}; })()`, 10000).catch(() => {});
   const replacement = await shownCode();
   check(
     "New code asks first, then replaces the group's code",
-    kit.dialogs.some((question) => question.startsWith("Make a new code?")) && Boolean(replacement) && replacement !== groupCode,
+    kit.confirms.some(({ title }) => title === "Make a new code?") && Boolean(replacement) && replacement !== groupCode,
     replacement,
   );
   const { data: oldTry } = await robin.client.rpc("join_group", { p_code: groupCode });
@@ -209,11 +225,12 @@ await withEdge({ projectDir, outDir }, async (kit) => {
 
   // 10. Unfriend Robin: asks first; afterwards their profile is hidden.
   await kit.goto(`/people/${robin.id}`, 4000);
-  await clickText("main button", "Remove friend");
+  await clickText("main button", "Friends");
+  await kit.confirmSheet();
   await kit.waitFor(`location.pathname === "/people"`, 15000).catch(() => {});
   check(
-    "Remove friend asks first, then goes back to People",
-    kit.dialogs.some((question) => question.startsWith("Remove Robin Test as a friend?")) && (await path()) === "/people",
+    "“✓ Friends” offers Remove friend, which asks first, then goes back to People",
+    kit.confirms.some(({ title }) => title === "Remove Robin Test as a friend?") && (await path()) === "/people",
   );
   await kit.goto(`/people/${robin.id}`, 4000);
   check("After unfriending, their profile can't be seen", (await kit.evaluate("document.body.innerText")).includes("We couldn’t find that page"));
@@ -221,14 +238,18 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   // 11. Remove Sam from Uni Crew, then leave it as the last member.
   await kit.goto(`/groups/${groupId}`, 4000);
   await clickText("main button", "Remove");
+  await kit.confirmSheet();
   await kit.waitFor(`!document.querySelector("main").innerText.includes("Sam Test")`, 10000).catch(() => {});
   check("The creator can remove someone", !(await main()).includes("Sam Test") && (await main()).includes("1 member"));
   await clickText("main button", "Leave group");
+  await kit.confirmSheet("confirm-leave-group");
   await kit.waitFor(`location.pathname === "/people"`, 15000).catch(() => {});
   const { data: gone } = await kit.admin.from("groups").select("id").eq("id", groupId).maybeSingle();
   check(
     "Leaving as the last member asks first, then deletes the group",
-    kit.dialogs.some((question) => question.includes("You’re the last one in it")) && (await path()) === "/people" && gone === null,
+    kit.confirms.some(({ title, message }) => title === "Leave Uni Crew?" && message.includes("You’re the last one in it")) &&
+      (await path()) === "/people" &&
+      gone === null,
   );
 
   const problems = kit.takeProblems();

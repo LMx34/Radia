@@ -82,11 +82,11 @@ All eight stages are built and live. In progress: a Feed redesign, on the `frien
   2. Likes. The database change (the `likes` table) is on the test project only.
   3. Comments in the slide-up sheet, over the Feed.
   4. Coming back from Spotify: the Home Screen app picks up where you left off (see "On a phone").
-  5. A wider check of how the app feels on a phone: small fixes made (see "On a phone"). Bigger suggestions are waiting for Lewis's go-ahead:
-     - People: put "Your code" (the big QR card) behind a button that opens it in the slide-up sheet, so requests, search, groups and friends come first. The same for a group's invite code.
-     - Radia's own slide-up "Are you sure?" instead of the browser's pop-ups (Remove friend, Leave group, Remove member, New code, Delete comment).
-     - Profiles: "Remove friend" behind a "Friends" button, like Instagram's "Following", rather than a big button.
-  - All five stages are built and checked. Next: Lewis tries them in the `friends-and-groups` preview on his iPhone. They go live only once he says so.
+  5. A wider check of how the app feels on a phone: small fixes (see "On a phone"), then three bigger changes Lewis approved:
+     - your code, and a group's invite code, open in the slide-up sheet from a compact row;
+     - Radia's own slide-up "Are you sure?" replaces the browser's pop-ups;
+     - a friend's profile has "✓ Friends" (like Instagram's "Following"), which offers "Remove friend".
+  - Lewis tried stages 1–5 in the preview on 29 November 2026 and asked for one change: captions and comments easier to tell apart (captions are now white and a little larger; comments smaller and muted). He approved putting everything live, including the bigger changes, without previewing them.
 - **Going live with likes** has to happen in this order, or the Feed breaks for a minute:
   1. Fast-forward `main` to the commit "Name each post's author link explicitly", and push.
   2. Apply the likes migration to the live project.
@@ -290,8 +290,8 @@ Design for a phone screen about 390px wide first. It should still look fine on d
      - the song title and artist;
      - an action row: a heart (like), comments, and a small "Open in Spotify" pill with Spotify's logo;
      - "Liked by Sam and 3 others", with up to three small faces (see "Likes" below);
-     - the caption, after the person's name in bold (no quotation marks);
-     - the latest two comments (each cut off after two lines), then "View all N comments", or a quiet "Add a comment…" when there are none.
+     - the caption, after the person's name in bold (no quotation marks), in white and a little larger than the comments, so it reads as the post's own words;
+     - the latest two comments, smaller and muted, with names in lilac (each cut off after two lines), then "View all N comments", or a quiet "Add a comment…" when there are none.
    - **Likes.**
      - Double-tap the cover (a heart bursts out) or tap the heart. Tap the heart again to unlike. Double-tapping never unlikes.
      - The heart fills in straight away and saves in the background. If saving fails, it goes back and a short note says so.
@@ -313,19 +313,19 @@ Design for a phone screen about 390px wide first. It should still look fine on d
 6. **People** (the planet icon).
    - Friend requests waiting for you, at the top, with Accept and Decline.
    - A search box to find people by name and send them a friend request.
-   - Your personal code and QR code, with a "Share link" button.
+   - "Your code": a compact row with your personal code. Tapping it opens the QR code, "Share link" and "New code" in the slide-up sheet.
    - Your friends and your groups.
    - Buttons to create a group, join a group with a code, and add a friend with a code.
    - Tapping a person opens their profile, and tapping a group opens its page.
 7. **Group page.**
    - Its members.
-   - Its invite code and QR code, with "Share link".
+   - "Invite people": a compact row with its invite code. Tapping it opens the QR code and "Share link" in the slide-up sheet.
    - For the creator: "New code" and "Remove" next to each member.
    - "Leave group".
 8. **Profile** (yours, or that of someone you're connected to).
    - "← Back" (or "← People" when opened from a link), the avatar (their photo, or a letter initial if they haven't added one), the display name, and a grid of past revealed picks, newest first.
    - Your own profile has Settings and Log out.
-   - A friend's profile has "Remove friend".
+   - A friend's profile has a "✓ Friends" button (like Instagram's "Following"). Tapping it offers "Remove friend".
    - A group-mate's profile has "Add friend", which sends a friend request.
 9. **Settings.** "← Back" at the top, then your photo, your name, notifications and log out. The notifications section has:
    - a button to turn them on (or off) for this device;
@@ -377,6 +377,7 @@ From the Feed redesign (29 November 2026), so Radia feels like an app:
   - a form's button (such as "Save pick" under the caption) stays in view while you type, without pushing the box off the top;
   - search boxes (Find friends, the song picker) move to the top while you type, so the results have room.
 - A double tap doesn't zoom the page (pinching still does).
+- **"Are you sure?"** is always Radia's own slide-up sheet (`src/components/confirm-sheet.tsx`), never the browser's pop-up. It's used for Remove friend, Leave group, Remove member, New code, cancelling a friend request and Delete comment. It shows the question, what it means, a button to go ahead and one to back out.
 
 ### Visual style
 

@@ -63,7 +63,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
     "A friend's profile has ← Back at the top",
     await kit.evaluate(`[...document.querySelectorAll("main a")].some((a) => a.checkVisibility() && a.textContent.trim() === "← Back")`),
   );
-  await kit.waitFor(`document.querySelector("main")?.innerText.includes("Remove friend")`, 10000).catch(() => {});
+  await kit.waitFor(`!!document.querySelector("main [data-confirm-trigger]")`, 10000).catch(() => {});
   await kit.shot("profile-back");
   check("From People, Back returns to People", await goBackTo("/people"));
 

@@ -125,9 +125,10 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
         <LikedBy />
 
         {post.caption && (
-          <p data-caption className="mt-1 text-sm break-words">
-            <span className="font-semibold">{post.authorName}</span>{" "}
-            <span className="text-lilac-soft">{post.caption}</span>
+          // The caption is the post's own words: white and a little larger,
+          // so it stands apart from the comments under it (smaller, quieter).
+          <p data-caption className="mt-1.5 text-[0.9375rem] leading-snug break-words text-white">
+            <span className="font-semibold">{post.authorName}</span> <span>{post.caption}</span>
           </p>
         )}
 

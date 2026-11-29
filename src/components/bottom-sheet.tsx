@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -16,6 +18,12 @@ const CLOSE_SPEED = 0.6;
 const SLIDE_MS = 280;
 // The phone's keyboard counts as up when it hides more than this (px).
 const KEYBOARD_MIN = 120;
+
+// Lets anything inside a sheet close it (sliding away), such as "Cancel".
+const CloseSheet = createContext<() => void>(() => {});
+export function useCloseSheet(): () => void {
+  return useContext(CloseSheet);
+}
 
 // A panel that slides up from the bottom of the screen over the page, like
 // Instagram's: who liked a post, and its comments (`footer` stays pinned
@@ -201,13 +209,15 @@ export function BottomSheet({
             </svg>
           </button>
         </div>
-        <div
-          data-sheet-body
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-lilac/10 px-4 pt-2 pb-4"
-        >
-          {children}
-        </div>
-        {footer && <div className="shrink-0 border-t border-lilac/10 px-3 py-2.5">{footer}</div>}
+        <CloseSheet value={close}>
+          <div
+            data-sheet-body
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-lilac/10 px-4 pt-2 pb-4"
+          >
+            {children}
+          </div>
+          {footer && <div className="shrink-0 border-t border-lilac/10 px-3 py-2.5">{footer}</div>}
+        </CloseSheet>
       </div>
     </dialog>
   );

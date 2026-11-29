@@ -17,6 +17,7 @@ import { flushSync } from "react-dom";
 import { postComment, removeComment } from "@/app/(app)/posts/actions";
 import { Avatar } from "@/components/avatar";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { ConfirmSheet } from "@/components/confirm-sheet";
 import type { Liker as Person } from "@/components/post-likes";
 import { REVEAL_SCHEDULE } from "@/config";
 import { MAX_COMMENT_LENGTH } from "@/lib/pick-rules";
@@ -88,6 +89,7 @@ export function PostComments({
   );
   const [sheet, setSheet] = useState<"read" | "write" | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<PostComment | null>(null); // asking "Delete this comment?"
   const boxId = useId();
 
   function open(withKeyboard: boolean) {
@@ -128,7 +130,6 @@ export function PostComments({
   }
 
   function remove(comment: PostComment) {
-    if (!window.confirm("Delete this comment?")) return;
     setNote(null);
     startTransition(async () => {
       change({ remove: comment.id });
@@ -157,7 +158,7 @@ export function PostComments({
         open,
         close: () => setSheet(null),
         post,
-        remove,
+        remove: setDeleting, // asks first
       }}
     >
       {children}
@@ -171,6 +172,14 @@ export function PostComments({
         >
           <CommentList />
         </BottomSheet>
+      )}
+      {deleting && (
+        <ConfirmSheet
+          title="Delete this comment?"
+          confirmLabel="Delete"
+          onConfirm={() => remove(deleting)}
+          onClose={() => setDeleting(null)}
+        />
       )}
     </CommentsContext>
   );
@@ -218,16 +227,16 @@ export function CommentsPreview() {
       type="button"
       data-comments-preview
       onClick={() => comments.open(all.length === 0)}
-      className="mt-1.5 block w-full space-y-0.5 text-left text-sm"
+      className="mt-2 block w-full space-y-1 text-left text-[0.8125rem] leading-snug"
     >
       {latest.map((comment) => (
-        <span key={comment.id} className="line-clamp-2 break-words text-lilac-soft">
-          <span className="font-semibold text-white">{comment.name ?? "Someone"}</span>{" "}
+        <span key={comment.id} className="line-clamp-2 break-words text-mist">
+          <span className="font-semibold text-lilac-soft">{comment.name ?? "Someone"}</span>{" "}
           {comment.body.replace(/\s+/g, " ")}
         </span>
       ))}
-      {all.length > latest.length && <span className="block text-mist">View all {all.length} comments</span>}
-      {all.length === 0 && <span className="block text-mist/75">Add a comment…</span>}
+      {all.length > latest.length && <span className="block text-mist/80">View all {all.length} comments</span>}
+      {all.length === 0 && <span className="block text-mist/65">Add a comment…</span>}
     </button>
   );
 }

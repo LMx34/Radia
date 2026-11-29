@@ -83,10 +83,11 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   );
   await kit.shot("search-requested");
   await kit.clickText(`${quinnRow} button`, "Requested");
+  await kit.confirmSheet();
   await kit.waitFor(`document.querySelector('${quinnRow}').innerText.includes("Add friend")`, 15000).catch(() => {});
   check(
     "Tapping Requested asks first, then takes the request back",
-    kit.dialogs.some((question) => question === `Cancel your friend request to Quinn Harbour ${run}?`) &&
+    kit.confirms.some(({ title }) => title === `Cancel your friend request to Quinn Harbour ${run}?`) &&
       (await rowText(quinnRow)).includes("Add friend") &&
       !(await requestFrom(kit.userId, quinn.id)),
   );
@@ -180,6 +181,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await kit.waitFor(`document.querySelector("main").innerText.includes("Requested")`, 15000).catch(() => {});
   check("Tapping it sends a request", (await main()).includes("Requested") && (await requestFrom(kit.userId, gale.id)));
   await kit.clickText("main button", "Requested");
+  await kit.confirmSheet();
   await kit.waitFor(`document.querySelector("main").innerText.includes("Add friend")`, 15000).catch(() => {});
   check("...which can be taken back", (await main()).includes("Add friend") && !(await requestFrom(kit.userId, gale.id)));
 
@@ -193,10 +195,10 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   );
   await kit.shot("profile-received");
   await kit.clickText("main button", "Accept");
-  await kit.waitFor(`document.querySelector("main").innerText.includes("Remove friend")`, 15000).catch(() => {});
+  await kit.waitFor(`!!document.querySelector("main [data-confirm-trigger]")`, 15000).catch(() => {});
   check(
-    "Accepting there makes you friends",
-    (await areFriends(kit.userId, gale.id)) && (await main()).includes("Remove friend"),
+    "Accepting there makes you friends (the profile shows “✓ Friends”)",
+    (await areFriends(kit.userId, gale.id)) && (await kit.evaluate(`document.querySelector("main [data-confirm-trigger]")?.innerText.trim()`)) === "Friends",
   );
 
   // 10. Search shows friends as friends, and their names open their profiles.

@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, type ReactNode } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { changeFriendRequest, type FriendButtonState } from "@/app/(app)/people/actions";
+import { ConfirmSheet } from "@/components/confirm-sheet";
 import type { Relation } from "@/lib/friend-requests";
 
 // The friend-request buttons next to a person, depending on how you're
@@ -26,22 +27,39 @@ export function FriendButtons({
     relation,
   });
   const sizing = size === "large" ? "px-5 py-2.5" : "px-3 py-1.5";
+  const [asking, setAsking] = useState(false);
 
   function step(which: string, label: ReactNode, style: keyof typeof STYLES, question?: string) {
+    const className = `inline-flex items-center gap-1 rounded-full text-sm font-semibold whitespace-nowrap transition disabled:opacity-60 ${sizing} ${STYLES[style]}`;
+    // Taking a request back asks first, in Radia's own sheet.
+    if (question) {
+      return (
+        <>
+          <button type="button" disabled={pending} onClick={() => setAsking(true)} className={className}>
+            {label}
+          </button>
+          {asking && (
+            <ConfirmSheet
+              title={question}
+              confirmLabel="Cancel request"
+              dismissLabel="Keep it"
+              onConfirm={() => {
+                const form = new FormData();
+                form.set("personId", personId);
+                form.set("step", which);
+                dispatch(form);
+              }}
+              onClose={() => setAsking(false)}
+            />
+          )}
+        </>
+      );
+    }
     return (
-      <form
-        action={dispatch}
-        onSubmit={(event) => {
-          if (question && !window.confirm(question)) event.preventDefault();
-        }}
-      >
+      <form action={dispatch}>
         <input type="hidden" name="personId" value={personId} />
         <input type="hidden" name="step" value={which} />
-        <button
-          type="submit"
-          disabled={pending}
-          className={`inline-flex items-center gap-1 rounded-full text-sm font-semibold whitespace-nowrap transition disabled:opacity-60 ${sizing} ${STYLES[style]}`}
-        >
+        <button type="submit" disabled={pending} className={className}>
           {label}
         </button>
       </form>

@@ -138,8 +138,12 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   const deletable = await kit.evaluate(`[...document.querySelectorAll("dialog[data-sheet] [data-comment]")].map((li) => !!li.querySelector('button[aria-label="Delete comment"]'))`);
   check("You can delete only your own comment on someone else's pick", JSON.stringify(deletable) === "[true,false,false]", JSON.stringify(deletable));
   await kit.click('dialog[data-sheet] [data-comment] button[aria-label="Delete comment"]');
+  await kit.confirmSheet();
   await sleep(200);
-  check("Deleting asks first, then removes your comment straight away", kit.dialogs.includes("Delete this comment?") && (await kit.evaluate(sheetComments)).length === 2);
+  check(
+    "Deleting asks first (in Radia's own sheet), then removes your comment straight away",
+    kit.confirms.some(({ title }) => title === "Delete this comment?") && kit.dialogs.length === 0 && (await kit.evaluate(sheetComments)).length === 2,
+  );
   await sleep(1500);
   check("...from the database too", !(await saved(robinPick)).includes("What a tune!"));
   check("...and from the post behind", !(await preview(robinPick)).some((line) => line.includes("What a tune!")));
@@ -156,6 +160,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await waitForSheet();
   check("On your own pick, you can delete someone else's comment", await kit.evaluate(`!!document.querySelector('dialog[data-sheet] [data-comment] button[aria-label="Delete comment"]')`));
   await kit.click('dialog[data-sheet] [data-comment] button[aria-label="Delete comment"]');
+  await kit.confirmSheet();
   await sleep(1500);
   check("...and it's gone", (await saved(yourPick)).length === 0 && (await kit.evaluate(sheetComments)).length === 0);
   const handle = await kit.evaluate(`(() => { const r = document.querySelector("[data-sheet-panel] > div").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + 12 }; })()`);
