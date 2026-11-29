@@ -190,6 +190,8 @@
 
 :root {
   color-scheme: dark;
+  /* Like an app: a double tap doesn't zoom the page (pinching still does). */
+  touch-action: manipulation;
 }
 
 body {

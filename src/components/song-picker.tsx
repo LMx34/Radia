@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { savePick, type PickFormState } from "@/app/(app)/pick/actions";
 import { FormError, SubmitButton } from "@/components/form-parts";
+import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
 import { MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/lib/pick-rules";
 import type { SpotifyTrack } from "@/lib/spotify";
 
@@ -162,6 +163,7 @@ export function SongPicker({
           value={query}
           onChange={(event) => changeQuery(event.target.value)}
           onKeyDown={searchNow}
+          onFocus={(event) => bringSearchToTop(event.currentTarget)}
           placeholder="Song or artist"
           autoFocus={!currentPick}
           autoComplete="off"
@@ -227,6 +229,7 @@ function ConfirmPick({
 }) {
   const [state, formAction, pending] = useActionState<PickFormState, FormData>(savePick, {});
   const [caption, setCaption] = useState(initialCaption);
+  const saveRef = useRef<HTMLDivElement>(null);
 
   return (
     <div className="pt-1">
@@ -270,6 +273,8 @@ function ConfirmPick({
           maxLength={MAX_CAPTION_LENGTH}
           value={caption}
           onChange={(event) => setCaption(event.target.value)}
+          // On a phone, keep "Save pick" in view above the keyboard.
+          onFocus={() => keepAboveKeyboard(saveRef.current)}
           placeholder="Why this song?"
           aria-describedby="caption-count"
           className="resize-none rounded-2xl border border-lilac/25 bg-grape/60 px-4 py-3 text-base text-white outline-none transition placeholder:text-mist/70 focus:border-lilac focus:ring-2 focus:ring-lilac/40"
@@ -278,7 +283,9 @@ function ConfirmPick({
           {caption.length}/{MAX_CAPTION_LENGTH}
         </p>
         <FormError message={state.error} />
-        <SubmitButton pending={pending}>Save pick</SubmitButton>
+        <div ref={saveRef} className="flex flex-col">
+          <SubmitButton pending={pending}>Save pick</SubmitButton>
+        </div>
         <p className="mt-2 text-center text-xs text-balance text-mist">
           It’s revealed on {revealLabel}. You can change it until then.
         </p>

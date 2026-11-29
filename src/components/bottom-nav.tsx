@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 
 // The bar along the bottom of every logged-in page, from Lewis's old designs:
 // music note → Feed, house → Home, planet → People (with a red dot when a
-// friend request is waiting).
+// friend request is waiting). Tapping the page you're already on scrolls
+// it back to the top, as in Instagram.
 // `also`: other pages that belong under the same icon.
 const ITEMS = [
   { href: "/feed", label: "Feed", Icon: MusicNoteIcon, also: [] },
@@ -42,6 +43,13 @@ function NavBar({ pathname, friendRequests }: { pathname: string | null; friendR
               <Link
                 href={href}
                 aria-current={current ? "page" : undefined}
+                onClick={(event) => {
+                  if (pathname === href && window.scrollY > 0) {
+                    event.preventDefault();
+                    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                    window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+                  }
+                }}
                 className={`flex flex-col items-center gap-1 px-6 pt-3 pb-2 transition-colors ${
                   current ? "text-lilac" : "text-mist/70 hover:text-lilac-soft"
                 }`}

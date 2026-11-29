@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { FriendButtons } from "@/components/friend-buttons";
 import { cleanNameQuery, MIN_NAME_SEARCH_LENGTH, type FoundPerson } from "@/lib/friend-requests";
+import { bringSearchToTop } from "@/lib/keyboard";
 
 type Results = { term: string; people: FoundPerson[]; error?: string };
 
@@ -100,6 +101,7 @@ export function PeopleSearch() {
           value={query}
           onChange={(event) => changeQuery(event.target.value)}
           onKeyDown={searchNow}
+          onFocus={(event) => bringSearchToTop(event.currentTarget)}
           placeholder="Search by name"
           autoComplete="off"
           autoCorrect="off"

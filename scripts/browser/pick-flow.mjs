@@ -40,6 +40,26 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   check("The big cover loads", await kit.waitFor(`(() => { const img = document.querySelector("main img"); return img && img.complete && img.naturalWidth > 0; })()`).catch(() => false));
   await kit.shot("pick-confirm");
 
+  // 3b. On a phone, writing a caption keeps "Save pick" in view above the
+  //     keyboard. (Here: a touch screen whose visible part shrinks to 450px,
+  //     as when the keyboard comes up.)
+  await kit.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await kit.evaluate(`window.scrollTo(0, 0)`);
+  await kit.evaluate(`document.querySelector("textarea#caption").focus()`);
+  await kit.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 450, deviceScaleFactor: 2, mobile: true });
+  await sleep(1500);
+  const saveInView = await kit.evaluate(`(() => {
+    const save = [...document.querySelectorAll("form button[type=submit]")].find((button) => button.innerText.includes("Save pick"));
+    const r = save.getBoundingClientRect();
+    const bar = document.querySelector('nav[aria-label="Main"]').getBoundingClientRect().top;
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), visible: Math.round(Math.min(visualViewport.offsetTop + visualViewport.height, bar)) };
+  })()`);
+  check("Writing a caption on a phone keeps “Save pick” in view above the keyboard", saveInView.top >= 0 && saveInView.bottom <= saveInView.visible, JSON.stringify(saveInView));
+  await kit.shot("pick-caption-keyboard");
+  await kit.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await kit.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await kit.evaluate(`document.activeElement?.blur()`);
+
   // 4. The back gesture returns to the results, with the search kept.
   await kit.evaluate(`history.back()`);
   await kit.waitFor(`!!document.querySelector("#song-search")`);

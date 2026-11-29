@@ -138,6 +138,18 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await kit.shot("feed-top");
   await kit.shotFull("feed-full");
 
+  // Tapping the music note while already on the Feed scrolls back to the top.
+  await kit.evaluate("window.scrollTo(0, document.body.scrollHeight)");
+  await sleep(300);
+  const scrolledDown = await kit.evaluate("Math.round(scrollY)");
+  await kit.click('nav a[href="/feed"]');
+  await sleep(1500);
+  check(
+    "Tapping the Feed icon on the Feed scrolls back to the top",
+    scrolledDown > 200 && (await kit.evaluate("Math.round(scrollY)")) === 0 && (await kit.evaluate("location.pathname")) === "/feed",
+    `${scrolledDown} → ${await kit.evaluate("Math.round(scrollY)")}`,
+  );
+
   const problems = kit.takeProblems();
   check("No browser errors or warnings", problems.length === 0, problems.join(" | "));
 });

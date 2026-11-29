@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { logOut } from "@/app/auth-actions";
+import { BackLink } from "@/components/back-link";
 import { Card } from "@/components/card";
 import { NameForm } from "@/components/name-form";
 import { NotificationSettings } from "@/components/notification-settings";
@@ -19,10 +20,12 @@ export const metadata: Metadata = { title: "Settings" };
 const HOUR = 60 * 60 * 1000;
 
 // Your settings: your photo, your name, notifications, and logging out.
+// "← Back" at the top returns to where you came from (usually your profile).
 export default function SettingsPage() {
   return (
     <>
-      <h1 className="mb-5 text-2xl font-semibold">Settings</h1>
+      <BackLink fallback="/" fallbackLabel="Home" />
+      <h1 className="mt-2 mb-5 text-2xl font-semibold">Settings</h1>
       <Suspense
         fallback={<div className="h-56 rounded-3xl bg-plum/50 motion-safe:animate-pulse" />}
       >
@@ -101,12 +104,6 @@ async function Settings() {
           </button>
         </form>
       </Card>
-      <Link
-        href={`/people/${user.id}`}
-        className="text-center text-sm font-semibold text-lilac hover:underline"
-      >
-        ← Back to your profile
-      </Link>
     </div>
   );
 }

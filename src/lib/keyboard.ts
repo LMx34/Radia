@@ -1,0 +1,58 @@
+// Phones' on-screen keyboards cover the bottom of the page without making
+// it shorter, so things just under a text box can end up hidden while you
+// type: a form's button, or a search's results. These run when a text box
+// is focused, and do nothing on computers.
+
+// Once the keyboard is up, scrolls the page just enough to show `element`
+// (such as "Save pick" under the caption) above it.
+export function keepAboveKeyboard(element: HTMLElement | null) {
+  const viewport = window.visualViewport;
+  if (!element || !viewport || !onPhone()) return;
+  onceKeyboardIsUp(viewport, () => {
+    const bottom = element.getBoundingClientRect().bottom;
+    let visibleBottom = viewport.offsetTop + viewport.height;
+    // The bottom bar, if it's showing above the keyboard (some phones move
+    // it up), covers the bottom of what's visible too.
+    const bar = document.querySelector('nav[aria-label="Main"]')?.getBoundingClientRect().top;
+    if (bar !== undefined && bar > viewport.offsetTop && bar < visibleBottom) visibleBottom = bar;
+    // ...but never so far that the box you're typing in goes off the top.
+    const typingTop = document.activeElement?.getBoundingClientRect().top ?? Infinity;
+    const scroll = Math.min(bottom - visibleBottom + 16, typingTop - viewport.offsetTop - 12);
+    if (bottom > visibleBottom - 8 && scroll > 0) window.scrollBy({ top: scroll, behavior: "smooth" });
+  });
+}
+
+// For a search box: once the keyboard is up, scroll it to the top of what
+// you can see, so its results have room underneath instead of being hidden
+// behind the keyboard.
+export function bringSearchToTop(input: HTMLElement | null) {
+  const viewport = window.visualViewport;
+  if (!input || !viewport || !onPhone()) return;
+  onceKeyboardIsUp(viewport, () => {
+    const scroll = input.getBoundingClientRect().top - viewport.offsetTop - 12;
+    if (scroll > 4) window.scrollBy({ top: scroll, behavior: "smooth" });
+  });
+}
+
+function onPhone(): boolean {
+  return window.matchMedia("(pointer: coarse)").matches;
+}
+
+// Runs `then` once the keyboard has come up (the visible part of the screen
+// shrinks as it does), or after a moment if it was up already.
+function onceKeyboardIsUp(viewport: VisualViewport, then: () => void) {
+  let waiting = true;
+  const onResize = () => {
+    if (!waiting) return;
+    waiting = false;
+    viewport.removeEventListener("resize", onResize);
+    setTimeout(then, 60);
+  };
+  viewport.addEventListener("resize", onResize);
+  setTimeout(() => {
+    if (!waiting) return;
+    waiting = false;
+    viewport.removeEventListener("resize", onResize);
+    then();
+  }, 700);
+}

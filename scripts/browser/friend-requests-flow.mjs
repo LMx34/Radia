@@ -125,6 +125,22 @@ await withEdge({ projectDir, outDir }, async (kit) => {
       (await rowText(caseyRequest)).includes(`Casey Marsh ${run}`),
   );
   await kit.shot("requests");
+
+  // On a phone, tapping the search box (low on the page, under the requests)
+  // brings it to the top of what's visible, so its results aren't hidden
+  // behind the keyboard. (Here: a touch screen whose visible part shrinks
+  // to 450px, as when the keyboard comes up.)
+  await kit.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await kit.evaluate("window.scrollTo(0, 0)");
+  await kit.evaluate(`document.querySelector("#people-search").focus()`);
+  await kit.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 450, deviceScaleFactor: 2, mobile: true });
+  await sleep(1500);
+  const searchTop = await kit.evaluate(`Math.round(document.querySelector("#people-search").getBoundingClientRect().top - visualViewport.offsetTop)`);
+  check("On a phone, the search box moves to the top while you type, leaving room for results", searchTop >= 0 && searchTop <= 40, `${searchTop}px from the top`);
+  await kit.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await kit.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await kit.evaluate("document.activeElement?.blur()");
+
   await kit.goto("/", 4000);
   check("The dot shows on other pages too", (await dot()) === "2");
   await kit.shot("home-dot");

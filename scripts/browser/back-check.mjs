@@ -67,11 +67,26 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await kit.shot("profile-back");
   check("From People, Back returns to People", await goBackTo("/people"));
 
-  // 2. Feed → Robin → Back.
+  // 2. Feed → a friend → Back: back on the Feed, in the same place. (Two
+  //    more friends' songs, after Robin's, make the Feed long enough to scroll.)
+  let alex = null;
+  for (const [name, query] of [["Sam Test", "Dreams Fleetwood Mac"], ["Alex Test", "Golden Hour JVKE"]]) {
+    const person = await kit.createExtraPerson(name);
+    alex = person;
+    await kit.admin
+      .from("picks")
+      .insert({ ...(await spotifyPick(query)), user_id: person.id, reveal_at: new Date(previous).toISOString() });
+  }
   await kit.goto("/feed", 6000);
-  await clickVisible(`article a[href="/people/${robin.id}"]`, "Robin Test");
-  await kit.waitFor(`location.pathname === "/people/${robin.id}"`, 15000).catch(() => {});
+  await kit.evaluate(`document.querySelector('article a[href="/people/${alex.id}"]').scrollIntoView({ block: "center" })`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const feedScroll = await kit.evaluate("Math.round(scrollY)");
+  await clickVisible(`article a[href="/people/${alex.id}"]`, "Alex Test");
+  await kit.waitFor(`location.pathname === "/people/${alex.id}"`, 15000).catch(() => {});
   check("From the Feed, Back returns to the Feed", await goBackTo("/feed"));
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  const backScroll = await kit.evaluate("Math.round(scrollY)");
+  check("...in the same place on it", feedScroll > 100 && Math.abs(backScroll - feedScroll) <= 4, `${feedScroll} → ${backScroll}`);
 
   // 3. Group → Robin → Back.
   await kit.goto(`/groups/${groupId}`, 6000);
