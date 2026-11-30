@@ -1,6 +1,6 @@
 # Setting up to work on Radia
 
-Welcome! Radia is a "song of the week" app for friends. `CLAUDE.md` is the full brief: how the app works, and the rules your Claude Code follows. This page gets your computer ready.
+Welcome! Radia is a "song of the week" app for friends. `CLAUDE.md` is the brief: how the app works, and the rules your Claude Code follows. The detail for each area is in `.claude/rules/`. This page gets your computer ready.
 
 ## 1. Install the tools
 
@@ -51,6 +51,7 @@ gh --version
    ```
 
 5. Open the `Radia` folder in VS Code (File → Open Folder).
+6. Optional: copy `CLAUDE.local.example.md` to `CLAUDE.local.md` and tell your Claude Code about yourself (your experience, how you like to work). Git ignores it, so it stays on your computer.
 
 ## 3. The settings file
 

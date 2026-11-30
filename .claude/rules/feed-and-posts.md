@@ -1,0 +1,75 @@
+---
+paths:
+  - "src/app/(app)/feed/**"
+  - "src/app/(app)/posts/**"
+  - "src/app/(app)/people/**"
+  - "src/components/post-*.tsx"
+  - "src/components/bottom-sheet.tsx"
+  - "src/components/reveal-sequence.tsx"
+  - "src/components/burst.tsx"
+  - "src/components/preview-button.tsx"
+  - "src/components/avatar.tsx"
+  - "src/components/back-link.tsx"
+---
+
+# Feed, posts and profiles
+
+## Feed
+
+- **What it shows.** The most recent revealed week, from everyone you're connected to, as one Instagram-style vertical scroll. Each person appears only once.
+- **Each post is compact,** so the next one peeks in on a phone. It has:
+  1. the name and avatar at the top, with small coloured tags for the groups you share;
+  2. the album cover, about two-thirds of the width, with its colours glowing softly behind it and a button to play the 30-second preview;
+  3. the song title and artist;
+  4. an action row: a heart, comments, and a small "Open in Spotify" pill with Spotify's logo;
+  5. "Liked by Sam and 3 others", with up to three small faces;
+  6. the caption, after the person's name in bold, with no quotation marks, in white and a little larger than the comments;
+  7. the latest two comments, smaller and muted, with names in lilac, each cut off after two lines;
+  8. then "View all N comments", or a quiet "Add a comment…" when there are none.
+- **Captions and comments must be easy to tell apart.** Lewis asked for this specifically.
+- **Before the very first reveal,** the Feed shows a friendly empty state.
+
+## Likes
+
+- **Liking.** Double-tap the cover (a heart bursts out), or tap the heart. Tapping the heart again unlikes; double-tapping never unlikes.
+- **Saving.** The heart fills in straight away and saves in the background. If saving fails, it goes back and a short note says so.
+- **Limits.** You can't like your own post.
+- **The wording.**
+  - One like: "Liked by Sam".
+  - More: "Liked by Sam and 3 others".
+  - None: nothing.
+  - It names someone else if anyone else liked it, otherwise "you".
+- **The list.** Tapping "Liked by…" opens the slide-up sheet, listing everyone who liked it, newest first. Names open profiles.
+
+## Comments
+
+- **Where.** Comments open in the slide-up sheet over the Feed, never a new page.
+- **Opening.** The comment button and "Add a comment…" open the sheet with the box focused, so the keyboard comes up.
+- **The sheet** lists every comment oldest first, scrolled to the newest, with the box pinned at the bottom. With the iPhone keyboard up, it fits the space above the keyboard.
+- **Posting** keeps you in the sheet: the comment appears straight away, the box clears, and the post's inline comments update. If it fails, it disappears and the words go back in the box with a note.
+- **Deleting** (your own comments, or any on your own post) asks first, and works the same way.
+- **Length.** Comments are up to 500 characters.
+- **Loading.** The Feed loads each post's comments with it (a week's worth only), so the sheet opens instantly.
+
+## The slide-up sheet
+
+`src/components/bottom-sheet.tsx`.
+
+- **Closing.** Swipe it down, tap the dimmed page behind it, tap ✕, or press Esc or use the back gesture.
+- **The page behind** stays exactly where it was.
+
+## The reveal
+
+- **Playing it.** The first visit after a reveal plays it: each post unveils in turn as you scroll, with a burst at the end.
+- **Replaying.** "Replay the reveal" plays it again.
+
+## Post page
+
+- **Use.** One pick on its own page, for links from elsewhere (such as a profile's grid), with its likes, its comments and the comment box.
+- **Back link.** "← Back" returns to where you came from. If it was opened from a link, it says "← Feed" and goes there.
+
+## Profile
+
+- **The page.** "← Back" (or "← People" when opened from a link), the avatar (a photo, or a letter initial), the name, and a grid of past revealed picks, newest first.
+- **Your own profile** has Settings and Log out.
+- **A friend's profile** has "✓ Friends", which offers "Remove friend". A group-mate's profile has "Add friend".

@@ -1,0 +1,61 @@
+---
+paths:
+  - "supabase/**"
+  - "src/lib/database.types.ts"
+  - "src/lib/supabase/**"
+  - "scripts/test-database-rules.mjs"
+  - "src/app/**/actions.ts"
+  - "src/app/api/**"
+---
+
+# Database
+
+The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is generated from it. Column lists live there; this file records the rules behind them.
+
+## Tables and their rules
+
+- **`picks`.**
+  - There's one pick per user per `reveal_at`.
+  - `preview_url` is an iTunes preview address, or empty.
+  - Nobody may read another user's pick before its `reveal_at`, or ever read the pick of someone they aren't connected to.
+- **`comments`.** You see comments from people you're connected to, on picks you can see.
+- **`likes`.**
+  - There's one like per person per pick, and never on your own pick.
+  - You see likes from your connections on picks you can see, and every like on your own picks.
+  - If someone who liked your pick later unfriends you, their like stays but shows as "Someone".
+  - `likes` also links picks and profiles. Embeds must name the foreign key (`profiles!picks_user_id_fkey`), or Supabase refuses the request as ambiguous.
+- **`personal_codes`.** Each code is readable only by its owner.
+- **`friendships`.** Always mutual, stored once each way.
+- **`groups` and `group_members`.**
+  - If the creator leaves, the longest-standing member takes over.
+  - When the last member leaves, the group is deleted.
+- **`friend_requests`.**
+  - There's at most one per pair.
+  - A request is removed once it's accepted, declined or cancelled, or once the two people become friends some other way.
+- **`app_settings`.** One row: `owner_id` and the `auto_friend_owner` switch. Lewis edits it in Supabase's Table Editor.
+- **`push_subscriptions`.** One row per device. Only the real notification services (Apple's, Google's, Mozilla's and Microsoft's) are accepted.
+- **`notification_settings`.** One row per user. No row means everything is on.
+- **`sent_notifications`.** The weekly notifications already sent (`kind`, `reveal_at`), so each goes out once.
+- **Storage.** Profile photos are in the private `avatars` bucket.
+- **Database functions** make changes wherever the rules need it: sign-up connections, friend requests and groups.
+
+## Writing a migration
+
+1. Agree it in the group chat first (one person at a time), and pull `main` before you start.
+2. Write it in `supabase/migrations/`.
+3. Apply it to the **test** project only (`supabase db push`).
+4. Regenerate `src/lib/database.types.ts`.
+5. Run `npm run test:db`. Add cases with a stranger, a friend and a group-mate for any new rule.
+6. **Never delete or rewrite real people's data.** Lewis's Claude Code applies the migration to live just before merging.
+
+## Rolling out in steps
+
+If code on `main` would break with the new database, release in steps, as was done for likes:
+
+1. first, a code change that works with both the old and the new database;
+2. then the migration;
+3. then the rest.
+
+## Checking the live database (Lewis only)
+
+Print counts only. Never print emails, or picks for a reveal that hasn't happened yet.
