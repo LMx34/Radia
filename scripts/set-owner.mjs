@@ -13,10 +13,9 @@
 // The user id is on Supabase's Authentication → Users page. Without --live
 // it changes the TEST database (like npm run dev); --dry-run changes nothing.
 
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { parseArgs, parseEnv } from "node:util";
+import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
+import { liveSettings, scriptSettings } from "./env-files.mjs";
 
 const { values: options } = parseArgs({
   options: {
@@ -27,12 +26,9 @@ const { values: options } = parseArgs({
   },
 });
 
-function readEnvFile(name) {
-  const file = fileURLToPath(new URL(`../${name}`, import.meta.url));
-  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
-}
-const liveEnv = readEnvFile(".env.local");
-const env = options.live ? liveEnv : { ...liveEnv, ...readEnvFile(".env.development.local") };
+// Without --live, only the test settings (see env-files.mjs).
+const liveEnv = liveSettings();
+const env = scriptSettings({ live: options.live });
 const IS_LIVE = env.NEXT_PUBLIC_SUPABASE_URL === liveEnv.NEXT_PUBLIC_SUPABASE_URL;
 if (!env.NEXT_PUBLIC_SUPABASE_URL || !env.SUPABASE_SECRET_KEY) {
   console.error("The Supabase settings are missing from .env.development.local or .env.local.");

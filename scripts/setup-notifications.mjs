@@ -13,19 +13,14 @@
 //   npm run notifications:setup -- --live --site https://radia-omega.vercel.app
 
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import webpush from "web-push";
+import { liveSettings, scriptSettings } from "./env-files.mjs";
 
-function readEnvFile(name) {
-  const file = fileURLToPath(new URL(`../${name}`, import.meta.url));
-  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
-}
+// Without --live, only the test settings (see env-files.mjs).
 const live = process.argv.includes("--live");
-const liveEnv = readEnvFile(".env.local");
-const env = live ? liveEnv : { ...liveEnv, ...readEnvFile(".env.development.local") };
+const liveEnv = liveSettings();
+const env = scriptSettings({ live });
 const siteIndex = process.argv.indexOf("--site");
 const site = siteIndex === -1 ? null : process.argv[siteIndex + 1];
 

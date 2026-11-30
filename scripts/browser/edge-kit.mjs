@@ -3,11 +3,11 @@
 // by the scenario scripts.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { parseEnv } from "node:util";
+import { liveSettings, testSettings } from "../env-files.mjs";
 
 // The browser to drive: Edge, or Chrome, wherever it's installed on Windows,
 // a Mac or Linux. RADIA_BROWSER=<path> picks another one.
@@ -56,15 +56,12 @@ export async function spotifyPick(query) {
 }
 
 // Loads the settings for whichever copy of Radia is being tested: the live
-// site uses .env.local (live database); the local dev server uses
-// .env.development.local first (test database), like `npm run dev` does.
+// site uses .env.local (live database); the local dev server uses only
+// .env.development.local (test database), and stops if it's missing rather
+// than fall back to the live settings (see env-files.mjs).
 export function loadRadiaEnv(projectDir) {
-  const read = (name) => {
-    const file = join(projectDir, name);
-    return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
-  };
-  const live = read(".env.local");
-  const env = process.env.RADIA_BASE_URL ? live : { ...live, ...read(".env.development.local") };
+  const live = liveSettings(projectDir);
+  const env = process.env.RADIA_BASE_URL ? live : testSettings(projectDir);
   Object.assign(process.env, env);
   console.log(`(using the ${env.NEXT_PUBLIC_SUPABASE_URL === live.NEXT_PUBLIC_SUPABASE_URL ? "LIVE" : "TEST"} database, site ${BASE})`);
 }

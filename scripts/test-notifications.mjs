@@ -12,12 +12,11 @@
 // Run it with: npm run test:notifications   (with npm run dev running)
 
 import { createECDH, randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
+import { testSettings } from "./env-files.mjs";
 
 const projectDir = fileURLToPath(new URL("..", import.meta.url));
 const require = createRequire(import.meta.url);
@@ -25,16 +24,8 @@ const ece = require("http_ece"); // web-push's own encryption library
 const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/lib/weekly-time.ts`).href);
 const { REVEAL_SCHEDULE, REMINDER_HOURS_BEFORE_REVEAL } = await import(pathToFileURL(`${projectDir}src/config.ts`).href);
 
-function readEnvFile(name) {
-  const file = `${projectDir}${name}`;
-  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
-}
-const liveEnv = readEnvFile(".env.local");
-const env = { ...liveEnv, ...readEnvFile(".env.development.local") };
-if (env.NEXT_PUBLIC_SUPABASE_URL === liveEnv.NEXT_PUBLIC_SUPABASE_URL) {
-  console.error("This test only runs against the TEST database.");
-  process.exit(1);
-}
+// This test only runs against the TEST database (see env-files.mjs).
+const env = testSettings();
 const SITE = "http://localhost:3000";
 const HOUR = 60 * 60 * 1000;
 const PREFIX = "radia-notify-test-";
