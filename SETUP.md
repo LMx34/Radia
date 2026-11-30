@@ -99,7 +99,11 @@ The full rules are in `CLAUDE.md` under "Working together", and your Claude Code
   2. make a branch named `<your-name>/<task>`;
   3. work there and push it;
   4. open a pull request.
-- **Merging.** Only Lewis merges into `main`. Merging puts the change on the live site.
+- **Merging.** Merging into `main` puts the change on the live site straight away.
+  - You may merge your own pull request once lint, the build and the tests pass.
+  - Tell the group chat before merging anything big.
+  - After merging, check the live site works and post a one-line summary in the group chat.
+  - Pull requests that touch the database, `vercel.json`, `.github/` or the scripts that can change the live database need Lewis's approval first, and GitHub enforces it (`.github/CODEOWNERS` lists them). For database changes, Lewis's Claude Code applies the migration to the live database and merges.
 - **Test only.** Use the test database only. No live keys, no `--live` commands.
 - **Database changes.**
   - Agree them in the group chat first, one person at a time.
@@ -107,7 +111,7 @@ The full rules are in `CLAUDE.md` under "Working together", and your Claude Code
   - Apply it to the test project only. Lewis applies it to the live database when he merges.
 - **Pull requests.**
   - Keep them small and about one thing.
-  - Explain in plain language what changed and how Lewis can try it.
+  - Explain in plain language what changed and how to try it.
   - Each one gets its own preview on Vercel, using the test database.
 - **Keeping up.** If `main` has moved on, update your branch from `main` and sort out any conflicts before asking for a merge.
 - **CLAUDE.md.** Leave its "Current status" section alone. Lewis's Claude Code updates it after merging.
