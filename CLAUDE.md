@@ -36,9 +36,16 @@ Everyone's Claude Code (the co-owners' and the collaborators') must follow these
 - **Keeping up.** If `main` has moved on, update your branch from `main` and resolve any conflicts on your branch before merging.
 - **CLAUDE.md.** Don't rewrite the "Current status" section in feature branches. Describe the change in the pull request, and a co-owner's Claude Code updates the status from the merged pull requests. This avoids clashes in CLAUDE.md.
 - **Secrets.** Never commit `.env` files or print keys. Only the co-owners have the live settings (`.env.local`), and they share them only privately.
+- **Live commands ask first.** The shared `.claude/settings.json` makes everyone's Claude Code ask its person before:
+  - Vercel and Supabase CLI commands;
+  - anything with `--live`;
+  - `npm run owner`, `npm run notifications:setup` and `npm run previews:backfill`;
+  - merging a pull request, which deploys the live site.
+
+  Don't remove these rules. Personal settings go in `.claude/settings.local.json`, which Git ignores; it can add rules but can't switch these off.
 - **Who you're explaining to.** The "Who you're working with" section describes Lewis. Ben and the collaborators may have more coding experience, so adjust explanations to the person you're working with.
 
-## Current status (29 November 2026)
+## Current status (30 November 2026)
 
 All eight stages and the Feed redesign are built and live. Nothing is in progress.
 
@@ -120,6 +127,11 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 - **Lewis's additions.** Profiles have a "← Back" link. Home has the lines "What’s your song of the week?" and "pick a songgg, any songgg".
 - **Song previews.** They come from iTunes, because Spotify no longer provides them. Search, artwork and "Open in Spotify" still use Spotify.
 - **Two Supabase projects,** test and live, since 26 November 2026, so testing never touches friends' data.
+- **Who works on it.**
+  - Since 30 November 2026, the GitHub repo is public, and every change goes through a pull request.
+  - Lewis and Ben are co-owners with equal rights. Other collaborators work on the test database (see "Working together").
+  - Without the test settings file, the scripts and `npm run dev` stop rather than use the live database.
+  - Live commands always ask first (`.claude/settings.json`).
 - **Hosting.** Vercel's free (Hobby) plan, with the server code in Sydney (`vercel.json`). Merging a pull request into `main` puts it live automatically.
 - **Notifications.**
   - They use a timer in the database (Supabase Cron), because Vercel's free timers can run up to an hour late.
@@ -137,7 +149,6 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 
 - **Spam.** There are no limits on sign-ups or friend requests yet (see the ideas list).
 - **Strangers and the owner.** While the owner switch is on, every new account becomes Lewis's friend, including strangers' accounts.
-- **Old code.** `INVITE_CODE` is still in Lewis's `.env.local`, but nothing reads it, and it was removed from Vercel on 30 November 2026. It can be deleted.
 - **Demo data.** The test project still has demo accounts ("Sam (demo)", "Alex (demo)", "Jordan (demo)", "Riley (demo)" and "Casey (demo)") and the "Radia Demo" group. On 29 November 2026 the demo accounts got songs for that week's reveal, with a few likes and comments, so Lewis's test account ("lmx") has a Feed to try in the preview.
 - **Previews.** Since 30 November 2026:
   - every preview (any branch except `main`) uses the test Supabase project and the "Radia Test" Spotify app;
@@ -153,8 +164,7 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
   - Picking up where you left off after Spotify only works in the Home Screen app, so it could only be tried on the live site. It was tested in a desktop browser pretending to be the Home Screen app.
   - The three bigger changes went live without a preview.
 - **Coming back from Spotify.** iOS can close or reset a Home Screen app in the background. There's an open WebKit bug ([259492](https://bugs.webkit.org/show_bug.cgi?id=259492)) where one resets after an external link that redirects. Radia can't stop that, so it puts you back where you were instead (see "On a phone").
-- **Pre-approved commands.** Lewis's `.claude/settings.local.json` is on his computer only, not in Git. Since 29 November 2026 it pre-approves only local things: lint, the build, the test scripts, the dev server, Git's status, diff, log, add and commit, and pushing to `friends-and-groups`. Pushing to `main`, Vercel, the Supabase CLI and anything with `--live` always ask him first.
-- **README.** `README.md` is still the default one from creating the app.
+- **Pre-approved commands.** Lewis's `.claude/settings.local.json` is on his computer only, not in Git. Since 29 November 2026 it pre-approves only local things: lint, the build, the test scripts, the dev server, Git's status, diff, log, add and commit, and pushing to `friends-and-groups`. Pushing to `main`, Vercel, the Supabase CLI and anything with `--live` always ask him first. Since 30 November 2026, the shared `.claude/settings.json` makes everyone's Claude Code ask before live commands and merging.
 
 ## Who you're working with
 
