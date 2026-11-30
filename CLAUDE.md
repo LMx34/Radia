@@ -186,6 +186,11 @@ If a change doesn't show up in `npm run dev`, stop the server, delete `.next/dev
   - **Testing the reveal.** The countdown reaching zero can only be tried locally in test mode, because previews are production builds.
   - **iOS.** It can reset the Home Screen app in the background ([WebKit 259492](https://bugs.webkit.org/show_bug.cgi?id=259492)), so Radia puts you back where you were. Safari can't tell when Radia is on the Home Screen.
   - **Demo data.** The test project has demo accounts ("Sam (demo)" and others) and a "Radia Demo" group, so test accounts have a Feed.
+- **Loose ends:**
+  - `INVITE_CODE` is still in Lewis's `.env.local`, but nothing reads it, so it can be deleted.
+  - The merged branches `preview-fallback`, `reveal-animations` and `song-previews` could be deleted.
+  - `README.md` is still the default one from creating the app.
+  - Google sign-in was skipped (Lewis decided on 27 November 2026), and the crown is an idea for later, not to build yet (29 November 2026).
 - **History.** Stage-by-stage history is in the Git log.
 
 ## Rules by area

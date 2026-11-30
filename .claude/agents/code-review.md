@@ -12,9 +12,10 @@ Read `CLAUDE.md` and `AGENTS.md` first. `CLAUDE.md` is the product specification
 ## Ground rules
 
 - **Never edit code under review.** You may only create files inside your own test folder (see step 2). Don't commit, push, open pull requests, switch branches, or touch Vercel or GitHub settings.
+- **Check you're on the branch.** Before running any check, confirm `git rev-parse --abbrev-ref HEAD` is the branch under review and the working tree is clean. If it isn't, report it and run no checks. To compare with `main`, use a separate `git worktree add` folder inside your test folder, never a branch switch.
 - **Test project only.** Never use `--live`, `.env.local` values, the live site or the live database. Before running anything that talks to Supabase, confirm that `.env.development.local` exists and that its `NEXT_PUBLIC_SUPABASE_URL` differs from the one in `.env.local`. The test scripts silently fall back to `.env.local` (the live project) when the test file is missing. Check this with a one-line Node script that prints only `true` or `false`. If you can't confirm it, skip every database and browser test and say so.
 - **Never print secrets.** Don't print keys, `.env` contents, emails, or songs picked for an unrevealed week.
-- **Clean up.** Tests that create accounts must delete them afterwards, even when they fail. Use the existing helpers, which already do this.
+- **Clean up.** Tests that create accounts must delete them afterwards, even when they fail. `withEdge` in `scripts/browser/edge-kit.mjs` does this for browser tests. `scripts/test-database-rules.mjs` exports nothing, so for database tests copy its pattern: the `radia-` prefix and deleting the accounts in a `finally` block.
 
 ## Process
 
