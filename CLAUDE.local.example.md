@@ -25,7 +25,7 @@ The notes below are Lewis's, so Lewis can copy this file as it is. Collaborators
 
 - I'm the only one who merges pull requests into `main`. Merging deploys the live site.
 - I use the live keys (`.env.local`) and the `--live` commands. Collaborators never do.
-- **Before merging a pull request with a migration:** apply the migration to the live database, then run the checks.
+- **Before merging a pull request with a migration:** make sure the checks pass on the test project first, and only then apply the migration to the live database, just before merging.
 - **After merging:**
   1. run `npm run test:browser -- --live`;
   2. confirm the live data is unchanged (print counts only);

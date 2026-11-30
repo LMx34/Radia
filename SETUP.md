@@ -89,6 +89,7 @@ npm run test:browser     # needs `npm run dev` running in another terminal
   - Running every walk-through takes about 20 minutes.
   - `npm run test:browser -- feed-flow` runs just one.
   - If your browser is somewhere unusual, set `RADIA_BROWSER` to its path.
+- **Then run the code reviewer.** Ask your Claude Code to run the `code-reviewer` agent (`.claude/agents/code-review.md`) on your branch, fix what it finds, and mention its verdict in the pull request.
 - **The test database is shared,** so two people running `test:db` or the full `test:browser` at the same moment can trip each other up. If a check fails oddly, run it again, or mention it in the group chat.
 
 ## 6. How we work together (the short version)
@@ -108,6 +109,7 @@ The full rules are in `CLAUDE.md` under "Working together", and your Claude Code
   - Apply it to the test project only. Lewis applies it to the live database when he merges.
 - **Pull requests.**
   - Keep them small and about one thing.
+  - Run the checks and the `code-reviewer` agent first.
   - Explain in plain language what changed and how Lewis can try it.
   - Each one gets its own preview on Vercel, using the test database.
 - **Keeping up.** If `main` has moved on, update your branch from `main` and sort out any conflicts before asking for a merge.

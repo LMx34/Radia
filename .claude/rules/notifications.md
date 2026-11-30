@@ -4,6 +4,8 @@ paths:
   - "src/lib/push-device.ts"
   - "src/app/api/notifications/**"
   - "src/app/(app)/settings/**"
+  - "src/components/name-form.tsx"
+  - "src/components/photo-form.tsx"
   - "src/components/notification*.tsx"
   - "scripts/setup-notifications.mjs"
   - "scripts/test-notifications.mjs"

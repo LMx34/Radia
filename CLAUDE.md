@@ -38,7 +38,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - **The owner account** (Lewis) is set in the one-row `app_settings` table. While its switch is on, every new account automatically becomes Lewis's friend.
 - **Social.** Posts have likes and comments. Both follow the visibility rule, except that a post's owner sees every like on it.
 - **Notifications.** Web Push notifications: the Sunday 10am reminder, the 1pm reveal, friend requests and accepted requests. Each kind has its own switch.
-- **Phone-first.** Designed for a phone screen about 390px wide, and installable on the Home Screen like an app, with a first-run setup on each device.
+- **Phone-first.** Designed for a phone screen about 390px wide, and installable on the Home Screen like an app, with a first-run setup on each device. It should still look fine on desktop.
 
 ## Privacy and security
 
@@ -66,7 +66,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **The Spotify Web API** for search, artwork and "Open in Spotify". It's called only from the server (Client Credentials), and users never log into Spotify.
 - **Apple's iTunes Search API** for 30-second previews, because Spotify no longer provides them.
 - **Web Push** (the `web-push` library) for notifications.
-- **Vercel** (free Hobby plan, server code in Sydney via `vercel.json`).
+- **Vercel** (free Hobby plan, server code in Sydney via `vercel.json`), connected to the GitHub repo, which is **public** (Vercel's free plan only allows collaborators on public repositories), so never commit anything private.
   - Merging into `main` deploys the live site.
   - Every other branch gets a preview on the test project.
 - **The database structure** is in `supabase/migrations/`, and `src/lib/database.types.ts` is generated from it.
@@ -89,7 +89,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 5. **Post.** One pick on its own page, with its likes and comments.
 6. **People.**
    - Friend requests, name search, and your code (its QR code and link open in a sheet).
-   - Your friends and groups.
+   - Your friends and groups. Tapping a person opens their profile, and tapping a group opens its page.
    - Buttons to create or join a group and to add a friend.
 7. **Group page.** Members, the invite code, the creator's controls and "Leave group".
 8. **Profile.**
@@ -99,7 +99,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 9. **Settings.** Photo, name, notification switches, "Set up this device", and log out.
 10. **First-run setup.** On each device, a full-screen window on Home: (1) add Radia to the Home Screen, then (2) turn on notifications.
 
-**Visual style.**
+**Visual style.** Lewis has older designs for reference; ask him for images if you need them.
 
 - A purple palette: deep violet backgrounds, lilac accents and white text.
 - Red countdown digits and rounded cards.
@@ -118,6 +118,7 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
   4. open a pull request.
 - **Merging.**
   - Only Lewis merges, and GitHub enforces it. Merging deploys the live site.
+  - After merging, Lewis's Claude Code runs `npm run test:browser -- --live`, confirms the live data is unchanged (counts only) and updates "Current status".
   - Never try to merge, bypass the rules or deploy to Vercel.
 - **Database changes.**
   - One person at a time, agreed in the group chat first.

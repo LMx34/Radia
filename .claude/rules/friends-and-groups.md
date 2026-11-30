@@ -10,6 +10,8 @@ paths:
   - "src/lib/codes.ts"
   - "src/lib/friend-requests.ts"
   - "src/lib/groups.ts"
+  - "src/components/qr-code.tsx"
+  - "src/components/share-link.tsx"
   - "src/lib/shared-groups.ts"
   - "src/lib/auth*.ts"
   - "src/components/people-*.tsx"
