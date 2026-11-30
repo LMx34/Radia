@@ -33,7 +33,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 - **`friend_requests`.**
   - There's at most one per pair.
   - A request is removed once it's accepted, declined or cancelled, or once the two people become friends some other way.
-- **`app_settings`.** One row: `owner_id` and the `auto_friend_owner` switch. Lewis edits it in Supabase's Table Editor.
+- **`app_settings`.** One row: `owner_id` and the `auto_friend_owner` switch. Account owners edit it in Supabase's Table Editor.
 - **`push_subscriptions`.** One row per device. Only the real notification services (Apple's, Google's, Mozilla's and Microsoft's) are accepted.
 - **`notification_settings`.** One row per user. No row means everything is on.
 - **`sent_notifications`.** The weekly notifications already sent (`kind`, `reveal_at`), so each goes out once.
@@ -47,7 +47,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 3. Apply it to the **test** project only (`supabase db push`).
 4. Regenerate `src/lib/database.types.ts`.
 5. Run `npm run test:db`. Add cases with a stranger, a friend and a group-mate for any new rule.
-6. **Never delete or rewrite real people's data.** Lewis's Claude Code applies the migration to live just before merging.
+6. **Never delete or rewrite real people's data.** 
 
 ## Rolling out in steps
 
@@ -57,6 +57,4 @@ If code on `main` would break with the new database, release in steps, as was do
 2. then the migration;
 3. then the rest.
 
-## Checking the live database (Lewis only)
 
-Print counts only. Never print emails, or picks for a reveal that hasn't happened yet.

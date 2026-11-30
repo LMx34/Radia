@@ -13,7 +13,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 
 ## Rules that always apply
 
-- **Never commit or push to `main`.** Work on a `<name>/<task>` branch and open a pull request. Only Lewis merges.
+- **Never commit or push to `main`.** Work on a `<name>/<task>` branch and open a pull request.
 - **Test project only.** Collaborators use the test Supabase project (`.env.development.local`). Never use live keys, `--live` commands or the live database.
 - **Secrets.** Never commit `.env` files, and never print keys.
 - **Privacy is enforced in the database** (row-level security), never only in page code (see "Privacy and security").
@@ -99,7 +99,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 9. **Settings.** Photo, name, notification switches, "Set up this device", and log out.
 10. **First-run setup.** On each device, a full-screen window on Home: (1) add Radia to the Home Screen, then (2) turn on notifications.
 
-**Visual style.** Lewis has older designs for reference; ask him for images if you need them.
+**Visual style.**
 
 - A purple palette: deep violet backgrounds, lilac accents and white text.
 - Red countdown digits and rounded cards.
@@ -187,7 +187,6 @@ If a change doesn't show up in `npm run dev`, stop the server, delete `.next/dev
   - **iOS.** It can reset the Home Screen app in the background ([WebKit 259492](https://bugs.webkit.org/show_bug.cgi?id=259492)), so Radia puts you back where you were. Safari can't tell when Radia is on the Home Screen.
   - **Demo data.** The test project has demo accounts ("Sam (demo)" and others) and a "Radia Demo" group, so test accounts have a Feed.
 - **Loose ends:**
-  - `INVITE_CODE` is still in Lewis's `.env.local`, but nothing reads it, so it can be deleted.
   - The merged branches `preview-fallback`, `reveal-animations` and `song-previews` could be deleted.
   - `README.md` is still the default one from creating the app.
   - Google sign-in was skipped (Lewis decided on 27 November 2026), and the crown is an idea for later, not to build yet (29 November 2026).

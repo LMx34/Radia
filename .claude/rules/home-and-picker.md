@@ -40,7 +40,7 @@ This is the landing page after login.
   - The stereo shakes in the last 10 seconds, then celebrates at zero ("THE PICKS ARE IN!").
   - All of them respect "reduce motion".
 - **Tapping the oval** opens the song picker.
-- **Under the stereo:** "What’s your song of the week?" and, smaller and in italics, "pick a songgg, any songgg" (Lewis's lines; keep them).
+- **Under the stereo:** "What’s your song of the week?" and, smaller and in italics, "pick a songgg, any songgg".
 - **Your current pick** for the upcoming week, with its preview and a way to change it.
 - **After a reveal,** a banner links to the Feed's reveal until this device has seen it.
 

@@ -9,7 +9,7 @@
 ## Database
 
 - [ ] No database change
-- [ ] Includes a migration (applied to the test project only). Lewis's Claude Code applies it to the live database just before merging.
+- [ ] Includes a migration (applied to the test project only). 
 
 ## Checks run
 

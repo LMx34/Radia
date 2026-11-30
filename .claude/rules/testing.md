@@ -25,7 +25,7 @@ paths:
   - `comments-flow` covers comments in the sheet and on a post's own page, including a failed save and a shorter, keyboard-sized screen;
   - `resume-flow` pretends to be the Home Screen app;
   - `pick-flow` and `friend-requests-flow` check keyboard behaviour by shrinking the screen on a pretend touch screen.
-- **`--live`** runs only the ones that are safe on the live site. It's for Lewis only.
+- **`--live`** runs only the ones that are safe on the live site. 
 
 ## Other checks
 

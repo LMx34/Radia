@@ -26,7 +26,7 @@ paths:
   6. the caption, after the person's name in bold, with no quotation marks, in white and a little larger than the comments;
   7. the latest two comments, smaller and muted, with names in lilac, each cut off after two lines;
   8. then "View all N comments", or a quiet "Add a comment…" when there are none.
-- **Captions and comments must be easy to tell apart.** Lewis asked for this specifically.
+- **Captions and comments must be easy to tell apart.** 
 - **Before the very first reveal,** the Feed shows a friendly empty state.
 
 ## Likes
