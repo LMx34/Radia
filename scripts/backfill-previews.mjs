@@ -10,21 +10,16 @@
 //         or:  npm run previews:backfill -- --live     (the live database)
 // Add --dry-run to only report what it would do.
 
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { findPreviewUrl } from "../src/lib/song-previews.ts";
+import { liveSettings, scriptSettings } from "./env-files.mjs";
 
 const LIVE = process.argv.includes("--live");
 const DRY_RUN = process.argv.includes("--dry-run");
 
-function readEnvFile(name) {
-  const file = fileURLToPath(new URL(`../${name}`, import.meta.url));
-  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
-}
-const liveEnv = readEnvFile(".env.local");
-const env = LIVE ? liveEnv : { ...liveEnv, ...readEnvFile(".env.development.local") };
+// Without --live, only the test settings (see env-files.mjs).
+const liveEnv = liveSettings();
+const env = scriptSettings({ live: LIVE });
 const IS_LIVE = env.NEXT_PUBLIC_SUPABASE_URL === liveEnv.NEXT_PUBLIC_SUPABASE_URL;
 for (const name of ["NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_SECRET_KEY", "SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET"]) {
   if (!env[name]) {

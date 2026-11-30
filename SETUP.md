@@ -57,9 +57,10 @@ gh --version
 Radia needs one settings file, `.env.development.local`, in the `Radia` folder.
 
 - It points at the **test** database, so nothing you do touches real people's accounts.
-- Lewis sends you its contents privately. `.env.example` lists what's in it.
+- Lewis or Ben sends you its contents privately. `.env.example` lists what's in it.
 - Git ignores it, so it's never committed. Never share it, paste it into chats, or commit it.
-- You never need the live settings (`.env.local`), so don't ask for them or use them.
+- Without it, `npm run dev` and the tests stop with a message, rather than run against the live database.
+- Collaborators never need the live settings (`.env.local`), so don't ask for them or use them. Only the co-owners, Lewis and Ben, have them.
 
 ## 4. Run the app
 
@@ -103,15 +104,15 @@ The full rules are in `CLAUDE.md` under "Working together", and your Claude Code
   - You may merge your own pull request once lint, the build and the tests pass.
   - Tell the group chat before merging anything big.
   - After merging, check the live site works and post a one-line summary in the group chat.
-  - Pull requests that touch the database, `vercel.json`, `.github/` or the scripts that can change the live database need Lewis's approval first, and GitHub enforces it (`.github/CODEOWNERS` lists them). For database changes, Lewis's Claude Code applies the migration to the live database and merges.
-- **Test only.** Use the test database only. No live keys, no `--live` commands.
+  - A pull request that changes the database is merged by a co-owner (Lewis or Ben). Their Claude Code applies the migration to the live database once the checks pass on the test project.
+- **Test only.** Use the test database only. No live keys, no `--live` commands. (The co-owners also use the live database, but only as `CLAUDE.md` describes.)
 - **Database changes.**
   - Agree them in the group chat first, one person at a time.
   - Pull `main` before writing a migration.
-  - Apply it to the test project only. Lewis applies it to the live database when he merges.
+  - Apply it to the test project only, and run the checks there. A co-owner applies it to the live database when they merge.
 - **Pull requests.**
   - Keep them small and about one thing.
   - Explain in plain language what changed and how to try it.
   - Each one gets its own preview on Vercel, using the test database.
 - **Keeping up.** If `main` has moved on, update your branch from `main` and sort out any conflicts before asking for a merge.
-- **CLAUDE.md.** Leave its "Current status" section alone. Lewis's Claude Code updates it after merging.
+- **CLAUDE.md.** Leave its "Current status" section alone. A co-owner's Claude Code updates it after merging.

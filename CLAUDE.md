@@ -6,35 +6,37 @@ The live site is https://radia-omega.vercel.app. Friends have been using it sinc
 
 ## Working together
 
-Every collaborator's Claude Code must follow these rules. New collaborators start with `SETUP.md`.
+Everyone's Claude Code (the co-owners' and the collaborators') must follow these rules. New collaborators start with `SETUP.md`.
 
-- **Who.** Three people work on Radia: Lewis (the owner) and two collaborators, each using Claude Code on their own computer.
+- **Who.** Each person uses Claude Code on their own computer.
+  - **Co-owners: Lewis and Ben** (GitHub: Benbalth04), with equal rights. Either can merge any pull request, and either can apply database changes to the live database (see "Database changes"). Neither needs the other's approval.
+  - **Collaborators:** anyone else. They follow the collaborator rules below, and use the test database only.
 - **Branches and pull requests.**
-  - Never commit or push to `main`.
+  - Never commit or push to `main`. Everyone, co-owners included, works through pull requests, so every change gets a preview and a record.
   - For each task: pull the latest `main`, create a new branch named `<name>/<task>` (for example `sam/most-liked-crown`), work there, push it, and open a pull request when it's done.
   - Pushing a branch makes a Vercel preview of it, which uses the test database.
 - **Merging.** Merging into `main` deploys the live site straight away.
-  - Any collaborator may merge their own pull request once `npm run lint`, `npx next build` and the tests pass (see "Pull requests").
+  - Anyone may merge their own pull request once `npm run lint`, `npx next build` and the tests pass (see "Pull requests"). A pull request that changes the database is the exception for collaborators: a co-owner merges it.
   - Tell the group chat before merging anything big.
   - After merging, give Vercel a minute or two, check the live site works (open https://radia-omega.vercel.app, log in with your own account and try what changed), and post a one-line summary in the group chat.
-  - Pull requests that touch the files listed in `.github/CODEOWNERS` need Lewis's approval, and GitHub enforces it. Those are the database (`supabase/`), `vercel.json`, `.github/` and the scripts that can change the live database.
   - Never bypass the rules, and never deploy to Vercel directly.
-- **Test project only.**
-  - Collaborators use the test Supabase project only (`.env.development.local`).
-  - Never use live keys, `--live` commands, or the live database.
+- **The test project comes first.**
+  - Collaborators use the test Supabase project only (`.env.development.local`). They never use live keys, `--live` commands, or the live database.
+  - Co-owners work on the test project too. They use the live database only to apply a migration that has passed on test, and for the checks after merging (`-- --live`).
+  - Without `.env.development.local`, `npm run dev` and the test scripts stop, rather than fall back to the live settings (`scripts/env-files.mjs`).
 - **Database changes.**
   - One person at a time, agreed in the group chat first.
   - Pull `main` before writing a migration, so you have everyone's latest migrations.
-  - Apply it to the test project only.
-  - A pull request that changes the database needs Lewis's approval, so its author doesn't merge it. Lewis's Claude Code applies the migration to the live database first, then merges.
+  - Always apply it to the test project first, and run the checks there (`npm run test:db` and the others).
+  - Only after they pass on test does a co-owner's Claude Code apply it to the live database, just before merging. Collaborators never apply migrations to live.
 - **Pull requests.**
   - Keep them small and focused on one area.
   - Before opening one, run `npm run lint`, `npx next build`, `npm run test:db` (if the database changed) and `npm run test:browser`.
   - In the pull request, explain in plain language what changed and how to try it.
 - **Keeping up.** If `main` has moved on, update your branch from `main` and resolve any conflicts on your branch before merging.
-- **CLAUDE.md.** Don't rewrite the "Current status" section in feature branches. Describe the change in the pull request, and Lewis's Claude Code updates the status from the merged pull requests. This avoids clashes in CLAUDE.md.
-- **Secrets.** Never commit `.env` files or print keys.
-- **Who you're explaining to.** The "Who you're working with" section describes Lewis. Collaborators may have more coding experience, so adjust explanations to the person you're working with.
+- **CLAUDE.md.** Don't rewrite the "Current status" section in feature branches. Describe the change in the pull request, and a co-owner's Claude Code updates the status from the merged pull requests. This avoids clashes in CLAUDE.md.
+- **Secrets.** Never commit `.env` files or print keys. Only the co-owners have the live settings (`.env.local`), and they share them only privately.
+- **Who you're explaining to.** The "Who you're working with" section describes Lewis. Ben and the collaborators may have more coding experience, so adjust explanations to the person you're working with.
 
 ## Current status (29 November 2026)
 
@@ -156,12 +158,12 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 
 ## Who you're working with
 
-- The owner, Lewis, has minimal coding experience. You (Claude Code) are leading the build.
+- Lewis, a co-owner with Ben, has minimal coding experience. You (Claude Code) are leading the build.
 - Explain what you're doing in plain language, briefly. Avoid jargon, or explain it in one line when it's unavoidable.
 - Work in small steps. After each step that changes something visible, start the app and tell Lewis exactly what to open and what he should see.
 - Ask before installing anything system-wide or creating accounts. When Lewis needs to do something himself (signing up for a service, copying a key), give numbered click-by-click steps.
 - Commit to Git after each working step, with a clear message. Push to GitHub at the end of each stage, or when Lewis asks.
-- Lewis's own changes reach the live site only after he has checked them on the test version, unless he says otherwise for that change. Collaborators merge their own pull requests (see "Working together").
+- Lewis's own changes reach the live site only after he has checked them on the test version, unless he says otherwise for that change. Ben and the collaborators merge their own pull requests (see "Working together").
 - Lewis is on Windows and uses VS Code.
 - Use British English in all text the app shows to users.
 
@@ -175,8 +177,8 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
   - the notification timer (Supabase Cron);
   - the notification keys (Vault).
 - **Two Supabase projects.**
-  - **Test** is used by `npm run dev` and the test scripts. Its keys are in `.env.development.local`.
-  - **Live** runs the real site. Its keys are in `.env.local` and in Vercel.
+  - **Test** is used by `npm run dev`, the test scripts and every preview. Its keys are in `.env.development.local`.
+  - **Live** runs the real site. Its keys are in `.env.local` (the co-owners only) and in Vercel.
   - Database changes go to test first. They reach live only after they've passed there.
   - The live database holds real people's accounts and picks. Never delete them when changing the database.
 - **Spotify Web API** for song search and album artwork, called only from the server using the Client Credentials flow. Users never log into Spotify.
@@ -463,7 +465,8 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
   - `DEV_REVEAL_EVERY_MINUTES=1 npm run dev` (in Git Bash) makes a reveal come round every minute, to try the reveal without waiting a week.
   - It's ignored in production and must never be enabled there.
 - **Checks.**
-  - `npm run test:db`: the database rules, with temporary accounts. It runs on the test project; add `-- --live` for the live one.
+  - **Test settings only.** Without `-- --live`, the test scripts, the other scripts below and `npm run dev` use only `.env.development.local`. If it's missing, incomplete or points at the live project, they stop (`scripts/env-files.mjs`).
+  - `npm run test:db`: the database rules, with temporary accounts. It runs on the test project; add `-- --live` for the live one (co-owners only).
   - `npm run test:browser`: walk-throughs in headless Microsoft Edge, with temporary accounts.
     - It runs against the local app and the test project. It needs `npm run dev` running.
     - `-- --live` runs the ones that are safe on the live site.
@@ -486,19 +489,17 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
 - **Database changes.**
   1. Write a migration in `supabase/migrations/`.
   2. Apply it to the test project with the Supabase CLI (`supabase db push`).
-  3. Run the checks, and only then apply it to live.
+  3. Run the checks, and only then apply it to live (co-owners only).
   4. Regenerate `src/lib/database.types.ts`.
-- **Rolling out.** Nobody pushes to `main` directly. GitHub's "Protect main" ruleset requires a pull request, blocks force pushes and deleting `main`, and needs Lewis's approval for the files in `.github/CODEOWNERS` (see "Working together").
+- **Rolling out.** Nobody pushes to `main` directly. GitHub's "Protect main" ruleset requires a pull request and blocks force pushes and deleting `main`. No approvals are needed (see "Working together").
   1. Work on a branch named `<name>/<task>` and push it. Its Vercel preview uses the test project.
   2. Open a pull request, try the change on its preview, and run the checks.
   3. Without a database change, the author merges it (telling the group chat first if it's big).
-  4. With a migration, Lewis approves it, then his Claude Code applies the migration to the live database and merges. If the code on `main` would break with the new database, release in steps, as with likes:
+  4. With a migration, a co-owner (Lewis or Ben) merges it. Their Claude Code checks it has been applied to the test project and the checks pass there, and only then applies it to the live database and merges. If the code on `main` would break with the new database, release in steps, as with likes:
      - first a change that works with both the old and new database;
      - then the migration;
      - then the rest.
-  5. Merging deploys the live site. Afterwards, check the live site works and post a one-line summary in the group chat. When Lewis's Claude Code merges, it also runs `npm run test:browser -- --live`, confirms the live data is unchanged, and updates "Current status".
-  - Lewis can't approve his own pull requests, so his own ones that touch code-owned files are merged with the admin bypass (`gh pr merge --admin`), only with his go-ahead.
-  - A new push to a pull request cancels Lewis's earlier approval, so he approves the final version.
+  5. Merging deploys the live site. Afterwards, check the live site works and post a one-line summary in the group chat. When a co-owner merges, their Claude Code also runs `npm run test:browser -- --live`, confirms the live data is unchanged, and updates "Current status".
 - **Privacy when checking the live database.** Print counts only. Never print anyone's email, or the songs picked for a reveal that hasn't happened yet.
 
 ## Out of scope for now

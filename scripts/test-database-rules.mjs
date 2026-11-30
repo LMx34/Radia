@@ -11,21 +11,14 @@
 //         or:  npm run test:db -- --live (the live database)
 
 import { createECDH, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
+import { liveSettings, scriptSettings } from "./env-files.mjs";
 
-// Same priority as `npm run dev`: .env.development.local (the test database)
-// wins over .env.local (the live one), unless --live is given.
-function readEnvFile(name) {
-  const file = fileURLToPath(new URL(`../${name}`, import.meta.url));
-  return existsSync(file) ? parseEnv(readFileSync(file, "utf8")) : {};
-}
-const liveEnv = readEnvFile(".env.local");
-const env = process.argv.includes("--live")
-  ? liveEnv
-  : { ...liveEnv, ...readEnvFile(".env.development.local") };
+// The test database's settings (.env.development.local only), or the live
+// ones with --live. Without --live it stops rather than fall back to the live
+// settings (see env-files.mjs).
+const liveEnv = liveSettings();
+const env = scriptSettings({ live: process.argv.includes("--live") });
 
 const SUPABASE_URL = env.NEXT_PUBLIC_SUPABASE_URL;
 const PUBLISHABLE_KEY = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;

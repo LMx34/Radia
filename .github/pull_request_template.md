@@ -9,7 +9,7 @@
 ## Database
 
 - [ ] No database change
-- [ ] Includes a migration (applied to the test project only). It needs Lewis's approval, and the author doesn't merge it: Lewis's Claude Code applies it to the live database, then merges.
+- [ ] Includes a migration (applied to the test project, with the checks passing there). A co-owner (Lewis or Ben) merges it: their Claude Code applies it to the live database, then merges.
 
 ## Checks run
 
