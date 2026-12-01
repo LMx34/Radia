@@ -15,6 +15,7 @@ Everyone's Claude Code (the co-owners' and the collaborators') must follow these
   - Never commit or push to `main`. Everyone, co-owners included, works through pull requests, so every change gets a preview and a record.
   - For each task: pull the latest `main`, create a new branch named `<name>/<task>` (for example `sam/most-liked-crown`), work there, push it, and open a pull request when it's done.
   - Pushing a branch makes a Vercel preview of it, which uses the test database.
+  - GitHub deletes the branch once its pull request is merged (since 1 December 2026), so start each new task from a fresh branch.
 - **Merging.** Merging into `main` deploys the live site straight away.
   - Anyone may merge their own pull request once `npm run lint`, `npx next build` and the tests pass (see "Pull requests"). A pull request that changes the database is the exception for collaborators: a co-owner merges it.
   - Tell the group chat before merging anything big.
@@ -163,7 +164,7 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
   - Picking up where you left off after Spotify only works in the Home Screen app, so it could only be tried on the live site. It was tested in a desktop browser pretending to be the Home Screen app.
   - The three bigger changes went live without a preview.
 - **Coming back from Spotify.** iOS can close or reset a Home Screen app in the background. There's an open WebKit bug ([259492](https://bugs.webkit.org/show_bug.cgi?id=259492)) where one resets after an external link that redirects. Radia can't stop that, so it puts you back where you were instead (see "On a phone").
-- **Pre-approved commands.** Lewis's `.claude/settings.local.json` is on his computer only, not in Git. Since 29 November 2026 it pre-approves only local things: lint, the build, the test scripts, the dev server, Git's status, diff, log, add and commit, and pushing to `friends-and-groups`. Pushing to `main`, Vercel, the Supabase CLI and anything with `--live` always ask him first. Since 30 November 2026, the shared `.claude/settings.json` makes everyone's Claude Code ask before live commands and merging.
+- **Pre-approved commands.** Lewis's `.claude/settings.local.json` is on his computer only, not in Git. Since 29 November 2026 it pre-approves only local things: lint, the build, the test scripts, the dev server, Git's status, diff, log, add and commit. Pushing to `main`, Vercel, the Supabase CLI and anything with `--live` always ask him first. Since 30 November 2026, the shared `.claude/settings.json` makes everyone's Claude Code ask before live commands and merging.
 
 ## Who you're working with
 
