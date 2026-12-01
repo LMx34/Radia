@@ -26,6 +26,7 @@ const TEST_FLOWS = [
   "tints-flow",
   "streaks-flow",
   "people-flow",
+  "first-friends-flow",
   "comments-flow",
   "likes-flow",
   "pull-refresh-flow",

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
+import { FirstFriends } from "@/components/first-friends";
 import { PostCard, type Post } from "@/components/post-card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/components/refresh-at";
@@ -24,6 +25,10 @@ export default function FeedPage({ searchParams }: PageProps<"/feed">) {
   return (
     <>
       <PullToRefresh />
+      {/* For someone new, with no connections yet: "Add your first friends". */}
+      <Suspense fallback={null}>
+        <FirstFriends className="mb-6" />
+      </Suspense>
       <Suspense fallback={<FeedSkeleton />}>
         <Feed play={searchParams.then(({ reveal }) => reveal === "1")} />
       </Suspense>

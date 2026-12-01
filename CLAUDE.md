@@ -48,7 +48,7 @@ Everyone's Claude Code (the co-owners' and the collaborators') must follow these
 
 ## Current status (1 December 2026)
 
-All eight stages and the Feed redesign are built and live. Four improvements Lewis asked for on 1 December 2026 are going live one pull request at a time (see "In progress and next").
+All eight stages, the Feed redesign and the four improvements Lewis asked for on 1 December 2026 are built and live. Nothing is in progress.
 
 ### Built and live
 
@@ -109,6 +109,8 @@ All eight stages and the Feed redesign are built and live. Four improvements Lew
 - **Pull to refresh** (live since 1 December 2026) on the Feed, People and profiles (see "On a phone").
 - **Album-colour tints** (live since 2 December 2026): each Feed post is tinted with a dark version of its cover's main colour (see "Pages", Feed). The `album_colour` column went to the live database just before merging, and older picks were filled in with `npm run colours:backfill -- --live`.
 - **Streaks** (live since 2 December 2026): a small pink flame with the number of revealed weeks in a row someone has picked, next to their name on Feed posts and their profile (see "How the week works"). The `pick_streaks` database function went to the live database just before merging.
+- **"Add your first friends"** (live since 2 December 2026): a card on the Feed and Home for someone with no connections apart from the owner account (see "Pages", item 11).
+- The four improvements above were Lewis's request of 1 December 2026: one pull request each, in order, merged once every check passed, with a screenshot to Lewis before the visual ones. The streaks pull request also fixed picking up where you left off (see "On a phone").
 
 ### Changed from the original brief
 
@@ -143,11 +145,7 @@ All eight stages and the Feed redesign are built and live. Four improvements Lew
 
 ### In progress and next
 
-- **Lewis's four improvements (1 December 2026),** each its own pull request, in this order, merged once every check passes (with a screenshot to Lewis first for 2–4):
-  1. pull to refresh (done);
-  2. album-colour tints on Feed posts (done);
-  3. streaks (done);
-  4. an "Add your first friends" card on the Feed and Home for people with no connections apart from the owner.
+- Nothing is in progress, and no next stage has been agreed.
 - Ideas raised with Lewis but not decided:
   - "Most liked song of the week", for example a small crown on the post with the most likes (Lewis, 29 November 2026: an idea for later, not to build yet);
   - sign-up and friend-request limits, to keep spam out (Lewis, 30 November 2026);
@@ -339,6 +337,7 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - The user's current pick for the upcoming week, if they have one, with its preview and an option to change it.
    - After a reveal, a banner links to the Feed's reveal until this device has seen it.
    - The first-run setup appears here when this device needs it (item 10).
+   - "Add your first friends" appears under the stereo for someone new (item 11).
 3. **Song picker.**
    - A search bar that searches Spotify as you type (at least 2 letters), with a short delay.
    - Results show album cover, song and artist.
@@ -374,6 +373,7 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - **The slide-up sheet** (`src/components/bottom-sheet.tsx`) closes when you swipe it down, tap the dimmed page behind it, tap ✕, or press Esc / use the back gesture, and leaves the Feed exactly where it was.
    - **The reveal.** The first visit after a reveal plays it: each post unveils in turn as you scroll, with a burst at the end. "Replay the reveal" plays it again.
    - Before the very first reveal, the Feed shows a friendly empty state.
+   - "Add your first friends" appears at the top for someone new (item 11).
 5. **Post.** One pick on its own page, for links from elsewhere (such as a profile's grid), with its likes and its comments (up to 500 characters each) listed under it, and the box below them.
    - "← Back" returns to where you came from. If it was opened from a link, it says "← Feed" and goes there.
 6. **People** (the planet icon).
@@ -419,6 +419,14 @@ Design for a phone screen about 390px wide first. It should still look fine on d
       - If notifications are refused or blocked, it shows how to allow them (iPhone: Settings → Notifications → Radia), with "Done, check again".
       - Then "You’re all set" → Home.
     - **Progress** is kept on each device (see "Data"), never per account.
+11. **"Add your first friends"** (`src/components/first-friends.tsx`). A friendly card at the top of the Feed and under the stereo on Home, for someone with no connections apart from the owner account: no other friends and no groups.
+    - It has:
+      - their personal QR code, their code and "Share link";
+      - the name search, with "Add friend";
+      - "Join a group with a code".
+    - It goes away by itself once they have another friend (not just a request) or a group, and comes back if they're on their own again.
+    - Its ✕ hides it on that device, on the Feed and Home alike (a cookie; see "Data").
+    - The server reads who the owner is from `app_settings`. If anything goes wrong working it out, the card quietly stays away.
 
 ### Bottom navigation bar
 
@@ -489,6 +497,7 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
 - **Profile photos** are in a private storage bucket, `avatars`. The app shows them through `/api/avatars/…`, so the storage rules apply.
 - **On each device, not in the database:**
   - the first-run setup's `radia:setup:home-screen` ("added") in localStorage, and `radia:setup:snoozed` ("Not now") in sessionStorage (`src/lib/first-run.ts`);
+  - whether "Add your first friends" has been hidden, in the `radia-first-friends-hidden` cookie (a year);
   - in the Home Screen app, where you were (`src/lib/resume.ts`): the page in the `radia-resume` cookie (30 minutes), and the post in view in localStorage (`radia:resume`).
   - Whether notifications are on is read from the device's push subscription.
 - Changes to data go through database functions where the rules need it, for example sign-up connections, friend requests and groups.
@@ -509,6 +518,7 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
     - The kit presses the first-run setup's "Not now" for every walk-through except the setup's own (`firstRun: true`).
     - `setup-flow` pretends to be iPhones, Android phones and in-app browsers. On the live site, `setup-check` only looks and closes.
     - `likes-flow` covers likes and the slide-up sheet, including a like that fails to save.
+    - `first-friends-flow` checks "Add your first friends": who sees it (the owner doesn't count as a friend; it borrows the test project's owner setting and puts it back), what's in it, searching and joining a group from it, going away and coming back, and hiding it.
     - `streaks-flow` checks the flames on the Feed and profiles: 2 and up only, picks for the next reveal not counted, nothing for strangers.
     - `tints-flow` checks the album-colour tints on the Feed and a post's page, including grey covers and picks without a colour.
     - `pull-refresh-flow` pulls down on a pretend touch screen: new comments, likes, friend requests and names arrive without a reload, and short pulls, pulls from further down and pulls with a sheet open do nothing.

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
 import { Countdown, CountdownFace } from "@/components/countdown";
+import { FirstFriends } from "@/components/first-friends";
 import { FirstRunSetup } from "@/components/first-run/first-run-setup";
 import { PreviewButton } from "@/components/preview-button";
 import { RevealBanner } from "@/components/reveal-banner";
@@ -18,7 +19,8 @@ const STEREO_LABEL = "Choose your song for the next reveal";
 // Home: the stereo counting down to the next reveal, "The picks are in!"
 // after a reveal, and your pick for the next one. Also where the first-run
 // setup appears (Home Screen and notifications), since Radia opens here and
-// sign-up lands here.
+// sign-up lands here. Someone new, with no connections yet, gets "Add your
+// first friends" under the stereo.
 export default function HomePage() {
   return (
     <div className="flex flex-col gap-5">
@@ -44,6 +46,10 @@ export default function HomePage() {
           <NextReveal />
         </Suspense>
       </div>
+      {/* For someone new, with no connections yet: "Add your first friends". */}
+      <Suspense fallback={null}>
+        <FirstFriends />
+      </Suspense>
       <Suspense
         fallback={
           <Card>
