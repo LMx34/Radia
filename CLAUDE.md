@@ -48,7 +48,7 @@ Everyone's Claude Code (the co-owners' and the collaborators') must follow these
 
 ## Current status (1 December 2026)
 
-All eight stages and the Feed redesign are built and live. Nothing is in progress.
+All eight stages and the Feed redesign are built and live. Four improvements Lewis asked for on 1 December 2026 are going live one pull request at a time (see "In progress and next").
 
 ### Built and live
 
@@ -106,6 +106,7 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
     2. the likes migration on the live project;
     3. the rest.
   - The order mattered: the `likes` table also links posts and people, so Supabase refuses a request that doesn't say which link it means.
+- **Pull to refresh** (live since 1 December 2026) on the Feed, People and profiles (see "On a phone").
 
 ### Changed from the original brief
 
@@ -140,7 +141,11 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 
 ### In progress and next
 
-- Nothing is in progress, and no next stage has been agreed.
+- **Lewis's four improvements (1 December 2026),** each its own pull request, in this order, merged once every check passes (with a screenshot to Lewis first for 2–4):
+  1. pull to refresh (done);
+  2. album-colour tints on Feed posts, worked out when a pick is saved and stored with it;
+  3. streaks: a small pink flame with the number of revealed weeks in a row someone has picked, from 2 upwards;
+  4. an "Add your first friends" card on the Feed and Home for people with no connections apart from the owner.
 - Ideas raised with Lewis but not decided:
   - "Most liked song of the week", for example a small crown on the post with the most likes (Lewis, 29 November 2026: an idea for later, not to build yet);
   - sign-up and friend-request limits, to keep spam out (Lewis, 30 November 2026);
@@ -426,6 +431,11 @@ From the Feed redesign (29 November 2026), so Radia feels like an app:
   - a form's button (such as "Save pick" under the caption) stays in view while you type, without pushing the box off the top;
   - search boxes (Find friends, the song picker) move to the top while you type, so the results have room.
 - A double tap doesn't zoom the page (pinching still does).
+- **Pull to refresh** on the Feed, People and profiles (`src/components/pull-to-refresh.tsx`).
+  - Pulling down from the very top fetches the page's data again (new posts, likes, comments, friend requests) without reloading the app, so nothing you've typed or opened is lost.
+  - A small stereo dial drops in from the top, turns as you pull, and spins while it refreshes.
+  - It only starts when the page is already at the top as your finger goes down, never partway through scrolling, and never while a slide-up sheet or the first-run setup is open.
+  - It works in the Home Screen app, which has no refresh button. It replaces the page's own bounce there, and the browser's reload in a phone's browser.
 - **"Are you sure?"** is always Radia's own slide-up sheet (`src/components/confirm-sheet.tsx`), never the browser's pop-up. It's used for Remove friend, Leave group, Remove member, New code, cancelling a friend request and Delete comment. It shows the question, what it means, a button to go ahead and one to back out.
 
 ### Visual style
@@ -484,6 +494,7 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
     - The kit presses the first-run setup's "Not now" for every walk-through except the setup's own (`firstRun: true`).
     - `setup-flow` pretends to be iPhones, Android phones and in-app browsers. On the live site, `setup-check` only looks and closes.
     - `likes-flow` covers likes and the slide-up sheet, including a like that fails to save.
+    - `pull-refresh-flow` pulls down on a pretend touch screen: new comments, likes, friend requests and names arrive without a reload, and short pulls, pulls from further down and pulls with a sheet open do nothing.
     - `comments-flow` covers comments in the sheet (and on a post's own page), including a comment that fails to save and a shorter screen, as with a keyboard.
     - `resume-flow` pretends to be the Home Screen app to check picking up where you left off.
     - Keyboard behaviour is checked by shrinking the screen on a pretend touch screen (`pick-flow`, `friend-requests-flow`).

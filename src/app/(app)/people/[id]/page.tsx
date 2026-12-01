@@ -11,6 +11,7 @@ import { Card } from "@/components/card";
 import { FriendButtons } from "@/components/friend-buttons";
 import { GroupTags } from "@/components/group-tag";
 import { ConfirmButton } from "@/components/people-forms";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { getCurrentUser } from "@/lib/auth";
 import type { Relation } from "@/lib/friend-requests";
 import type { GroupSummary } from "@/lib/groups";
@@ -29,6 +30,7 @@ export const metadata: Metadata = { title: "Profile" };
 export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
   return (
     <>
+      <PullToRefresh />
       <BackLink fallbackLabel="People" />
       <Suspense fallback={<ProfileSkeleton />}>
         {params.then(({ id }) => (
