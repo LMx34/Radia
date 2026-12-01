@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
 import { PostCard, type Post } from "@/components/post-card";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/components/refresh-at";
 import { RevealSequence } from "@/components/reveal-sequence";
 import { getCurrentUser } from "@/lib/auth";
@@ -20,9 +21,12 @@ export const metadata: Metadata = { title: "Feed" };
 // "See the reveal" (/feed?reveal=1), the posts unveil one at a time.
 export default function FeedPage({ searchParams }: PageProps<"/feed">) {
   return (
-    <Suspense fallback={<FeedSkeleton />}>
-      <Feed play={searchParams.then(({ reveal }) => reveal === "1")} />
-    </Suspense>
+    <>
+      <PullToRefresh />
+      <Suspense fallback={<FeedSkeleton />}>
+        <Feed play={searchParams.then(({ reveal }) => reveal === "1")} />
+      </Suspense>
+    </>
   );
 }
 

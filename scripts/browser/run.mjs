@@ -26,6 +26,7 @@ const TEST_FLOWS = [
   "people-flow",
   "comments-flow",
   "likes-flow",
+  "pull-refresh-flow",
   "photo-flow",
   "back-check",
   "friends-flow",
