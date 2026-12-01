@@ -23,6 +23,7 @@ const TEST_FLOWS = [
   "password-check",
   "pick-flow",
   "feed-flow",
+  "tints-flow",
   "people-flow",
   "comments-flow",
   "likes-flow",

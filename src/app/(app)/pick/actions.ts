@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { findAlbumColour } from "@/lib/album-art";
 import { getCurrentUser } from "@/lib/auth";
 import { MAX_CAPTION_LENGTH } from "@/lib/pick-rules";
 import { getRevealTimes } from "@/lib/reveal";
@@ -43,18 +44,22 @@ export async function savePick(
   const revealAt = new Date(next).toISOString();
   const supabase = await createClient();
 
-  // Keep the preview already found if only the caption changed; otherwise
-  // look the song up on iTunes.
+  // Keep the preview and album colour already found if only the caption
+  // changed; otherwise look the song up on iTunes, and work out the cover's
+  // main colour (for the Feed's tint), both at once.
   const { data: current } = await supabase
     .from("picks")
-    .select("spotify_track_id, preview_url")
+    .select("spotify_track_id, preview_url, album_colour")
     .eq("user_id", user.id)
     .eq("reveal_at", revealAt)
     .maybeSingle();
-  const previewUrl =
-    current?.spotify_track_id === track.id && current.preview_url
+  const sameSong = current?.spotify_track_id === track.id;
+  const [previewUrl, albumColour] = await Promise.all([
+    sameSong && current.preview_url
       ? current.preview_url
-      : await findPreviewUrl({ trackName: track.name, artistName: track.artists, durationMs: track.durationMs });
+      : findPreviewUrl({ trackName: track.name, artistName: track.artists, durationMs: track.durationMs }),
+    sameSong && current.album_colour ? current.album_colour : findAlbumColour(track.albumArtUrl),
+  ]);
 
   const { error } = await supabase.from("picks").upsert(
     {
@@ -67,6 +72,7 @@ export async function savePick(
       album_art_url: track.albumArtUrl,
       spotify_url: track.spotifyUrl,
       preview_url: previewUrl,
+      album_colour: albumColour,
       caption: caption || null,
     },
     { onConflict: "user_id,reveal_at" },
