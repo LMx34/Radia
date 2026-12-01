@@ -154,7 +154,6 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
   - every preview (any branch except `main`) uses the test Supabase project and the "Radia Test" Spotify app;
   - only Production has live values;
   - previews are public (Vercel's login is off), so treat anything on the test project as public too.
-- **Old branches.** `preview-fallback`, `reveal-animations` and `song-previews` are merged into `main` and could be deleted.
 - **Testing the reveal.** The countdown reaching zero can only be tried locally, in test mode, because previews are production builds without it.
 - **The first-run setup on real phones.**
   - It was tested by pretending to be iPhones, Android phones and in-app browsers inside a desktop browser. Lewis's iPhone is its first real test.
