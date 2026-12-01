@@ -10,6 +10,7 @@ import { RevealSequence } from "@/components/reveal-sequence";
 import { getCurrentUser } from "@/lib/auth";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
 import { getSharedGroupsByPerson } from "@/lib/shared-groups";
+import { getStreaks } from "@/lib/streaks";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Feed" };
@@ -61,12 +62,15 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     );
   }
 
+  // Everyone's streak (weeks in a row they've picked), for the flames.
+  const streaks = await getStreaks((data ?? []).map((row) => row.user_id));
   const posts: Post[] = (data ?? []).map((row) => ({
     id: row.id,
     authorId: row.user_id,
     authorName: row.author?.display_name ?? "Someone",
     authorPhoto: row.author?.avatar_url ?? null,
     isYou: row.user_id === user.id,
+    streak: streaks.get(row.user_id),
     groups: sharedGroups.get(row.user_id),
     trackName: row.track_name,
     artistName: row.artist_name,

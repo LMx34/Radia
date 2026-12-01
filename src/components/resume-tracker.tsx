@@ -103,7 +103,10 @@ function scrollBack() {
   const attempt = () => {
     if (postId) {
       const post = document.querySelector(`article[data-post="${CSS.escape(postId)}"]`);
-      if (post) {
+      // While the page streams in, React first puts new content in a hidden
+      // holder and moves it into place a moment later. Wait for that, or the
+      // post's position reads as 0 and the page jumps to the top instead.
+      if (post && !post.closest("[hidden]") && post.getClientRects().length > 0) {
         window.scrollTo(0, post.getBoundingClientRect().top + window.scrollY - postOffset);
         return;
       }

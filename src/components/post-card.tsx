@@ -10,6 +10,7 @@ import {
 } from "@/components/post-comments";
 import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/components/post-likes";
 import { PreviewButton } from "@/components/preview-button";
+import { StreakFlame } from "@/components/streak-flame";
 import { postTint } from "@/lib/album-colour";
 import type { GroupSummary } from "@/lib/groups";
 
@@ -19,6 +20,8 @@ export type Post = {
   authorName: string;
   authorPhoto: string | null;
   isYou: boolean;
+  // How many revealed weeks in a row they've picked (a flame from 2 up).
+  streak?: number;
   // The groups you share with the person who picked it, shown as coloured tags.
   groups?: GroupSummary[];
   trackName: string;
@@ -109,6 +112,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
           {/* The name, then any group tags beside it (wrapping below if they don't fit). */}
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 truncate text-[0.9375rem] font-semibold">{post.authorName}</span>
+            <StreakFlame weeks={post.streak} />
             {post.isYou && (
               <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-lilac">
                 You
