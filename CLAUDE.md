@@ -108,6 +108,7 @@ All eight stages and the Feed redesign are built and live. Four improvements Lew
   - The order mattered: the `likes` table also links posts and people, so Supabase refuses a request that doesn't say which link it means.
 - **Pull to refresh** (live since 1 December 2026) on the Feed, People and profiles (see "On a phone").
 - **Album-colour tints** (live since 2 December 2026): each Feed post is tinted with a dark version of its cover's main colour (see "Pages", Feed). The `album_colour` column went to the live database just before merging, and older picks were filled in with `npm run colours:backfill -- --live`.
+- **Streaks** (live since 2 December 2026): a small pink flame with the number of revealed weeks in a row someone has picked, next to their name on Feed posts and their profile (see "How the week works"). The `pick_streaks` database function went to the live database just before merging.
 
 ### Changed from the original brief
 
@@ -145,7 +146,7 @@ All eight stages and the Feed redesign are built and live. Four improvements Lew
 - **Lewis's four improvements (1 December 2026),** each its own pull request, in this order, merged once every check passes (with a screenshot to Lewis first for 2–4):
   1. pull to refresh (done);
   2. album-colour tints on Feed posts (done);
-  3. streaks: a small pink flame with the number of revealed weeks in a row someone has picked, from 2 upwards;
+  3. streaks (done);
   4. an "Add your first friends" card on the Feed and Home for people with no connections apart from the owner.
 - Ideas raised with Lewis but not decided:
   - "Most liked song of the week", for example a small crown on the post with the most likes (Lewis, 29 November 2026: an idea for later, not to build yet);
@@ -228,6 +229,10 @@ All eight stages and the Feed redesign are built and live. Four improvements Lew
 - Between reveals, each user can pick a song for the upcoming reveal. They can change it or add a caption as often as they like until the reveal.
 - At the reveal, the picks lock and become visible to each picker's friends and group-mates (see "Friends and groups"). They stay visible on the Feed until the next reveal replaces them.
 - Users who didn't pick simply don't appear that week.
+- **Streaks.** A streak is the number of revealed weeks in a row someone has picked a song, counting back from the latest reveal.
+  - It only changes at a reveal: up by 1 if they had a pick for it, back to 0 if they didn't. Picking mid-week changes nothing until the reveal, so a streak never gives away whether someone has picked for the upcoming week.
+  - It shows as a small pink flame with the number inside (`src/components/streak-flame.tsx`), next to the person's name on their Feed posts and their profile, from 2 weeks upwards.
+  - The database works it out (`pick_streaks`, through `src/lib/streaks.ts`) from the picks you're allowed to see, so only you and the people you're connected to have one, and a pick for a reveal still to come never counts, even if asked about early.
 - **Hiding picks must be enforced in the database**, using Supabase row-level security. Hiding them only in the page code isn't enough. Nobody may read another user's pick before its reveal time, and nobody may ever read the pick of someone they aren't connected to.
 
 ## Friends and groups
@@ -240,6 +245,7 @@ You only see the songs, profiles and past picks of people you're connected to: y
   - Strangers can see only your name and current profile photo, through search and friend requests.
   - Comments follow the same rule: you only see comments from people you're connected to.
   - So do likes, except that a post's owner sees every like on it.
+  - So do streaks: a stranger's streak is never shown or sent.
 - **Friends.**
   - Every user has a personal code and a personal QR code.
   - A code is 8 capital letters and digits, without the easily confused 0, O, 1, I and L. It's shown in two halves, like K7MP-3QXR.
@@ -341,7 +347,7 @@ Design for a phone screen about 390px wide first. It should still look fine on d
 4. **Feed.**
    - The most recent revealed week from everyone you're friends with or share a group with, as one combined, Instagram-style vertical scroll of posts. Each person appears only once.
    - Each post is compact, so the next one peeks in on a phone. It has:
-     - the person's name and avatar at the top, with small coloured tags for the groups you share;
+     - the person's name and avatar at the top, with their streak's flame (from 2 weeks up) and small coloured tags for the groups you share;
      - the album cover, about two-thirds of the width, with its colours glowing softly behind it and a button to play the 30-second preview;
      - like Spotify, a subtle tint behind the whole post: a dark, gentle version of the cover's main colour, blended with Radia's plum, fading into the normal background lower down (`src/lib/album-colour.ts`).
        - The colour is worked out once, when the pick is saved (`src/lib/album-art.ts`), and stored with it (`album_colour`).
@@ -383,7 +389,7 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - For the creator: "New code" and "Remove" next to each member.
    - "Leave group".
 8. **Profile** (yours, or that of someone you're connected to).
-   - "← Back" (or "← People" when opened from a link), the avatar (their photo, or a letter initial if they haven't added one), the display name, and a grid of past revealed picks, newest first.
+   - "← Back" (or "← People" when opened from a link), the avatar (their photo, or a letter initial if they haven't added one), the display name with their streak's flame (from 2 weeks up), and a grid of past revealed picks, newest first.
    - Your own profile has Settings and Log out.
    - A friend's profile has a "✓ Friends" button (like Instagram's "Following"). Tapping it offers "Remove friend".
    - A group-mate's profile has "Add friend", which sends a friend request.
@@ -431,6 +437,7 @@ From the Feed redesign (29 November 2026), so Radia feels like an app:
   - iOS can close or reset Radia in the background (while you're in Spotify, say), and then opens it again on Home.
   - So Radia notes where you are: the page in a cookie that lasts 30 minutes from when you leave, and the post at the top of the screen in localStorage (`src/lib/resume.ts`, `src/components/resume-tracker.tsx`).
   - If the app opens on Home while the cookie is there, the server sends it straight back to that page (`src/lib/supabase/proxy.ts`), and the page scrolls back to the same post.
+    - It waits until the post is really on the page: while a page streams in, React briefly holds new content in a hidden holder, where the post's position reads as 0 (since 2 December 2026; before, the page could jump to the top instead).
   - Moving to Home within Radia clears the note. The note is only the page, so the reveal never replays.
 - **The keyboard doesn't hide things** (`src/lib/keyboard.ts`; nothing changes on computers):
   - the slide-up sheet sits just above it;
@@ -472,6 +479,7 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
 - `groups`: `id`, `name`, `colour`, `invite_code`, `created_by`, `created_at`.
 - `group_members`: `group_id`, `user_id`, `joined_at`.
 - `app_settings`: one row, with the owner account (`owner_id`) and the auto-friend switch (`auto_friend_owner`).
+- `pick_streaks(people, latest, step)`: a database function (not a table) that counts each person's streak from the picks the caller can see, ignoring any pick for a reveal still to come.
 - `friend_requests`: `from_id`, `to_id`, `created_at`.
   - There's at most one per pair.
   - A request is removed once it's accepted, declined or cancelled, or once the two people become friends some other way.
@@ -501,6 +509,7 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
     - The kit presses the first-run setup's "Not now" for every walk-through except the setup's own (`firstRun: true`).
     - `setup-flow` pretends to be iPhones, Android phones and in-app browsers. On the live site, `setup-check` only looks and closes.
     - `likes-flow` covers likes and the slide-up sheet, including a like that fails to save.
+    - `streaks-flow` checks the flames on the Feed and profiles: 2 and up only, picks for the next reveal not counted, nothing for strangers.
     - `tints-flow` checks the album-colour tints on the Feed and a post's page, including grey covers and picks without a colour.
     - `pull-refresh-flow` pulls down on a pretend touch screen: new comments, likes, friend requests and names arrive without a reload, and short pulls, pulls from further down and pulls with a sheet open do nothing.
     - `comments-flow` covers comments in the sheet (and on a post's own page), including a comment that fails to save and a shorter screen, as with a keyboard.

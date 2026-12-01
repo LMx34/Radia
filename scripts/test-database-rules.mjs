@@ -11,8 +11,13 @@
 //         or:  npm run test:db -- --live (the live database)
 
 import { createECDH, randomBytes, randomUUID } from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import { liveSettings, scriptSettings } from "./env-files.mjs";
+
+const projectDir = fileURLToPath(new URL("..", import.meta.url));
+const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/lib/weekly-time.ts`).href);
+const { REVEAL_SCHEDULE } = await import(pathToFileURL(`${projectDir}src/config.ts`).href);
 
 // The test database's settings (.env.development.local only), or the live
 // ones with --live. Without --live it stops rather than fall back to the live
@@ -859,6 +864,7 @@ async function run() {
   await signUpCodes(a);
   await findingFriends();
   await notifications();
+  await streaks();
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -1315,6 +1321,89 @@ async function findingFriends() {
 }
 
 // Stage 6: devices with notifications on, the switches, and the keys.
+// Streaks: how many revealed weeks in a row someone has picked, counted by
+// the database from the picks the caller can see. A pick for the upcoming
+// reveal never counts, and strangers get no streak at all.
+async function streaks() {
+  console.log("\nStreaks");
+  const WEEK = 7 * DAY;
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const viewer = await createTestPerson("StreakViewer");
+  const steady = await createTestPerson("Steady"); // the last 3 reveals, and the next one
+  const gappy = await createTestPerson("Gappy"); // the last 2, then a gap
+  const lapsed = await createTestPerson("Lapsed"); // missed the latest
+  const groupMate = await createTestPerson("StreakGroupMate"); // in a group with the viewer: the last 2
+  const stranger = await createTestPerson("StreakStranger");
+
+  const revealed = (person, weeksAgo) => ({ ...testPick(new Date(latest - weeksAgo * WEEK)), user_id: person.id });
+  const { error: picksError } = await admin
+    .from("picks")
+    .insert([
+      revealed(steady, 0),
+      revealed(steady, 1),
+      revealed(steady, 2),
+      revealed(gappy, 0),
+      revealed(gappy, 1),
+      revealed(gappy, 3),
+      revealed(gappy, 4),
+      revealed(lapsed, 1),
+      revealed(lapsed, 2),
+      revealed(groupMate, 0),
+      revealed(groupMate, 1),
+    ]);
+  if (picksError) throw new Error(`Couldn't add the streak picks: ${picksError.message}`);
+  // Steady has already picked for the upcoming reveal too.
+  const { error: upcomingError } = await steady.client.from("picks").insert(testPick(new Date(next)));
+  if (upcomingError) throw new Error(`Couldn't add Steady's upcoming pick: ${upcomingError.message}`);
+
+  for (const person of [steady, gappy, lapsed]) await addFriend(viewer, person.code);
+  const { data: groupId } = await viewer.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Streaks` });
+  await joinGroup(groupMate, (await groupRow(groupId)).invite_code);
+
+  const everyone = [steady, gappy, lapsed, groupMate, stranger].map((person) => person.id);
+  const streaksFor = async (client, at = latest) => {
+    const { data, error } = await client.rpc("pick_streaks", { people: everyone, latest: new Date(at).toISOString() });
+    if (error) return { error };
+    return Object.fromEntries((data ?? []).map((row) => [row.user_id, row.streak]));
+  };
+
+  const seen = await streaksFor(viewer.client);
+  check("Three revealed weeks in a row is a streak of 3", seen[steady.id] === 3, JSON.stringify(seen[steady.id]));
+  check("...and the upcoming pick doesn't add to it", seen[steady.id] !== 4);
+  check("A gap ends the streak (2, not 4)", seen[gappy.id] === 2, JSON.stringify(seen[gappy.id]));
+  check("Missing the latest reveal makes it 0", (seen[lapsed.id] ?? 0) === 0, JSON.stringify(seen[lapsed.id]));
+  check("A group-mate's streak counts too", seen[groupMate.id] === 2, JSON.stringify(seen[groupMate.id]));
+  check("A stranger has no streak (nothing about them comes back)", !(stranger.id in seen));
+
+  const own = await streaksFor(steady.client);
+  check("Your own streak leaves out your pick for the upcoming reveal", own[steady.id] === 3, JSON.stringify(own[steady.id]));
+  {
+    // Asking about the upcoming reveal as if it had happened changes
+    // nothing: its picks still don't count, for anyone.
+    const early = await streaksFor(viewer.client, next);
+    const earlyOwn = await streaksFor(steady.client, next);
+    check(
+      "Asking about the upcoming reveal early never counts its picks",
+      (early[steady.id] ?? 0) === 0 && (earlyOwn[steady.id] ?? 0) === 0,
+      `${JSON.stringify(early[steady.id])} / ${JSON.stringify(earlyOwn[steady.id])}`,
+    );
+  }
+  {
+    const theirs = await streaksFor(stranger.client);
+    check("A stranger sees nobody's streak", Object.keys(theirs).length === 0, JSON.stringify(theirs));
+  }
+  {
+    const { error } = await loggedOut.rpc("pick_streaks", { people: everyone, latest: new Date(latest).toISOString() });
+    check("Logged-out visitors can't ask at all", Boolean(error), "it answered");
+  }
+  {
+    // Once the viewer and Steady aren't connected any more.
+    await viewer.client.rpc("remove_friend", { p_friend_id: steady.id });
+    const after = await streaksFor(viewer.client);
+    check("Once unfriended, their streak disappears", !(steady.id in after), JSON.stringify(after[steady.id]));
+  }
+}
+
 async function notifications() {
   console.log("\nNotifications");
   const ann = await createTestPerson("Ann");

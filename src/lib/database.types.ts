@@ -342,6 +342,11 @@ isOneToOne: false
               "cron_secret": string,"vapid_private_key": string,"vapid_public_key": string
             }[]
                            },
+"pick_streaks":
+{ Args: { "latest": string,"people": (string)[],"step"?: string }; Returns: {
+              "streak": number,"user_id": string
+            }[]
+                           },
 "remove_friend":
 { Args: { "p_friend_id": string }; Returns: undefined
                            },
