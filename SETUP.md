@@ -57,10 +57,10 @@ gh --version
 Radia needs one settings file, `.env.development.local`, in the `Radia` folder.
 
 - It points at the **test** database, so nothing you do touches real people's accounts.
-- Lewis or Ben sends you its contents privately. `.env.example` lists what's in it.
+- A co-owner (Lewis, Ben or Sidd) sends you its contents privately. `.env.example` lists what's in it.
 - Git ignores it, so it's never committed. Never share it, paste it into chats, or commit it.
 - Without it, `npm run dev` and the tests stop with a message, rather than run against the live database.
-- Collaborators never need the live settings (`.env.local`), so don't ask for them or use them. Only the co-owners, Lewis and Ben, have them.
+- Collaborators never need the live settings (`.env.local`), so don't ask for them or use them. Only the co-owners, Lewis, Ben and Sidd, have them.
 
 ## 4. Run the app
 
@@ -104,7 +104,7 @@ The full rules are in `CLAUDE.md` under "Working together", and your Claude Code
   - You may merge your own pull request once lint, the build and the tests pass.
   - Tell the group chat before merging anything big.
   - After merging, check the live site works and post a one-line summary in the group chat.
-  - A pull request that changes the database is merged by a co-owner (Lewis or Ben). Their Claude Code applies the migration to the live database once the checks pass on the test project.
+  - A pull request that changes the database is merged by a co-owner (Lewis, Ben or Sidd). Their Claude Code applies the migration to the live database once the checks pass on the test project.
 - **Test only.** Use the test database only. No live keys, no `--live` commands. (The co-owners also use the live database, but only as `CLAUDE.md` describes.)
 - **Database changes.**
   - Agree them in the group chat first, one person at a time.
