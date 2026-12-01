@@ -40,7 +40,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, body, created_at, author:profiles(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
+        "id, user_id, track_name, artist_name, album_name, album_art_url, album_colour, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, body, created_at, author:profiles(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
       )
       .eq("reveal_at", new Date(previous).toISOString())
       .order("created_at", { ascending: true }) // in the order people first picked
@@ -72,6 +72,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     artistName: row.artist_name,
     albumName: row.album_name,
     albumArtUrl: row.album_art_url,
+    albumColour: row.album_colour,
     spotifyUrl: row.spotify_url,
     previewUrl: row.preview_url,
     caption: row.caption,

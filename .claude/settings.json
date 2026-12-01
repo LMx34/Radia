@@ -11,6 +11,7 @@
       "Bash(npm run owner*)",
       "Bash(npm run notifications:setup*)",
       "Bash(npm run previews:backfill*)",
+      "Bash(npm run colours:backfill*)",
       "Bash(gh pr merge*)",
       "Bash(* pr merge*)",
       "PowerShell(vercel*)",
@@ -21,6 +22,7 @@
       "PowerShell(npm run owner*)",
       "PowerShell(npm run notifications:setup*)",
       "PowerShell(npm run previews:backfill*)",
+      "PowerShell(npm run colours:backfill*)",
       "PowerShell(gh pr merge*)",
       "PowerShell(* pr merge*)"
     ]

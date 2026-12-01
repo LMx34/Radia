@@ -40,7 +40,7 @@ Everyone's Claude Code (the co-owners' and the collaborators') must follow these
 - **Live commands ask first.** The shared `.claude/settings.json` makes everyone's Claude Code ask its person before:
   - Vercel and Supabase CLI commands;
   - anything with `--live`;
-  - `npm run owner`, `npm run notifications:setup` and `npm run previews:backfill`;
+  - `npm run owner`, `npm run notifications:setup`, `npm run previews:backfill` and `npm run colours:backfill`;
   - merging a pull request, which deploys the live site.
 
   Don't remove these rules. Personal settings go in `.claude/settings.local.json`, which Git ignores; it can add rules but can't switch these off.
@@ -107,6 +107,7 @@ All eight stages and the Feed redesign are built and live. Four improvements Lew
     3. the rest.
   - The order mattered: the `likes` table also links posts and people, so Supabase refuses a request that doesn't say which link it means.
 - **Pull to refresh** (live since 1 December 2026) on the Feed, People and profiles (see "On a phone").
+- **Album-colour tints** (live since 2 December 2026): each Feed post is tinted with a dark version of its cover's main colour (see "Pages", Feed). The `album_colour` column went to the live database just before merging, and older picks were filled in with `npm run colours:backfill -- --live`.
 
 ### Changed from the original brief
 
@@ -143,7 +144,7 @@ All eight stages and the Feed redesign are built and live. Four improvements Lew
 
 - **Lewis's four improvements (1 December 2026),** each its own pull request, in this order, merged once every check passes (with a screenshot to Lewis first for 2–4):
   1. pull to refresh (done);
-  2. album-colour tints on Feed posts, worked out when a pick is saved and stored with it;
+  2. album-colour tints on Feed posts (done);
   3. streaks: a small pink flame with the number of revealed weeks in a row someone has picked, from 2 upwards;
   4. an "Add your first friends" card on the Feed and Home for people with no connections apart from the owner.
 - Ideas raised with Lewis but not decided:
@@ -198,6 +199,7 @@ All eight stages and the Feed redesign are built and live. Four improvements Lew
   - The live database holds real people's accounts and picks. Never delete them when changing the database.
 - **Spotify Web API** for song search and album artwork, called only from the server using the Client Credentials flow. Users never log into Spotify.
 - **Apple's iTunes Search API** for 30-second previews. It needs no key.
+- **sharp** (the image library Next.js uses) to read an album cover's main colour on the server, for the Feed's tints.
 - **Web Push** (the `web-push` library) for notifications.
 - **Vercel** (free Hobby plan) for hosting, connected to the GitHub repo, which is public (Vercel's free plan only allows collaborators on public repositories). Merging into `main` deploys the live site; every other branch gets a preview that uses the test project.
 - **Secrets.**
@@ -341,6 +343,10 @@ Design for a phone screen about 390px wide first. It should still look fine on d
    - Each post is compact, so the next one peeks in on a phone. It has:
      - the person's name and avatar at the top, with small coloured tags for the groups you share;
      - the album cover, about two-thirds of the width, with its colours glowing softly behind it and a button to play the 30-second preview;
+     - like Spotify, a subtle tint behind the whole post: a dark, gentle version of the cover's main colour, blended with Radia's plum, fading into the normal background lower down (`src/lib/album-colour.ts`).
+       - The colour is worked out once, when the pick is saved (`src/lib/album-art.ts`), and stored with it (`album_colour`).
+       - Grey covers, picks without a colour, and any tint the text (white, mist or lilac) wouldn't be easy to read on get the normal background instead. `npm run test:colours` tries every colour.
+       - A post's own page has the same tint.
      - the song title and artist;
      - an action row: a heart (like), comments, and a small "Open in Spotify" pill with Spotify's logo;
      - "Liked by Sam and 3 others", with up to three small faces (see "Likes" below);
@@ -452,9 +458,10 @@ From the Feed redesign (29 November 2026), so Radia feels like an app:
 The database's structure is in `supabase/migrations/`. `src/lib/database.types.ts` is generated from it.
 
 - `profiles`: `id` (the auth user), `display_name`, `avatar_url`, `created_at`.
-- `picks`: `id`, `user_id`, `reveal_at` (timestamptz), `spotify_track_id`, `track_name`, `artist_name`, `album_name`, `album_art_url`, `spotify_url`, `preview_url`, `caption`, `created_at`, `updated_at`.
+- `picks`: `id`, `user_id`, `reveal_at` (timestamptz), `spotify_track_id`, `track_name`, `artist_name`, `album_name`, `album_art_url`, `album_colour`, `spotify_url`, `preview_url`, `caption`, `created_at`, `updated_at`.
   - There's only one pick per user per `reveal_at`.
   - `preview_url` is an iTunes preview address, or empty.
+  - `album_colour` is the cover's main colour as `#rrggbb` (small letters), or empty. The database refuses anything else.
 - `comments`: `id`, `pick_id`, `user_id`, `body`, `created_at`.
 - `likes`: `pick_id`, `user_id`, `created_at`.
   - One like per person per pick, and never on your own pick.
@@ -494,18 +501,20 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
     - The kit presses the first-run setup's "Not now" for every walk-through except the setup's own (`firstRun: true`).
     - `setup-flow` pretends to be iPhones, Android phones and in-app browsers. On the live site, `setup-check` only looks and closes.
     - `likes-flow` covers likes and the slide-up sheet, including a like that fails to save.
+    - `tints-flow` checks the album-colour tints on the Feed and a post's page, including grey covers and picks without a colour.
     - `pull-refresh-flow` pulls down on a pretend touch screen: new comments, likes, friend requests and names arrive without a reload, and short pulls, pulls from further down and pulls with a sheet open do nothing.
     - `comments-flow` covers comments in the sheet (and on a post's own page), including a comment that fails to save and a shorter screen, as with a keyboard.
     - `resume-flow` pretends to be the Home Screen app to check picking up where you left off.
     - Keyboard behaviour is checked by shrinking the screen on a pretend touch screen (`pick-flow`, `friend-requests-flow`).
   - `npm run test:device`: telling devices and browsers apart (`src/lib/device.ts`).
-  - `npm run test:notifications`, `npm run test:time` and `npm run test:previews`.
+  - `npm run test:notifications`, `npm run test:time`, `npm run test:previews` and `npm run test:colours` (album colours and tints, with no internet).
   - `npm run lint` and `npx next build`.
 - **If a change doesn't show up** in `npm run dev` (this has happened with `src/app/globals.css`), stop the server, delete `.next/dev` and start it again.
 - **Other scripts:**
   - `npm run owner` sets the owner account;
   - `npm run icons` makes the app icons;
   - `npm run previews:backfill` finds previews for picks without one;
+  - `npm run colours:backfill` works out album colours for picks without one (counts only, never songs);
   - `npm run notifications:setup` sets up notifications.
 - **Database changes.**
   1. Write a migration in `supabase/migrations/`.

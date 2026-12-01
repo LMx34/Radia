@@ -563,6 +563,14 @@ async function run() {
       .eq("id", pickId);
     check("A preview from Apple is fine", !error, error?.message);
   }
+  for (const colour of ["red", "#FFAA00", "#ffaa0", "#ffaa00; drop table picks"]) {
+    const { error } = await a.client.from("picks").update({ album_colour: colour }).eq("id", pickId);
+    check(`An album colour must be #rrggbb in small letters (not ${JSON.stringify(colour)})`, error?.code === "23514", error?.code ?? "it was saved");
+  }
+  {
+    const { error } = await a.client.from("picks").update({ album_colour: "#3a86ff" }).eq("id", pickId);
+    check("An album colour like #3a86ff is fine", !error, error?.message);
+  }
   {
     const { error } = await a.client
       .from("picks")
