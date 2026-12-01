@@ -9,7 +9,7 @@ The live site is https://radia-omega.vercel.app. Friends have been using it sinc
 Everyone's Claude Code (the co-owners' and the collaborators') must follow these rules. New collaborators start with `SETUP.md`.
 
 - **Who.** Each person uses Claude Code on their own computer.
-  - **Co-owners: Lewis and Ben** (GitHub: Benbalth04), with equal rights. Either can merge any pull request, and either can apply database changes to the live database (see "Database changes"). Neither needs the other's approval.
+  - **Co-owners: Lewis, Ben and Sidd** (GitHub: Benbalth04 and SiddNairr), with equal rights. Any of them can merge any pull request, and any of them can apply database changes to the live database (see "Database changes"). None of them needs another's approval.
   - **Collaborators:** anyone else. They follow the collaborator rules below, and use the test database only.
 - **Branches and pull requests.**
   - Never commit or push to `main`. Everyone, co-owners included, works through pull requests, so every change gets a preview and a record.
@@ -44,9 +44,9 @@ Everyone's Claude Code (the co-owners' and the collaborators') must follow these
   - merging a pull request, which deploys the live site.
 
   Don't remove these rules. Personal settings go in `.claude/settings.local.json`, which Git ignores; it can add rules but can't switch these off.
-- **Who you're explaining to.** The "Who you're working with" section describes Lewis. Ben and the collaborators may have more coding experience, so adjust explanations to the person you're working with.
+- **Who you're explaining to.** The "Who you're working with" section describes Lewis. Ben, Sidd and the collaborators may have more coding experience, so adjust explanations to the person you're working with.
 
-## Current status (30 November 2026)
+## Current status (1 December 2026)
 
 All eight stages and the Feed redesign are built and live. Nothing is in progress.
 
@@ -130,7 +130,7 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 - **Two Supabase projects,** test and live, since 26 November 2026, so testing never touches friends' data.
 - **Who works on it.**
   - Since 30 November 2026, the GitHub repo is public, and every change goes through a pull request.
-  - Lewis and Ben are co-owners with equal rights. Other collaborators work on the test database (see "Working together").
+  - Lewis and Ben are co-owners with equal rights, and Sidd joined them on 1 December 2026. Other collaborators work on the test database (see "Working together").
   - Without the test settings file, the scripts and `npm run dev` stop rather than use the live database.
   - Live commands always ask first (`.claude/settings.json`).
 - **Hosting.** Vercel's free (Hobby) plan, with the server code in Sydney (`vercel.json`). Merging a pull request into `main` puts it live automatically.
@@ -168,12 +168,12 @@ All eight stages and the Feed redesign are built and live. Nothing is in progres
 
 ## Who you're working with
 
-- Lewis, a co-owner with Ben, has minimal coding experience. You (Claude Code) are leading the build.
+- Lewis, a co-owner with Ben and Sidd, has minimal coding experience. You (Claude Code) are leading the build.
 - Explain what you're doing in plain language, briefly. Avoid jargon, or explain it in one line when it's unavoidable.
 - Work in small steps. After each step that changes something visible, start the app and tell Lewis exactly what to open and what he should see.
 - Ask before installing anything system-wide or creating accounts. When Lewis needs to do something himself (signing up for a service, copying a key), give numbered click-by-click steps.
 - Commit to Git after each working step, with a clear message. Push to GitHub at the end of each stage, or when Lewis asks.
-- Lewis's own changes reach the live site only after he has checked them on the test version, unless he says otherwise for that change. Ben and the collaborators merge their own pull requests (see "Working together").
+- Lewis's own changes reach the live site only after he has checked them on the test version, unless he says otherwise for that change. Ben, Sidd and the collaborators merge their own pull requests (see "Working together").
 - Lewis is on Windows and uses VS Code.
 - Use British English in all text the app shows to users.
 
@@ -505,7 +505,7 @@ The database's structure is in `supabase/migrations/`. `src/lib/database.types.t
   1. Work on a branch named `<name>/<task>` and push it. Its Vercel preview uses the test project.
   2. Open a pull request, try the change on its preview, and run the checks.
   3. Without a database change, the author merges it (telling the group chat first if it's big).
-  4. With a migration, a co-owner (Lewis or Ben) merges it. Their Claude Code checks it has been applied to the test project and the checks pass there, and only then applies it to the live database and merges. If the code on `main` would break with the new database, release in steps, as with likes:
+  4. With a migration, a co-owner (Lewis, Ben or Sidd) merges it. Their Claude Code checks it has been applied to the test project and the checks pass there, and only then applies it to the live database and merges. If the code on `main` would break with the new database, release in steps, as with likes:
      - first a change that works with both the old and new database;
      - then the migration;
      - then the rest.
