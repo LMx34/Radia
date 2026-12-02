@@ -10,7 +10,9 @@ paths:
   - "src/features/codes/**"
   - "src/features/people/**"
   - "src/features/first-friends/**"
+  - "src/features/lock-ins/**"
   - "scripts/set-owner.mjs"
+  - "scripts/browser/lock-ins-flow.mjs"
 ---
 
 # Friends, groups and sign-up
@@ -41,6 +43,19 @@ paths:
 - The creator can remove members and replace the code.
 - Leaving: if the creator leaves, the longest-standing member takes over. When the last member leaves, the group is deleted.
 - Groups have no chat or messaging (out of scope).
+
+## Who's locked in
+
+Members of a group can see who has picked a song for the upcoming reveal, but never which song. Friends who don't share a group can't see it. The code is in `src/features/lock-ins/`, and the data comes only from the `group_lock_ins` database function (see the database rules).
+
+- **The group's page** has "7/12 locked in" at the top (members who've picked, out of everyone), with a slim bar in the group's colour.
+- **Its member list** has a softly glowing green ring around the photo of each member who's picked. Everyone else looks as usual.
+- **Home** has a line for each of your groups under the stereo, such as "Uni Crew: 7/12 locked in", with the name in the group's colour. Each line opens the group's page, and they're in name order.
+- **What changes it.**
+  - Changing your song keeps you locked in, and removing your pick undoes it.
+  - Each reveal starts again from nobody, because nobody has a pick for the next one yet.
+- **Updating.** It updates when the page loads and when you pull down to refresh. There's no live updating.
+- **If it can't be worked out,** the count, rings and Home lines quietly stay away.
 
 ## The owner account
 

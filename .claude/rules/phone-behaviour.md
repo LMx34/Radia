@@ -44,3 +44,7 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
   - It's used for Remove friend, Leave group, Remove member, New code, cancelling a friend request and Delete comment.
   - It shows the question, what it means, a button to go ahead and one to back out.
 - **Codes.** Your code, and a group's invite code, open in the slide-up sheet from a compact row.
+- **Pull to refresh** (`src/components/pull-to-refresh.tsx`) is on the Feed, People, profiles, group pages and Home.
+  - Pulling down from the very top fetches the page's data again without reloading the app.
+  - A small stereo dial drops in, turns as you pull, and spins while it refreshes.
+  - It never starts partway down the page, or while a slide-up sheet or the first-run setup is open.

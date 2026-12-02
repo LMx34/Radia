@@ -865,6 +865,7 @@ async function run() {
   await findingFriends();
   await notifications();
   await streaks();
+  await lockIns();
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -1401,6 +1402,116 @@ async function streaks() {
     await viewer.client.rpc("remove_friend", { p_friend_id: steady.id });
     const after = await streaksFor(viewer.client);
     check("Once unfriended, their streak disappears", !(steady.id in after), JSON.stringify(after[steady.id]));
+  }
+}
+
+// Who's locked in: group members can see whether each other has picked for
+// the upcoming reveal (yes or no only, through group_lock_ins), but never
+// which song, and nobody else sees anything.
+async function lockIns() {
+  console.log("\nWho's locked in");
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const viewer = await createTestPerson("LockViewer"); // in the group, hasn't picked
+  const picker = await createTestPerson("LockPicker"); // in the group, has picked
+  const waiter = await createTestPerson("LockWaiter"); // in the group, only picked last week
+  const friend = await createTestPerson("LockFriend"); // the viewer's friend, not in the group, has picked
+  const stranger = await createTestPerson("LockStranger"); // in another group with the picker
+
+  const { data: groupId } = await viewer.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Lock-ins` });
+  const { invite_code: inviteCode } = await groupRow(groupId);
+  await joinGroup(picker, inviteCode);
+  await joinGroup(waiter, inviteCode);
+  await addFriend(viewer, friend.code);
+  const { data: otherGroupId } = await picker.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Lock-ins 2` });
+  await joinGroup(stranger, (await groupRow(otherGroupId)).invite_code);
+
+  const upcoming = new Date(next);
+  const { data: pick, error: pickError } = await picker.client
+    .from("picks")
+    .insert(testPick(upcoming, { track_name: "Secret song" }))
+    .select("id")
+    .single();
+  if (pickError) throw new Error(`Couldn't add the picker's pick: ${pickError.message}`);
+  const { error: friendPickError } = await friend.client.from("picks").insert(testPick(upcoming));
+  if (friendPickError) throw new Error(`Couldn't add the friend's pick: ${friendPickError.message}`);
+  const { error: lastWeekError } = await admin
+    .from("picks")
+    .insert({ ...testPick(new Date(latest)), user_id: waiter.id });
+  if (lastWeekError) throw new Error(`Couldn't add last week's pick: ${lastWeekError.message}`);
+
+  const lockInsFor = async (client, { group, reveal = upcoming } = {}) => {
+    const { data, error } = await client.rpc("group_lock_ins", {
+      reveal: reveal.toISOString(),
+      ...(group ? { only_group: group } : {}),
+    });
+    return { rows: data ?? [], error };
+  };
+  const statusOf = (rows, person) => rows.find((row) => row.user_id === person.id)?.locked_in;
+
+  {
+    const { rows, error } = await lockInsFor(viewer.client, { group: groupId });
+    check("A member gets a yes or no for every member of their group", !error && rows.length === 3, error?.message ?? JSON.stringify(rows.length));
+    check(
+      "...yes for someone who's picked, no for someone who hasn't",
+      statusOf(rows, picker) === true && statusOf(rows, viewer) === false,
+      JSON.stringify(rows),
+    );
+    check("...and a pick for last week's reveal doesn't count", statusOf(rows, waiter) === false, JSON.stringify(statusOf(rows, waiter)));
+    check(
+      "...with no song details at all (only group, person and yes or no)",
+      rows.every((row) => Object.keys(row).sort().join() === "group_id,locked_in,user_id") &&
+        !JSON.stringify(rows).includes("Secret song"),
+      JSON.stringify(rows[0]),
+    );
+  }
+  {
+    const { data, error } = await viewer.client.from("picks").select("id, track_name").eq("user_id", picker.id);
+    check("The picks table still hides a group-mate's song before the reveal", !error && (data ?? []).length === 0, JSON.stringify(data));
+    check("...and the picker can still see their own", await canSee(picker.client, pick.id));
+  }
+  {
+    // On Home: all your groups at once.
+    const { rows } = await lockInsFor(viewer.client);
+    check(
+      "Asking about all your groups covers only the groups you're in",
+      rows.length === 3 && rows.every((row) => row.group_id === groupId),
+      JSON.stringify(rows.map((row) => row.group_id)),
+    );
+    check("...so a friend outside your groups doesn't appear", statusOf(rows, friend) === undefined);
+    const { rows: pickersRows } = await lockInsFor(picker.client);
+    check(
+      "Someone in two groups gets both, each with its own members",
+      pickersRows.filter((row) => row.group_id === groupId).length === 3 &&
+        pickersRows.filter((row) => row.group_id === otherGroupId).length === 2,
+      JSON.stringify(pickersRows.length),
+    );
+  }
+  {
+    const { rows: strangers } = await lockInsFor(stranger.client, { group: groupId });
+    check("A stranger gets nothing for a group they aren't in", strangers.length === 0, JSON.stringify(strangers));
+    const { rows: friends } = await lockInsFor(friend.client, { group: groupId });
+    check("A friend who isn't in the group gets nothing for it either", friends.length === 0, JSON.stringify(friends));
+    const { error } = await loggedOut.rpc("group_lock_ins", { reveal: upcoming.toISOString(), only_group: groupId });
+    check("Logged-out visitors can't ask at all", Boolean(error), "it answered");
+  }
+  {
+    const { rows } = await lockInsFor(viewer.client, { group: groupId, reveal: new Date(latest) });
+    check("Asking about a reveal that has already happened gives nothing", rows.length === 0, JSON.stringify(rows));
+  }
+  {
+    await picker.client.from("picks").update({ track_name: "Another song" }).eq("id", pick.id);
+    const { rows } = await lockInsFor(viewer.client, { group: groupId });
+    check("Changing your song keeps you locked in", statusOf(rows, picker) === true, JSON.stringify(rows));
+    await picker.client.from("picks").delete().eq("id", pick.id);
+    const { rows: afterRemoving } = await lockInsFor(viewer.client, { group: groupId });
+    check("Removing your pick takes you out", statusOf(afterRemoving, picker) === false, JSON.stringify(afterRemoving));
+  }
+  {
+    await waiter.client.rpc("leave_group", { p_group_id: groupId });
+    const { rows } = await lockInsFor(waiter.client, { group: groupId });
+    check("Once you've left a group, you get nothing for it", rows.length === 0, JSON.stringify(rows));
+    const { rows: theirs } = await lockInsFor(viewer.client, { group: groupId });
+    check("...and the others no longer see you in it", statusOf(theirs, waiter) === undefined && theirs.length === 2, JSON.stringify(theirs));
   }
 }
 
