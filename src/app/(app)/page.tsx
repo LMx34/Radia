@@ -7,7 +7,7 @@ import { PullToRefresh } from "@/components/pull-to-refresh";
 import { Countdown, CountdownFace } from "@/features/stereo/countdown";
 import { FirstFriends } from "@/features/first-friends/card";
 import { FirstRunSetup } from "@/features/first-run/setup";
-import { HomeLockIns } from "@/features/lock-ins/home-lines";
+import { FriendsLockedIn } from "@/features/lock-ins/friends-line";
 import { PreviewButton } from "@/features/pick/preview-button";
 import { RevealBanner } from "@/features/reveal/banner";
 import { Stereo } from "@/features/stereo/stereo";
@@ -22,8 +22,9 @@ const STEREO_LABEL = "Choose your song for the next reveal";
 // after a reveal, and your pick for the next one. Also where the first-run
 // setup appears (Home Screen and notifications), since Radia opens here and
 // sign-up lands here. Someone new, with no connections yet, gets "Add your
-// first friends" under the stereo; someone in groups gets a line for each,
-// such as "Uni Crew: 7/12 locked in". Pull down to refresh it.
+// first friends" under the stereo; someone with friends gets a line such as
+// "3 of your friends have locked in their song of the week!". Pull down to
+// refresh it.
 export default function HomePage() {
   return (
     <div className="flex flex-col gap-5">
@@ -49,9 +50,9 @@ export default function HomePage() {
         <Suspense fallback={<p className="h-5" />}>
           <NextReveal />
         </Suspense>
-        {/* Each of your groups: "Uni Crew: 7/12 locked in". */}
+        {/* "3 of your friends have locked in their song of the week!" */}
         <Suspense fallback={null}>
-          <HomeLockIns />
+          <FriendsLockedIn />
         </Suspense>
       </div>
       {/* For someone new, with no connections yet: "Add your first friends". */}

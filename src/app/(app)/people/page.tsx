@@ -14,6 +14,8 @@ import { PullToRefresh } from "@/components/pull-to-refresh";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { codePath, formatCode } from "@/features/codes/codes";
 import { getSiteOrigin } from "@/features/codes/site";
+import { LockedInRing } from "@/features/lock-ins/ring";
+import { getFriendLockIns } from "@/features/lock-ins/status";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "People" };
@@ -22,7 +24,9 @@ export const metadata: Metadata = { title: "People" };
 // name, your code (a row that opens it, with its QR code, in a slide-up
 // sheet, so friends can add you), buttons to add a friend or join or create
 // a group, then your groups and your friends. You see these
-// people's songs and they see yours; nobody else does.
+// people's songs and they see yours; nobody else does. Friends who've
+// picked a song for the upcoming reveal have a green ring around their
+// photo (never showing which song).
 export default function PeoplePage() {
   return (
     <>
@@ -43,8 +47,9 @@ async function People() {
   if (!user) redirect("/login");
 
   const supabase = await createClient();
-  const [origin, codeResult, friendsResult, groupsResult, requestsResult] = await Promise.all([
+  const [origin, friendLockIns, codeResult, friendsResult, groupsResult, requestsResult] = await Promise.all([
     getSiteOrigin(),
+    getFriendLockIns(),
     supabase.from("personal_codes").select("code").eq("user_id", user.id).maybeSingle(),
     supabase
       .from("friendships")
@@ -177,15 +182,23 @@ async function People() {
           <Note>No friends yet. Share your code, or add a friend with theirs.</Note>
         ) : (
           <ul className="flex flex-col gap-2">
-            {friends.map((friend) => (
-              <li key={friend.id}>
-                <Link href={`/people/${friend.id}`} className={ROW_CLASS}>
-                  <Avatar name={friend.display_name} photo={friend.avatar_url} />
-                  <span className="min-w-0 flex-1 truncate font-semibold">{friend.display_name}</span>
-                  <Chevron />
-                </Link>
-              </li>
-            ))}
+            {friends.map((friend) => {
+              const lockedIn = Boolean(friendLockIns?.lockedIn.has(friend.id));
+              return (
+                <li key={friend.id} data-friend={friend.id}>
+                  <Link href={`/people/${friend.id}`} className={ROW_CLASS}>
+                    <LockedInRing lockedIn={lockedIn}>
+                      <Avatar name={friend.display_name} photo={friend.avatar_url} />
+                    </LockedInRing>
+                    <span className="min-w-0 flex-1 truncate font-semibold">
+                      {friend.display_name}
+                      {lockedIn && <span className="sr-only"> (locked in)</span>}
+                    </span>
+                    <Chevron />
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
