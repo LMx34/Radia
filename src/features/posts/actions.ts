@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { isUuid } from "@/lib/ids";
 import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
 import { createClient } from "@/lib/supabase/server";
+import { characterCount } from "@/lib/text-length";
 
 // Posts a comment on a pick, as you. The database only accepts it once the
 // pick has been revealed, and only on picks you can see. Says what went
@@ -20,7 +21,7 @@ export async function postComment(pickId: string, text: string): Promise<{ error
     .replace(/\n{3,}/g, "\n\n");
   if (!isUuid(pickId)) return { error: "Something went wrong. Please refresh the page." };
   if (!body) return { error: "Please write a comment first." };
-  if ([...body].length > MAX_COMMENT_LENGTH) {
+  if (characterCount(body) > MAX_COMMENT_LENGTH) {
     return { error: `Please keep comments to ${MAX_COMMENT_LENGTH} characters or fewer.` };
   }
 

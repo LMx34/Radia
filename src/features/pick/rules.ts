@@ -1,5 +1,7 @@
 // Limits for picks, shared by the browser and the server.
 
+import { characterCount } from "@/lib/text-length";
+
 // Longest caption allowed. The database refuses anything longer too, so
 // changing this also needs a database change.
 export const MAX_CAPTION_LENGTH = 150;
@@ -19,5 +21,5 @@ export function cleanCaption(typed: string): string {
 // How long a caption is, the way the database counts (so an emoji is one,
 // not two). Counts the caption as it will be saved.
 export function captionLength(typed: string): number {
-  return [...cleanCaption(typed)].length;
+  return characterCount(cleanCaption(typed));
 }

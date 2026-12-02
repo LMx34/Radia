@@ -1,4 +1,4 @@
-// Runs before every unit test file (see vitest.config.ts). It swaps in the
+// Runs before every unit test file (see vitest.config.mts). It swaps in the
 // stand-ins from next.ts, fake-supabase.ts and user.ts, and resets them
 // before each test, so tests never affect each other.
 import { beforeEach, vi } from "vitest";

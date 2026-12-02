@@ -145,6 +145,7 @@ describe("friend request buttons", () => {
   });
 
   it("tells them about a new request", async () => {
+    fake().answer("table:friend_requests", { data: [] });
     fake().answer("rpc:send_friend_request", { data: "sent" });
     await press("ask");
     await runAfter();
@@ -156,7 +157,7 @@ describe("friend request buttons", () => {
   });
 
   it("tells them when you accept their request", async () => {
-    fake().answer("table:friend_requests", { data: { from_id: FRIEND } });
+    fake().answer("table:friend_requests", { data: [{ from_id: FRIEND }] });
     fake().answer("rpc:accept_friend_request", { data: "friend" });
     await press("accept", "received");
     await runAfter();
@@ -165,14 +166,13 @@ describe("friend request buttons", () => {
       "request_accepted",
       expect.objectContaining({ url: `/people/${testUser.id}` }),
     );
-    expect(fake().callsFor("table:friend_requests").filter((call) => call.method === "eq").map((call) => call.args)).toEqual([
-      ["from_id", FRIEND],
-      ["to_id", testUser.id],
+    expect(fake().argsOf("table:friend_requests", "or")).toEqual([
+      `and(from_id.eq.${FRIEND},to_id.eq.${testUser.id}),and(from_id.eq.${testUser.id},to_id.eq.${FRIEND})`,
     ]);
   });
 
   it("tells them when asking them back makes you friends straight away", async () => {
-    fake().answer("table:friend_requests", { data: { from_id: FRIEND } });
+    fake().answer("table:friend_requests", { data: [{ from_id: FRIEND }] });
     fake().answer("rpc:send_friend_request", { data: "friend" });
     await press("ask", "received");
     await runAfter();
@@ -182,9 +182,29 @@ describe("friend request buttons", () => {
   it("tells nobody when pressing accept again for someone who's already a friend, whatever the browser claims", async () => {
     // No request is waiting (they're already friends), but the browser says
     // the button showed "none", as a forged request could, again and again.
-    fake().answer("table:friend_requests", { data: null });
+    fake().answer("table:friend_requests", { data: [] });
     fake().answer("rpc:accept_friend_request", { data: "friend" });
     for (let i = 0; i < 3; i += 1) await press("accept", "none");
+    await runAfter();
+    expect(notifications.sendNotifications).not.toHaveBeenCalled();
+  });
+
+  it("tells them only once when you press Add friend again while your request is waiting", async () => {
+    // The database answers "sent" again for a request that's already there.
+    fake().answer("table:friend_requests", { data: [] }, { data: [{ from_id: testUser.id }] });
+    fake().answer("rpc:send_friend_request", { data: "sent" });
+    for (let i = 0; i < 3; i += 1) await press("ask", "none");
+    await runAfter();
+    expect(notifications.sendNotifications).toHaveBeenCalledTimes(1);
+  });
+
+  it("still does the step, but tells nobody, if the waiting requests can't be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fake().answer("table:friend_requests", { error: { code: "XX000", message: "down" } });
+    fake().answer("rpc:accept_friend_request", { data: "friend" });
+    fake().answer("rpc:send_friend_request", { data: "sent" });
+    expect(await press("accept", "received")).toEqual({ relation: "friend" });
+    expect(await press("ask", "none")).toEqual({ relation: "sent" });
     await runAfter();
     expect(notifications.sendNotifications).not.toHaveBeenCalled();
   });
