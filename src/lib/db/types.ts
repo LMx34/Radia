@@ -13,7 +13,8 @@ export type Insert<T extends TableName> = Tables[T]["Insert"];
 export type Update<T extends TableName> = Tables[T]["Update"];
 
 // A reveal is identified by its timestamp. Accepts a Date or any ISO string
-// and gives the form the database compares against.
+// and gives the form the database compares against. A string that isn't a
+// date throws a RangeError before any query is sent.
 export function revealKey(revealAt: Date | string): string {
   return new Date(revealAt).toISOString();
 }
