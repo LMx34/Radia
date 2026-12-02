@@ -39,6 +39,13 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
 - **`npm run test:device`** checks how devices and browsers are told apart (`src/features/first-run/device.ts`).
 - **The rest:** `npm run test:notifications`, `npm run test:time` and `npm run test:previews`.
 
+## In CI
+
+- **On every pull request,** GitHub Actions runs four required checks: `quality` (lint and `npm run typecheck`), `test` (`npm test` and `npm run test:logic`) and `build` (`next build`) in `.github/workflows/ci.yml`, and `tdd-lock` (locked tests from a `/feature` or `/refactor` run haven't changed, checked with the base branch's copy of the checker) in `.github/workflows/tdd-lock.yml`. A fifth, `audit`, is for information only.
+- **Locally,** `npm run gate` runs the same checks in one go (see `.claude/rules/test-first.md` for `red-check` and `lock-check`).
+- **Not in CI:** `test:db` and `test:notifications`. They need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database or notifications.
+- **CI runs on Linux,** where file names are case-sensitive. An import whose case doesn't match the file passes on Windows but fails there (and on Vercel).
+
 ## Things to know
 
 - **The test database is shared,** so two people running `test:db` at once can trip each other up. If a check fails oddly, run it again.

@@ -13,6 +13,7 @@
 
 ## Checks run
 
-- [ ] `npm run lint`
-- [ ] `npx next build`
+<!-- `npm run gate` runs all of these. GitHub runs them too on this pull request, and they must be green. It doesn't run test:db. A /feature or /refactor run fills in its own body from .claude/skills/feature/pr-body.md. -->
+
+- [ ] `npm run gate`
 - [ ] `npm run test:db` (if the database changed)

@@ -1,0 +1,54 @@
+# For /feature and /refactor branches: the tests locked in "test(lock):"
+# commits must not change after they're locked, nor the check machinery, and
+# they must match the hashes the test-reviewer approved (in the pull
+# request's description). Branches without a lock commit pass straight away.
+#
+# It runs the BASE branch's copy of the checker (scripts/gate/), so a pull
+# request can't pass by weakening the checker itself. Changes to this
+# workflow file still need a person's eye when reviewing.
+# It also re-runs when the description is edited (to fix the hashes block).
+name: tdd-lock
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tdd-lock-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tdd-lock:
+    name: tdd-lock
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The branch itself (not GitHub's merge with the base), with its history.
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Take the checker from the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/base-gate"
+          if git cat-file -e "origin/$BASE_REF:scripts/gate/lock-check.mjs" 2>/dev/null; then
+            git archive "origin/$BASE_REF" scripts/gate | tar -x -C "$RUNNER_TEMP/base-gate"
+            echo "CHECKER=$RUNNER_TEMP/base-gate/scripts/gate/lock-check.mjs" >> "$GITHUB_ENV"
+          else
+            echo "The base branch has no lock checker yet (this pull request adds it), so the branch's own copy runs."
+            echo "CHECKER=scripts/gate/lock-check.mjs" >> "$GITHUB_ENV"
+          fi
+      - name: Check the locked tests
+        # Values from the pull request are passed as environment variables, never pasted into the command.
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node "$CHECKER" --base "origin/$BASE_REF" --pr-body-env PR_BODY

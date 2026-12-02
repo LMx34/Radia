@@ -1,0 +1,81 @@
+---
+paths:
+  - "scripts/gate/**"
+  - "scripts/tdd/**"
+  - ".claude/tdd/**"
+  - ".claude/skills/**"
+  - ".claude/hooks/**"
+---
+
+# Test-first workflow: /feature and /refactor
+
+It's optional. Claude suggests it for complex tasks and asks first (see CLAUDE.md, "Test-first workflow"). The skills (`.claude/skills/feature/`, `.claude/skills/refactor/`) hold the step-by-step. This file holds the rules behind them.
+
+## Who does what
+
+| Step | Who | Sees |
+|---|---|---|
+| Spec | the main session, approved by the user | the request and the code |
+| Tests | `test-writer` (Opus) | the spec only (no code exists yet, in a feature) |
+| Test review | `test-reviewer` (Sonnet, read-only) | the spec and the tests only |
+| Code | the main session | everything, but can't change the locked tests |
+| Code review | `code-reviewer` (Opus) | the spec as the task description, and the branch |
+
+Pass each agent only what its description says. Never your reasoning, file lists or results: their value is in judging independently.
+
+## The run's files
+
+- `.claude/tdd/<slug>/` is git-ignored and holds `spec.md`, `state.json`, `test-review.md` and `code-review.md`.
+- `node scripts/tdd/state.mjs` is the only thing that changes `state.json`:
+  - `start`;
+  - `reject tests|code`, which exits 3 at the third rejection, meaning stop and ask the user;
+  - `lock`;
+  - `done`;
+  - `show`;
+  - `hashes <files>`.
+
+## Fails for the right reason
+
+`npm run red-check -- --expect fail|pass <test files>` classifies every test:
+
+| Result | Meaning |
+|---|---|
+| `pass` | it passed |
+| `assertion` | it failed on an `expect`: the right reason for a new test |
+| `wrong-error` | another error, such as a `TypeError` from a missing function |
+| `crash` | its file didn't load |
+| `skipped` | it was skipped or marked todo |
+
+- **Feature mode:** every new test (one not on `main`) must be `assertion`, and older tests may only pass or fail on an assertion.
+- **Refactor mode:** everything must pass.
+- **Stubs:** in a feature, the test-writer creates **stubs** for the interface the spec names, so imports resolve. They have the right signatures and return neutral values, so the tests fail on assertions, not on crashes. They're committed separately and replaced by the implementation.
+
+## The lock
+
+- **The lock commit:** approved tests are committed on their own, with a subject starting **`test(lock):`** and only files under `scripts/tests/`. Then run `state lock`.
+- **After the lock, on that branch, these must not change:**
+  - the locked test files: every file from **every** lock commit, at the version in the newest lock commit that contains it. Uncommitted edits count too;
+  - the **check machinery**: `vitest.config.mts`, `eslint.config.mjs`, `tsconfig.json`, `scripts/lib/vitest.mjs`, `scripts/tests/unit/support/`, `scripts/gate/`, `.github/workflows/`, and the test, lint and gate scripts in `package.json`. The list is in `scripts/gate/protected.mjs`. Changes that arrive by merging `main` are fine, and changes made in the branch's own commits (merge commits included) are not.
+- **Two layers enforce it:**
+  - **The hook** (`.claude/hooks/test-lock.mjs`, PreToolUse) denies:
+    - edits to those files through Edit, Write, MultiEdit and NotebookEdit;
+    - shell commands that look like they write to them;
+    - rewriting history (amend, rebase, hard reset, force push).
+
+    It's a speed bump: a cleverly built command can get past it. It allows everything outside a locked run, and on any error. It errs on the side of caution, so a harmless command that names a locked file and redirects output (`node scripts/gate/lock-check.mjs > out.txt`) is refused too. Run such a command without the redirect.
+  - **`npm run lock-check`** is the guard. It runs in `npm run gate` and as the `tdd-lock` check (`.github/workflows/tdd-lock.yml`).
+    - In CI it runs the **base branch's copy** of `scripts/gate/`, so a pull request can't pass by weakening the checker. Changes to the workflow files themselves still need a person's eye.
+    - It also compares every locked file with the hashes in the pull request's `<!-- tdd-lock … -->` block, which the test-reviewer produced on approval (Git blob IDs, from `git hash-object`). That catches a lock commit rewritten after review.
+    - It re-runs when the description is edited, so fixing the block doesn't need a new push.
+- **Keeping up with `main`:** merge, don't rebase (rebasing is blocked while locked).
+
+## When something goes wrong
+
+- **A locked test looks wrong:** stop and tell the user. Never weaken it, skip it or work around it. If the user agrees the spec was wrong:
+  1. A person deletes `.claude/tdd/<slug>/`.
+  2. Revise the spec, and start again from the tests: `test-writer`, red-check, `test-reviewer` over **all** the run's test files.
+  3. Commit the changed tests as a new `test(lock):` commit.
+  4. The pull request's hash block must come from that new review and cover every locked file. Earlier locked files stay locked at their last locked version.
+- **Three rejections:** the skill stops and asks the user. Don't reset the counters.
+- **Unlocking by hand:** only a person does this, by deleting `.claude/tdd/<slug>/`. Claude never does it. The hook blocks it, and `state.mjs` has no unlock.
+- **Abandoning a run:** `node scripts/tdd/state.mjs done`, then delete the branch if it's not needed.

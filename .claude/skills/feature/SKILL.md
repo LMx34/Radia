@@ -1,0 +1,92 @@
+---
+name: feature
+description: Radia's test-first pipeline for a new feature (spec → tests → lock → code → gate → review → pull request). Run it only when the user typed /feature, or said yes when you suggested it for a complex task. Never start it unprompted, and not for questions or small fixes.
+argument-hint: <what the feature should do>
+---
+
+# /feature: $ARGUMENTS
+
+Run the steps in order. Details, the rules of the lock and how to recover are in `.claude/rules/test-first.md`: read it now. Explain each step to the user briefly, at the level their `CLAUDE.local.md` asks for.
+
+`<slug>` is a short kebab-case name for the feature (for example `most-liked-crown`). `state` means `node scripts/tdd/state.mjs`.
+
+## 0. Preflight
+
+- The working tree must be clean (`git status --short`). If it isn't, stop and ask.
+- `git switch main && git pull`.
+- The user's branch prefix comes from `CLAUDE.local.md` ("My branches start with …"). If there isn't one, ask.
+- Make sure `state show` reports no active run.
+
+## 1. Branch
+
+Create `<name>/feat-<slug>`, then run `state start feature <slug>`.
+
+## 2. Spec: the only human checkpoint
+
+- Explore the relevant code **read-only** (the area's `.claude/rules/` file, the feature folder, the database rules if it touches data).
+- Write `.claude/tdd/<slug>/spec.md` from `.claude/skills/feature/spec-template.md`. Requirements, not a design:
+  - The "Testable interface" names only what tests need to call: module paths, exported functions and their signatures, server actions, database functions.
+  - Everything else about *how* is left to step 6.
+- Show the user the spec in your message, then ask with AskUserQuestion: **Approve** / **Change something**. The question must name the spec file, because the user may not see your message while the question is open.
+- Revise until they approve. Don't go on without an explicit approval.
+
+## 3. Tests
+
+- Launch the `test-writer` agent with **only**:
+  - the spec path;
+  - `mode: feature`;
+  - the branch name.
+- When it reports back, run `npm run red-check -- --expect fail <its test files>` yourself. Don't rely on its report.
+- If red-check fails, send the output back to the same agent (SendMessage) and repeat. This counts as a rejection (`state reject tests`).
+
+## 4. Test review
+
+- Launch the `test-reviewer` agent with **only**:
+  - the spec path;
+  - `mode: feature`;
+  - the list of test files.
+- **REJECT:**
+  1. Run `state reject tests`.
+  2. Send the numbered findings to the same `test-writer` (SendMessage).
+  3. Go back to step 3's red-check.
+- **On the third rejection** (`state` exits with code 3), stop:
+  - Summarise the open findings for the user.
+  - Ask with AskUserQuestion: **another round** / **accept the tests as they are** / **stop here**.
+- **APPROVE:** save the reviewer's whole report to `.claude/tdd/<slug>/test-review.md`.
+
+## 5. Lock
+
+1. Commit the stubs on their own (only `src/`): `chore(<slug>): stubs for the spec's interface`. Skip this if there are none.
+2. Commit the tests on their own (only `scripts/tests/`): `test(lock): <slug>`.
+3. Run `state lock`.
+
+From now on the tests and the check machinery can't change. The hook blocks it, and `npm run lock-check` (in the gate and in CI) fails if they do.
+
+## 6. Implement
+
+- Write the code that makes the locked tests pass, following CLAUDE.md and the area's rules. Replace the stubs.
+- Loop with `npm run gate -- --fast` and commit after each working step.
+- If the change includes a migration, follow `.claude/rules/database.md` (test project only).
+- Finish with a full `npm run gate` (add `-- --db` for database changes). It must pass.
+- **If a locked test looks wrong, stop and ask the user.** Never work around the lock, and never weaken a check.
+
+## 7. Code review
+
+- Launch the `code-reviewer` agent with **only**:
+  - the spec's text as the task description;
+  - the branch;
+  - the base, `main`.
+- **REJECT:**
+  1. Fix the findings and commit.
+  2. Run `state reject code`.
+  3. Launch the reviewer again.
+- **On the third rejection**, stop and ask the user, as in step 4.
+- **APPROVE:** save its report to `.claude/tdd/<slug>/code-review.md`.
+
+## 8. Pull request
+
+- Make sure `main` hasn't moved on. If it has, merge it in, then run the gate again.
+- `git push -u origin <branch>`.
+- `gh pr create` with a body built from `.claude/skills/feature/pr-body.md`. The test review's `<!-- tdd-lock … -->` block must be copied exactly: CI's `tdd-lock` check compares it with the locked files.
+- Run `state done`.
+- Give the user the pull request link. **Never merge**: Lewis merges.
