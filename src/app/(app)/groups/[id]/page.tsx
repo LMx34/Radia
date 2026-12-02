@@ -4,28 +4,37 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { leaveGroup, newGroupCode, removeGroupMember } from "@/features/people/actions";
 import { Avatar } from "@/components/avatar";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { CodeCard } from "@/features/codes/card";
 import { CodeSheetButton } from "@/features/codes/sheet";
 import { GroupDot } from "@/features/people/group-tag";
 import { ConfirmButton } from "@/features/people/forms";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { codePath, formatCode } from "@/features/codes/codes";
+import { LockInProgress } from "@/features/lock-ins/progress";
+import { LockedInRing } from "@/features/lock-ins/ring";
+import { getLockIns } from "@/features/lock-ins/status";
 import { isUuid } from "@/lib/ids";
 import { getSiteOrigin } from "@/features/codes/site";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Group" };
 
-// One of your groups: its invite code and QR code, and who's in it. The
+// One of your groups: who's locked in for the upcoming reveal ("7/12 locked
+// in", and a green ring around the photo of each member who's picked, never
+// showing which song), its invite code and QR code, and who's in it. The
 // creator can replace the code and remove people; anyone can leave. Only
 // members can open this page (the database hides groups from everyone else).
 export default function GroupPage({ params }: PageProps<"/groups/[id]">) {
   return (
-    <Suspense fallback={<GroupSkeleton />}>
-      {params.then(({ id }) => (
-        <Group id={id} />
-      ))}
-    </Suspense>
+    <>
+      <PullToRefresh />
+      <Suspense fallback={<GroupSkeleton />}>
+        {params.then(({ id }) => (
+          <Group id={id} />
+        ))}
+      </Suspense>
+    </>
   );
 }
 
@@ -35,8 +44,9 @@ async function Group({ id }: { id: string }) {
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [origin, { data: group, error }] = await Promise.all([
+  const [origin, lockIns, { data: group, error }] = await Promise.all([
     getSiteOrigin(),
+    getLockIns(id),
     supabase
       .from("groups")
       .select(
@@ -54,6 +64,8 @@ async function Group({ id }: { id: string }) {
   const isCreator = group.created_by === user.id;
   const creator = members.find((member) => member.id === group.created_by);
   const lastOneIn = members.length === 1;
+  // Left out if it couldn't be worked out.
+  const lockedIn = lockIns?.get(group.id)?.lockedIn ?? null;
 
   return (
     <>
@@ -69,6 +81,13 @@ async function Group({ id }: { id: string }) {
           {members.length === 1 ? "1 member" : `${members.length} members`}
           {isCreator ? " · You created this group" : creator ? ` · Created by ${creator.display_name}` : ""}
         </p>
+        {lockedIn && (
+          <LockInProgress
+            lockedIn={members.filter((member) => lockedIn.has(member.id)).length}
+            members={members.length}
+            colour={group.colour}
+          />
+        )}
       </header>
 
       <CodeSheetButton
@@ -105,17 +124,24 @@ async function Group({ id }: { id: string }) {
         <ul className="flex flex-col gap-2">
           {members.map((member) => {
             const isYou = member.id === user.id;
+            const isLockedIn = Boolean(lockedIn?.has(member.id));
             return (
               <li
                 key={member.id}
+                data-member={member.id}
                 className="flex items-center gap-2 rounded-2xl border border-lilac/15 bg-plum/70 p-3"
               >
                 <Link
                   href={`/people/${member.id}`}
                   className="flex min-w-0 flex-1 items-center gap-3 hover:text-lilac-soft"
                 >
-                  <Avatar name={member.display_name} photo={member.avatar_url} />
-                  <span className="min-w-0 truncate font-semibold">{member.display_name}</span>
+                  <LockedInRing lockedIn={isLockedIn}>
+                    <Avatar name={member.display_name} photo={member.avatar_url} />
+                  </LockedInRing>
+                  <span className="min-w-0 truncate font-semibold">
+                    {member.display_name}
+                    {isLockedIn && <span className="sr-only"> (locked in)</span>}
+                  </span>
                   {isYou && (
                     <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
                       You

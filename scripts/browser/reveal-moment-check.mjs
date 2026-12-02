@@ -47,7 +47,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   const during = await oval();
   check("At zero, the oval says THE PICKS ARE IN!", during.includes("THE PICKS") && during.includes("ARE IN!"), during);
   check("...with a burst of confetti and music notes", await kit.evaluate(`document.querySelectorAll('[class*="animate-burst"]').length > 10`));
-  check("...and the needle at the end of the dial", await kit.evaluate(`(document.querySelector('svg line[stroke="#ff3347"]')?.style.transform ?? "").includes("translateX(156px)")`));
+  check("...and the needle at the end of the dial", await kit.evaluate(`([...document.querySelectorAll('svg line[stroke="#ff3347"]')].find((line) => !line.closest("[data-pull-refresh]"))?.style.transform ?? "").includes("translateX(156px)")`));
   await sleep(400);
   await kit.shot("moment-reveal");
 
@@ -60,7 +60,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   await sleep(1500);
   // In test mode a "week" lasts a minute, so the needle is already on its way again.
   const expected = ((Date.now() - reveal) / MINUTE) * 156;
-  const shift = await kit.evaluate(`parseFloat((document.querySelector('svg line[stroke="#ff3347"]')?.style.transform ?? "").replace("translateX(", ""))`);
+  const shift = await kit.evaluate(`parseFloat(([...document.querySelectorAll('svg line[stroke="#ff3347"]')].find((line) => !line.closest("[data-pull-refresh]"))?.style.transform ?? "").replace("translateX(", ""))`);
   check("...and the needle has swept back, to set off across the new week", Math.abs(shift - expected) < 10, `${shift?.toFixed?.(1)} vs ${expected.toFixed(1)}`);
   await kit.shot("moment-after");
 

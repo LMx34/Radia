@@ -24,6 +24,7 @@ paths:
   - `likes-flow` covers likes and the slide-up sheet, including a like that fails to save;
   - `comments-flow` covers comments in the sheet and on a post's own page, including a failed save and a shorter, keyboard-sized screen;
   - `resume-flow` pretends to be the Home Screen app;
+  - `lock-ins-flow` checks "who's locked in" on a group's page and Home, including that no song ever reaches the page, and pulling down to refresh;
   - `pick-flow` and `friend-requests-flow` check keyboard behaviour by shrinking the screen on a pretend touch screen.
 - **`--live`** runs only the ones that are safe on the live site. 
 
