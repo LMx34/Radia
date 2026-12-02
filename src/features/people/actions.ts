@@ -143,6 +143,22 @@ export async function changeFriendRequest(
   }
 
   const supabase = await createClient();
+
+  // Whether they'd asked you before this step. Only then does a "friend"
+  // answer mean you've just said yes (so they're told). It's read from the
+  // database, never from what the browser says the button showed, so
+  // nobody can send "accepted your request" over and over.
+  let theyAsked = false;
+  if (step === "accept" || step === "ask") {
+    const { data: waiting } = await supabase
+      .from("friend_requests")
+      .select("from_id")
+      .eq("from_id", personId)
+      .eq("to_id", user.id)
+      .maybeSingle();
+    theyAsked = Boolean(waiting);
+  }
+
   const { data, error } = await supabase.rpc(
     FRIEND_REQUEST_STEPS[step as keyof typeof FRIEND_REQUEST_STEPS],
     { p_person_id: personId },
@@ -157,7 +173,7 @@ export async function changeFriendRequest(
   // friends, which they hear about too.
   if (step === "ask" && data === "sent") {
     after(() => sendNotifications([personId], "friend_request", MESSAGES.friendRequest(user.displayName, user.id)));
-  } else if ((step === "ask" || step === "accept") && data === "friend" && previous.relation !== "friend") {
+  } else if (theyAsked && data === "friend") {
     after(() =>
       sendNotifications([personId], "request_accepted", MESSAGES.requestAccepted(user.displayName, user.id)),
     );
