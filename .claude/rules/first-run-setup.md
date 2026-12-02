@@ -44,7 +44,7 @@ A device only ever needs one step at a time.
 ## Step 2
 
 - **What they'll get.** It explains the Sunday 10am reminder, the 1pm reveal and friend requests. On iPhone, it adds that the phone only asks once.
-- **Turning them on.** "Turn on notifications" uses the same code as Settings (`src/lib/push-device.ts`), then sends the usual test notification.
+- **Turning them on.** "Turn on notifications" uses the same code as Settings (`src/features/notifications/push-device.ts`), then sends the usual test notification.
 - **If they're refused or blocked,** it shows how to allow them (iPhone: Settings → Notifications → Radia), with "Done, check again".
 - **The end.** "You’re all set" → Home.
 

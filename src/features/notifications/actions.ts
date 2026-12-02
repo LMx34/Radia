@@ -8,7 +8,7 @@ import {
   NOTIFICATION_KINDS,
   sendNotifications,
   type NotificationKind,
-} from "@/lib/notifications";
+} from "@/features/notifications/server";
 import { createClient } from "@/lib/supabase/server";
 
 // Notifications in Settings: turning them on and off for a device, the

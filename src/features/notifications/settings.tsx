@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { sendTestNotification, setNotificationSwitch } from "@/app/(app)/settings/notification-actions";
-import type { NotificationKind } from "@/lib/notifications";
-import { findDeviceState, turnOffThisDevice, turnOnThisDevice, type DeviceState } from "@/lib/push-device";
+import { sendTestNotification, setNotificationSwitch } from "@/features/notifications/actions";
+import type { NotificationKind } from "@/features/notifications/server";
+import { findDeviceState, turnOffThisDevice, turnOnThisDevice, type DeviceState } from "@/features/notifications/push-device";
 
 export type NotificationSwitches = Record<NotificationKind, boolean>;
 
@@ -42,7 +42,7 @@ export function NotificationSettings({
     };
   }, []);
 
-  // The same steps as the first-run setup's button (src/lib/push-device.ts).
+  // The same steps as the first-run setup's button (src/features/notifications/push-device.ts).
   async function turnOn() {
     setBusy(true);
     setNote("");

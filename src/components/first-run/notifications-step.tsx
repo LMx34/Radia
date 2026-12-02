@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { sendTestNotification } from "@/app/(app)/settings/notification-actions";
+import { sendTestNotification } from "@/features/notifications/actions";
 import { AppIcon, BellIcon, NotificationArt, SettingsIcon } from "@/components/first-run/setup-art";
 import {
   Actions,
@@ -14,7 +14,7 @@ import {
   StepTitle,
 } from "@/components/first-run/setup-parts";
 import type { Platform } from "@/lib/device";
-import { turnOnThisDevice } from "@/lib/push-device";
+import { turnOnThisDevice } from "@/features/notifications/push-device";
 
 export type NotificationsStepDetails = {
   platform: Platform;

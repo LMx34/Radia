@@ -8,7 +8,7 @@ import { cleanCode, isCode } from "@/features/codes/codes";
 import { isRelation, type Relation } from "@/features/people/friend-requests";
 import { MAX_GROUP_NAME_LENGTH } from "@/features/people/groups";
 import { isUuid } from "@/lib/ids";
-import { MESSAGES, sendNotifications } from "@/lib/notifications";
+import { MESSAGES, sendNotifications } from "@/features/notifications/server";
 import { createClient } from "@/lib/supabase/server";
 
 // Friends and groups. The database checks every rule (codes, who may remove

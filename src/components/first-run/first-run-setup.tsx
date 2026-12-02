@@ -1,7 +1,7 @@
 "use client";
 
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
-import { getPushPublicKey } from "@/app/(app)/settings/notification-actions";
+import { getPushPublicKey } from "@/features/notifications/actions";
 import { HomeScreenStep, type HomeScreenStepDetails } from "@/components/first-run/home-screen-step";
 import { NotificationsStep, type NotificationsStepDetails } from "@/components/first-run/notifications-step";
 import { REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
@@ -15,7 +15,7 @@ import {
   snooze,
   snoozedNow,
 } from "@/lib/first-run";
-import { findDeviceState } from "@/lib/push-device";
+import { findDeviceState } from "@/features/notifications/push-device";
 import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
 
 // The first-run setup, on Home: a full-screen window that helps each device

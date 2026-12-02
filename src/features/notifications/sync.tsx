@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { saveDevice } from "@/app/(app)/settings/notification-actions";
+import { saveDevice } from "@/features/notifications/actions";
 
 // If this device has notifications on, tells the server (once per visit)
 // that it belongs to whoever is logged in now. So on a shared phone or

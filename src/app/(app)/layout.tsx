@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { TrackNavigation } from "@/features/navigation/back-link";
 import { BottomNav, BottomNavPlaceholder } from "@/features/navigation/bottom-nav";
-import { NotificationsSync } from "@/components/notifications-sync";
+import { NotificationsSync } from "@/features/notifications/sync";
 import { ResumeTracker } from "@/features/navigation/resume-tracker";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { createClient } from "@/lib/supabase/server";

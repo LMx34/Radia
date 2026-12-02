@@ -1,8 +1,8 @@
 // Notifications on this device, in the browser: how they stand, and turning
 // them on or off. Shared by Settings and the first-run setup, so both do
 // exactly the same thing. (The server side is in
-// src/app/(app)/settings/notification-actions.ts.)
-import { removeDevice, saveDevice } from "@/app/(app)/settings/notification-actions";
+// src/features/notifications/actions.ts.)
+import { removeDevice, saveDevice } from "@/features/notifications/actions";
 
 // How notifications stand on this device:
 //   checking           still finding out
