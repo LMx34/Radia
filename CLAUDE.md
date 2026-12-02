@@ -92,6 +92,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`).
 - **`src/config.ts`** holds the app's settings, and **`src/proxy.ts`** runs before every request (Next.js needs it there).
+- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `browser/`, `logic/`, `notifications/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks) and `lib/` (shared helpers).
 - New code goes in the feature it belongs to. Move something to `components/` or `lib/` only once two or more areas use it.
 - Some test scripts load `src` files directly in Node (`config.ts`, `reveal/weekly-time.ts`, `first-run/device.ts`, `pick/song-previews.ts`, `pick/album-colour.ts`). Those files must not import anything, and if you move one, update its path in `scripts/`.
 
@@ -154,7 +155,7 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
      - Don't pass your implementation choices, file lists or test results: it must judge the work independently.
   3. Fix what it finds and run it again, or say in the pull request why a finding was left.
   4. Mention its verdict in the pull request.
-  - Its tests stay in `.review-tests/`, which Git ignores locally. Add any it marks "worth keeping" to `scripts/` only if the person you're working with agrees.
+  - Its tests stay in `.review-tests/`, which Git ignores locally. Add any it marks "worth keeping" to `scripts/tests/` only if the person you're working with agrees.
 - **Pull requests.**
   - Keep them small and focused on one area.
   - Explain in plain language what changed and how Lewis can try it.

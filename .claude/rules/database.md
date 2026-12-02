@@ -3,7 +3,7 @@ paths:
   - "supabase/**"
   - "src/lib/database.types.ts"
   - "src/lib/supabase/**"
-  - "scripts/test-database-rules.mjs"
+  - "scripts/tests/database/rules.mjs"
   - "src/features/*/actions.ts"
   - "src/app/api/**"
   - "src/features/settings/photo-form.tsx"

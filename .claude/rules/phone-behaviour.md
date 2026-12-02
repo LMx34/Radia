@@ -7,7 +7,7 @@ paths:
   - "src/components/confirm-sheet.tsx"
   - "src/components/bottom-sheet.tsx"
   - "src/app/globals.css"
-  - "scripts/browser/resume-flow.mjs"
+  - "scripts/tests/browser/resume-flow.mjs"
 ---
 
 # Making it feel like an app on a phone

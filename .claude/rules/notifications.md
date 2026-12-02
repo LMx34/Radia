@@ -4,8 +4,8 @@ paths:
   - "src/app/api/notifications/**"
   - "src/app/(app)/settings/**"
   - "src/features/settings/**"
-  - "scripts/setup-notifications.mjs"
-  - "scripts/test-notifications.mjs"
+  - "scripts/setup/notifications.mjs"
+  - "scripts/tests/notifications/notifications.mjs"
   - "public/sw.js"
   - "src/config.ts"
 ---

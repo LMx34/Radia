@@ -6,7 +6,7 @@
 // Covers who gets the Sunday reminder and the reveal, that each goes out
 // only once, the switches, the timer's password, and devices that have gone
 // away. (Friend-request notifications are checked in the browser:
-// scripts/browser/notifications-flow.mjs.) The test accounts, their devices
+// scripts/tests/browser/notifications-flow.mjs.) The test accounts, their devices
 // and the record of what was sent are deleted afterwards.
 //
 // Run it with: npm run test:notifications   (with npm run dev running)

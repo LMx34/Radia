@@ -8,7 +8,7 @@
 // before and after to show that.
 //
 // Usage:
-//   node scripts/set-owner.mjs --owner <user id> [--friend-everyone] [--live] [--dry-run]
+//   node scripts/setup/set-owner.mjs --owner <user id> [--friend-everyone] [--live] [--dry-run]
 //
 // The user id is on Supabase's Authentication → Users page. Without --live
 // it changes the TEST database (like npm run dev); --dry-run changes nothing.

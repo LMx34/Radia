@@ -10,7 +10,7 @@
 // ready, so a tiny script in the root layout catches it early.
 
 const ADDED_KEY = "radia:setup:home-screen";
-// Also set by the browser tests (scripts/browser/edge-kit.mjs), which press
+// Also set by the browser tests (scripts/tests/browser/edge-kit.mjs), which press
 // "Not now" for every walk-through except the setup's own.
 export const SNOOZE_KEY = "radia:setup:snoozed";
 // "Not now" lasts until Radia is next opened (the browser's session ends),

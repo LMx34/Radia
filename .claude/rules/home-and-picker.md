@@ -10,9 +10,9 @@ paths:
   - "src/features/reveal/times.ts"
   - "src/features/reveal/weekly-time.ts"
   - "src/config.ts"
-  - "scripts/test-song-previews.mjs"
-  - "scripts/test-weekly-time.mjs"
-  - "scripts/backfill-previews.mjs"
+  - "scripts/tests/logic/song-previews.mjs"
+  - "scripts/tests/logic/weekly-time.mjs"
+  - "scripts/maintenance/backfill-previews.mjs"
 ---
 
 # Home and the song picker

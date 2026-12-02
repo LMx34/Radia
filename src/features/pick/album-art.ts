@@ -7,7 +7,7 @@ import { mainColour } from "@/features/pick/album-colour";
 // can't be fetched or read; the post then just has the normal background.
 // The image library (sharp) is only loaded here, so even if it couldn't load
 // on the server, saving a pick would still work, just without a colour.
-// (scripts/backfill-colours.mjs does the same for older picks.)
+// (scripts/maintenance/backfill-colours.mjs does the same for older picks.)
 export async function findAlbumColour(coverUrl: string | null): Promise<string | null> {
   if (!coverUrl) return null;
   try {

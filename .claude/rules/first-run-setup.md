@@ -3,8 +3,8 @@ paths:
   - "src/features/first-run/**"
   - "src/app/manifest.ts"
   - "src/app/layout.tsx"
-  - "scripts/test-device.mjs"
-  - "scripts/browser/setup-*.mjs"
+  - "scripts/tests/logic/device.mjs"
+  - "scripts/tests/browser/setup-*.mjs"
 ---
 
 # First-run setup

@@ -45,5 +45,5 @@ next-env.d.ts
 .claude/settings.local.json
 CLAUDE.local.md
 
-# browser check screenshots (scripts/browser)
+# browser check screenshots (scripts/tests/browser)
 .browser-shots/

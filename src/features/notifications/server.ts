@@ -57,7 +57,7 @@ export const MESSAGES = {
 
 type Keys = { publicKey: string; privateKey: string; cronSecret: string };
 
-// The keys live in the database's Vault (see scripts/setup-notifications.mjs).
+// The keys live in the database's Vault (see scripts/setup/notifications.mjs).
 // They're read once per server, and again later if they weren't there yet.
 let keys: Promise<Keys | null> | null = null;
 
