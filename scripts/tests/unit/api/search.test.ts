@@ -1,24 +1,41 @@
-// The two searches the app calls from the browser: songs on Spotify
-// (src/app/api/search/route.ts) and people by name
+// The two searches the app calls from the browser: songs, through the music
+// service (src/app/api/search/route.ts), and people by name
 // (src/app/api/people/route.ts).
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET as searchPeople } from "@/app/api/people/route";
 import { GET as searchSongs } from "@/app/api/search/route";
+import { MusicError, type SongSummary } from "@/lib/music/service";
 import { fake } from "../support/fake-supabase";
 import { signOut } from "../support/user";
 
-const spotify = vi.hoisted(() => ({ searchTracks: vi.fn() }));
-vi.mock("@/features/pick/spotify", () => spotify);
+const service = vi.hoisted(() => ({ search: vi.fn() }));
+vi.mock("@/lib/music/service", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/music/service")>()),
+  music: { search: service.search },
+}));
+
+// Nothing here may reach the internet.
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new Error("No network in unit tests"))));
+});
 
 const get = (path: string) => new NextRequest(`https://radia.test${path}`);
+
+const summary: SongSummary = {
+  id: "3n3Ppam7vgaVa1iaRUc9Lp",
+  title: "Mr. Brightside",
+  artists: "The Killers",
+  album: "Hot Fuss",
+  coverSmallUrl: "https://i.scdn.co/image/small",
+};
 
 describe("song search", () => {
   it("is for logged-in people only", async () => {
     signOut();
     const response = await searchSongs(get("/api/search?q=killers"));
     expect(response.status).toBe(401);
-    expect(spotify.searchTracks).not.toHaveBeenCalled();
+    expect(service.search).not.toHaveBeenCalled();
   });
 
   it("waits for 2 letters before asking Spotify", async () => {
@@ -26,20 +43,27 @@ describe("song search", () => {
       expect(await (await searchSongs(get(`/api/search?q=${encodeURIComponent(q)}`))).json()).toEqual({ tracks: [] });
     }
     expect(await (await searchSongs(get("/api/search"))).json()).toEqual({ tracks: [] });
-    expect(spotify.searchTracks).not.toHaveBeenCalled();
+    expect(service.search).not.toHaveBeenCalled();
   });
 
   it("passes the search on, trimmed and cut to 100 characters, and lets the browser keep it for 5 minutes", async () => {
-    spotify.searchTracks.mockResolvedValue([{ id: "x" }]);
+    service.search.mockResolvedValue([summary]);
     const response = await searchSongs(get(`/api/search?q=${encodeURIComponent(`  ${"k".repeat(150)}  `)}`));
-    expect(spotify.searchTracks).toHaveBeenCalledWith("k".repeat(100));
-    expect(await response.json()).toEqual({ tracks: [{ id: "x" }] });
+    expect(service.search).toHaveBeenCalledWith("k".repeat(100));
+    expect(await response.json()).toEqual({ tracks: [summary] });
     expect(response.headers.get("cache-control")).toBe("private, max-age=300");
+  });
+
+  it("gives the music service's song summaries, in its order", async () => {
+    const second = { ...summary, id: "Second1", title: "Somebody Told Me", coverSmallUrl: null };
+    service.search.mockResolvedValue([second, summary]);
+    const response = await searchSongs(get("/api/search?q=killers"));
+    expect(await response.json()).toEqual({ tracks: [second, summary] });
   });
 
   it("says so when Spotify fails, without keeping the answer", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    spotify.searchTracks.mockRejectedValue(new Error("down"));
+    service.search.mockRejectedValue(new MusicError("down"));
     const response = await searchSongs(get("/api/search?q=killers"));
     expect(response.status).toBe(502);
     expect(response.headers.get("cache-control") ?? "").not.toMatch(/max-age/);

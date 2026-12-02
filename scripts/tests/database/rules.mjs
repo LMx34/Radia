@@ -12,6 +12,7 @@
 
 import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import { liveSettings, scriptSettings } from "../../lib/env-files.mjs";
 
@@ -605,6 +606,10 @@ async function run() {
     check("After the reveal, even the owner can't remove it", Boolean(await actualPick(revealed.id)));
   }
 
+  // Early in the run, so these checks are reached even if the test project's
+  // login rate limit stops the run later on.
+  await songDetails(a, b, s);
+
   console.log("\nComments");
   {
     const { error } = await b.client.from("comments").insert({ pick_id: pickId, body: "Too early!" });
@@ -888,6 +893,114 @@ async function run() {
     check("...but strangers still can't", !(await canSee(s.client, live.id)));
     await a.client.from("picks").update({ caption: "Too late" }).eq("id", live.id);
     check("...and it's locked for the owner", (await actualPick(live.id))?.caption === "Live reveal test");
+  }
+}
+
+// A pick's stored song details (picks.music): what the column accepts, and
+// that it follows the picks rules (the owner reads it at once, friends and
+// group-mates only after the reveal, strangers never). It reuses run()'s A
+// (the owner), B (A's friend) and S (a stranger to A), to keep logins down.
+async function songDetails(owner, friend, stranger) {
+  console.log("\nA pick's stored song details (picks.music)");
+  const mate = await createTestPerson("MusicMate");
+  const { data: groupId } = await owner.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Music` });
+  await joinGroup(mate, (await groupRow(groupId)).invite_code);
+  // The group is the only link between them (friendsOf leaves out the app
+  // owner, whom everyone may be friends with while the owner switch is on).
+  check(
+    "The music group-mate is in the group but isn't the pick owner's friend",
+    (await isMember(groupId, mate.id)) && !(await areFriends(owner.id, mate.id)),
+  );
+
+  const music = {
+    v: 1,
+    spotifyId: "TestTrack0000000000001",
+    title: "Test song",
+    artists: ["Test artist"],
+    album: "Test album",
+    durationMs: 200000,
+    isrc: null,
+    cover: { large: "https://i.scdn.co/image/test", small: "https://i.scdn.co/image/test" },
+    links: { spotify: "https://open.spotify.com/track/TestTrack0000000000001", appleMusic: null, deezer: null },
+    previews: { itunes: null, deezerId: "3135556" },
+  };
+
+  // The owner's pick for the upcoming reveal (saved without music first, so
+  // it exists whatever happens to the column), and one already revealed.
+  const { data: upcoming, error: upcomingError } = await owner.client
+    .from("picks")
+    .insert(testPick(new Date(serverNow() + 6 * DAY)))
+    .select("id")
+    .single();
+  if (upcomingError) throw new Error(`Couldn't add the owner's upcoming pick: ${upcomingError.message}`);
+  const { data: revealed, error: revealedError } = await admin
+    .from("picks")
+    .insert({ ...testPick(new Date(serverNow() - DAY)), user_id: owner.id })
+    .select("id")
+    .single();
+  if (revealedError) throw new Error(`Couldn't add the owner's revealed pick: ${revealedError.message}`);
+
+  const setMusic = async (client, pickId, value) =>
+    (await client.from("picks").update({ music: value }).eq("id", pickId).select("id")).error;
+
+  {
+    const error = await setMusic(owner.client, upcoming.id, music);
+    check("The owner can save song details on their pick", !error, error?.message);
+  }
+  {
+    const { error } = await admin.from("picks").update({ music }).eq("id", revealed.id);
+    check("Song details can be stored on a revealed pick (by the server)", !error, error?.message);
+  }
+  {
+    const error = await setMusic(owner.client, upcoming.id, null);
+    const row = await actualPick(upcoming.id);
+    check("No song details (null) is accepted", !error && row?.music === null, error?.message);
+  }
+  for (const [label, value] of [
+    ["an array", [music]],
+    ["a string", "Test song"],
+    ["a number", 1],
+    ["an object without v", { title: "Test song", artists: ["Test artist"] }],
+    ["an object over 8 KB", { ...music, padding: "x".repeat(9000) }],
+  ]) {
+    const error = await setMusic(owner.client, upcoming.id, value);
+    check(`Song details that are ${label} are refused`, error?.code === "23514", error?.code ?? error?.message ?? "it was saved");
+  }
+  {
+    const error = await setMusic(owner.client, upcoming.id, { ...music, padding: "x".repeat(4000) });
+    check("Song details of a few KB are fine", !error, error?.message);
+  }
+  {
+    const error = await setMusic(owner.client, upcoming.id, music);
+    check("...and so are ordinary ones", !error, error?.message);
+  }
+
+  // What each person reads of the music column: the value, or null if they
+  // can't read the row (or the column).
+  const musicSeenBy = async (client, pickId) => {
+    const { data, error } = await client.from("picks").select("music").eq("id", pickId);
+    return !error && data?.length === 1 ? data[0].music : null;
+  };
+  check(
+    "The owner reads their own song details before the reveal",
+    isDeepStrictEqual(await musicSeenBy(owner.client, upcoming.id), music),
+  );
+  check("A friend can't read them before the reveal", (await musicSeenBy(friend.client, upcoming.id)) === null);
+  check("A group-mate can't read them before the reveal", (await musicSeenBy(mate.client, upcoming.id)) === null);
+  check("A stranger can't read them before the reveal", (await musicSeenBy(stranger.client, upcoming.id)) === null);
+  check("Logged-out visitors can't read them", (await musicSeenBy(loggedOut, upcoming.id)) === null);
+  check(
+    "A friend reads them once the reveal has passed",
+    isDeepStrictEqual(await musicSeenBy(friend.client, revealed.id), music),
+  );
+  check(
+    "A group-mate reads them once the reveal has passed",
+    isDeepStrictEqual(await musicSeenBy(mate.client, revealed.id), music),
+  );
+  check("A stranger still can't read them after the reveal", (await musicSeenBy(stranger.client, revealed.id)) === null);
+  {
+    const error = await setMusic(friend.client, upcoming.id, { ...music, title: "Hacked" });
+    check("Nobody else can change them", (await actualPick(upcoming.id))?.music?.title === "Test song", error?.message);
   }
 }
 

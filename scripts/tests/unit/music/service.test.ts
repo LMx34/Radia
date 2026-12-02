@@ -1,0 +1,303 @@
+// The one place the app asks about songs (src/lib/music/service.ts), with a
+// pretend catalogue and pretend preview sources: search, a song's details,
+// which source's preview and links win, failures, and reusing what a pick
+// already found.
+import { describe, expect, it, vi } from "vitest";
+import { SongDetails } from "@/lib/music/schema";
+import {
+  MusicError,
+  MusicService,
+  music,
+  type Catalogue,
+  type CatalogueSong,
+  type MusicSource,
+  type SourceResult,
+} from "@/lib/music/service";
+
+// What a promise rejected with, or undefined if it didn't reject.
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+  try {
+    await promise;
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+}
+
+// The default instance's providers, swapped for pretend ones (criterion 13).
+const defaults = vi.hoisted(() => ({
+  catalogue: { search: vi.fn(), getSong: vi.fn() },
+  itunesFind: vi.fn(),
+  deezerFind: vi.fn(),
+}));
+vi.mock("@/lib/music/providers/spotify", () => ({ spotifyCatalogue: defaults.catalogue }));
+vi.mock("@/lib/music/providers/itunes", () => ({ itunesSource: { name: "itunes", find: defaults.itunesFind } }));
+vi.mock("@/lib/music/providers/deezer", () => ({ deezerSource: { name: "deezer", find: defaults.deezerFind } }));
+
+const ITUNES = "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/brightside.m4a";
+const ITUNES_2 = "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/other.m4a";
+const APPLE = "https://music.apple.com/au/album/hot-fuss/1?i=2";
+const APPLE_2 = "https://music.apple.com/us/album/hot-fuss/1?i=3";
+const DEEZER = "https://www.deezer.com/track/3135556";
+const DEEZER_2 = "https://www.deezer.com/track/999";
+
+const song: CatalogueSong = {
+  id: "3n3Ppam7vgaVa1iaRUc9Lp",
+  title: "Mr. Brightside",
+  artists: ["The Killers"],
+  album: "Hot Fuss",
+  durationMs: 222_973,
+  isrc: "USIR20400274",
+  cover: { large: "https://i.scdn.co/image/large", small: "https://i.scdn.co/image/small" },
+  spotifyUrl: "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp",
+};
+
+// A pretend catalogue that has `song`, unless told otherwise.
+function catalogue(changes: Partial<Catalogue> = {}) {
+  return {
+    search: vi.fn<Catalogue["search"]>(changes.search ?? (async () => [song])),
+    getSong: vi.fn<Catalogue["getSong"]>(changes.getSong ?? (async () => song)),
+  };
+}
+
+const itunesFinds = (): SourceResult => ({ previews: { itunes: ITUNES }, links: { appleMusic: APPLE } });
+const deezerFinds = (): SourceResult => ({ previews: { deezerId: "3135556" }, links: { deezer: DEEZER } });
+
+type Find = MusicSource["find"];
+
+// A pretend source that finds `result` (or nothing) for any song.
+function source(name: string, result: SourceResult | null) {
+  return { name, find: vi.fn<Find>(async () => result) };
+}
+
+// A pretend source that fails: by throwing straight away, or by rejecting.
+function failingSource(name: string, how: "throws" | "rejects") {
+  const find: Find =
+    how === "throws"
+      ? () => {
+          throw new Error(`${name} is down`);
+        }
+      : async () => {
+          throw new Error(`${name} timed out`);
+        };
+  return { name, find: vi.fn<Find>(find) };
+}
+
+// What every getSong gives for `song`, apart from the previews and links.
+const fromCatalogue = {
+  v: 1,
+  spotifyId: song.id,
+  title: song.title,
+  artists: song.artists,
+  album: song.album,
+  durationMs: song.durationMs,
+  isrc: song.isrc,
+  cover: song.cover,
+};
+
+describe("search", () => {
+  it("gives the catalogue's songs as summaries, in the same order", async () => {
+    const second: CatalogueSong = { ...song, id: "Second1", title: "Somebody Told Me", artists: ["The Killers", "Guest"], cover: null };
+    const service = new MusicService({ catalogue: catalogue({ search: async () => [song, second] }), sources: [] });
+    expect(await service.search("killers")).toEqual([
+      { id: song.id, title: "Mr. Brightside", artists: "The Killers", album: "Hot Fuss", coverSmallUrl: "https://i.scdn.co/image/small" },
+      { id: "Second1", title: "Somebody Told Me", artists: "The Killers, Guest", album: "Hot Fuss", coverSmallUrl: null },
+    ]);
+  });
+
+  it("passes the search on to the catalogue", async () => {
+    const pretend = catalogue();
+    await new MusicService({ catalogue: pretend, sources: [] }).search("mr brightside");
+    expect(pretend.search).toHaveBeenCalledWith("mr brightside");
+  });
+
+  it("throws a MusicError when the catalogue fails", async () => {
+    const service = new MusicService({ catalogue: catalogue({ search: async () => Promise.reject(new Error("down")) }), sources: [] });
+    expect(await rejection(service.search("killers"))).toBeInstanceOf(MusicError);
+  });
+});
+
+describe("getSong", () => {
+  it("gives null when the catalogue has no such song", async () => {
+    const pretend = catalogue({ getSong: async () => null });
+    const service = new MusicService({ catalogue: pretend, sources: [] });
+    expect(await service.getSong("Missing123")).toBeNull();
+    expect(pretend.getSong).toHaveBeenCalledWith("Missing123");
+  });
+
+  it("throws a MusicError when the catalogue fails", async () => {
+    const service = new MusicService({ catalogue: catalogue({ getSong: async () => Promise.reject(new Error("503")) }), sources: [] });
+    expect(await rejection(service.getSong(song.id))).toBeInstanceOf(MusicError);
+  });
+
+  it("gives the catalogue's details with both previews and both links when both sources find the song", async () => {
+    const service = new MusicService({ catalogue: catalogue(), sources: [source("itunes", itunesFinds()), source("deezer", deezerFinds())] });
+    expect((await service.getSong(song.id))?.toJSON()).toEqual({
+      ...fromCatalogue,
+      links: { spotify: song.spotifyUrl, appleMusic: APPLE, deezer: DEEZER },
+      previews: { itunes: ITUNES, deezerId: "3135556" },
+    });
+  });
+
+  it("leaves out what no source finds", async () => {
+    const service = new MusicService({ catalogue: catalogue(), sources: [source("itunes", itunesFinds()), source("deezer", null)] });
+    expect((await service.getSong(song.id))?.toJSON()).toMatchObject({
+      links: { spotify: song.spotifyUrl, appleMusic: APPLE, deezer: null },
+      previews: { itunes: ITUNES, deezerId: null },
+    });
+  });
+
+  it("still saves a song neither source has, with no previews or links", async () => {
+    const service = new MusicService({ catalogue: catalogue(), sources: [source("itunes", null), source("deezer", {})] });
+    expect((await service.getSong(song.id))?.toJSON()).toEqual({
+      ...fromCatalogue,
+      links: { spotify: song.spotifyUrl, appleMusic: null, deezer: null },
+      previews: { itunes: null, deezerId: null },
+    });
+  });
+
+  it("takes each value from the first source, in order, that gives it", async () => {
+    const first = source("first", { previews: { itunes: ITUNES, deezerId: null }, links: { appleMusic: APPLE } });
+    const second = source("second", {
+      previews: { itunes: ITUNES_2, deezerId: "999" },
+      links: { appleMusic: APPLE_2, deezer: DEEZER_2 },
+    });
+    const service = new MusicService({ catalogue: catalogue(), sources: [first, second] });
+    expect((await service.getSong(song.id))?.toJSON()).toMatchObject({
+      links: { appleMusic: APPLE, deezer: DEEZER_2 },
+      previews: { itunes: ITUNES, deezerId: "999" },
+    });
+  });
+
+  it("keeps Deezer's preview and link when iTunes throws", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const itunes = failingSource("itunes", "throws");
+    const service = new MusicService({ catalogue: catalogue(), sources: [itunes, source("deezer", deezerFinds())] });
+    expect((await service.getSong(song.id))?.toJSON()).toMatchObject({
+      links: { appleMusic: null, deezer: DEEZER },
+      previews: { itunes: null, deezerId: "3135556" },
+    });
+  });
+
+  it("keeps iTunes' preview and link when Deezer rejects", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const deezer = failingSource("deezer", "rejects");
+    const service = new MusicService({ catalogue: catalogue(), sources: [source("itunes", itunesFinds()), deezer] });
+    expect((await service.getSong(song.id))?.toJSON()).toMatchObject({
+      links: { appleMusic: APPLE, deezer: null },
+      previews: { itunes: ITUNES, deezerId: null },
+    });
+  });
+
+  it("still gives the song when every source fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const service = new MusicService({
+      catalogue: catalogue(),
+      sources: [failingSource("itunes", "throws"), failingSource("deezer", "rejects")],
+    });
+    expect((await service.getSong(song.id))?.toJSON()).toMatchObject({
+      spotifyId: song.id,
+      previews: { itunes: null, deezerId: null },
+    });
+  });
+
+  it("asks every source once, with the catalogue's song", async () => {
+    const itunes = source("itunes", itunesFinds());
+    const deezer = source("deezer", deezerFinds());
+    await new MusicService({ catalogue: catalogue(), sources: [itunes, deezer] }).getSong(song.id);
+    expect(itunes.find).toHaveBeenCalledOnce();
+    expect(itunes.find).toHaveBeenCalledWith(song);
+    expect(deezer.find).toHaveBeenCalledOnce();
+    expect(deezer.find).toHaveBeenCalledWith(song);
+  });
+});
+
+describe("getSong with the pick's previous details", () => {
+  const previousWith = (previews: { itunes: string | null; deezerId: string | null }, id = song.id) =>
+    SongDetails.create({
+      spotifyId: id,
+      title: song.title,
+      artists: song.artists,
+      album: song.album,
+      durationMs: song.durationMs,
+      isrc: song.isrc,
+      cover: song.cover,
+      links: { spotify: `https://open.spotify.com/track/${id}`, appleMusic: APPLE_2, deezer: DEEZER_2 },
+      previews,
+    });
+
+  it("keeps the previews and links already found for the same song, without asking the sources", async () => {
+    const itunes = source("itunes", itunesFinds());
+    const deezer = source("deezer", deezerFinds());
+    const service = new MusicService({ catalogue: catalogue(), sources: [itunes, deezer] });
+    const result = await service.getSong(song.id, { previous: previousWith({ itunes: ITUNES_2, deezerId: "999" }) });
+    expect(result?.toJSON()).toMatchObject({
+      spotifyId: song.id,
+      links: { appleMusic: APPLE_2, deezer: DEEZER_2 },
+      previews: { itunes: ITUNES_2, deezerId: "999" },
+    });
+    expect(itunes.find).not.toHaveBeenCalled();
+    expect(deezer.find).not.toHaveBeenCalled();
+  });
+
+  it("counts a Deezer preview alone as already found", async () => {
+    const itunes = source("itunes", itunesFinds());
+    const service = new MusicService({ catalogue: catalogue(), sources: [itunes] });
+    const result = await service.getSong(song.id, { previous: previousWith({ itunes: null, deezerId: "999" }) });
+    expect(result?.previews).toEqual({ itunes: null, deezerId: "999" });
+    expect(itunes.find).not.toHaveBeenCalled();
+  });
+
+  it("asks the sources again when the same song had no preview at all", async () => {
+    const itunes = source("itunes", itunesFinds());
+    const deezer = source("deezer", deezerFinds());
+    const service = new MusicService({ catalogue: catalogue(), sources: [itunes, deezer] });
+    const result = await service.getSong(song.id, { previous: previousWith({ itunes: null, deezerId: null }) });
+    expect(itunes.find).toHaveBeenCalledOnce();
+    expect(deezer.find).toHaveBeenCalledOnce();
+    expect(result?.previews).toEqual({ itunes: ITUNES, deezerId: "3135556" });
+  });
+
+  it("asks the sources as usual when the previous details are for a different song", async () => {
+    const itunes = source("itunes", itunesFinds());
+    const service = new MusicService({ catalogue: catalogue(), sources: [itunes] });
+    const result = await service.getSong(song.id, { previous: previousWith({ itunes: ITUNES_2, deezerId: "999" }, "OtherSong123") });
+    expect(itunes.find).toHaveBeenCalledOnce();
+    expect(result?.previews).toEqual({ itunes: ITUNES, deezerId: null });
+  });
+
+  it("asks the sources as usual when there are no previous details", async () => {
+    const itunes = source("itunes", itunesFinds());
+    const service = new MusicService({ catalogue: catalogue(), sources: [itunes] });
+    const result = await service.getSong(song.id, { previous: null });
+    expect(itunes.find).toHaveBeenCalledOnce();
+    expect(result?.previews).toEqual({ itunes: ITUNES, deezerId: null });
+  });
+});
+
+describe("the default music service", () => {
+  it("searches Spotify's catalogue", async () => {
+    defaults.catalogue.search.mockResolvedValue([song]);
+    const found = await music.search("killers");
+    expect(defaults.catalogue.search).toHaveBeenCalledWith("killers");
+    expect(found.map((summary) => summary.id)).toEqual([song.id]);
+  });
+
+  it("gets songs from Spotify, then asks iTunes and Deezer, with iTunes first", async () => {
+    defaults.catalogue.getSong.mockResolvedValue(song);
+    defaults.itunesFind.mockResolvedValue({ previews: { itunes: ITUNES }, links: { appleMusic: APPLE } });
+    // Pretend Deezer also offers an iTunes preview, to show iTunes' own wins.
+    defaults.deezerFind.mockResolvedValue({ previews: { itunes: ITUNES_2, deezerId: "3135556" }, links: { deezer: DEEZER } });
+    const result = await music.getSong(song.id);
+    expect(defaults.catalogue.getSong).toHaveBeenCalledWith(song.id);
+    expect(defaults.itunesFind).toHaveBeenCalledWith(song);
+    expect(defaults.deezerFind).toHaveBeenCalledWith(song);
+    expect(result?.toJSON()).toMatchObject({
+      links: { appleMusic: APPLE, deezer: DEEZER },
+      previews: { itunes: ITUNES, deezerId: "3135556" },
+    });
+  });
+});
