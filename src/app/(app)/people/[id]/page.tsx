@@ -11,11 +11,14 @@ import { Card } from "@/components/card";
 import { FriendButtons } from "@/components/friend-buttons";
 import { GroupTags } from "@/components/group-tag";
 import { ConfirmButton } from "@/components/people-forms";
+import { PullToRefresh } from "@/components/pull-to-refresh";
+import { StreakFlame } from "@/components/streak-flame";
 import { getCurrentUser } from "@/lib/auth";
 import type { Relation } from "@/lib/friend-requests";
 import type { GroupSummary } from "@/lib/groups";
 import { isUuid } from "@/lib/ids";
 import { describeMonthOf, getRevealTimes } from "@/lib/reveal";
+import { getStreaks } from "@/lib/streaks";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -29,6 +32,7 @@ export const metadata: Metadata = { title: "Profile" };
 export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
   return (
     <>
+      <PullToRefresh />
       <BackLink fallbackLabel="People" />
       <Suspense fallback={<ProfileSkeleton />}>
         {params.then(({ id }) => (
@@ -47,6 +51,8 @@ async function Profile({ id }: { id: string }) {
   const { now } = await getRevealTimes();
   const supabase = await createClient();
   const isYou = id === user.id;
+  // Their streak (none if you can't see their picks).
+  const streaks = getStreaks([id]);
   const [{ data: profile }, { data: picks, error }, { data: friendship }, { data: memberships }, { data: requests }] =
     await Promise.all([
       supabase
@@ -100,6 +106,7 @@ async function Profile({ id }: { id: string }) {
         <Avatar name={profile.display_name} photo={profile.avatar_url} size="lg" />
         <h1 className="mt-4 flex items-center gap-2 text-2xl font-semibold">
           {profile.display_name}
+          <StreakFlame weeks={(await streaks).get(id)} size="md" />
           {isYou && (
             <span className="rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
               You

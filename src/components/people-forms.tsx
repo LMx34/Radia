@@ -71,6 +71,38 @@ export function PeopleActions() {
   );
 }
 
+// "Join a group with a code" on its own, for the "Add your first friends"
+// card: a button that opens the same form underneath.
+export function JoinGroupToggle() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-expanded={open}
+        aria-controls="join-group-panel"
+        className={`flex w-full items-center justify-center gap-2 rounded-full border py-2.5 text-sm font-semibold transition ${
+          open ? "border-lilac bg-lilac text-night" : "border-lilac/30 text-lilac-soft hover:border-lilac/60"
+        }`}
+      >
+        <KeyIcon />
+        Join a group with a code
+      </button>
+      <div id="join-group-panel">
+        {open && (
+          <CodeForm
+            action={joinGroupWithCode}
+            label="The group’s code"
+            button="Join group"
+            hint="Anyone in the group can find it on the group’s page."
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
 function PanelButton({
   panel,
   open,

@@ -10,6 +10,7 @@ import { FriendButtons } from "@/components/friend-buttons";
 import { GroupDot } from "@/components/group-tag";
 import { ConfirmButton, PeopleActions } from "@/components/people-forms";
 import { PeopleSearch } from "@/components/people-search";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { getCurrentUser } from "@/lib/auth";
 import { codePath, formatCode } from "@/lib/codes";
 import { getSiteOrigin } from "@/lib/site";
@@ -25,6 +26,7 @@ export const metadata: Metadata = { title: "People" };
 export default function PeoplePage() {
   return (
     <>
+      <PullToRefresh />
       <h1 className="text-2xl font-semibold">People</h1>
       <p className="mt-1 mb-5 text-sm text-balance text-mist">
         Your friends and groups. You see each other’s songs, and nobody else does.

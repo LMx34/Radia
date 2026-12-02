@@ -3,12 +3,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
+import { FirstFriends } from "@/components/first-friends";
 import { PostCard, type Post } from "@/components/post-card";
+import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/components/refresh-at";
 import { RevealSequence } from "@/components/reveal-sequence";
 import { getCurrentUser } from "@/lib/auth";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
 import { getSharedGroupsByPerson } from "@/lib/shared-groups";
+import { getStreaks } from "@/lib/streaks";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Feed" };
@@ -20,9 +23,16 @@ export const metadata: Metadata = { title: "Feed" };
 // "See the reveal" (/feed?reveal=1), the posts unveil one at a time.
 export default function FeedPage({ searchParams }: PageProps<"/feed">) {
   return (
-    <Suspense fallback={<FeedSkeleton />}>
-      <Feed play={searchParams.then(({ reveal }) => reveal === "1")} />
-    </Suspense>
+    <>
+      <PullToRefresh />
+      {/* For someone new, with no connections yet: "Add your first friends". */}
+      <Suspense fallback={null}>
+        <FirstFriends className="mb-6" />
+      </Suspense>
+      <Suspense fallback={<FeedSkeleton />}>
+        <Feed play={searchParams.then(({ reveal }) => reveal === "1")} />
+      </Suspense>
+    </>
   );
 }
 
@@ -36,7 +46,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, body, created_at, author:profiles(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
+        "id, user_id, track_name, artist_name, album_name, album_art_url, album_colour, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, body, created_at, author:profiles(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
       )
       .eq("reveal_at", new Date(previous).toISOString())
       .order("created_at", { ascending: true }) // in the order people first picked
@@ -57,17 +67,21 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     );
   }
 
+  // Everyone's streak (weeks in a row they've picked), for the flames.
+  const streaks = await getStreaks((data ?? []).map((row) => row.user_id));
   const posts: Post[] = (data ?? []).map((row) => ({
     id: row.id,
     authorId: row.user_id,
     authorName: row.author?.display_name ?? "Someone",
     authorPhoto: row.author?.avatar_url ?? null,
     isYou: row.user_id === user.id,
+    streak: streaks.get(row.user_id),
     groups: sharedGroups.get(row.user_id),
     trackName: row.track_name,
     artistName: row.artist_name,
     albumName: row.album_name,
     albumArtUrl: row.album_art_url,
+    albumColour: row.album_colour,
     spotifyUrl: row.spotify_url,
     previewUrl: row.preview_url,
     caption: row.caption,

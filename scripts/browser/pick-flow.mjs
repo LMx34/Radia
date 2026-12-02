@@ -86,6 +86,8 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   check("It's for the upcoming reveal (a Sunday 1pm in Brisbane)", new Intl.DateTimeFormat("en-GB", { timeZone: "Australia/Brisbane", weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(row?.reveal_at)) === "Sunday 13:00" && Date.parse(row?.reveal_at) > Date.now(), row?.reveal_at);
   // (Stage 4) Saving also finds the song's 30-second preview on iTunes.
   check("Saving also finds a 30-second preview from Apple", /^https:\/\/audio-ssl\.itunes\.apple\.com\//.test(row?.preview_url ?? ""), row?.preview_url ?? "none");
+  // Saving also works out the cover's main colour, for the Feed's tint.
+  check("Saving also works out the album colour", /^#[0-9a-f]{6}$/.test(row?.album_colour ?? ""), row?.album_colour ?? "none");
 
   // 6. Come back and edit the caption.
   await kit.goto("/pick");
@@ -103,6 +105,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   const { data: edited } = await kit.admin.from("picks").select("*").eq("user_id", kit.userId);
   check("Editing updates the same pick", edited?.length === 1 && edited[0].id === row?.id && edited[0].caption === "Changed my caption", `${edited?.length} rows, caption: ${edited?.[0]?.caption}`);
   check("...and keeps its preview", Boolean(row?.preview_url) && edited?.[0]?.preview_url === row?.preview_url);
+  check("...and its album colour", Boolean(row?.album_colour) && edited?.[0]?.album_colour === row?.album_colour);
 
   // 7. Searches that find nothing, and too-short searches.
   await kit.goto("/pick");

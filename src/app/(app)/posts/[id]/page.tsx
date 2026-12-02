@@ -40,7 +40,7 @@ async function Post({ id }: { id: string }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
+        "id, user_id, reveal_at, track_name, artist_name, album_name, album_art_url, album_colour, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
       )
       .eq("id", id)
       .order("created_at", { referencedTable: "likes", ascending: false })
@@ -99,6 +99,7 @@ async function Post({ id }: { id: string }) {
             artistName: row.artist_name,
             albumName: row.album_name,
             albumArtUrl: row.album_art_url,
+            albumColour: row.album_colour,
             spotifyUrl: row.spotify_url,
             previewUrl: row.preview_url,
             caption: row.caption,

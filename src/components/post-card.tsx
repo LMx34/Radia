@@ -10,6 +10,8 @@ import {
 } from "@/components/post-comments";
 import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/components/post-likes";
 import { PreviewButton } from "@/components/preview-button";
+import { StreakFlame } from "@/components/streak-flame";
+import { postTint } from "@/lib/album-colour";
 import type { GroupSummary } from "@/lib/groups";
 
 export type Post = {
@@ -18,12 +20,16 @@ export type Post = {
   authorName: string;
   authorPhoto: string | null;
   isYou: boolean;
+  // How many revealed weeks in a row they've picked (a flame from 2 up).
+  streak?: number;
   // The groups you share with the person who picked it, shown as coloured tags.
   groups?: GroupSummary[];
   trackName: string;
   artistName: string;
   albumName: string;
   albumArtUrl: string | null;
+  // The cover's main colour (#rrggbb), for the post's tint, if it's known.
+  albumColour?: string | null;
   spotifyUrl: string;
   previewUrl?: string | null; // a 30-second preview from Apple, if one was found
   caption: string | null;
@@ -42,7 +48,10 @@ export type Post = {
 // them), the album cover (double-tap it to like), the song, a row of actions
 // (like, comments, and "Open in Spotify"), who liked it, the caption after
 // the person's name, and on the Feed the latest comments. The cover is kept
-// smaller than the screen, so the next post peeks in below.
+// smaller than the screen, so the next post peeks in below. Like Spotify, the
+// card is tinted with a dark, gentle version of the cover's main colour,
+// fading into the normal background (or just the normal background, if the
+// colour is unknown, grey, or would make the text hard to read).
 export function PostCard({ post, first = false }: { post: Post; first?: boolean }) {
   let content = <PostBody post={post} first={first} />;
   if (post.viewer && post.likes) {
@@ -72,11 +81,18 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
       </PostComments>
     );
   }
+  const tint = postTint(post.albumColour);
   return (
     <article
       aria-label={`${post.authorName}’s pick`}
       data-post={post.id}
+      data-tint={tint ?? undefined}
       className="relative isolate overflow-hidden rounded-3xl border border-lilac/10 bg-plum/80"
+      style={
+        tint
+          ? { backgroundImage: `linear-gradient(180deg, ${tint} 0%, ${tint}cc 40%, transparent 85%)` }
+          : undefined
+      }
     >
       {content}
     </article>
@@ -96,6 +112,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
           {/* The name, then any group tags beside it (wrapping below if they don't fit). */}
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 truncate text-[0.9375rem] font-semibold">{post.authorName}</span>
+            <StreakFlame weeks={post.streak} />
             {post.isYou && (
               <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-lilac">
                 You

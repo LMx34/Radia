@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/check-test-settings.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -14,6 +15,8 @@
     "owner": "node scripts/set-owner.mjs",
     "test:previews": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-song-previews.mjs",
     "previews:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/backfill-previews.mjs",
+    "test:colours": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-album-colours.mjs",
+    "colours:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/backfill-colours.mjs",
     "test:browser": "node scripts/browser/run.mjs",
     "notifications:setup": "node scripts/setup-notifications.mjs",
     "test:notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-notifications.mjs"
@@ -24,6 +27,7 @@
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "sharp": "0.35.5",
     "uqr": "0.1.3",
     "web-push": "3.6.7"
   },

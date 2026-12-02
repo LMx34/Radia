@@ -2,7 +2,7 @@
 
 <!-- In plain language: what's different for someone using Radia? -->
 
-## How Lewis can try it
+## How to try it
 
 <!-- Steps on this pull request's Vercel preview (it uses the test database), or locally. -->
 
