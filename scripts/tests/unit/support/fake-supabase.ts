@@ -107,12 +107,15 @@ export function createFakeSupabase() {
 
 export type FakeSupabase = ReturnType<typeof createFakeSupabase>;
 
-let current: FakeSupabase = createFakeSupabase();
+// Kept on globalThis, so a test that reloads modules (vi.resetModules) still
+// shares one fake with the code it reloads.
+const shared = globalThis as typeof globalThis & { radiaFakeSupabase?: FakeSupabase };
 
 export function fake(): FakeSupabase {
-  return current;
+  shared.radiaFakeSupabase ??= createFakeSupabase();
+  return shared.radiaFakeSupabase;
 }
 
 export function resetFake() {
-  current = createFakeSupabase();
+  shared.radiaFakeSupabase = createFakeSupabase();
 }
