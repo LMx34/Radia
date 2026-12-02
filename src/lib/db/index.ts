@@ -1,5 +1,7 @@
-// Stub for /feature db-layer: replaced by the implementation.
-export type { Db, Row, Insert, Update } from "./types";
+// Radia's typed data layer over supabase-js. Each function takes the client
+// to use (`db`), so queries made with the logged-in client stay under
+// row-level security. Errors are thrown as DbError.
+export type { Db, TableName, Row, Insert, Update } from "./types";
 export { DbError } from "./errors";
 export { getProfile, updateProfile } from "./profiles";
 export { getPick, getPickFor, listPicksForReveal, listPicksByUser } from "./picks";
