@@ -13,7 +13,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 
 ## Rules that always apply
 
-- **Never commit or push to `main`.** Work on a `<name>/<task>` branch and open a pull request.
+- **Never commit or push to `main`.** Work on a `<name>/<task>` branch, run the tests (`npm run gate`, see "Before opening a pull request") and open a pull request. Merge only once its checks are green.
 - **Test project only.** Collaborators use the test Supabase project (`.env.development.local`). Never use live keys, `--live` commands or the live database.
 - **Secrets.** Never commit `.env` files, and never print keys.
 - **Privacy is enforced in the database** (row-level security), never only in page code (see "Privacy and security").
@@ -133,7 +133,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 
 ## Working together
 
-Three people work on Radia: Lewis (the owner) and two collaborators, each using Claude Code on their own computer. New collaborators start with `SETUP.md`, then `docs/development-process.md` (how a change gets from an idea to the live site, for people).
+Several people work on Radia: the co-owners (Lewis, Ben and Sidd) and collaborators, each using Claude Code on their own computer. New collaborators start with `SETUP.md`, then `docs/development-process.md` (how a change gets from an idea to the live site, for people).
 
 - **For each task:**
   1. pull the latest `main`;
@@ -141,14 +141,17 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
   3. work there and push it, which makes a Vercel preview on the test project;
   4. open a pull request.
 - **Merging.**
-  - Only Lewis merges, and GitHub enforces it. Merging deploys the live site.
-  - After merging, Lewis's Claude Code confirms the live data is unchanged (counts only) and updates "Current status".
-  - Never try to merge, bypass the rules or deploy to Vercel.
+  - Merging into `main` deploys the live site.
+  - The author merges their own pull request once its GitHub checks are green and the steps under "Before opening a pull request" are done.
+  - Claude may merge, but only after asking the person it's working with each time (`.claude/settings.json`).
+  - A pull request with a database migration is merged by a co-owner (Lewis, Ben or Sidd) (see "Database changes").
+  - After merging, whoever merged updates "Current status" in `CLAUDE.md` on a new branch.
+  - Never bypass the checks or deploy to Vercel directly.
   - Claude asks before a force push, a rebase or amending a commit (`.claude/settings.json`), on any branch.
 - **Database changes.**
   - One person at a time, agreed in the group chat first.
   - Pull `main` before writing a migration, and apply it to the test project only.
-  - Lewis's Claude Code applies it to the live database just before merging.
+  - A co-owner (Lewis, Ben or Sidd) applies it to the live database just before merging.
 - **Before opening a pull request:**
   1. Run `npm run gate` (lint, types, unit and logic tests, build, lock check and audit), or `npm run gate -- --db` if the database changed.
   2. Run the `code-reviewer` agent (`.claude/agents/code-review.md`) on the branch.
@@ -156,13 +159,13 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
      - Don't pass your implementation choices, file lists or test results: it must judge the work independently.
   3. Fix what it finds and run it again, or say in the pull request why a finding was left.
   4. Mention its verdict in the pull request.
-  - GitHub runs the same checks on every pull request (`.github/workflows/ci.yml`). They must be green before Lewis merges. It doesn't run `test:db`, so that's still yours to run.
+  - GitHub runs the same checks on every pull request (`.github/workflows/ci.yml`). They must be green before anyone merges. It doesn't run `test:db`, so that's still yours to run.
   - Its tests stay in `.review-tests/`, which Git ignores locally. Add any it marks "worth keeping" to `scripts/tests/` only if the person you're working with agrees.
 - **Pull requests.**
   - Keep them small and focused on one area.
-  - Explain in plain language what changed and how Lewis can try it.
-- **Keeping up.** If `main` has moved on, update your branch from `main` and resolve any conflicts before asking for a merge.
-- **CLAUDE.md.** Don't edit "Current status" in feature branches. Describe the change in the pull request, and Lewis's Claude Code updates the status after merging.
+  - Explain in plain language what changed and how to try it.
+- **Keeping up.** If `main` has moved on, update your branch from `main`, resolve any conflicts and run the gate again before merging.
+- **CLAUDE.md.** Don't edit "Current status" in feature branches. Describe the change in the pull request, and whoever merges updates the status afterwards.
 - **Commits.** Commit after each working step, with a clear message.
 
 ### Test-first workflow (optional)
@@ -187,7 +190,6 @@ Details are in `.claude/rules/test-first.md`.
 
 - **Experience varies.** Each person's experience and preferences are in their git-ignored `CLAUDE.local.md`; follow it. If there isn't one, ask how much explanation they want, and suggest copying `CLAUDE.local.example.md`.
 - **Ask first** before installing anything system-wide or creating accounts.
-- **Changes reach the live site** only after Lewis has checked them in a preview, unless he says otherwise for that change.
 
 ## Commands
 
