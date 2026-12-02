@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { findAlbumColour } from "@/features/pick/album-art";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { MAX_CAPTION_LENGTH } from "@/features/pick/rules";
+import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { getRevealTimes } from "@/features/reveal/times";
 import { findPreviewUrl } from "@/features/pick/song-previews";
 import { getTrack } from "@/features/pick/spotify";
@@ -23,8 +23,8 @@ export async function savePick(
   if (!user) redirect("/login");
 
   const trackId = String(formData.get("trackId") ?? "");
-  const caption = String(formData.get("caption") ?? "").replace(/\s+/g, " ").trim();
-  if ([...caption].length > MAX_CAPTION_LENGTH) {
+  const caption = cleanCaption(String(formData.get("caption") ?? ""));
+  if (captionLength(caption) > MAX_CAPTION_LENGTH) {
     return { error: `Please keep your caption to ${MAX_CAPTION_LENGTH} characters or fewer.` };
   }
 
@@ -78,6 +78,12 @@ export async function savePick(
     { onConflict: "user_id,reveal_at" },
   );
   if (error) {
+    // The database refuses your own pick only once its reveal has passed:
+    // this server's clock said there was still time, but the reveal had just
+    // happened by the time the pick arrived.
+    if (error.code === "42501") {
+      return { error: "This week’s songs have just been revealed, so your pick wasn’t saved. Please choose again for next week." };
+    }
     console.error("Saving a pick failed:", error.code, error.message);
     return { error: "We couldn’t save your pick. Please try again." };
   }

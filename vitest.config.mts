@@ -24,6 +24,7 @@ export default defineConfig({
     environment: "node",
     include: ["scripts/tests/unit/**/*.test.ts"],
     setupFiles: [here("./scripts/tests/unit/support/setup.ts")],
+    clearMocks: true,
     restoreMocks: true,
     unstubEnvs: true,
     unstubGlobals: true,
