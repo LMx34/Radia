@@ -4,7 +4,7 @@ paths:
   - "src/app/(app)/pick/**"
   - "src/app/api/search/**"
   - "src/components/stereo*.tsx"
-  - "src/components/countdown.tsx"
+  - "src/features/stereo/countdown.tsx"
   - "src/components/song-picker.tsx"
   - "src/components/preview-button.tsx"
   - "src/components/reveal-banner.tsx"

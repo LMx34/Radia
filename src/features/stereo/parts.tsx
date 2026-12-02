@@ -1,5 +1,5 @@
 // The parts of the stereo that move, drawn on a see-through layer over the
-// still drawing (src/components/stereo.tsx), using the same coordinates:
+// still drawing (src/features/stereo/stereo.tsx), using the same coordinates:
 //   - the red tuning needle, which travels across the dial during the week;
 //   - the pointers on the two knobs (seconds on the left, minutes on the right);
 //   - the "on air" light, which glows once you've picked your song;

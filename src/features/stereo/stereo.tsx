@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { StereoMotion } from "@/components/stereo-motion";
-import { INK, LILAC, OVAL, StereoParts, VIEW } from "@/components/stereo-parts";
+import { StereoMotion } from "@/features/stereo/motion";
+import { INK, LILAC, OVAL, StereoParts, VIEW } from "@/features/stereo/parts";
 
 // The retro stereo on the Home page, based on Lewis's sketch. The still
 // drawing is one SVG; the parts that move (needle, knobs, "on air" light,

@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Burst } from "@/components/burst";
 import { celebratedReveal, isCelebrating, useNow } from "@/components/reveal-clock";
-import { StereoParts } from "@/components/stereo-parts";
+import { StereoParts } from "@/features/stereo/parts";
 
 const SECOND = 1000;
 
