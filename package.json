@@ -18,6 +18,7 @@
     "previews:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/maintenance/backfill-previews.mjs",
     "test:colours": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/logic/album-colours.mjs",
     "colours:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/maintenance/backfill-colours.mjs",
+    "db:schema": "node scripts/maintenance/dump-schema.mjs",
     "notifications:setup": "node scripts/setup/notifications.mjs",
     "test:notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/notifications/notifications.mjs",
     "test": "node scripts/lib/vitest.mjs run",
