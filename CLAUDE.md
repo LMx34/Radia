@@ -72,6 +72,20 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **The database structure** is in `supabase/migrations/`, and `src/lib/database.types.ts` is generated from it.
 - **Database functions** make changes wherever the rules need it (sign-up connections, friend requests, groups).
 
+## Where code lives
+
+`src/` is organised by feature, so everything for one area sits in one folder.
+
+- **`src/app/`** holds routes only: pages, layouts and API routes.
+- **`src/features/<area>/`** holds everything for one area: its components, its logic and its server actions (`actions.ts`).
+  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run` and `settings`.
+  - File names don't repeat the folder's name, so it's `features/posts/card.tsx`, not `post-card.tsx`.
+- **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
+- **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`).
+- **`src/config.ts`** holds the app's settings, and **`src/proxy.ts`** runs before every request (Next.js needs it there).
+- New code goes in the feature it belongs to. Move something to `components/` or `lib/` only once two or more areas use it.
+- Some test scripts load `src` files directly in Node (`config.ts`, `reveal/weekly-time.ts`, `first-run/device.ts`, `pick/song-previews.ts`, `pick/album-colour.ts`). Those files must not import anything, and if you move one, update its path in `scripts/`.
+
 ## Pages
 
 Bottom bar: music note → Feed, house → Home, planet → People (with a dot when a friend request is waiting). Your avatar in the top-right opens your profile.

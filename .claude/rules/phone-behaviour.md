@@ -1,13 +1,11 @@
 ---
 paths:
-  - "src/features/navigation/resume.ts"
-  - "src/features/navigation/resume-tracker.tsx"
+  - "src/features/navigation/**"
   - "src/lib/supabase/proxy.ts"
   - "src/proxy.ts"
   - "src/lib/keyboard.ts"
   - "src/components/confirm-sheet.tsx"
   - "src/components/bottom-sheet.tsx"
-  - "src/features/navigation/bottom-nav.tsx"
   - "src/app/globals.css"
   - "scripts/browser/resume-flow.mjs"
 ---

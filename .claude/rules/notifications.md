@@ -1,12 +1,9 @@
 ---
 paths:
-  - "src/features/notifications/server.ts"
-  - "src/features/notifications/push-device.ts"
+  - "src/features/notifications/**"
   - "src/app/api/notifications/**"
   - "src/app/(app)/settings/**"
-  - "src/features/settings/name-form.tsx"
-  - "src/features/settings/photo-form.tsx"
-  - "src/components/notification*.tsx"
+  - "src/features/settings/**"
   - "scripts/setup-notifications.mjs"
   - "scripts/test-notifications.mjs"
   - "public/sw.js"

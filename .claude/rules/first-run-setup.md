@@ -1,10 +1,6 @@
 ---
 paths:
-  - "src/components/first-run/**"
-  - "src/features/first-run/memory.ts"
-  - "src/features/first-run/device.ts"
-  - "src/features/first-run/in-app-browser-notice.tsx"
-  - "src/features/first-run/app-login-note.tsx"
+  - "src/features/first-run/**"
   - "src/app/manifest.ts"
   - "src/app/layout.tsx"
   - "scripts/test-device.mjs"
