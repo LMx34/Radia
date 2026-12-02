@@ -155,6 +155,7 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
      - Don't pass your implementation choices, file lists or test results: it must judge the work independently.
   3. Fix what it finds and run it again, or say in the pull request why a finding was left.
   4. Mention its verdict in the pull request.
+  - GitHub also runs lint, the type check, the unit and logic tests and a build on every pull request (`.github/workflows/ci.yml`). They must be green before Lewis merges. It doesn't run `test:db`, so that's still yours to run.
   - Its tests stay in `.review-tests/`, which Git ignores locally. Add any it marks "worth keeping" to `scripts/tests/` only if the person you're working with agrees.
 - **Pull requests.**
   - Keep them small and focused on one area.
@@ -176,6 +177,7 @@ npm run dev                          # http://localhost:3000, against the test p
 DEV_REVEAL_EVERY_MINUTES=1 npm run dev   # a reveal every minute (Git Bash; dev only, never in production)
 npm test                             # unit tests (no database or dev server needed)
 npm run lint
+npm run typecheck                    # TypeScript, without a full build
 npx next build
 npm run test:db                      # database rules, with temporary accounts
 npm run test:device | test:notifications | test:time | test:previews
