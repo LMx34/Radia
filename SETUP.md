@@ -1,6 +1,6 @@
 # Setting up to work on Radia
 
-Welcome! Radia is a "song of the week" app for friends. `CLAUDE.md` is the full brief: how the app works, and the rules your Claude Code follows. This page gets your computer ready.
+Welcome! Radia is a "song of the week" app for friends. `CLAUDE.md` is the brief: how the app works, and the rules your Claude Code follows. The detail for each area is in `.claude/rules/`. This page gets your computer ready.
 
 ## 1. Install the tools
 
@@ -51,6 +51,7 @@ gh --version
    ```
 
 5. Open the `Radia` folder in VS Code (File → Open Folder).
+6. Optional: copy `CLAUDE.local.example.md` to `CLAUDE.local.md` and tell your Claude Code about yourself (your experience, how you like to work). Git ignores it, so it stays on your computer.
 
 ## 3. The settings file
 
@@ -89,6 +90,7 @@ npm run test:browser     # needs `npm run dev` running in another terminal
   - Running every walk-through takes about 20 minutes.
   - `npm run test:browser -- feed-flow` runs just one.
   - If your browser is somewhere unusual, set `RADIA_BROWSER` to its path.
+- **Then run the code reviewer.** Ask your Claude Code to run the `code-reviewer` agent (`.claude/agents/code-review.md`) on your branch, fix what it finds, and mention its verdict in the pull request.
 - **The test database is shared,** so two people running `test:db` or the full `test:browser` at the same moment can trip each other up. If a check fails oddly, run it again, or mention it in the group chat.
 
 ## 6. How we work together (the short version)
@@ -112,7 +114,8 @@ The full rules are in `CLAUDE.md` under "Working together", and your Claude Code
   - Apply it to the test project only, and run the checks there. A co-owner applies it to the live database when they merge.
 - **Pull requests.**
   - Keep them small and about one thing.
-  - Explain in plain language what changed and how to try it.
+  - Run the checks and the `code-reviewer` agent first.
+  - Explain in plain language what changed and how Lewis can try it.
   - Each one gets its own preview on Vercel, using the test database.
 - **Keeping up.** If `main` has moved on, update your branch from `main` and sort out any conflicts before asking for a merge.
 - **CLAUDE.md.** Leave its "Current status" section alone. A co-owner's Claude Code updates it after merging.

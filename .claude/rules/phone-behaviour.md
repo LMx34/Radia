@@ -1,0 +1,48 @@
+---
+paths:
+  - "src/lib/resume.ts"
+  - "src/components/resume-tracker.tsx"
+  - "src/lib/supabase/proxy.ts"
+  - "src/proxy.ts"
+  - "src/lib/keyboard.ts"
+  - "src/components/confirm-sheet.tsx"
+  - "src/components/bottom-sheet.tsx"
+  - "src/components/bottom-nav.tsx"
+  - "src/app/globals.css"
+  - "scripts/browser/resume-flow.mjs"
+---
+
+# Making it feel like an app on a phone
+
+## Picking up where you left off
+
+This happens in the Home Screen app only. A browser tab keeps its own place.
+
+- **The problem.** iOS can close or reset Radia in the background (while you're in Spotify, say), and then reopens it on Home.
+  - There's an open WebKit bug ([259492](https://bugs.webkit.org/show_bug.cgi?id=259492)) where it resets after an external link that redirects.
+  - Radia can't stop this, so it puts you back instead.
+- **What Radia notes:**
+  - the page, in the `radia-resume` cookie, which lasts 30 minutes from when you leave;
+  - the post at the top of the screen, in localStorage (`radia:resume`).
+  - The code is in `src/lib/resume.ts` and `src/components/resume-tracker.tsx`.
+- **Coming back.** If the app opens on Home while the cookie is there, the server sends it straight back to that page (`src/lib/supabase/proxy.ts`), and the page scrolls back to the same post.
+- **Clearing it.** Moving to Home within Radia clears the note.
+- **No replays.** The note is only the page, so the reveal never replays.
+- **Testing.** This can only be tried for real on the live site. `resume-flow` pretends to be the Home Screen app.
+
+## The keyboard doesn't hide things
+
+`src/lib/keyboard.ts`. Nothing changes on computers.
+
+- **The slide-up sheet** sits just above the keyboard.
+- **A form's button** (such as "Save pick" under the caption) stays in view while you type, without pushing the box off the top.
+- **Search boxes** (Find friends, the song picker) move to the top while you type, so the results have room.
+
+## Gestures and dialogs
+
+- **Zooming.** A double tap doesn't zoom the page, but pinching still does.
+- **The bottom bar.** Tapping the icon of the page you're already on scrolls it back to the top, as in Instagram.
+- **"Are you sure?"** is always Radia's own slide-up sheet (`src/components/confirm-sheet.tsx`), never the browser's pop-up.
+  - It's used for Remove friend, Leave group, Remove member, New code, cancelling a friend request and Delete comment.
+  - It shows the question, what it means, a button to go ahead and one to back out.
+- **Codes.** Your code, and a group's invite code, open in the slide-up sheet from a compact row.
