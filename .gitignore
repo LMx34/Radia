@@ -44,6 +44,3 @@ next-env.d.ts
 # Claude Code personal settings and notes (CLAUDE.local.example.md is the committed template)
 .claude/settings.local.json
 CLAUDE.local.md
-
-# browser check screenshots (scripts/tests/browser)
-.browser-shots/

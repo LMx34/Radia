@@ -12,7 +12,6 @@ paths:
   - "src/features/first-friends/**"
   - "src/features/lock-ins/**"
   - "scripts/setup/set-owner.mjs"
-  - "scripts/tests/browser/lock-ins-flow.mjs"
 ---
 
 # Friends, groups and sign-up

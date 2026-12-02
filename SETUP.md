@@ -4,7 +4,7 @@ Welcome! Radia is a "song of the week" app for friends. `CLAUDE.md` is the brief
 
 ## 1. Install the tools
 
-You need Git, Node.js (the LTS version, 24 or newer), VS Code with the Claude Code extension, and the GitHub CLI. The browser tests also need Microsoft Edge or Google Chrome.
+You need Git, Node.js (the LTS version, 24 or newer), VS Code with the Claude Code extension, and the GitHub CLI.
 
 **Windows**
 
@@ -83,15 +83,10 @@ Run these before opening a pull request:
 npm run lint
 npx next build
 npm run test:db          # only if you changed the database
-npm run test:browser     # needs `npm run dev` running in another terminal
 ```
 
-- **`test:browser`** walks through the app in a headless browser (Edge or Chrome) with temporary accounts. Screenshots go to `.browser-shots/`.
-  - Running every walk-through takes about 20 minutes.
-  - `npm run test:browser -- feed-flow` runs just one.
-  - If your browser is somewhere unusual, set `RADIA_BROWSER` to its path.
 - **Then run the code reviewer.** Ask your Claude Code to run the `code-reviewer` agent (`.claude/agents/code-review.md`) on your branch, fix what it finds, and mention its verdict in the pull request.
-- **The test database is shared,** so two people running `test:db` or the full `test:browser` at the same moment can trip each other up. If a check fails oddly, run it again, or mention it in the group chat.
+- **The test database is shared,** so two people running `test:db` at the same moment can trip each other up. If a check fails oddly, run it again, or mention it in the group chat.
 
 ## 6. How we work together (the short version)
 

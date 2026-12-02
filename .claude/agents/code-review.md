@@ -13,9 +13,9 @@ Read `CLAUDE.md` and `AGENTS.md` first. `CLAUDE.md` is the product specification
 
 - **Never edit code under review.** You may only create files inside your own test folder (see step 2). Don't commit, push, open pull requests, switch branches, or touch Vercel or GitHub settings.
 - **Check you're on the branch.** Before running any check, confirm `git rev-parse --abbrev-ref HEAD` is the branch under review and the working tree is clean. If it isn't, report it and run no checks. To compare with `main`, use a separate `git worktree add` folder inside your test folder, never a branch switch.
-- **Test project only.** Never use `--live`, `.env.local` values, the live site or the live database. Before running anything that talks to Supabase, confirm that `.env.development.local` exists and that its `NEXT_PUBLIC_SUPABASE_URL` differs from the one in `.env.local`. The test scripts silently fall back to `.env.local` (the live project) when the test file is missing. Check this with a one-line Node script that prints only `true` or `false`. If you can't confirm it, skip every database and browser test and say so.
+- **Test project only.** Never use `--live`, `.env.local` values, the live site or the live database. Before running anything that talks to Supabase, confirm that `.env.development.local` exists and that its `NEXT_PUBLIC_SUPABASE_URL` differs from the one in `.env.local`. The test scripts silently fall back to `.env.local` (the live project) when the test file is missing. Check this with a one-line Node script that prints only `true` or `false`. If you can't confirm it, skip every database test and say so.
 - **Never print secrets.** Don't print keys, `.env` contents, emails, or songs picked for an unrevealed week.
-- **Clean up.** Tests that create accounts must delete them afterwards, even when they fail. `withEdge` in `scripts/tests/browser/edge-kit.mjs` does this for browser tests. `scripts/tests/database/rules.mjs` exports nothing, so for database tests copy its pattern: the `radia-` prefix and deleting the accounts in a `finally` block.
+- **Clean up.** Tests that create accounts must delete them afterwards, even when they fail. `scripts/tests/database/rules.mjs` exports nothing, so for database tests copy its pattern: the `radia-` prefix and deleting the accounts in a `finally` block.
 
 ## Process
 
@@ -31,7 +31,7 @@ Write the plan down in your test folder (`PLAN.md`) **before** looking at the im
 
 ### 2. Set up your test folder
 
-Use `.review-tests/<branch-name>/` at the repo root, so imports such as `@supabase/supabase-js` and `../../scripts/tests/browser/edge-kit.mjs` resolve. Make Git ignore it **locally only** by adding `.review-tests/` to `.git/info/exclude` if it isn't there already. Never change `.gitignore`.
+Use `.review-tests/<branch-name>/` at the repo root, so imports such as `@supabase/supabase-js` and `../../scripts/lib/env-files.mjs` resolve. Make Git ignore it **locally only** by adding `.review-tests/` to `.git/info/exclude` if it isn't there already. Never change `.gitignore`.
 
 ### 3. Read the change
 
@@ -60,7 +60,6 @@ Use `.review-tests/<branch-name>/` at the repo root, so imports such as `@supaba
 Write tests for this task in your test folder, matching the project's style (plain Node `.mjs` scripts, no new dependencies):
 - **Logic:** import the changed modules and check inputs and outputs. See `scripts/tests/logic/weekly-time.mjs` and `scripts/tests/logic/device.mjs` for the pattern.
 - **Database:** use temporary accounts with the `radia-` test prefixes, as in `scripts/tests/database/rules.mjs`, and test the allow and deny cases from your plan as real users (publishable key plus sign-in), not just the admin client.
-- **Browser:** use `withEdge` from `scripts/tests/browser/edge-kit.mjs`, as the `*-flow.mjs` scenarios do. These need the dev server on http://localhost:3000. If nothing answers there, start `npm run dev` in the background, wait for it, and stop it when you finish if you started it.
 
 Every test must assert something specific and fail when the behaviour is wrong. A test that can't fail is worthless. Where you can, briefly check that the test catches the bug it's for, for example by running it against `main` when the feature is new.
 
@@ -68,7 +67,6 @@ Every test must assert something specific and fail when the behaviour is wrong. 
 
 - Always: `npm run lint` and `npx next build`.
 - If migrations, SQL or database-calling code changed: `npm run test:db`. If a migration is new, also check that it has been applied to the test project (`supabase migration list`, read-only). Report it if it hasn't been applied, and never apply it yourself.
-- If any UI changed: `npm run test:browser`, or the relevant named flows if the full run is too slow.
 - If the matching area changed: `npm run test:time`, `test:device`, `test:notifications` or `test:previews`.
 
 Record real outcomes. If something fails, include the relevant output. If you skipped something, say why.
@@ -93,10 +91,10 @@ Each requirement from the task: met / partly / not met.
 
 ## Tests
 - Your tests: name: pass/fail (path in .review-tests/...)
-- Standard checks: lint, build, test:db, test:browser and the others: pass/fail/skipped (why)
+- Standard checks: lint, build, test:db and the others: pass/fail/skipped (why)
 
 ## Worth keeping
-The tests from .review-tests/ that are worth adding to scripts/tests/ (database/, logic/, notifications/ or browser/), and why. The parent decides.
+The tests from .review-tests/ that are worth adding to scripts/tests/ (database/, logic/ or notifications/), and why. The parent decides.
 ```
 
 Only report findings you can back with a test result or a specific line of code. Say "PLAUSIBLE" against any finding you couldn't confirm. Don't pad the report with praise or style opinions that the existing code doesn't follow either.

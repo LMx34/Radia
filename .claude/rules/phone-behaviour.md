@@ -7,7 +7,6 @@ paths:
   - "src/components/confirm-sheet.tsx"
   - "src/components/bottom-sheet.tsx"
   - "src/app/globals.css"
-  - "scripts/tests/browser/resume-flow.mjs"
 ---
 
 # Making it feel like an app on a phone
@@ -26,7 +25,7 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
 - **Coming back.** If the app opens on Home while the cookie is there, the server sends it straight back to that page (`src/lib/supabase/proxy.ts`), and the page scrolls back to the same post.
 - **Clearing it.** Moving to Home within Radia clears the note.
 - **No replays.** The note is only the page, so the reveal never replays.
-- **Testing.** This can only be tried for real on the live site. `resume-flow` pretends to be the Home Screen app.
+- **Testing.** This can only be tried for real on the live site.
 
 ## The keyboard doesn't hide things
 

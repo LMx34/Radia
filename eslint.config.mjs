@@ -12,8 +12,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Screenshots and temporary browser profiles from the browser tests.
-    ".browser-shots/**",
   ]),
 ]);
 

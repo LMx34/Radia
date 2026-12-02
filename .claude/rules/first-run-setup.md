@@ -4,7 +4,6 @@ paths:
   - "src/app/manifest.ts"
   - "src/app/layout.tsx"
   - "scripts/tests/logic/device.mjs"
-  - "scripts/tests/browser/setup-*.mjs"
 ---
 
 # First-run setup
@@ -52,5 +51,4 @@ A device only ever needs one step at a time.
 
 ## Testing
 
-- **How it was tested.** By pretending to be iPhones, Android phones and in-app browsers in a desktop browser (`setup-flow`). Real phones may still behave differently.
-- **On live,** `setup-check` only looks and closes.
+- **How it was tested.** By pretending to be iPhones, Android phones and in-app browsers in a desktop browser. Real phones may still behave differently.
