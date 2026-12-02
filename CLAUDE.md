@@ -160,38 +160,6 @@ npm run test:device | test:notifications | test:time | test:previews
 
 If a change doesn't show up in `npm run dev`, stop the server, delete `.next/dev` and start it again.
 
-## Current status (30 November 2026)
-
-- **Done.** Everything is built and live:
-  - sign-up, picks, the Feed, profiles and comments;
-  - friends, groups and friend requests;
-  - notifications;
-  - open sign-up;
-  - the first-run setup;
-  - the Instagram-style Feed redesign, with likes.
-- **In progress.** Nothing.
-- **Ideas, not yet agreed:**
-  - a "most liked song of the week" crown;
-  - sign-up and friend-request limits against spam;
-  - confirming email addresses, which would need an email service.
-- **Out of scope:**
-  - following;
-  - group chat or messaging;
-  - native iOS or Android apps;
-  - the BeReal "post to see" rule;
-  - Spotify user login;
-  - a setting to hide from search.
-- **Known issues to keep in mind:**
-  - **Spam.** There are no limits on sign-ups or friend requests yet. While the owner switch is on, strangers' new accounts become Lewis's friend too.
-  - **Testing the reveal.** The countdown reaching zero can only be tried locally in test mode, because previews are production builds.
-  - **iOS.** It can reset the Home Screen app in the background ([WebKit 259492](https://bugs.webkit.org/show_bug.cgi?id=259492)), so Radia puts you back where you were. Safari can't tell when Radia is on the Home Screen.
-  - **Demo data.** The test project has demo accounts ("Sam (demo)" and others) and a "Radia Demo" group, so test accounts have a Feed.
-- **Loose ends:**
-  - The merged branches `preview-fallback`, `reveal-animations` and `song-previews` could be deleted.
-  - `README.md` is still the default one from creating the app.
-  - Google sign-in was skipped (Lewis decided on 27 November 2026), and the crown is an idea for later, not to build yet (29 November 2026).
-- **History.** Stage-by-stage history is in the Git log.
-
 ## Rules by area
 
 These load automatically when you work on matching files. Read one directly if a task touches its area without touching its files yet.
