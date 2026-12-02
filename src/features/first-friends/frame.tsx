@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { FIRST_FRIENDS_HIDDEN_COOKIE } from "@/lib/first-friends";
+import { FIRST_FRIENDS_HIDDEN_COOKIE } from "@/features/first-friends/cookie";
 
 // A year: hiding the card lasts on this device (it also goes away by itself
 // once you have a friend or a group).

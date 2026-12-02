@@ -1,12 +1,12 @@
 import { cookies } from "next/headers";
-import { FirstFriendsFrame } from "@/components/first-friends-frame";
+import { FirstFriendsFrame } from "@/features/first-friends/frame";
 import { JoinGroupToggle } from "@/features/people/forms";
 import { PeopleSearch } from "@/features/people/search";
 import { QrCode } from "@/features/codes/qr-code";
 import { ShareLinkButton } from "@/features/codes/share-link";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { codePath, formatCode } from "@/features/codes/codes";
-import { FIRST_FRIENDS_HIDDEN_COOKIE } from "@/lib/first-friends";
+import { FIRST_FRIENDS_HIDDEN_COOKIE } from "@/features/first-friends/cookie";
 import { getSiteOrigin } from "@/features/codes/site";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";

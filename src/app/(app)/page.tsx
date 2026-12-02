@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
 import { Countdown, CountdownFace } from "@/features/stereo/countdown";
-import { FirstFriends } from "@/components/first-friends";
+import { FirstFriends } from "@/features/first-friends/card";
 import { FirstRunSetup } from "@/components/first-run/first-run-setup";
 import { PreviewButton } from "@/features/pick/preview-button";
 import { RevealBanner } from "@/features/reveal/banner";

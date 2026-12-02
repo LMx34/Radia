@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
-import { FirstFriends } from "@/components/first-friends";
+import { FirstFriends } from "@/features/first-friends/card";
 import { PostCard, type Post } from "@/features/posts/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/features/reveal/refresh-at";
