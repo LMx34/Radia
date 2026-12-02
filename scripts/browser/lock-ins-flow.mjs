@@ -125,6 +125,13 @@ await withEdge({ projectDir, outDir }, async (kit) => {
       "The page never contains Sam's song (not even hidden in its data)",
       !html.includes(samsSong.track_name) && !html.includes(samsSong.spotify_track_id),
     );
+    // What pulling down to refresh fetches isn't in the page above, so check it too.
+    const refreshData = await kit.evaluate(`fetch(location.pathname, { headers: { RSC: "1" } }).then((response) => response.text())`);
+    check(
+      "...nor in the data the page fetches when refreshing",
+      refreshData.includes("Lock Crew") && !refreshData.includes(samsSong.track_name) && !refreshData.includes(samsSong.spotify_track_id),
+      `${refreshData.length} characters`,
+    );
   }
   check("Robin (your friend, not in the group) isn't on it", !(await kit.evaluate(`document.body.innerText.includes("Robin Test")`)));
   await kit.shot("1-group-page");

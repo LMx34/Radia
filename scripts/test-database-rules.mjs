@@ -1465,6 +1465,14 @@ async function lockIns() {
     );
   }
   {
+    const { error } = await viewer.client
+      .rpc("group_lock_ins", { reveal: upcoming.toISOString(), only_group: groupId })
+      .select("track_name");
+    check("Asking it for song details is refused (there are none to give)", Boolean(error), "it answered");
+    const { rows } = await lockInsFor(viewer.client, { group: globalThis.crypto.randomUUID() });
+    check("A group that doesn't exist gives nothing", rows.length === 0, JSON.stringify(rows));
+  }
+  {
     const { data, error } = await viewer.client.from("picks").select("id, track_name").eq("user_id", picker.id);
     check("The picks table still hides a group-mate's song before the reveal", !error && (data ?? []).length === 0, JSON.stringify(data));
     check("...and the picker can still see their own", await canSee(picker.client, pick.id));
@@ -1512,6 +1520,22 @@ async function lockIns() {
     check("Once you've left a group, you get nothing for it", rows.length === 0, JSON.stringify(rows));
     const { rows: theirs } = await lockInsFor(viewer.client, { group: groupId });
     check("...and the others no longer see you in it", statusOf(theirs, waiter) === undefined && theirs.length === 2, JSON.stringify(theirs));
+  }
+  {
+    // The creator (the viewer) removes someone who's locked in.
+    const { error: repickError } = await picker.client.from("picks").insert(testPick(upcoming));
+    if (repickError) throw new Error(`Couldn't add the picker's new pick: ${repickError.message}`);
+    const { rows: before } = await lockInsFor(viewer.client, { group: groupId });
+    await viewer.client.rpc("remove_group_member", { p_group_id: groupId, p_member_id: picker.id });
+    const { rows: after } = await lockInsFor(viewer.client, { group: groupId });
+    const lockedIn = (rows) => rows.filter((row) => row.locked_in).length;
+    check(
+      "Removing a member who's locked in lowers the count (1/2 → 0/1)",
+      lockedIn(before) === 1 && before.length === 2 && lockedIn(after) === 0 && after.length === 1,
+      `${lockedIn(before)}/${before.length} → ${lockedIn(after)}/${after.length}`,
+    );
+    const { rows: theirs } = await lockInsFor(picker.client, { group: groupId });
+    check("...and they get nothing for that group any more", theirs.length === 0, JSON.stringify(theirs));
   }
 }
 
