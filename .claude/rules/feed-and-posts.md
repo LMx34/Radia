@@ -3,13 +3,14 @@ paths:
   - "src/app/(app)/feed/**"
   - "src/app/(app)/posts/**"
   - "src/app/(app)/people/**"
-  - "src/components/post-*.tsx"
+  - "src/features/posts/**"
+  - "src/features/streaks/**"
   - "src/components/bottom-sheet.tsx"
-  - "src/components/reveal-sequence.tsx"
-  - "src/components/burst.tsx"
-  - "src/components/preview-button.tsx"
+  - "src/features/reveal/sequence.tsx"
+  - "src/features/reveal/burst.tsx"
+  - "src/features/pick/preview-button.tsx"
   - "src/components/avatar.tsx"
-  - "src/components/back-link.tsx"
+  - "src/features/navigation/back-link.tsx"
 ---
 
 # Feed, posts and profiles

@@ -1,12 +1,9 @@
 ---
 paths:
-  - "src/lib/notifications.ts"
-  - "src/lib/push-device.ts"
+  - "src/features/notifications/**"
   - "src/app/api/notifications/**"
   - "src/app/(app)/settings/**"
-  - "src/components/name-form.tsx"
-  - "src/components/photo-form.tsx"
-  - "src/components/notification*.tsx"
+  - "src/features/settings/**"
   - "scripts/setup-notifications.mjs"
   - "scripts/test-notifications.mjs"
   - "public/sw.js"
@@ -28,7 +25,7 @@ Web Push, with the `web-push` library.
 
 ## Switches
 
-- **Turning them on.** Each person turns notifications on per device, in the first-run setup or in Settings. Both use `src/lib/push-device.ts`.
+- **Turning them on.** Each person turns notifications on per device, in the first-run setup or in Settings. Both use `src/features/notifications/push-device.ts`.
 - **Kinds.** Each kind has its own switch, and all are on by default.
 - **Settings** has the device button, the switches, a test button and the iPhone hint.
 - **On iPhone,** notifications only work once Radia has been added to the Home Screen and opened from there (iOS 16.4 or later).

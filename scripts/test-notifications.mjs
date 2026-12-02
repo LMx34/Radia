@@ -21,7 +21,7 @@ import { testSettings } from "./env-files.mjs";
 const projectDir = fileURLToPath(new URL("..", import.meta.url));
 const require = createRequire(import.meta.url);
 const ece = require("http_ece"); // web-push's own encryption library
-const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/lib/weekly-time.ts`).href);
+const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/features/reveal/weekly-time.ts`).href);
 const { REVEAL_SCHEDULE, REMINDER_HOURS_BEFORE_REVEAL } = await import(pathToFileURL(`${projectDir}src/config.ts`).href);
 
 // This test only runs against the TEST database (see env-files.mjs).

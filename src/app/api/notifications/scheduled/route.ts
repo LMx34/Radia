@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { isUuid } from "@/lib/ids";
-import { getNotificationKeys, sendScheduledNotifications } from "@/lib/notifications";
+import { getNotificationKeys, sendScheduledNotifications } from "@/features/notifications/server";
 
 // The weekly notifications (the Sunday reminder and the reveal). The live
 // database's timer (Supabase Cron, see the notifications migration) calls

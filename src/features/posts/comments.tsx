@@ -1,0 +1,415 @@
+"use client";
+
+import Link from "next/link";
+import {
+  createContext,
+  startTransition,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { flushSync } from "react-dom";
+import { postComment, removeComment } from "@/features/posts/actions";
+import { Avatar } from "@/components/avatar";
+import { BottomSheet } from "@/components/bottom-sheet";
+import { ConfirmSheet } from "@/components/confirm-sheet";
+import type { Liker as Person } from "@/features/posts/likes";
+import { REVEAL_SCHEDULE } from "@/config";
+import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
+import { describeAgo } from "@/features/reveal/weekly-time";
+
+// Comments on a post. On the Feed they open in a sheet that slides up over
+// it (the comment button, "View all N comments" and "Add a comment…" all
+// open it), so you never leave the Feed. On a post's own page they're listed
+// under the post.
+//
+// Posting is instant on screen: your comment appears, the box clears, and
+// the post's latest comments and count update, while it saves in the
+// background. If it can't be saved, it disappears again and your words go
+// back in the box with a note. Deleting works the same way.
+
+export type PostComment = {
+  id: string;
+  authorId: string;
+  name: string | null; // null: someone whose profile you can't see
+  photo: string | null;
+  body: string;
+  postedAt: number;
+  pending?: boolean; // still being saved
+};
+
+type Change = { add: PostComment } | { remove: string };
+
+type Comments = {
+  comments: PostComment[]; // oldest first, as shown now
+  you: Person;
+  author: string; // whose post it is
+  isYourPick: boolean;
+  canComment: boolean;
+  inline: boolean;
+  now: number;
+  boxId: string;
+  note: string | null; // e.g. a delete that didn't work
+  open: (withKeyboard: boolean) => void;
+  close: () => void;
+  post: (text: string, onFail: (error: string) => void) => void;
+  remove: (comment: PostComment) => void;
+};
+
+const CommentsContext = createContext<Comments | null>(null);
+
+export function PostComments({
+  pickId,
+  author,
+  comments,
+  you,
+  isYourPick,
+  canComment = true,
+  now,
+  inline = false,
+  children,
+}: {
+  pickId: string;
+  author: string;
+  comments: PostComment[];
+  you: Person;
+  isYourPick: boolean;
+  canComment?: boolean; // false until the pick is revealed
+  now: number; // for "2h ago" and so on
+  inline?: boolean; // on the post's own page, rather than the Feed
+  children: ReactNode;
+}) {
+  const [shown, change] = useOptimistic(comments, (current: PostComment[], next: Change) =>
+    "add" in next ? [...current, next.add] : current.filter((comment) => comment.id !== next.remove),
+  );
+  const [sheet, setSheet] = useState<"read" | "write" | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<PostComment | null>(null); // asking "Delete this comment?"
+  const boxId = useId();
+
+  function open(withKeyboard: boolean) {
+    if (inline) {
+      // The comments are already on the page: go to the box.
+      const box = document.getElementById(boxId);
+      const target = box ?? document.getElementById("comments");
+      target?.scrollIntoView({ block: "center" });
+      box?.focus({ preventScroll: true });
+      return;
+    }
+    // Opened (and its box focused) within this tap, so an iPhone brings up
+    // the keyboard straight away.
+    flushSync(() => setSheet(withKeyboard && canComment ? "write" : "read"));
+  }
+
+  function post(text: string, onFail: (error: string) => void) {
+    const pending: PostComment = {
+      id: `pending-${Date.now()}`,
+      authorId: you.id,
+      name: you.name,
+      photo: you.photo,
+      body: text.trim(),
+      postedAt: Date.now(),
+      pending: true,
+    };
+    setNote(null);
+    startTransition(async () => {
+      change({ add: pending });
+      let error: string | undefined;
+      try {
+        ({ error } = await postComment(pickId, text));
+      } catch {
+        error = "We couldn’t post your comment. Please check your connection and try again.";
+      }
+      if (error) onFail(error);
+    });
+  }
+
+  function remove(comment: PostComment) {
+    setNote(null);
+    startTransition(async () => {
+      change({ remove: comment.id });
+      let ok = false;
+      try {
+        ({ ok } = await removeComment(comment.id));
+      } catch {
+        // Offline, say: it comes back.
+      }
+      if (!ok) setNote("We couldn’t delete that comment. Please try again.");
+    });
+  }
+
+  return (
+    <CommentsContext
+      value={{
+        comments: shown,
+        you,
+        author,
+        isYourPick,
+        canComment,
+        inline,
+        now,
+        boxId,
+        note,
+        open,
+        close: () => setSheet(null),
+        post,
+        remove: setDeleting, // asks first
+      }}
+    >
+      {children}
+      {sheet && (
+        <BottomSheet
+          title="Comments"
+          tall
+          onClose={() => setSheet(null)}
+          focusOnOpen={sheet === "write" ? "textarea" : undefined}
+          footer={canComment ? <CommentBox /> : undefined}
+        >
+          <CommentList />
+        </BottomSheet>
+      )}
+      {deleting && (
+        <ConfirmSheet
+          title="Delete this comment?"
+          confirmLabel="Delete"
+          onConfirm={() => remove(deleting)}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+    </CommentsContext>
+  );
+}
+
+// The speech bubble in a post's action row: opens the comments with the
+// keyboard up, ready to write.
+export function CommentButton() {
+  const comments = useContext(CommentsContext);
+  if (!comments) return null;
+  return (
+    <button
+      type="button"
+      data-action="comments"
+      aria-label={`Comment on ${comments.author}’s pick`}
+      onClick={() => comments.open(true)}
+      className="grid size-10 place-items-center rounded-full text-white transition hover:text-lilac-soft active:scale-90"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        className="size-6"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z" />
+      </svg>
+    </button>
+  );
+}
+
+// Under a post on the Feed: the latest comments (each cut off after two
+// lines), then "View all N comments" if there are more, or a quiet "Add a
+// comment…" if there are none. Tapping it opens the comments.
+export function CommentsPreview() {
+  const comments = useContext(CommentsContext);
+  if (!comments || comments.inline) return null;
+  const all = comments.comments;
+  const latest = all.slice(-2);
+  return (
+    <button
+      type="button"
+      data-comments-preview
+      onClick={() => comments.open(all.length === 0)}
+      className="mt-2 block w-full space-y-1 text-left text-[0.8125rem] leading-snug"
+    >
+      {latest.map((comment) => (
+        <span key={comment.id} className="line-clamp-2 break-words text-mist">
+          <span className="font-semibold text-lilac-soft">{comment.name ?? "Someone"}</span>{" "}
+          {comment.body.replace(/\s+/g, " ")}
+        </span>
+      ))}
+      {all.length > latest.length && <span className="block text-mist/80">View all {all.length} comments</span>}
+      {all.length === 0 && <span className="block text-mist/65">Add a comment…</span>}
+    </button>
+  );
+}
+
+// On a post's own page: the comments under the post, with the box below.
+export function CommentsSection() {
+  const comments = useContext(CommentsContext);
+  if (!comments) return null;
+  const count = comments.comments.length;
+  return (
+    <section id="comments" className="mt-6 scroll-mt-4">
+      <h2 className="text-sm font-semibold tracking-wider text-mist uppercase">
+        Comments{count > 0 ? ` (${count})` : ""}
+      </h2>
+      <CommentList />
+      {comments.canComment && (
+        <div className="mt-4">
+          <CommentBox />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function CommentList() {
+  const comments = useContext(CommentsContext);
+  const listRef = useRef<HTMLUListElement>(null);
+  const shownBefore = useRef(0);
+  const count = comments?.comments.length ?? 0;
+
+  // In the sheet, start at the newest comments (by the box), and follow any
+  // you add.
+  useLayoutEffect(() => {
+    const body = listRef.current?.closest<HTMLElement>("[data-sheet-body]");
+    if (body && count >= shownBefore.current) body.scrollTop = body.scrollHeight;
+    shownBefore.current = count;
+  }, [count]);
+
+  if (!comments) return null;
+  return (
+    <>
+      {comments.note && (
+        <p role="status" className="mt-2 text-sm text-rose-300">
+          {comments.note}
+        </p>
+      )}
+      {count === 0 ? (
+        <p className="py-4 text-sm text-mist">
+          {comments.canComment ? "No comments yet. Start the conversation!" : "Comments open once it’s revealed."}
+        </p>
+      ) : (
+        <ul ref={listRef} data-comments className="flex flex-col gap-4 py-3">
+          {comments.comments.map((comment) => (
+            <CommentItem key={comment.id} comment={comment} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function CommentItem({ comment }: { comment: PostComment }) {
+  const comments = useContext(CommentsContext);
+  if (!comments) return null;
+  const name = comment.name ?? "Someone";
+  const profile = comment.name === null ? null : `/people/${comment.authorId}`;
+  const canDelete = !comment.pending && (comment.authorId === comments.you.id || comments.isYourPick);
+  return (
+    <li data-comment className={`flex gap-3 ${comment.pending ? "opacity-60" : ""}`}>
+      {profile ? (
+        <Link href={profile} onClick={comments.close} tabIndex={-1} aria-hidden="true" className="shrink-0">
+          <Avatar name={name} photo={comment.photo} size="sm" />
+        </Link>
+      ) : (
+        <Avatar name="?" photo={null} size="sm" />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm">
+          {profile ? (
+            <Link href={profile} onClick={comments.close} className="font-semibold hover:text-lilac-soft">
+              {name}
+            </Link>
+          ) : (
+            <span className="font-semibold">{name}</span>
+          )}
+          <span className="text-mist">
+            {" · "}
+            {comment.pending ? (
+              "posting…"
+            ) : (
+              <time dateTime={new Date(comment.postedAt).toISOString()}>
+                {describeAgo(comment.postedAt, Math.max(comments.now, comment.postedAt), REVEAL_SCHEDULE.timeZone)}
+              </time>
+            )}
+          </span>
+        </p>
+        <p className="mt-0.5 break-words whitespace-pre-line text-lilac-soft">{comment.body}</p>
+      </div>
+      {canDelete && (
+        <button
+          type="button"
+          aria-label="Delete comment"
+          onClick={() => comments.remove(comment)}
+          className="self-start rounded-full p-1.5 text-mist transition hover:bg-lilac/10 hover:text-rose-300"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="size-4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+          </svg>
+        </button>
+      )}
+    </li>
+  );
+}
+
+// The box for writing a comment. It clears as soon as you post (the comment
+// appears straight away); if saving fails, your words come back with a note.
+function CommentBox() {
+  const comments = useContext(CommentsContext);
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!comments) return null;
+  const empty = text.trim() === "";
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (empty || !comments) return;
+    const body = text;
+    setText("");
+    setError(null);
+    comments.post(body, (message) => {
+      setText((current) => current || body);
+      setError(message);
+    });
+  }
+
+  return (
+    <form onSubmit={submit} data-comment-box>
+      <label htmlFor={comments.boxId} className="sr-only">
+        Add a comment
+      </label>
+      <div className="flex items-end gap-2">
+        <textarea
+          id={comments.boxId}
+          name="body"
+          rows={1}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          maxLength={MAX_COMMENT_LENGTH}
+          placeholder="Add a comment…"
+          className="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border border-lilac/25 bg-grape/60 px-4 py-2.5 text-base text-white outline-none transition field-sizing-content placeholder:text-mist/70 focus:border-lilac"
+        />
+        <button
+          type="submit"
+          disabled={empty}
+          className="h-11 shrink-0 rounded-full bg-lilac px-4 font-semibold text-night transition hover:bg-lilac-soft active:scale-95 disabled:opacity-40"
+        >
+          Post
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="mt-1 px-2 text-sm text-rose-300">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}

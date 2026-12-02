@@ -1,9 +1,9 @@
-// Checks the date maths behind the weekly reveal (src/lib/weekly-time.ts):
+// Checks the date maths behind the weekly reveal (src/features/reveal/weekly-time.ts):
 // normal weeks, the exact moment of a reveal, New Year, and daylight saving.
 // Run it with: npm run test:time
 
 const { weeklyTimesAround, describeTime, describeAgo } = await import(
-  new URL("../src/lib/weekly-time.ts", import.meta.url).href
+  new URL("../src/features/reveal/weekly-time.ts", import.meta.url).href
 );
 
 let failures = 0;

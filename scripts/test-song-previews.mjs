@@ -1,10 +1,10 @@
 // Checks how songs are matched to Apple's 30-second previews
-// (src/lib/song-previews.ts), using small saved examples, so no internet is
+// (src/features/pick/song-previews.ts), using small saved examples, so no internet is
 // needed. Add --online to also look up a few real songs on iTunes.
 //
 // Run it with: npm run test:previews   (or: npm run test:previews -- --online)
 
-import { choosePreview, findPreviewUrl, splitArtists, stripExtras } from "../src/lib/song-previews.ts";
+import { choosePreview, findPreviewUrl, splitArtists, stripExtras } from "../src/features/pick/song-previews.ts";
 
 let failures = 0;
 function check(description, passed, detail) {

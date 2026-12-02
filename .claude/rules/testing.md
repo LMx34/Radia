@@ -29,7 +29,7 @@ paths:
 
 ## Other checks
 
-- **`npm run test:device`** checks how devices and browsers are told apart (`src/lib/device.ts`).
+- **`npm run test:device`** checks how devices and browsers are told apart (`src/features/first-run/device.ts`).
 - **The rest:** `npm run test:notifications`, `npm run test:time` and `npm run test:previews`.
 
 ## Things to know

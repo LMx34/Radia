@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
-import { MIN_SEARCH_LENGTH } from "@/lib/pick-rules";
-import { searchTracks } from "@/lib/spotify";
+import { getCurrentUser } from "@/features/auth/current-user";
+import { MIN_SEARCH_LENGTH } from "@/features/pick/rules";
+import { searchTracks } from "@/features/pick/spotify";
 
 // Song search for the picker, e.g. /api/search?q=mr%20brightside
 // Logged-in people only. Spotify is called from here, so the app's Spotify

@@ -1,11 +1,11 @@
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
-import { TrackNavigation } from "@/components/back-link";
-import { BottomNav, BottomNavPlaceholder } from "@/components/bottom-nav";
-import { NotificationsSync } from "@/components/notifications-sync";
-import { ResumeTracker } from "@/components/resume-tracker";
-import { getCurrentUser } from "@/lib/auth";
+import { TrackNavigation } from "@/features/navigation/back-link";
+import { BottomNav, BottomNavPlaceholder } from "@/features/navigation/bottom-nav";
+import { NotificationsSync } from "@/features/notifications/sync";
+import { ResumeTracker } from "@/features/navigation/resume-tracker";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { createClient } from "@/lib/supabase/server";
 
 // The frame around every logged-in page: the name at the top, your avatar in

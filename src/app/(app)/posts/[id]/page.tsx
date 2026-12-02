@@ -1,13 +1,13 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { BackLink } from "@/components/back-link";
-import { PostCard } from "@/components/post-card";
-import { CommentsSection, PostComments } from "@/components/post-comments";
-import { getCurrentUser } from "@/lib/auth";
+import { BackLink } from "@/features/navigation/back-link";
+import { PostCard } from "@/features/posts/card";
+import { CommentsSection, PostComments } from "@/features/posts/comments";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { isUuid } from "@/lib/ids";
-import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
-import { getSharedGroupsByPerson } from "@/lib/shared-groups";
+import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
+import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Post" };

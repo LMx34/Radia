@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Card } from "@/components/card";
-import { SignupForm } from "@/components/signup-form";
-import { cleanCode, codePath, isCode, type CodeKind } from "@/lib/codes";
+import { SignupForm } from "@/features/auth/signup-form";
+import { cleanCode, codePath, isCode, type CodeKind } from "@/features/codes/codes";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const metadata: Metadata = { title: "Sign up" };

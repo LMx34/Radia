@@ -2,18 +2,18 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { logOut } from "@/app/auth-actions";
-import { BackLink } from "@/components/back-link";
+import { logOut } from "@/features/auth/actions";
+import { BackLink } from "@/features/navigation/back-link";
 import { Card } from "@/components/card";
-import { NameForm } from "@/components/name-form";
-import { NotificationSettings } from "@/components/notification-settings";
-import { PhotoForm } from "@/components/photo-form";
+import { NameForm } from "@/features/settings/name-form";
+import { NotificationSettings } from "@/features/notifications/settings";
+import { PhotoForm } from "@/features/settings/photo-form";
 import { REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
-import { getCurrentUser } from "@/lib/auth";
-import { getNotificationKeys } from "@/lib/notifications";
-import { getRevealTimes } from "@/lib/reveal";
+import { getCurrentUser } from "@/features/auth/current-user";
+import { getNotificationKeys } from "@/features/notifications/server";
+import { getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
-import { describeWeekdayClock, weeklyTimesAround } from "@/lib/weekly-time";
+import { describeWeekdayClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
 
 export const metadata: Metadata = { title: "Settings" };
 

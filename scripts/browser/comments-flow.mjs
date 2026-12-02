@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url";
 import { sleep, spotifyPick, withEdge } from "./edge-kit.mjs";
 
 const [projectDir, outDir] = process.argv.slice(2);
-const { weeklyTimesAround } = await import(pathToFileURL(join(projectDir, "src/lib/weekly-time.ts")).href);
+const { weeklyTimesAround } = await import(pathToFileURL(join(projectDir, "src/features/reveal/weekly-time.ts")).href);
 const { REVEAL_SCHEDULE } = await import(pathToFileURL(join(projectDir, "src/config.ts")).href);
 const iso = (ms) => new Date(ms).toISOString();
 

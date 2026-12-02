@@ -1,0 +1,266 @@
+import "server-only";
+import webpush from "web-push";
+import { NOTIFICATIONS_CONTACT, REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
+
+// Notifications (Stage 6). The app's server sends them to people's phones
+// and computers through each device's notification service (Apple's,
+// Google's, Mozilla's or Microsoft's), encrypted so only that device can
+// read them. The device's service worker (public/sw.js) shows them.
+
+// The kinds people can switch on and off (Settings). "test" is the button
+// in Settings, which ignores the switches.
+export const NOTIFICATION_KINDS = ["reminder", "reveal", "friend_request", "request_accepted"] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+
+export type PushMessage = {
+  title: string;
+  body: string;
+  url: string; // the page to open when it's tapped
+  tag: string; // a newer notification with the same tag replaces the older one
+};
+
+// What each notification says (Lewis's words).
+export const MESSAGES = {
+  reminder: (revealAt: number): PushMessage => ({
+    title: "Radia",
+    body: `Don’t forget to submit your song of the week before ${describeClock(revealAt, REVEAL_SCHEDULE.timeZone)} today :)`,
+    url: "/pick",
+    tag: "reminder",
+  }),
+  reveal: (): PushMessage => ({
+    title: "Radia",
+    body: "They’re out! Come and see what songs your friends have been loving this week",
+    url: "/feed?reveal=1",
+    tag: "reveal",
+  }),
+  friendRequest: (name: string, personId: string): PushMessage => ({
+    title: "Radia",
+    body: `${name} sent you a friend request`,
+    url: "/people",
+    tag: `friend-request-${personId}`,
+  }),
+  requestAccepted: (name: string, personId: string): PushMessage => ({
+    title: "Radia",
+    body: `${name} accepted your friend request`,
+    url: `/people/${personId}`,
+    tag: `accepted-${personId}`,
+  }),
+  test: (): PushMessage => ({
+    title: "Radia",
+    body: "Notifications are working! This is how Radia will let you know.",
+    url: "/settings",
+    tag: "test",
+  }),
+};
+
+type Keys = { publicKey: string; privateKey: string; cronSecret: string };
+
+// The keys live in the database's Vault (see scripts/setup-notifications.mjs).
+// They're read once per server, and again later if they weren't there yet.
+let keys: Promise<Keys | null> | null = null;
+
+export function getNotificationKeys(): Promise<Keys | null> {
+  keys ??= loadKeys().then(
+    (found) => {
+      if (!found) keys = null;
+      return found;
+    },
+    (error: unknown) => {
+      keys = null;
+      throw error;
+    },
+  );
+  return keys;
+}
+
+async function loadKeys(): Promise<Keys | null> {
+  const { data, error } = await createAdminClient().rpc("notification_keys");
+  if (error) {
+    console.error("Loading the notification keys failed:", error.code, error.message);
+    return null;
+  }
+  const row = data?.[0];
+  if (!row?.vapid_public_key || !row.vapid_private_key || !row.cron_secret) return null;
+  return { publicKey: row.vapid_public_key, privateKey: row.vapid_private_key, cronSecret: row.cron_secret };
+}
+
+// Notification services keep trying an undelivered notification (a phone
+// that's off, say) for this long, unless told otherwise.
+const TIME_TO_LIVE_SECONDS = 12 * 60 * 60;
+const SEND_TIMEOUT_MS = 10_000;
+
+type Device = { endpoint: string; p256dh: string; auth: string; user_id: string };
+
+// Sends a message to every device of these people (or of everyone) who
+// have this kind of notification switched on. Devices whose notification
+// service says they've gone (turned off, or the app was deleted) are
+// forgotten. Returns how many devices it reached.
+export async function sendNotifications(
+  people: string[] | "everyone",
+  kind: NotificationKind | "test",
+  message: PushMessage,
+  { timeToLiveSeconds = TIME_TO_LIVE_SECONDS }: { timeToLiveSeconds?: number } = {},
+): Promise<number> {
+  if (people !== "everyone" && people.length === 0) return 0;
+  const found = await getNotificationKeys();
+  if (!found) {
+    console.error("Notifications aren't set up yet: run npm run notifications:setup.");
+    return 0;
+  }
+
+  const admin = createAdminClient();
+  const devicesQuery = admin.from("push_subscriptions").select("endpoint, p256dh, auth, user_id");
+  const { data: devices, error } = await (people === "everyone" ? devicesQuery : devicesQuery.in("user_id", people));
+  if (error) {
+    console.error("Loading devices for notifications failed:", error.code, error.message);
+    return 0;
+  }
+
+  // People who've switched this kind off. (No settings row means all on.)
+  let switchedOff = new Set<string>();
+  if (kind !== "test") {
+    const { data: settings, error: settingsError } = await admin
+      .from("notification_settings")
+      .select("user_id")
+      .eq(kind, false);
+    if (settingsError) {
+      console.error("Loading notification settings failed:", settingsError.code, settingsError.message);
+      return 0;
+    }
+    switchedOff = new Set(settings.map((row) => row.user_id));
+  }
+
+  const payload = JSON.stringify(message);
+  const targets = devices.filter((device) => !switchedOff.has(device.user_id));
+  const outcomes = await Promise.all(
+    targets.map((device) => deliver(device, payload, found, timeToLiveSeconds)),
+  );
+
+  const gone = targets.filter((_, index) => outcomes[index] === "gone").map((device) => device.endpoint);
+  if (gone.length > 0) {
+    const { error: removeError } = await admin.from("push_subscriptions").delete().in("endpoint", gone);
+    if (removeError) console.error("Forgetting old devices failed:", removeError.code, removeError.message);
+  }
+  return outcomes.filter((outcome) => outcome === "sent").length;
+}
+
+async function deliver(
+  device: Device,
+  payload: string,
+  found: Keys,
+  timeToLiveSeconds: number,
+): Promise<"sent" | "gone" | "failed"> {
+  try {
+    const request = webpush.generateRequestDetails(
+      { endpoint: device.endpoint, keys: { p256dh: device.p256dh, auth: device.auth } },
+      payload,
+      {
+        vapidDetails: { subject: NOTIFICATIONS_CONTACT, publicKey: found.publicKey, privateKey: found.privateKey },
+        TTL: Math.max(0, Math.floor(timeToLiveSeconds)),
+        contentEncoding: "aes128gcm",
+        urgency: "high",
+      },
+    );
+    // fetch works out the length itself.
+    const headers = Object.fromEntries(
+      Object.entries(request.headers)
+        .filter(([name]) => name.toLowerCase() !== "content-length")
+        .map(([name, value]) => [name, String(value)]),
+    );
+    const response = await fetch(request.endpoint, {
+      method: request.method,
+      headers,
+      body: request.body ? new Uint8Array(request.body) : null,
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+    });
+    if (response.ok) return "sent";
+    if (response.status === 404 || response.status === 410) return "gone";
+    console.error(`A notification service said no: ${response.status} ${(await response.text()).slice(0, 200)}`);
+    return "failed";
+  } catch (error) {
+    console.error("Sending a notification failed:", error instanceof Error ? error.message : error);
+    return "failed";
+  }
+}
+
+// The weekly notifications, called by the database's timer every 15 minutes
+// (see src/app/api/notifications/scheduled). Each is sent once:
+//   - the reveal, in the hour after each reveal;
+//   - the reminder, in the hour after it's due (3 hours before the reveal),
+//     to people who haven't picked a song for that reveal yet.
+// The hour leaves room for a missed check or two. `onlyFor` is for tests.
+const HOUR = 60 * 60 * 1000;
+const WINDOW_MS = HOUR;
+
+export type ScheduledResult = {
+  reveal?: number | "already sent";
+  reminder?: number | "already sent";
+};
+
+export async function sendScheduledNotifications(now: number, onlyFor?: string[]): Promise<ScheduledResult> {
+  const { previous, next } = weeklyTimesAround(now, REVEAL_SCHEDULE);
+  const result: ScheduledResult = {};
+
+  if (now - previous < WINDOW_MS) {
+    result.reveal = await sendOnce("reveal", previous, () =>
+      sendNotifications(onlyFor ?? "everyone", "reveal", MESSAGES.reveal()),
+    );
+  }
+
+  const reminderAt = next - REMINDER_HOURS_BEFORE_REVEAL * HOUR;
+  if (now >= reminderAt && now - reminderAt < WINDOW_MS && now < next) {
+    // Not worth delivering once the reveal has happened.
+    result.reminder = await sendOnce("reminder", next, async () =>
+      sendNotifications(await peopleWithoutAPick(next, onlyFor), "reminder", MESSAGES.reminder(next), {
+        timeToLiveSeconds: (next - now) / 1000,
+      }),
+    );
+  }
+  return result;
+}
+
+// Records the notification as sent first, so two checks at once can't both
+// send it. If sending fails, the record is removed so the next check tries
+// again.
+async function sendOnce(
+  kind: "reveal" | "reminder",
+  revealAt: number,
+  send: () => Promise<number>,
+): Promise<number | "already sent"> {
+  const admin = createAdminClient();
+  const record = { kind, reveal_at: new Date(revealAt).toISOString() };
+  const { error } = await admin.from("sent_notifications").insert(record);
+  if (error) {
+    if (error.code === "23505") return "already sent";
+    throw new Error(`Couldn't record the ${kind} notification: ${error.message}`);
+  }
+  try {
+    return await send();
+  } catch (problem) {
+    await admin.from("sent_notifications").delete().match(record);
+    throw problem;
+  }
+}
+
+// Everyone with notifications on somewhere who hasn't picked a song for
+// this reveal.
+async function peopleWithoutAPick(revealAt: number, onlyFor?: string[]): Promise<string[]> {
+  const admin = createAdminClient();
+  const { data: devices, error } = await admin.from("push_subscriptions").select("user_id");
+  if (error) throw new Error(`Couldn't load devices: ${error.message}`);
+  const people = [...new Set(devices.map((device) => device.user_id))].filter(
+    (id) => !onlyFor || onlyFor.includes(id),
+  );
+  if (people.length === 0) return [];
+
+  const { data: picks, error: picksError } = await admin
+    .from("picks")
+    .select("user_id")
+    .eq("reveal_at", new Date(revealAt).toISOString())
+    .in("user_id", people);
+  if (picksError) throw new Error(`Couldn't load picks: ${picksError.message}`);
+  const picked = new Set(picks.map((pick) => pick.user_id));
+  return people.filter((id) => !picked.has(id));
+}

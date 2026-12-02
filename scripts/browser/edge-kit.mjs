@@ -68,7 +68,7 @@ export function loadRadiaEnv(projectDir) {
 
 // The first-run setup (Home Screen and notifications) would cover Home in
 // every walk-through, so the kit presses its "Not now" for them, the same
-// way the app does (sessionStorage; see src/lib/first-run.ts). The setup's
+// way the app does (sessionStorage; see src/features/first-run/memory.ts). The setup's
 // own walk-throughs pass { firstRun: true } to see it.
 const SETUP_SNOOZE = `try {
   if (location.origin === ${JSON.stringify(new URL(BASE).origin)}) sessionStorage.setItem("radia:setup:snoozed", String(Date.now()));

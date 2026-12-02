@@ -16,7 +16,7 @@ import { createClient } from "@supabase/supabase-js";
 import { liveSettings, scriptSettings } from "./env-files.mjs";
 
 const projectDir = fileURLToPath(new URL("..", import.meta.url));
-const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/lib/weekly-time.ts`).href);
+const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/features/reveal/weekly-time.ts`).href);
 const { REVEAL_SCHEDULE } = await import(pathToFileURL(`${projectDir}src/config.ts`).href);
 
 // The test database's settings (.env.development.local only), or the live
