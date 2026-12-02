@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CodeLanding } from "@/components/code-landing";
+import { CodeLanding } from "@/features/codes/landing";
 
 export const metadata: Metadata = { title: "Add a friend" };
 

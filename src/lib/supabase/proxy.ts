@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { cleanCode, codePath, isCode, isInvitePath } from "@/lib/codes";
+import { cleanCode, codePath, isCode, isInvitePath } from "@/features/codes/codes";
 import type { Database } from "@/lib/database.types";
 import { RESUMABLE_PATH, RESUME_COOKIE } from "@/features/navigation/resume";
 

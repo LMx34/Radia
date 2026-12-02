@@ -4,14 +4,14 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { leaveGroup, newGroupCode, removeGroupMember } from "@/features/people/actions";
 import { Avatar } from "@/components/avatar";
-import { CodeCard } from "@/components/code-card";
-import { CodeSheetButton } from "@/components/code-sheet";
+import { CodeCard } from "@/features/codes/card";
+import { CodeSheetButton } from "@/features/codes/sheet";
 import { GroupDot } from "@/features/people/group-tag";
 import { ConfirmButton } from "@/features/people/forms";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { codePath, formatCode } from "@/lib/codes";
+import { codePath, formatCode } from "@/features/codes/codes";
 import { isUuid } from "@/lib/ids";
-import { getSiteOrigin } from "@/lib/site";
+import { getSiteOrigin } from "@/features/codes/site";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Group" };

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { QrCode } from "@/components/qr-code";
-import { ShareLinkButton } from "@/components/share-link";
-import { formatCode } from "@/lib/codes";
+import { QrCode } from "@/features/codes/qr-code";
+import { ShareLinkButton } from "@/features/codes/share-link";
+import { formatCode } from "@/features/codes/codes";
 
 // A code with its QR code and a "Share link" button: your personal code on
 // People, or a group's invite code on its page. Both open in a slide-up

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AppLoginNote } from "@/components/app-login-note";
 import { Card } from "@/components/card";
 import { LoginForm } from "@/features/auth/login-form";
-import { isInvitePath } from "@/lib/codes";
+import { isInvitePath } from "@/features/codes/codes";
 
 export const metadata: Metadata = { title: "Log in" };
 

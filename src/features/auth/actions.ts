@@ -5,7 +5,7 @@ import {
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "@/features/auth/rules";
-import { cleanCode, isCode, isInvitePath } from "@/lib/codes";
+import { cleanCode, isCode, isInvitePath } from "@/features/codes/codes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 

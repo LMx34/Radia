@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { cleanCode, isCode } from "@/lib/codes";
+import { cleanCode, isCode } from "@/features/codes/codes";
 import { isRelation, type Relation } from "@/features/people/friend-requests";
 import { MAX_GROUP_NAME_LENGTH } from "@/features/people/groups";
 import { isUuid } from "@/lib/ids";

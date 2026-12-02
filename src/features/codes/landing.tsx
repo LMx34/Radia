@@ -6,7 +6,7 @@ import { Card } from "@/components/card";
 import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
 import { AcceptCodeForm } from "@/features/people/forms";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { cleanCode, isCode } from "@/lib/codes";
+import { cleanCode, isCode } from "@/features/codes/codes";
 import { createClient } from "@/lib/supabase/server";
 
 // The page an invite link or QR code opens: /add/CODE (a person) or
