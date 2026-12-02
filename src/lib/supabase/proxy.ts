@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { cleanCode, codePath, isCode, isInvitePath } from "@/lib/codes";
 import type { Database } from "@/lib/database.types";
-import { RESUMABLE_PATH, RESUME_COOKIE } from "@/lib/resume";
+import { RESUMABLE_PATH, RESUME_COOKIE } from "@/features/navigation/resume";
 
 // Pages that logged-out visitors may see. Everything else needs a login.
 const PUBLIC_PATHS = ["/login", "/signup"];
@@ -89,7 +89,7 @@ export async function updateSession(request: NextRequest) {
 }
 
 // The Home Screen app notes the page you're on in a cookie that lasts 30
-// minutes (see src/lib/resume.ts). If the app opens on Home while it's
+// minutes (see src/features/navigation/resume.ts). If the app opens on Home while it's
 // there (iOS can close it in the background, then start it afresh on
 // Home), go straight back to that page. Only for Home opening as a whole
 // page: moving to Home within Radia doesn't count (and clears the cookie).

@@ -1,13 +1,13 @@
 ---
 paths:
-  - "src/lib/resume.ts"
-  - "src/components/resume-tracker.tsx"
+  - "src/features/navigation/resume.ts"
+  - "src/features/navigation/resume-tracker.tsx"
   - "src/lib/supabase/proxy.ts"
   - "src/proxy.ts"
   - "src/lib/keyboard.ts"
   - "src/components/confirm-sheet.tsx"
   - "src/components/bottom-sheet.tsx"
-  - "src/components/bottom-nav.tsx"
+  - "src/features/navigation/bottom-nav.tsx"
   - "src/app/globals.css"
   - "scripts/browser/resume-flow.mjs"
 ---
@@ -24,7 +24,7 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
 - **What Radia notes:**
   - the page, in the `radia-resume` cookie, which lasts 30 minutes from when you leave;
   - the post at the top of the screen, in localStorage (`radia:resume`).
-  - The code is in `src/lib/resume.ts` and `src/components/resume-tracker.tsx`.
+  - The code is in `src/features/navigation/resume.ts` and `src/features/navigation/resume-tracker.tsx`.
 - **Coming back.** If the app opens on Home while the cookie is there, the server sends it straight back to that page (`src/lib/supabase/proxy.ts`), and the page scrolls back to the same post.
 - **Clearing it.** Moving to Home within Radia clears the note.
 - **No replays.** The note is only the page, so the reveal never replays.

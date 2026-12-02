@@ -3,11 +3,11 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { isRunningAsApp } from "@/lib/first-run";
-import { PLACE_KEY, RESUMABLE_PATH, RESUME_COOKIE, RESUME_WITHIN_S, type Place } from "@/lib/resume";
+import { PLACE_KEY, RESUMABLE_PATH, RESUME_COOKIE, RESUME_WITHIN_S, type Place } from "@/features/navigation/resume";
 
 // In the Home Screen app: notes where you are as you move around, scroll
 // and leave, and when Radia has just opened on the page you were last on,
-// scrolls back to where you were (see src/lib/resume.ts). It sits in the
+// scrolls back to where you were (see src/features/navigation/resume.ts). It sits in the
 // logged-in layout, which stays put as you move between pages, so it first
 // runs when Radia opens.
 export function ResumeTracker() {

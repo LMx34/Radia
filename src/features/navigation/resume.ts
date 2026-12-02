@@ -10,7 +10,7 @@
 //     shows;
 //   - the post in view and how far down you'd scrolled, in localStorage, so
 //     the page scrolls back to where you were.
-// ResumeTracker (src/components/resume-tracker.tsx) keeps both up to date.
+// ResumeTracker (src/features/navigation/resume-tracker.tsx) keeps both up to date.
 // It's only in the Home Screen app: a browser tab keeps its own place. The
 // reveal never replays when you're put back, because the note is just the
 // page (never "?reveal=1").

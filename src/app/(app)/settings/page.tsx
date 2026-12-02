@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { logOut } from "@/features/auth/actions";
-import { BackLink } from "@/components/back-link";
+import { BackLink } from "@/features/navigation/back-link";
 import { Card } from "@/components/card";
 import { NameForm } from "@/components/name-form";
 import { NotificationSettings } from "@/components/notification-settings";

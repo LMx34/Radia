@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { BackLink } from "@/components/back-link";
+import { BackLink } from "@/features/navigation/back-link";
 import { PostCard } from "@/components/post-card";
 import { CommentsSection, PostComments } from "@/components/post-comments";
 import { getCurrentUser } from "@/features/auth/current-user";

@@ -9,7 +9,7 @@ paths:
   - "src/components/burst.tsx"
   - "src/components/preview-button.tsx"
   - "src/components/avatar.tsx"
-  - "src/components/back-link.tsx"
+  - "src/features/navigation/back-link.tsx"
 ---
 
 # Feed, posts and profiles

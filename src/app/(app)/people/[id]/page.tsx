@@ -6,7 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { removeFriend } from "@/app/(app)/people/actions";
 import { logOut } from "@/features/auth/actions";
 import { Avatar } from "@/components/avatar";
-import { BackLink } from "@/components/back-link";
+import { BackLink } from "@/features/navigation/back-link";
 import { Card } from "@/components/card";
 import { FriendButtons } from "@/components/friend-buttons";
 import { GroupTags } from "@/components/group-tag";
