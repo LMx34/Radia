@@ -89,4 +89,4 @@ From now on the tests and the check machinery can't change. The hook blocks it, 
 - `git push -u origin <branch>`.
 - `gh pr create` with a body built from `.claude/skills/feature/pr-body.md`. The test review's `<!-- tdd-lock … -->` block must be copied exactly: CI's `tdd-lock` check compares it with the locked files.
 - Run `state done`.
-- Give the user the pull request link. **Never merge**: Lewis merges.
+- Give the user the pull request link. Merge only if the user asks, once GitHub's checks are green (Claude Code asks before `gh pr merge`). A pull request with a migration is merged by a co-owner (see CLAUDE.md, "Merging").

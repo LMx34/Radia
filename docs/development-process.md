@@ -29,7 +29,8 @@ For complex tasks, Claude **suggests** the test-first flow and **asks** whether 
 ## Rules that always apply
 
 - **Never work on `main`.** Every change is on its own branch and arrives through a pull request. GitHub blocks pushing to `main`.
-- **Only Lewis merges.** Merging deploys the live site. Claude never merges, and never deploys to Vercel.
+- **Tests before merging.** `npm run gate` (and `npm run test:db` if the database changed) must pass before a pull request is opened, and GitHub's checks must be green before it's merged.
+- **You merge your own pull request** once the checks are green. Merging deploys the live site. Claude may merge, but asks you first every time, and never deploys to Vercel directly. A pull request with a database migration is merged by a co-owner (Lewis, Ben or Sidd).
 - **No rewriting shared history.** Claude asks before a force push, a rebase or amending a commit, on any branch. During a locked `/feature` or `/refactor` run, the hook refuses them outright.
 - **The test database only.** Everyone works against the test Supabase project (`.env.development.local`). Live keys, `--live` commands and the live database are for the co-owners, and Claude asks before any of them.
 - **Never commit secrets** (`.env` files, keys). The repository is public.
@@ -48,7 +49,7 @@ flowchart LR
   D --> E[code-reviewer agent]
   E --> F[Push + pull request]
   F --> G[CI checks +<br/>Vercel preview]
-  G --> H[Lewis tries the preview<br/>and merges]
+  G --> H[Checks green:<br/>you merge]
   H --> I[Live site]
 ```
 
@@ -56,11 +57,11 @@ flowchart LR
 2. **Make the change**, committing after each working step with a clear message.
 3. **Run the gate:** `npm run gate`, or `npm run gate -- --db` if the database changed. It runs every check CI runs (see [Checks](#the-checks)).
 4. **Run the `code-reviewer` agent** on the branch. Give it only what was asked, in the requester's words, plus the branch name and `main`. It judges the work independently: it plans its own tests from the task, reads the change, runs the gate and returns a verdict. Fix what it finds and run it again, or say in the pull request why a finding was left.
-5. **Push and open a pull request.** Explain in plain language what changed and how Lewis can try it. Mention the reviewer's verdict. Pushing creates a **Vercel preview**, a private copy of the site on the test database.
+5. **Push and open a pull request.** Explain in plain language what changed and how to try it. Mention the reviewer's verdict. Pushing creates a **Vercel preview**, a private copy of the site on the test database.
 6. **CI runs** on the pull request (see [CI](#ci-on-github)). Its checks must be green.
-7. **Lewis tries the preview and merges.** That deploys the live site. Afterwards Lewis's Claude Code confirms the live data is unchanged (counts only) and updates "Current status" in `CLAUDE.md`.
+7. **Merge.** Once the checks are green, you merge your own pull request. That deploys the live site. Afterwards, update "Current status" in `CLAUDE.md` (on a new branch, like any other change).
 
-If `main` moves on while you're working, update your branch from `main` and sort out any conflicts before asking for a merge.
+If `main` moves on while you're working, update your branch from `main`, sort out any conflicts and run the gate again before merging.
 
 ### Database changes
 
@@ -68,7 +69,7 @@ These need extra care, because the live database holds real people's accounts an
 - **One person at a time,** agreed in the group chat first.
 - Pull `main`, write the migration in `supabase/migrations/`, and apply it to the **test** project only.
 - Regenerate `src/lib/database.types.ts`, then run `npm run test:db`. It checks the privacy rules with temporary accounts: a stranger, a friend and a group-mate for every rule.
-- Lewis's Claude Code applies the migration to the live database just before merging.
+- A co-owner (Lewis, Ben or Sidd) applies the migration to the live database just before merging, and merges the pull request.
 - If code on `main` would break with the new database, release in steps:
   1. code that works with both the old and the new database;
   2. then the migration;
@@ -97,7 +98,7 @@ flowchart TD
   IM --> CR{code-reviewer agent<br/>APPROVE?}
   CR -- "REJECT (max 3)" --> IM
   CR -- APPROVE --> PR[Pull request with the spec<br/>and both verdicts]
-  PR --> LM[Lewis merges]
+  PR --> LM[Checks green:<br/>you merge]
 ```
 
 ### The steps
@@ -123,7 +124,7 @@ flowchart TD
 6. **Lock.** The approved tests are committed on their own, as `test(lock): <slug>`. From then on, on that branch, **nobody may change those tests, or the files that run the checks.**
 7. **Code.** Claude writes the code until the locked tests and the full gate pass. If a locked test looks wrong, Claude stops and asks you. It never works around it.
 8. **Code review.** The `code-reviewer` agent gets the spec as its task and judges the result. APPROVE or REJECT, again with a maximum of three rejections.
-9. **Pull request.** It includes the spec, both reviews and the gate's result. Lewis merges as usual.
+9. **Pull request.** It includes the spec, both reviews and the gate's result. You merge it as usual once the checks are green.
 
 **`/refactor` is the same, except:**
 - The spec describes the behaviour that must **not** change.
@@ -198,11 +199,11 @@ Every pull request runs `.github/workflows/ci.yml` and `.github/workflows/tdd-lo
 | `audit` | dependency security problems | no (for information) |
 | `Vercel` | the preview deploy | (already reported by Vercel) |
 
-\* These block merging once Lewis turns them on as required checks in GitHub's settings ("Protect main" ruleset). Until then they're shown but don't block.
+\* These block merging once a repository admin turns them on as required checks in GitHub's settings ("Protect main" ruleset). Until then they're shown but don't block.
 
 **Not in CI:** `test:db` and `test:notifications`. They need the test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database or notifications.
 
-**Dependabot** opens weekly pull requests to update dependencies (minor and patch updates grouped; no major upgrades of Next.js or React). They go through the same checks and Lewis merges them like any other.
+**Dependabot** opens weekly pull requests to update dependencies (minor and patch updates grouped; no major upgrades of Next.js or React). They go through the same checks, and a co-owner merges them once they're green.
 
 ---
 
