@@ -3,11 +3,11 @@
 import { useActionState, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { savePick, type PickFormState } from "@/app/(app)/pick/actions";
+import { savePick, type PickFormState } from "@/features/pick/actions";
 import { FormError, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
-import { MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/lib/pick-rules";
-import type { SpotifyTrack } from "@/lib/spotify";
+import { MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/features/pick/rules";
+import type { SpotifyTrack } from "@/features/pick/spotify";
 
 export type CurrentPick = { track: SpotifyTrack; caption: string };
 

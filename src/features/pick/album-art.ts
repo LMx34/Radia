@@ -1,5 +1,5 @@
 import "server-only";
-import { mainColour } from "@/lib/album-colour";
+import { mainColour } from "@/features/pick/album-colour";
 
 // The main colour of an album cover (for the Feed's tints), as #rrggbb: it
 // downloads the cover from Spotify's image server, shrinks it to 32×32 and

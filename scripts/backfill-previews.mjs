@@ -1,7 +1,7 @@
 // Finds 30-second previews for picks saved before previews existed (or when
 // iTunes didn't answer). For each pick without one, it gets the song's
 // length from Spotify, looks the song up on iTunes (matching the title,
-// artist and length; see src/lib/song-previews.ts) and saves the preview's
+// artist and length; see src/features/pick/song-previews.ts) and saves the preview's
 // address. It never deletes anything, and leaves picks that already have a
 // preview alone. iTunes allows about 20 searches a minute, so it waits a few
 // seconds between songs.
@@ -11,7 +11,7 @@
 // Add --dry-run to only report what it would do.
 
 import { createClient } from "@supabase/supabase-js";
-import { findPreviewUrl } from "../src/lib/song-previews.ts";
+import { findPreviewUrl } from "../src/features/pick/song-previews.ts";
 import { liveSettings, scriptSettings } from "./env-files.mjs";
 
 const LIVE = process.argv.includes("--live");

@@ -13,7 +13,7 @@ import { sleep, spotifyPick, withEdge } from "./edge-kit.mjs";
 const [projectDir, outDir] = process.argv.slice(2);
 const { weeklyTimesAround } = await import(pathToFileURL(join(projectDir, "src/features/reveal/weekly-time.ts")).href);
 const { REVEAL_SCHEDULE } = await import(pathToFileURL(join(projectDir, "src/config.ts")).href);
-const { mainColour, postTint } = await import(pathToFileURL(join(projectDir, "src/lib/album-colour.ts")).href);
+const { mainColour, postTint } = await import(pathToFileURL(join(projectDir, "src/features/pick/album-colour.ts")).href);
 const sharp = createRequire(join(projectDir, "package.json"))("sharp");
 
 let failures = 0;
@@ -22,7 +22,7 @@ function check(label, passed, detail = "") {
   console.log(`${passed ? "PASS" : "FAIL"}  ${label}${detail ? ` (${detail})` : ""}`);
 }
 
-// The same steps as the server (src/lib/album-art.ts).
+// The same steps as the server (src/features/pick/album-art.ts).
 async function albumColour(url) {
   const response = await fetch(url);
   const { data, info } = await sharp(Buffer.from(await response.arrayBuffer()))

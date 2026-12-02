@@ -1,7 +1,7 @@
 // Works out the album colour (for the Feed's tints) of picks saved before
 // colours existed, or when the cover couldn't be fetched. For each pick
 // without one, it downloads the album cover from Spotify's image server,
-// finds its main colour (see src/lib/album-colour.ts) and saves it. It never
+// finds its main colour (see src/features/pick/album-colour.ts) and saves it. It never
 // deletes anything, and leaves picks that already have a colour alone.
 //
 // Run it with: npm run colours:backfill               (the TEST database)
@@ -10,7 +10,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { mainColour } from "../src/lib/album-colour.ts";
+import { mainColour } from "../src/features/pick/album-colour.ts";
 import { liveSettings, scriptSettings } from "./env-files.mjs";
 
 const LIVE = process.argv.includes("--live");
@@ -32,7 +32,7 @@ const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-// The same steps as the app's server (src/lib/album-art.ts).
+// The same steps as the app's server (src/features/pick/album-art.ts).
 async function albumColour(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!response.ok) return null;

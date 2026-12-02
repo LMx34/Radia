@@ -1,12 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { findAlbumColour } from "@/lib/album-art";
+import { findAlbumColour } from "@/features/pick/album-art";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { MAX_CAPTION_LENGTH } from "@/lib/pick-rules";
+import { MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { getRevealTimes } from "@/features/reveal/times";
-import { findPreviewUrl } from "@/lib/song-previews";
-import { getTrack } from "@/lib/spotify";
+import { findPreviewUrl } from "@/features/pick/song-previews";
+import { getTrack } from "@/features/pick/spotify";
 import { createClient } from "@/lib/supabase/server";
 
 export type PickFormState = { error?: string };

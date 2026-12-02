@@ -20,7 +20,7 @@ import { BottomSheet } from "@/components/bottom-sheet";
 import { ConfirmSheet } from "@/components/confirm-sheet";
 import type { Liker as Person } from "@/components/post-likes";
 import { REVEAL_SCHEDULE } from "@/config";
-import { MAX_COMMENT_LENGTH } from "@/lib/pick-rules";
+import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
 import { describeAgo } from "@/features/reveal/weekly-time";
 
 // Comments on a post. On the Feed they open in a sheet that slides up over

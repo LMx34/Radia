@@ -1,11 +1,11 @@
-// Checks the album-colour tints (src/lib/album-colour.ts) without the
+// Checks the album-colour tints (src/features/pick/album-colour.ts) without the
 // internet: finding a cover's main colour from its pixels, and turning it
 // into a post's tint that always keeps the text easy to read.
 //
 // Run it with: npm run test:colours
 
 import sharp from "sharp";
-import { contrast, fromHex, luminance, mainColour, postTint, toHex, toHsl } from "../src/lib/album-colour.ts";
+import { contrast, fromHex, luminance, mainColour, postTint, toHex, toHsl } from "../src/features/pick/album-colour.ts";
 
 let failures = 0;
 function check(label, passed, detail = "") {

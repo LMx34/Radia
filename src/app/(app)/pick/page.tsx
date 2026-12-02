@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { SongPicker, type CurrentPick } from "@/components/song-picker";
+import { SongPicker, type CurrentPick } from "@/features/pick/picker";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";

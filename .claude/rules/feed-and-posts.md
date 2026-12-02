@@ -7,7 +7,7 @@ paths:
   - "src/components/bottom-sheet.tsx"
   - "src/features/reveal/sequence.tsx"
   - "src/features/reveal/burst.tsx"
-  - "src/components/preview-button.tsx"
+  - "src/features/pick/preview-button.tsx"
   - "src/components/avatar.tsx"
   - "src/features/navigation/back-link.tsx"
 ---
