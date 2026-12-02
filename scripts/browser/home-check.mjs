@@ -15,7 +15,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   const read = () => kit.evaluate(`document.querySelector('a[href="/pick"][aria-label]')?.innerText.replace(/\\s+/g, " ") ?? ""`);
   // The stereo's moving parts (Stage 4): the needle and the left knob.
   const needle = () =>
-    kit.evaluate(`parseFloat((document.querySelector('svg line[stroke="#ff3347"]')?.style.transform ?? "").replace("translateX(", ""))`);
+    kit.evaluate(`parseFloat(([...document.querySelectorAll('svg line[stroke="#ff3347"]')].find((line) => !line.closest("[data-pull-refresh]"))?.style.transform ?? "").replace("translateX(", ""))`);
   const knob = () =>
     kit.evaluate(`(document.querySelectorAll('svg line[stroke="#2a1450"]')[0]?.style.transform ?? "")`);
   const first = await read();

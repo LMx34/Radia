@@ -42,7 +42,7 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   }
   // The moving layer's parts.
   const needleShift = () =>
-    kit.evaluate(`parseFloat((document.querySelector('svg line[stroke="#ff3347"]')?.style.transform ?? "").replace("translateX(", "")) || 0`);
+    kit.evaluate(`parseFloat(([...document.querySelectorAll('svg line[stroke="#ff3347"]')].find((line) => !line.closest("[data-pull-refresh]"))?.style.transform ?? "").replace("translateX(", "")) || 0`);
   const leftKnobTurn = () =>
     kit.evaluate(`parseFloat((document.querySelectorAll('svg line[stroke="#2a1450"]')[0]?.style.transform ?? "").replace("rotate(", "")) || 0`);
   const onAirShown = () => kit.evaluate(`[...document.querySelectorAll("svg text")].some((t) => t.textContent === "ON AIR")`);
