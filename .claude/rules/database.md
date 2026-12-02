@@ -6,7 +6,7 @@ paths:
   - "scripts/test-database-rules.mjs"
   - "src/app/**/actions.ts"
   - "src/app/api/**"
-  - "src/components/photo-form.tsx"
+  - "src/features/settings/photo-form.tsx"
 ---
 
 # Database

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { updateDisplayName, type NameFormState } from "@/app/(app)/settings/actions";
+import { updateDisplayName, type NameFormState } from "@/features/settings/actions";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/features/auth/rules";
 

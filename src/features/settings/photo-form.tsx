@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useState, type ChangeEvent } from "react";
-import { removePhoto, uploadPhoto, type PhotoFormState } from "@/app/(app)/settings/actions";
+import { removePhoto, uploadPhoto, type PhotoFormState } from "@/features/settings/actions";
 import { Avatar } from "@/components/avatar";
 
 // Photos are cropped to a centred square this many pixels across.
