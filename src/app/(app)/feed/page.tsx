@@ -11,7 +11,7 @@ import { RevealSequence } from "@/features/reveal/sequence";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { getSharedGroupsByPerson } from "@/lib/shared-groups";
-import { getStreaks } from "@/lib/streaks";
+import { getStreaks } from "@/features/streaks/streaks";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Feed" };

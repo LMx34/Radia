@@ -12,13 +12,13 @@ import { FriendButtons } from "@/components/friend-buttons";
 import { GroupTags } from "@/components/group-tag";
 import { ConfirmButton } from "@/components/people-forms";
 import { PullToRefresh } from "@/components/pull-to-refresh";
-import { StreakFlame } from "@/components/streak-flame";
+import { StreakFlame } from "@/features/streaks/flame";
 import { getCurrentUser } from "@/features/auth/current-user";
 import type { Relation } from "@/lib/friend-requests";
 import type { GroupSummary } from "@/lib/groups";
 import { isUuid } from "@/lib/ids";
 import { describeMonthOf, getRevealTimes } from "@/features/reveal/times";
-import { getStreaks } from "@/lib/streaks";
+import { getStreaks } from "@/features/streaks/streaks";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Profile" };
