@@ -64,6 +64,7 @@ export function parseHashBlock(text) {
 // Everything wrong, given what Git says. All paths are repo-relative.
 export function lockProblems({
   locks,
+  deletedLockedFiles = [],
   changedLockedFiles,
   changedMachinery,
   changedScripts,
@@ -75,6 +76,9 @@ export function lockProblems({
     for (const file of lock.files.filter((f) => !f.startsWith(TEST_ROOT))) {
       problems.push(`Lock commit ${lock.sha.slice(0, 7)} changes ${file}, but a lock commit may only contain tests (${TEST_ROOT}).`);
     }
+  }
+  for (const { file, sha } of deletedLockedFiles) {
+    problems.push(`Lock commit ${sha.slice(0, 7)} deletes ${file}, a locked test. Locked tests can't be removed by a re-lock.`);
   }
   for (const file of changedLockedFiles) {
     problems.push(`${file} is a locked test, but it has changed since it was locked.`);
@@ -137,6 +141,8 @@ function main() {
   const firstLock = locks[locks.length - 1].sha;
   const versions = lockedVersions(locks);
 
+  // A re-lock that deletes a locked test pins it to "missing", so report it.
+  const deletedLockedFiles = [...versions].filter(([file, sha]) => blobAt(sha, file) === null).map(([file, sha]) => ({ file, sha }));
   const changedLockedFiles = [...versions].filter(([file, sha]) => blobNow(file) !== blobAt(sha, file)).map(([file]) => file);
 
   // Machinery that differs now from both the first lock and main.
@@ -164,7 +170,7 @@ function main() {
   }
   const lockedBlobs = new Map([...versions].map(([file, sha]) => [file, blobAt(sha, file)]));
 
-  const problems = lockProblems({ locks, changedLockedFiles, changedMachinery, changedScripts, approvedHashes, lockedBlobs });
+  const problems = lockProblems({ locks, deletedLockedFiles, changedLockedFiles, changedMachinery, changedScripts, approvedHashes, lockedBlobs });
   const summary = `${versions.size} test file(s) locked in ${locks.length} lock commit(s), newest ${locks[0].sha.slice(0, 7)} "${locks[0].subject}"`;
   if (problems.length) {
     console.log(`Lock check: FAILED (${summary})`);

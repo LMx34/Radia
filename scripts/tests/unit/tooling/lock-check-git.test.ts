@@ -80,6 +80,15 @@ describe("lock-check against real Git histories", () => {
     expect(result.code).toBe(1);
   });
 
+  it("refuses a re-lock that deletes an earlier locked test", () => {
+    commit("test(lock): demo", { "scripts/tests/a.test.ts": "a1\n", "scripts/tests/b.test.ts": "b1\n" });
+    git("rm", "-q", "scripts/tests/b.test.ts");
+    git("commit", "-q", "-m", "test(lock): re-lock without b");
+    const result = lockCheck();
+    expect(result.output).toMatch(/deletes scripts\/tests\/b\.test\.ts, a locked test/);
+    expect(result.code).toBe(1);
+  });
+
   it("needs approved hashes for every locked file, at its newest locked version", () => {
     commit("test(lock): demo", { "scripts/tests/a.test.ts": "a1\n", "scripts/tests/b.test.ts": "b1\n" });
     commit("test(lock): re-lock a", { "scripts/tests/a.test.ts": "a2\n" });
