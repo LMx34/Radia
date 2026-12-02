@@ -318,6 +318,11 @@ isOneToOne: false
 "decline_friend_request":
 { Args: { "p_person_id": string }; Returns: string
                            },
+"friend_lock_ins":
+{ Args: { "reveal": string }; Returns: {
+              "locked_in": boolean,"user_id": string
+            }[]
+                           },
 "group_lock_ins":
 { Args: { "only_group"?: string,"reveal": string }; Returns: {
               "group_id": string,"locked_in": boolean,"user_id": string

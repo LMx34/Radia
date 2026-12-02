@@ -19,9 +19,10 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
   - There's one pick per user per `reveal_at`.
   - `preview_url` is an iTunes preview address, or empty.
   - Nobody may read another user's pick before its `reveal_at`, or ever read the pick of someone they aren't connected to.
-  - **The one exception, "locked in":** `group_lock_ins(reveal, only_group)` tells members of a group whether each other has a pick for an upcoming reveal.
-    - It's `security definer`, and returns only `group_id`, `user_id` and `locked_in` (yes or no), never song details.
-    - It returns nothing for groups the caller isn't in, or for a reveal that has passed.
+  - **The one exception, "locked in":** two functions say whether someone has a pick for an upcoming reveal.
+    - `group_lock_ins(reveal, only_group)` covers the members of the caller's groups. It returns only `group_id`, `user_id` and `locked_in`, and nothing for groups the caller isn't in.
+    - `friend_lock_ins(reveal)` covers the caller's own friends. It returns only `user_id` and `locked_in`, and nothing about anyone else.
+    - Both are `security definer`, never return song details, and return nothing for a reveal that has passed.
     - The picks table's own rules stay as they are. Don't loosen them for this.
   - **Streaks** (`pick_streaks(people, latest, step)`) run with the caller's own rights (`security invoker`), so they count only picks the caller can see, and never a pick for a reveal still to come.
 - **`comments`.** You see comments from people you're connected to, on picks you can see.

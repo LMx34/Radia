@@ -866,6 +866,7 @@ async function run() {
   await notifications();
   await streaks();
   await lockIns();
+  await friendLockIns();
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -1536,6 +1537,124 @@ async function lockIns() {
     );
     const { rows: theirs } = await lockInsFor(picker.client, { group: groupId });
     check("...and they get nothing for that group any more", theirs.length === 0, JSON.stringify(theirs));
+  }
+}
+
+// Who's locked in, among friends: you can see whether each of your friends
+// has picked for the upcoming reveal (yes or no only, through
+// friend_lock_ins), but never which song, and nothing about anyone else.
+async function friendLockIns() {
+  console.log("\nWho's locked in, among friends");
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const upcoming = new Date(next);
+  const viewer = await createTestPerson("FriendLockViewer");
+  const pal = await createTestPerson("FriendLockPal"); // a friend who has picked
+  const quiet = await createTestPerson("FriendLockQuiet"); // a friend who hasn't
+  const lastWeek = await createTestPerson("FriendLockLastWeek"); // a friend who only picked last week
+  const mate = await createTestPerson("FriendLockMate"); // in a group with the viewer, not a friend, has picked
+  const palsFriend = await createTestPerson("FriendLockPalsFriend"); // the pal's friend, not the viewer's, has picked
+
+  for (const person of [pal, quiet, lastWeek]) await addFriend(viewer, person.code);
+  await addFriend(pal, palsFriend.code);
+  const { data: groupId } = await viewer.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Friend lock-ins` });
+  await joinGroup(mate, (await groupRow(groupId)).invite_code);
+
+  const { data: pick, error: pickError } = await pal.client
+    .from("picks")
+    .insert(testPick(upcoming, { track_name: "Secret song" }))
+    .select("id")
+    .single();
+  if (pickError) throw new Error(`Couldn't add the pal's pick: ${pickError.message}`);
+  for (const person of [mate, palsFriend]) {
+    const { error } = await person.client.from("picks").insert(testPick(upcoming));
+    if (error) throw new Error(`Couldn't add a pick: ${error.message}`);
+  }
+  const { error: lastWeekError } = await admin
+    .from("picks")
+    .insert({ ...testPick(new Date(latest)), user_id: lastWeek.id });
+  if (lastWeekError) throw new Error(`Couldn't add last week's pick: ${lastWeekError.message}`);
+
+  // The owner, if the owner switch is on, is everyone's friend: leave them out.
+  const lockInsFor = async (client, reveal = upcoming) => {
+    const { data, error } = await client.rpc("friend_lock_ins", { reveal: reveal.toISOString() });
+    return { rows: (data ?? []).filter((row) => row.user_id !== ownerId), error };
+  };
+  const statusOf = (rows, person) => rows.find((row) => row.user_id === person.id)?.locked_in;
+
+  {
+    const { rows, error } = await lockInsFor(viewer.client);
+    check("You get a yes or no for each of your friends", !error && rows.length === 3, error?.message ?? JSON.stringify(rows.length));
+    check(
+      "...yes for a friend who's picked, no for one who hasn't",
+      statusOf(rows, pal) === true && statusOf(rows, quiet) === false,
+      JSON.stringify(rows),
+    );
+    check("...and a pick for last week's reveal doesn't count", statusOf(rows, lastWeek) === false);
+    check(
+      "...with no song details at all (only the person and yes or no)",
+      rows.every((row) => Object.keys(row).sort().join() === "locked_in,user_id") && !JSON.stringify(rows).includes("Secret song"),
+      JSON.stringify(rows[0]),
+    );
+    check("A group-mate who isn't your friend isn't in it", statusOf(rows, mate) === undefined);
+    check("Nor is a friend of a friend", statusOf(rows, palsFriend) === undefined);
+  }
+  {
+    // A friend request waiting, either way, isn't a friendship yet. (The
+    // group-mate asks the viewer; the viewer asks the pal's friend. Both
+    // have picked. Reusing them keeps test:db under the test project's
+    // limit on log-ins.)
+    await mate.client.rpc("send_friend_request", { p_person_id: viewer.id });
+    await viewer.client.rpc("send_friend_request", { p_person_id: palsFriend.id });
+    const { rows } = await lockInsFor(viewer.client);
+    check(
+      "Someone with a friend request waiting (either way) isn't in it",
+      statusOf(rows, mate) === undefined && statusOf(rows, palsFriend) === undefined,
+      JSON.stringify(rows.length),
+    );
+    const { rows: theirs } = await lockInsFor(mate.client);
+    check("...and you're not in theirs", statusOf(theirs, viewer) === undefined);
+  }
+  {
+    await joinGroup(pal, (await groupRow(groupId)).invite_code);
+    const { rows } = await lockInsFor(viewer.client);
+    check(
+      "A friend who's also a group-mate is listed once",
+      rows.filter((row) => row.user_id === pal.id).length === 1 && rows.length === 3,
+      JSON.stringify(rows.length),
+    );
+  }
+  {
+    const { error } = await viewer.client.rpc("friend_lock_ins", { reveal: upcoming.toISOString() }).select("track_name");
+    check("Asking it for song details is refused (there are none to give)", Boolean(error), "it answered");
+    const { data, error: picksError } = await viewer.client.from("picks").select("id, track_name").eq("id", pick.id);
+    check("The picks table still hides a friend's song before the reveal", !picksError && (data ?? []).length === 0, JSON.stringify(data));
+  }
+  {
+    // The pal's friend sees only their own friend (the pal), nobody else.
+    const { rows } = await lockInsFor(palsFriend.client);
+    check(
+      "Someone else only ever gets their own friends",
+      rows.length === 1 && statusOf(rows, pal) === true,
+      JSON.stringify(rows.map((row) => row.user_id === pal.id)),
+    );
+    const { error } = await loggedOut.rpc("friend_lock_ins", { reveal: upcoming.toISOString() });
+    check("Logged-out visitors can't ask at all", Boolean(error), "it answered");
+    const { rows: past } = await lockInsFor(viewer.client, new Date(latest));
+    check("Asking about a reveal that has already happened gives nothing", past.length === 0, JSON.stringify(past));
+  }
+  {
+    await pal.client.from("picks").update({ track_name: "Another song" }).eq("id", pick.id);
+    check("Changing your song keeps you locked in", statusOf((await lockInsFor(viewer.client)).rows, pal) === true);
+    await pal.client.from("picks").delete().eq("id", pick.id);
+    check("Removing your pick takes you out", statusOf((await lockInsFor(viewer.client)).rows, pal) === false);
+  }
+  {
+    await quiet.client.from("picks").insert(testPick(upcoming));
+    await viewer.client.rpc("remove_friend", { p_friend_id: quiet.id });
+    const { rows } = await lockInsFor(viewer.client);
+    check("Once unfriended, they're gone from it", statusOf(rows, quiet) === undefined && rows.length === 2, JSON.stringify(rows.length));
+    const { rows: theirs } = await lockInsFor(quiet.client);
+    check("...both ways", statusOf(theirs, viewer) === undefined);
   }
 }
 

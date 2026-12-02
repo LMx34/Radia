@@ -1,9 +1,10 @@
-// Checks "who's locked in" for the upcoming reveal: on a group's page,
-// "2/4 locked in" with a bar in the group's colour and a green ring around
-// the photo of each member who's picked (never which song), and on Home a
-// line for each of your groups ("Lock Crew: 2/4 locked in"). Pulling down
-// to refresh brings in changes; changing a song keeps someone locked in,
-// and removing a pick takes them out. Saves screenshots of both pages.
+// Checks "who's locked in" for the upcoming reveal (never which song): on a
+// group's page, "2/4 locked in" with a bar in the group's colour and a green
+// ring around the photo of each member who's picked; on People, the same
+// ring around each friend who's picked; and on Home, "2 of your friends have
+// locked in their song of the week!", or a nudge when none have. Pulling
+// down to refresh brings in changes; changing a song keeps someone locked
+// in, and removing a pick takes them out. Saves screenshots of each page.
 // Run against the local dev server (TEST database).
 // Usage: node lock-ins-flow.mjs <project dir> <out dir>
 import { join } from "node:path";
@@ -28,26 +29,19 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   const upcoming = new Date(next).toISOString();
 
   // The group: you and Sam have picked for the next reveal; Alex hasn't;
-  // Jo only picked last week. Robin is your friend, not in the group, and
-  // has picked: they mustn't show up on the group's page.
+  // Jo only picked last week. Robin and Casey are your friends, not in the
+  // group: Robin has picked, Casey hasn't (yet). Neither may show up on the
+  // group's page, and the group-mates aren't your friends.
   const sam = await kit.createExtraPerson("Sam Test", { friend: false });
   const alex = await kit.createExtraPerson("Alex Test", { friend: false });
   const jo = await kit.createExtraPerson("Jo Test", { friend: false });
   const robin = await kit.createExtraPerson("Robin Test");
+  const casey = await kit.createExtraPerson("Casey Test");
   const { data: groupId, error: groupError } = await sam.client.rpc("create_group", { p_name: "Lock Crew" });
   if (groupError) throw new Error(`Couldn't create the group: ${groupError.message}`);
   const { data: group } = await kit.admin.from("groups").select("invite_code, colour").eq("id", groupId).single();
   for (const person of [alex, jo]) await person.client.rpc("join_group", { p_code: group.invite_code });
   await kit.admin.from("group_members").insert({ group_id: groupId, user_id: kit.userId });
-  // A second group of yours, just you: it comes first on Home ("A" before "L").
-  const { data: otherGroupId } = await sam.client.rpc("create_group", { p_name: "Another Crew" });
-  await kit.admin.from("group_members").insert({ group_id: otherGroupId, user_id: kit.userId });
-  await sam.client.rpc("leave_group", { p_group_id: otherGroupId });
-  // And one with the widest name allowed (30 letters), which mustn't push Home sideways.
-  const WIDE_NAME = "W".repeat(30);
-  const { data: wideGroupId } = await sam.client.rpc("create_group", { p_name: WIDE_NAME });
-  await kit.admin.from("group_members").insert({ group_id: wideGroupId, user_id: kit.userId });
-  await sam.client.rpc("leave_group", { p_group_id: wideGroupId });
   const groupColour = rgb(GROUP_COLOURS[group.colour] ?? GROUP_COLOURS.blue);
 
   const samsSong = await spotifyPick("Dreams Fleetwood Mac");
@@ -92,7 +86,12 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   };
   const count = () => kit.evaluate(`document.querySelector("[data-lock-ins]")?.dataset.lockIns ?? null`);
   const ringed = (person) => kit.evaluate(`!!document.querySelector('li[data-member="${person.id}"] [data-locked-in]')`);
-  const homeLine = (name) => kit.evaluate(`document.querySelector('[data-home-lock-ins="${name}"]')?.innerText ?? null`);
+  const friendRinged = (person) => kit.evaluate(`!!document.querySelector('li[data-friend="${person.id}"] [data-locked-in]')`);
+  const friendsLine = () =>
+    kit.evaluate(`(() => {
+      const line = document.querySelector("[data-friends-locked-in]");
+      return line ? { text: line.innerText, href: line.getAttribute("href"), green: getComputedStyle(line.querySelector("span")).color } : null;
+    })()`);
 
   console.log("The group's page");
   await kit.goto(`/groups/${groupId}`);
@@ -156,38 +155,92 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   check("Removing a pick takes them out: 2/4", await waitUntil(async () => (await count()) === "2/4"), await count());
   check("...and Sam's ring is gone", await waitUntil(async () => !(await ringed(sam))));
 
+  console.log("\nPeople (your friends)");
+  await kit.goto("/people");
+  await kit.waitFor(`!!document.querySelector('li[data-friend="${robin.id}"]')`, 30000);
+  check("Robin (a friend who's picked) has the green ring", await friendRinged(robin));
+  check("Casey (a friend who hasn't) looks normal", !(await friendRinged(casey)));
+  check(
+    "Screen readers hear \"locked in\" for Robin only",
+    (await kit.evaluate(`document.querySelector('li[data-friend="${robin.id}"]').textContent`)).includes("(locked in)") &&
+      !(await kit.evaluate(`document.querySelector('li[data-friend="${casey.id}"]').textContent`)).includes("locked in"),
+  );
+  check("Group-mates who aren't your friends aren't in the list", !(await kit.evaluate(`!!document.querySelector('li[data-friend="${sam.id}"]')`)));
+  {
+    const html = await kit.evaluate("document.documentElement.outerHTML");
+    check("The page never contains Robin's song", !html.includes(robinsSong.track_name) && !html.includes(robinsSong.spotify_track_id));
+  }
+  await kit.evaluate(`document.querySelector('li[data-friend]').closest("section").scrollIntoView({ block: "center" })`);
+  await sleep(400);
+  await kit.shot("2-people");
+  const caseysSong = await spotifyPick("Mr Brightside The Killers");
+  await casey.client.from("picks").insert({ reveal_at: upcoming, ...caseysSong });
+  await pullDown();
+  check("Casey picks, you pull down: Casey has the ring now", await waitUntil(() => friendRinged(casey)));
+
   console.log("\nHome");
   await kit.goto("/");
-  await kit.waitFor(`!!document.querySelector('[data-home-lock-ins="Lock Crew"]')`, 30000);
-  check("A line for the group: \"Lock Crew: 2/4 locked in\"", (await homeLine("Lock Crew")) === "Lock Crew: 2/4 locked in", await homeLine("Lock Crew"));
-  check(
-    "...with the group's name in its colour",
-    (await kit.evaluate(`getComputedStyle(document.querySelector('[data-home-lock-ins="Lock Crew"] span')).color`)) === groupColour,
-  );
-  check("...and it opens the group's page", (await kit.evaluate(`document.querySelector('[data-home-lock-ins="Lock Crew"]').getAttribute("href")`)) === `/groups/${groupId}`);
-  check(
-    "A line for each of your groups, by name",
-    (await kit.evaluate(`[...document.querySelectorAll("[data-home-lock-ins]")].map((line) => line.dataset.homeLockIns).join()`)) === `Another Crew,Lock Crew,${WIDE_NAME}`,
-  );
-  check(
-    "A very wide group name is cut off, and doesn't push Home sideways",
-    (await kit.evaluate("document.documentElement.scrollWidth <= window.innerWidth")) &&
-      (await kit.evaluate(`(() => { const line = document.querySelector('[data-home-lock-ins="${WIDE_NAME}"]'); return line.scrollWidth > line.clientWidth && line.getBoundingClientRect().right <= window.innerWidth; })()`)),
-    String(await kit.evaluate("document.documentElement.scrollWidth")),
-  );
-  check("Another Crew (just you, picked): 1/1", (await homeLine("Another Crew")) === "Another Crew: 1/1 locked in", await homeLine("Another Crew"));
+  await kit.waitFor(`!!document.querySelector("[data-friends-locked-in]")`, 30000);
+  {
+    const line = await friendsLine();
+    check("Both friends have picked: \"All 2 of your friends have locked in their song of the week!\"", line?.text === "All 2 of your friends have locked in their song of the week!", line?.text);
+    check("...with the number in the rings' green", line?.green === "rgb(74, 222, 128)", line?.green);
+    check("...and it opens People", line?.href === "/people", line?.href);
+  }
+  check("Home has no lines for groups any more", !(await kit.evaluate(`!!document.querySelector("[data-home-lock-ins]")`)));
   {
     const html = await kit.evaluate("document.documentElement.outerHTML");
     check(
-      "Home never shows other people's songs (Alex's or Robin's)",
-      [alexsSong, robinsSong].every((song) => !html.includes(song.track_name) && !html.includes(song.spotify_track_id)),
+      "Home never shows other people's songs (Robin's, Casey's or Alex's)",
+      [robinsSong, caseysSong, alexsSong].every((song) => !html.includes(song.track_name) && !html.includes(song.spotify_track_id)),
     );
   }
-  await kit.shot("2-home");
+  await kit.shot("3-home");
 
-  await jo.client.from("picks").insert({ reveal_at: upcoming, ...(await spotifyPick("Dreams Fleetwood Mac")) });
+  await casey.client.from("picks").delete().eq("user_id", casey.id);
   await pullDown();
-  check("Pulling down on Home brings it up to date: 3/4", await waitUntil(async () => (await homeLine("Lock Crew")) === "Lock Crew: 3/4 locked in"), await homeLine("Lock Crew"));
+  check(
+    "Casey takes theirs back, you pull down: \"1 of your friends has locked in…\"",
+    await waitUntil(async () => (await friendsLine())?.text === "1 of your friends has locked in their song of the week!"),
+    (await friendsLine())?.text,
+  );
+
+  await kit.admin.from("picks").delete().eq("user_id", robin.id).eq("reveal_at", upcoming);
+  await pullDown();
+  check(
+    "No friends have picked, but you have: \"You’re first on air!…\"",
+    await waitUntil(async () => (await friendsLine())?.text === "You’re first on air! None of your friends have locked in yet."),
+    (await friendsLine())?.text,
+  );
+
+  await kit.admin.from("picks").delete().eq("user_id", kit.userId).eq("reveal_at", upcoming);
+  await kit.goto("/");
+  await kit.waitFor(`!!document.querySelector("[data-friends-locked-in]")`, 30000);
+  {
+    const line = await friendsLine();
+    check("Nobody has picked: \"The airwaves are quiet… be the first of your friends to lock in!\"", line?.text === "The airwaves are quiet… be the first of your friends to lock in!", line?.text);
+    check("...and it opens the song picker", line?.href === "/pick", line?.href);
+  }
+  await kit.shot("4-home-nobody");
+
+  // Down to one friend (Casey unfriends you), who has picked: "1 of your
+  // friends has…", not "All 1".
+  await casey.client.rpc("remove_friend", { p_friend_id: kit.userId });
+  await kit.admin.from("picks").insert({ user_id: robin.id, reveal_at: upcoming, ...robinsSong });
+  await kit.goto("/");
+  await kit.waitFor(`!!document.querySelector("[data-friends-locked-in]")`, 30000);
+  check(
+    "One friend out of one: \"1 of your friends has locked in…\" (not \"All 1\")",
+    (await friendsLine())?.text === "1 of your friends has locked in their song of the week!",
+    (await friendsLine())?.text,
+  );
+
+  // No friends at all (only group-mates): no line.
+  await robin.client.rpc("remove_friend", { p_friend_id: kit.userId });
+  await kit.goto("/");
+  await kit.waitFor(`document.body.innerText.includes("Next reveal")`, 30000);
+  await sleep(1500);
+  check("With no friends (only group-mates), Home has no friends line", (await friendsLine()) === null, JSON.stringify(await friendsLine()));
 
   const problems = kit.takeProblems().filter((problem) => !problem.includes("404"));
   check("No errors on the pages", problems.length === 0, problems.join(" | "));

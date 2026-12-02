@@ -13,7 +13,7 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { codePath, formatCode } from "@/features/codes/codes";
 import { LockInProgress } from "@/features/lock-ins/progress";
 import { LockedInRing } from "@/features/lock-ins/ring";
-import { getLockIns } from "@/features/lock-ins/status";
+import { getGroupLockIns } from "@/features/lock-ins/status";
 import { isUuid } from "@/lib/ids";
 import { getSiteOrigin } from "@/features/codes/site";
 import { createClient } from "@/lib/supabase/server";
@@ -46,7 +46,7 @@ async function Group({ id }: { id: string }) {
   const supabase = await createClient();
   const [origin, lockIns, { data: group, error }] = await Promise.all([
     getSiteOrigin(),
-    getLockIns(id),
+    getGroupLockIns(id),
     supabase
       .from("groups")
       .select(
@@ -65,7 +65,7 @@ async function Group({ id }: { id: string }) {
   const creator = members.find((member) => member.id === group.created_by);
   const lastOneIn = members.length === 1;
   // Left out if it couldn't be worked out.
-  const lockedIn = lockIns?.get(group.id)?.lockedIn ?? null;
+  const lockedIn = lockIns?.lockedIn ?? null;
 
   return (
     <>
