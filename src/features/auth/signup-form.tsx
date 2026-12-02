@@ -6,6 +6,7 @@ import {
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "@/features/auth/rules";
+import { typedLimit } from "@/lib/text-length";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
 import { PasswordField } from "@/features/auth/password-field";
 
@@ -25,7 +26,7 @@ export function SignupForm({ inviteCode }: { inviteCode?: string }) {
         label="Your name"
         name="displayName"
         autoComplete="nickname"
-        maxLength={MAX_DISPLAY_NAME_LENGTH}
+        maxLength={typedLimit(MAX_DISPLAY_NAME_LENGTH)}
         required
         hint="This is how your friends will see you."
         defaultValue={values.displayName}

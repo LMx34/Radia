@@ -5,6 +5,7 @@ import {
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "@/features/auth/rules";
+import { characterCount } from "@/lib/text-length";
 import { cleanCode, isCode, isInvitePath } from "@/features/codes/codes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +31,7 @@ export async function signUp(
   if (!displayName) {
     return { error: "Please enter your name.", values };
   }
-  if (displayName.length > MAX_DISPLAY_NAME_LENGTH) {
+  if (characterCount(displayName) > MAX_DISPLAY_NAME_LENGTH) {
     return {
       error: `Please keep your name to ${MAX_DISPLAY_NAME_LENGTH} characters or fewer.`,
       values,

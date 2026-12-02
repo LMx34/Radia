@@ -6,6 +6,7 @@ import { cleanNameQuery, isRelation, MAX_NAME_SEARCH_LENGTH } from "@/features/p
 import { colourOf, GROUP_COLOURS } from "@/features/people/groups";
 import { RESUMABLE_PATH } from "@/features/navigation/resume";
 import { isUuid } from "@/lib/ids";
+import { characterCount, typedLimit } from "@/lib/text-length";
 
 const ID = "3f2b6c1e-8a4d-4f0e-9b7a-2c5d1e9f0a12";
 
@@ -111,5 +112,19 @@ describe("pages the Home Screen app may go back to", () => {
     for (const path of ["/", "/login", "/feed?reveal=1", "/feed/", `/posts/${ID}/x`, "//evil.example", "/people/abc", `/people/${"-".repeat(36)}`]) {
       expect(RESUMABLE_PATH.test(path), path).toBe(false);
     }
+  });
+});
+
+describe("text lengths", () => {
+  it("count an emoji (even a combined one's parts) the way the database does", () => {
+    expect(characterCount("Sam")).toBe(3);
+    expect(characterCount("🎸")).toBe(1);
+    expect("🎸".length).toBe(2);
+    expect(characterCount("é")).toBe(1);
+  });
+
+  it("let text boxes take twice the real limit, since the browser counts an emoji as two", () => {
+    expect(typedLimit(30)).toBe(60);
+    expect("🎸".repeat(30).length).toBeLessThanOrEqual(typedLimit(30));
   });
 });

@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { updateDisplayName, type NameFormState } from "@/features/settings/actions";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/features/auth/rules";
+import { typedLimit } from "@/lib/text-length";
 
 // The "Your name" form in Settings.
 export function NameForm({ currentName }: { currentName: string }) {
@@ -18,7 +19,7 @@ export function NameForm({ currentName }: { currentName: string }) {
         label="Your name"
         name="displayName"
         defaultValue={state.values?.displayName ?? currentName}
-        maxLength={MAX_DISPLAY_NAME_LENGTH}
+        maxLength={typedLimit(MAX_DISPLAY_NAME_LENGTH)}
         autoComplete="nickname"
         required
         hint="This is how your friends see you."
