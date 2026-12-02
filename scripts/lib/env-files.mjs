@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
-const PROJECT_DIR = fileURLToPath(new URL("..", import.meta.url));
+const PROJECT_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const TEST_FILE = ".env.development.local";
 const LIVE_FILE = ".env.local";
 const SUPABASE_SETTINGS = ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY"];

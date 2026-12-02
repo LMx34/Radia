@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { liveSettings, testSettings } from "../env-files.mjs";
+import { liveSettings, testSettings } from "../../lib/env-files.mjs";
 
 // The browser to drive: Edge, or Chrome, wherever it's installed on Windows,
 // a Mac or Linux. RADIA_BROWSER=<path> picks another one.

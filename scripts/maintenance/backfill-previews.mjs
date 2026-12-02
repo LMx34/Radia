@@ -11,8 +11,8 @@
 // Add --dry-run to only report what it would do.
 
 import { createClient } from "@supabase/supabase-js";
-import { findPreviewUrl } from "../src/features/pick/song-previews.ts";
-import { liveSettings, scriptSettings } from "./env-files.mjs";
+import { findPreviewUrl } from "../../src/features/pick/song-previews.ts";
+import { liveSettings, scriptSettings } from "../lib/env-files.mjs";
 
 const LIVE = process.argv.includes("--live");
 const DRY_RUN = process.argv.includes("--dry-run");

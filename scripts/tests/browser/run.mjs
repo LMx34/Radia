@@ -14,7 +14,7 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const projectDir = fileURLToPath(new URL("../..", import.meta.url));
+const projectDir = fileURLToPath(new URL("../../..", import.meta.url));
 const LIVE = process.argv.includes("--live");
 const LIVE_SITE = "https://radia-omega.vercel.app";
 
@@ -67,7 +67,7 @@ function run(flow) {
         "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON",
         fileURLToPath(new URL(`./${flow}.mjs`, import.meta.url)),
         projectDir,
-        fileURLToPath(new URL(`../../.browser-shots/${LIVE ? "live" : "test"}/${flow}`, import.meta.url)),
+        fileURLToPath(new URL(`../../../.browser-shots/${LIVE ? "live" : "test"}/${flow}`, import.meta.url)),
       ],
       { env: { ...process.env, ...(LIVE ? { RADIA_BASE_URL: LIVE_SITE, ALLOW_LIVE: "1" } : {}) } },
     );

@@ -15,7 +15,7 @@
 
 import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
-import { liveSettings, scriptSettings } from "./env-files.mjs";
+import { liveSettings, scriptSettings } from "../lib/env-files.mjs";
 
 const { values: options } = parseArgs({
   options: {

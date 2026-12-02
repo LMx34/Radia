@@ -16,9 +16,9 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
-import { testSettings } from "./env-files.mjs";
+import { testSettings } from "../../lib/env-files.mjs";
 
-const projectDir = fileURLToPath(new URL("..", import.meta.url));
+const projectDir = fileURLToPath(new URL("../../..", import.meta.url));
 const require = createRequire(import.meta.url);
 const ece = require("http_ece"); // web-push's own encryption library
 const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/features/reveal/weekly-time.ts`).href);

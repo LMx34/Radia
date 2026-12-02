@@ -4,7 +4,7 @@
 //
 // Run it with: npm run test:previews   (or: npm run test:previews -- --online)
 
-import { choosePreview, findPreviewUrl, splitArtists, stripExtras } from "../src/features/pick/song-previews.ts";
+import { choosePreview, findPreviewUrl, splitArtists, stripExtras } from "../../../src/features/pick/song-previews.ts";
 
 let failures = 0;
 function check(description, passed, detail) {
