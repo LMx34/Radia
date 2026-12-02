@@ -43,6 +43,11 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   const { data: otherGroupId } = await sam.client.rpc("create_group", { p_name: "Another Crew" });
   await kit.admin.from("group_members").insert({ group_id: otherGroupId, user_id: kit.userId });
   await sam.client.rpc("leave_group", { p_group_id: otherGroupId });
+  // And one with the widest name allowed (30 letters), which mustn't push Home sideways.
+  const WIDE_NAME = "W".repeat(30);
+  const { data: wideGroupId } = await sam.client.rpc("create_group", { p_name: WIDE_NAME });
+  await kit.admin.from("group_members").insert({ group_id: wideGroupId, user_id: kit.userId });
+  await sam.client.rpc("leave_group", { p_group_id: wideGroupId });
   const groupColour = rgb(GROUP_COLOURS[group.colour] ?? GROUP_COLOURS.blue);
 
   const samsSong = await spotifyPick("Dreams Fleetwood Mac");
@@ -153,7 +158,16 @@ await withEdge({ projectDir, outDir }, async (kit) => {
     (await kit.evaluate(`getComputedStyle(document.querySelector('[data-home-lock-ins="Lock Crew"] span')).color`)) === groupColour,
   );
   check("...and it opens the group's page", (await kit.evaluate(`document.querySelector('[data-home-lock-ins="Lock Crew"]').getAttribute("href")`)) === `/groups/${groupId}`);
-  check("A line for each of your groups, by name", (await kit.evaluate(`[...document.querySelectorAll("[data-home-lock-ins]")].map((line) => line.dataset.homeLockIns).join()`)) === "Another Crew,Lock Crew");
+  check(
+    "A line for each of your groups, by name",
+    (await kit.evaluate(`[...document.querySelectorAll("[data-home-lock-ins]")].map((line) => line.dataset.homeLockIns).join()`)) === `Another Crew,Lock Crew,${WIDE_NAME}`,
+  );
+  check(
+    "A very wide group name is cut off, and doesn't push Home sideways",
+    (await kit.evaluate("document.documentElement.scrollWidth <= window.innerWidth")) &&
+      (await kit.evaluate(`(() => { const line = document.querySelector('[data-home-lock-ins="${WIDE_NAME}"]'); return line.scrollWidth > line.clientWidth && line.getBoundingClientRect().right <= window.innerWidth; })()`)),
+    String(await kit.evaluate("document.documentElement.scrollWidth")),
+  );
   check("Another Crew (just you, picked): 1/1", (await homeLine("Another Crew")) === "Another Crew: 1/1 locked in", await homeLine("Another Crew"));
   {
     const html = await kit.evaluate("document.documentElement.outerHTML");

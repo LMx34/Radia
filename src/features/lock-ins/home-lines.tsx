@@ -26,7 +26,9 @@ export async function HomeLockIns() {
   if (lines.length === 0) return null;
 
   return (
-    <ul aria-label="Who’s locked in" className="flex flex-col items-center gap-1 text-sm">
+    // Full width, so a long group name is cut off with "…" instead of
+    // pushing the page sideways.
+    <ul aria-label="Who’s locked in" className="flex w-full flex-col items-center gap-1 text-sm">
       {lines.map((group) => (
         <li key={group.id} className="max-w-full">
           <Link
