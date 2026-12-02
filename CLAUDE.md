@@ -133,7 +133,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 
 ## Working together
 
-Three people work on Radia: Lewis (the owner) and two collaborators, each using Claude Code on their own computer. New collaborators start with `SETUP.md`.
+Three people work on Radia: Lewis (the owner) and two collaborators, each using Claude Code on their own computer. New collaborators start with `SETUP.md`, then `docs/development-process.md` (how a change gets from an idea to the live site, for people).
 
 - **For each task:**
   1. pull the latest `main`;
