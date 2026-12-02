@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
 import { FirstFriends } from "@/components/first-friends";
-import { PostCard, type Post } from "@/components/post-card";
+import { PostCard, type Post } from "@/features/posts/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/features/reveal/refresh-at";
 import { RevealSequence } from "@/features/reveal/sequence";

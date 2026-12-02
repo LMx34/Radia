@@ -7,8 +7,8 @@ import {
   CommentsPreview,
   PostComments,
   type PostComment,
-} from "@/components/post-comments";
-import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/components/post-likes";
+} from "@/features/posts/comments";
+import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/features/posts/likes";
 import { PreviewButton } from "@/features/pick/preview-button";
 import { StreakFlame } from "@/components/streak-flame";
 import { postTint } from "@/features/pick/album-colour";
