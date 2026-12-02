@@ -11,7 +11,9 @@
 //   skipped      it was skipped or marked todo
 //
 // With --expect fail, every NEW test (one not on main) must be "assertion",
-// and tests that were already on main must pass or fail on an assertion.
+// and tests that were already on main must pass or fail on an assertion. An
+// older .mjs script that has changed since main counts as new: its new cases
+// must print at least one FAIL line.
 // With --expect pass, everything must pass. Vitest files (*.test.ts) are
 // read from Vitest's JSON report; the older .mjs scripts (logic and database
 // rules) are judged by their PASS/FAIL lines and exit code.
@@ -147,7 +149,8 @@ async function main() {
   const results = vitestFiles.length ? classifyVitest(runVitest(vitestFiles), mainSourceOf) : [];
   for (const file of scriptFiles) {
     const { code, output } = runScript(file);
-    results.push(classifyScript(file, code, output, mainSourceOf(file) === null));
+    const changed = spawnSync("git", ["diff", "--quiet", ref, "--", file], { cwd: PROJECT_DIR }).status !== 0;
+    results.push(classifyScript(file, code, output, mainSourceOf(file) === null || changed));
   }
 
   for (const r of results) {

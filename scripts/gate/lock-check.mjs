@@ -5,29 +5,53 @@
 //   npm run lock-check -- --pr-body-env PR_BODY      the same, reading them from a pull request's text (CI)
 //
 // A /feature or /refactor commits its approved tests on their own, in a
-// commit whose subject starts "test(lock):". After that commit, on this
-// branch:
-//   - the locked test files must not change (not even uncommitted);
-//   - the check machinery (protected.mjs) must not change either;
-//   - the lock commit itself may contain only files under scripts/tests/.
-// With hashes, every locked file must match the version the test-reviewer
-// approved (Git blob IDs, as `git hash-object` prints them), which catches a
-// lock commit rewritten after review. A branch with no lock commit passes.
+// commit whose subject starts "test(lock):". On this branch:
+//   - every file in any lock commit stays locked, at the version in the
+//     newest lock commit that contains it (a re-lock needs a new review);
+//   - after the first lock, the check machinery (protected.mjs) and the test
+//     scripts in package.json must not change, unless the change came from
+//     main (by merging it in);
+//   - a lock commit may contain only files under scripts/tests/.
+// Uncommitted changes count too. With hashes, every locked file must match
+// the version the test-reviewer approved (Git blob IDs, as `git hash-object`
+// prints them), which catches a lock commit rewritten after review. A branch
+// with no lock commit passes.
+//
+// It works on the repository in the current folder, so CI can run main's
+// copy of this script against a pull request (a branch can't weaken the
+// checker that checks it).
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { PROJECT_DIR } from "./npm.mjs";
 import { CHECK_MACHINERY, CHECK_SCRIPTS, LOCK_PREFIX, matchesAny, TEST_ROOT } from "./protected.mjs";
 
-// The newest lock commit in `commits` ({ sha, subject }, newest first).
-export function findLock(commits) {
-  return commits.find((c) => c.subject.startsWith(LOCK_PREFIX)) ?? null;
+// The lock commits in `commits` ({ sha, subject }, newest first).
+/** @template {{ sha: string, subject: string }} T @param {T[]} commits @returns {T[]} */
+export function findLocks(commits) {
+  return commits.filter((c) => c.subject.startsWith(LOCK_PREFIX));
+}
+
+// Each locked file → the sha of the newest lock commit that contains it.
+// `locks` is newest first, each { sha, files }.
+/** @param {{ sha: string, files: string[] }[]} locks @returns {Map<string, string>} */
+export function lockedVersions(locks) {
+  const versions = new Map();
+  for (const lock of locks) {
+    for (const file of lock.files) if (file.startsWith(TEST_ROOT) && !versions.has(file)) versions.set(file, lock.sha);
+  }
+  return versions;
+}
+
+// Did this branch change something, rather than receive it from main?
+// Each value is a blob ID, a script's text, or null when it doesn't exist.
+export function changedOnBranch({ atLock, atBase, now }) {
+  return now !== atLock && now !== atBase;
 }
 
 // The approved hashes in a <!-- tdd-lock … --> block: Map(path → blob ID),
 // or null if there's no block.
 export function parseHashBlock(text) {
-  const block = /<!--\s*tdd-lock\s*\n([\s\S]*?)-->/.exec(text ?? "");
+  const block = /<!--\s*tdd-lock\s*\r?\n([\s\S]*?)-->/.exec(text ?? "");
   if (!block) return null;
   const hashes = new Map();
   for (const line of block[1].split(/\r?\n/)) {
@@ -39,47 +63,53 @@ export function parseHashBlock(text) {
 
 // Everything wrong, given what Git says. All paths are repo-relative.
 export function lockProblems({
-  lockFiles,
+  locks,
   changedLockedFiles,
-  filesChangedSinceLock,
-  scriptsAtLock,
-  scriptsNow,
+  changedMachinery,
+  changedScripts,
   approvedHashes,
   lockedBlobs,
 }) {
   const problems = [];
-  for (const file of lockFiles.filter((f) => !f.startsWith(TEST_ROOT))) {
-    problems.push(`The lock commit changes ${file}, but a lock commit may only contain tests (${TEST_ROOT}).`);
+  for (const lock of locks) {
+    for (const file of lock.files.filter((f) => !f.startsWith(TEST_ROOT))) {
+      problems.push(`Lock commit ${lock.sha.slice(0, 7)} changes ${file}, but a lock commit may only contain tests (${TEST_ROOT}).`);
+    }
   }
   for (const file of changedLockedFiles) {
-    problems.push(`${file} is a locked test, but it has changed since the lock commit.`);
+    problems.push(`${file} is a locked test, but it has changed since it was locked.`);
   }
-  for (const file of new Set(filesChangedSinceLock.filter((f) => matchesAny(f, CHECK_MACHINERY)))) {
-    problems.push(`${file} runs the checks, so it mustn't change after the tests are locked.`);
+  for (const file of changedMachinery) {
+    problems.push(`${file} runs the checks, so it mustn't change on this branch after the tests are locked.`);
   }
-  for (const name of CHECK_SCRIPTS) {
-    if ((scriptsAtLock?.[name] ?? null) !== (scriptsNow?.[name] ?? null)) {
-      problems.push(`package.json's "${name}" script has changed since the tests were locked.`);
-    }
+  for (const name of changedScripts) {
+    problems.push(`package.json's "${name}" script has changed since the tests were locked.`);
   }
   if (approvedHashes) {
-    for (const file of lockFiles.filter((f) => f.startsWith(TEST_ROOT))) {
+    for (const [file, blob] of lockedBlobs) {
       const approved = approvedHashes.get(file);
       if (!approved) problems.push(`${file} is locked, but the test-reviewer didn't approve it (it's missing from the tdd-lock hashes).`);
-      else if (approved !== lockedBlobs.get(file)) problems.push(`${file} isn't the version the test-reviewer approved.`);
+      else if (approved !== blob) problems.push(`${file} isn't the version the test-reviewer approved.`);
     }
     for (const file of approvedHashes.keys()) {
-      if (!lockFiles.includes(file)) problems.push(`${file} was approved by the test-reviewer, but it isn't in the lock commit.`);
+      if (!lockedBlobs.has(file)) problems.push(`${file} was approved by the test-reviewer, but it isn't in any lock commit.`);
     }
   }
   return problems;
 }
 
+const cwd = process.cwd();
 function git(...args) {
-  const result = spawnSync("git", args, { cwd: PROJECT_DIR, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   return { ok: result.status === 0, out: (result.stdout ?? "").trim() };
 }
 const lines = (text) => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+const blobAt = (ref, path) => {
+  const { ok, out } = git("rev-parse", "--verify", "--quiet", `${ref}:${path}`);
+  return ok ? out : null;
+};
+// The working tree's version (so uncommitted edits count), as a blob ID.
+const blobNow = (path) => (existsSync(`${cwd}/${path}`) ? git("hash-object", "--", path).out : null);
 const scriptsAt = (ref) => {
   const { ok, out } = git("show", `${ref}:package.json`);
   return ok ? JSON.parse(out).scripts ?? {} : {};
@@ -90,25 +120,35 @@ function main() {
   const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
   const base = option("--base") ?? (git("rev-parse", "--verify", "--quiet", "origin/main").ok ? "origin/main" : "main");
 
+  // All of the branch's commits, merges included (first parent only, so
+  // main's own commits don't count as the branch's).
   const commits = lines(git("log", "--first-parent", "--format=%H%x09%s", `${base}..HEAD`).out).map((line) => {
     const [sha, ...subject] = line.split("\t");
     return { sha, subject: subject.join("\t") };
   });
-  const lock = findLock(commits);
-  if (!lock) {
+  const locks = findLocks(commits).map((c) => ({
+    ...c,
+    files: lines(git("diff-tree", "--no-commit-id", "--name-only", "-r", "--root", c.sha).out),
+  }));
+  if (!locks.length) {
     console.log(`Lock check: no locked tests on this branch (no "${LOCK_PREFIX}" commit since ${base}).`);
     return;
   }
+  const firstLock = locks[locks.length - 1].sha;
+  const versions = lockedVersions(locks);
 
-  const lockFiles = lines(git("diff-tree", "--no-commit-id", "--name-only", "-r", "--root", lock.sha).out);
-  const testFiles = lockFiles.filter((f) => f.startsWith(TEST_ROOT));
-  // Compared with the working tree, so uncommitted edits count too.
-  const changedLockedFiles = testFiles.length ? lines(git("diff", "--name-only", lock.sha, "--", ...testFiles).out) : [];
-  // Only this branch's own commits: changes that arrive by merging main are not the branch's doing.
-  const filesChangedSinceLock = [
-    ...lines(git("log", "--first-parent", "--no-merges", "--format=", "--name-only", `${lock.sha}..HEAD`).out),
-    ...lines(git("diff", "--name-only", "HEAD").out),
-  ];
+  const changedLockedFiles = [...versions].filter(([file, sha]) => blobNow(file) !== blobAt(sha, file)).map(([file]) => file);
+
+  // Machinery that differs now from both the first lock and main.
+  const candidates = new Set([...lines(git("diff", "--name-only", firstLock).out)].filter((f) => matchesAny(f, CHECK_MACHINERY)));
+  const changedMachinery = [...candidates].filter((file) =>
+    changedOnBranch({ atLock: blobAt(firstLock, file), atBase: blobAt(base, file), now: blobNow(file) }),
+  );
+  const [atLock, atBase] = [scriptsAt(firstLock), scriptsAt(base)];
+  const now = existsSync(`${cwd}/package.json`) ? JSON.parse(readFileSync(`${cwd}/package.json`, "utf8")).scripts ?? {} : {};
+  const changedScripts = CHECK_SCRIPTS.filter((name) =>
+    changedOnBranch({ atLock: atLock[name] ?? null, atBase: atBase[name] ?? null, now: now[name] ?? null }),
+  );
 
   let approvedHashes = null;
   const hashFile = option("--hashes");
@@ -117,23 +157,15 @@ function main() {
     const text = hashFile ? readFileSync(hashFile, "utf8") : process.env[bodyEnv] ?? "";
     approvedHashes = parseHashBlock(text);
     if (!approvedHashes) {
-      console.log(`Lock check: FAILED\n  - The tests were locked in ${lock.sha.slice(0, 7)}, but there's no <!-- tdd-lock --> block of approved hashes ${hashFile ? `in ${hashFile}` : "in the pull request's description"}.`);
+      console.log(`Lock check: FAILED\n  - Tests are locked on this branch, but there's no <!-- tdd-lock --> block of approved hashes ${hashFile ? `in ${hashFile}` : "in the pull request's description"}.`);
       process.exitCode = 1;
       return;
     }
   }
-  const lockedBlobs = new Map(testFiles.map((f) => [f, git("rev-parse", `${lock.sha}:${f}`).out]));
+  const lockedBlobs = new Map([...versions].map(([file, sha]) => [file, blobAt(sha, file)]));
 
-  const problems = lockProblems({
-    lockFiles,
-    changedLockedFiles,
-    filesChangedSinceLock,
-    scriptsAtLock: scriptsAt(lock.sha),
-    scriptsNow: JSON.parse(readFileSync(`${PROJECT_DIR}package.json`, "utf8")).scripts ?? {},
-    approvedHashes,
-    lockedBlobs,
-  });
-  const summary = `${testFiles.length} test file(s) locked in ${lock.sha.slice(0, 7)} "${lock.subject}"`;
+  const problems = lockProblems({ locks, changedLockedFiles, changedMachinery, changedScripts, approvedHashes, lockedBlobs });
+  const summary = `${versions.size} test file(s) locked in ${locks.length} lock commit(s), newest ${locks[0].sha.slice(0, 7)} "${locks[0].subject}"`;
   if (problems.length) {
     console.log(`Lock check: FAILED (${summary})`);
     for (const p of problems) console.log(`  - ${p}`);

@@ -54,21 +54,28 @@ Pass each agent only what its description says. Never your reasoning, file lists
 
 - **The lock commit:** approved tests are committed on their own, with a subject starting **`test(lock):`** and only files under `scripts/tests/`. Then run `state lock`.
 - **After the lock, on that branch, these must not change:**
-  - the locked test files;
-  - the **check machinery**: `vitest.config.mts`, `eslint.config.mjs`, `tsconfig.json`, `scripts/lib/vitest.mjs`, `scripts/tests/unit/support/`, `scripts/gate/`, `.github/workflows/`, and the test, lint and gate scripts in `package.json`. The list is in `scripts/gate/protected.mjs`.
+  - the locked test files: every file from **every** lock commit, at the version in the newest lock commit that contains it. Uncommitted edits count too;
+  - the **check machinery**: `vitest.config.mts`, `eslint.config.mjs`, `tsconfig.json`, `scripts/lib/vitest.mjs`, `scripts/tests/unit/support/`, `scripts/gate/`, `.github/workflows/`, and the test, lint and gate scripts in `package.json`. The list is in `scripts/gate/protected.mjs`. Changes that arrive by merging `main` are fine, and changes made in the branch's own commits (merge commits included) are not.
 - **Two layers enforce it:**
   - **The hook** (`.claude/hooks/test-lock.mjs`, PreToolUse) denies:
     - edits to those files through Edit, Write, MultiEdit and NotebookEdit;
     - shell commands that look like they write to them;
     - rewriting history (amend, rebase, hard reset, force push).
 
-    It's a speed bump: a cleverly built command can get past it. It allows everything outside a locked run, and on any error.
-  - **`npm run lock-check`** is the guard. It runs in `npm run gate` and as CI's `tdd-lock` check. In CI it also compares the locked files with the hashes in the pull request's `<!-- tdd-lock … -->` block, which the test-reviewer produced on approval (Git blob IDs, from `git hash-object`). That catches a lock commit rewritten after review.
+    It's a speed bump: a cleverly built command can get past it. It allows everything outside a locked run, and on any error. It errs on the side of caution, so a harmless command that names a locked file and redirects output (`node scripts/gate/lock-check.mjs > out.txt`) is refused too. Run such a command without the redirect.
+  - **`npm run lock-check`** is the guard. It runs in `npm run gate` and as the `tdd-lock` check (`.github/workflows/tdd-lock.yml`).
+    - In CI it runs the **base branch's copy** of `scripts/gate/`, so a pull request can't pass by weakening the checker. Changes to the workflow files themselves still need a person's eye.
+    - It also compares every locked file with the hashes in the pull request's `<!-- tdd-lock … -->` block, which the test-reviewer produced on approval (Git blob IDs, from `git hash-object`). That catches a lock commit rewritten after review.
+    - It re-runs when the description is edited, so fixing the block doesn't need a new push.
 - **Keeping up with `main`:** merge, don't rebase (rebasing is blocked while locked).
 
 ## When something goes wrong
 
-- **A locked test looks wrong:** stop and tell the user. Never weaken it, skip it or work around it. If the user agrees the spec was wrong, the cleanest fix is a new run: delete `.claude/tdd/<slug>/`, revise the spec, and write and lock the tests again in a new `test(lock):` commit. `lock-check` uses the newest lock commit.
+- **A locked test looks wrong:** stop and tell the user. Never weaken it, skip it or work around it. If the user agrees the spec was wrong:
+  1. A person deletes `.claude/tdd/<slug>/`.
+  2. Revise the spec, and start again from the tests: `test-writer`, red-check, `test-reviewer` over **all** the run's test files.
+  3. Commit the changed tests as a new `test(lock):` commit.
+  4. The pull request's hash block must come from that new review and cover every locked file. Earlier locked files stay locked at their last locked version.
 - **Three rejections:** the skill stops and asks the user. Don't reset the counters.
 - **Unlocking by hand:** only a person does this, by deleting `.claude/tdd/<slug>/`. Claude never does it. The hook blocks it, and `state.mjs` has no unlock.
 - **Abandoning a run:** `node scripts/tdd/state.mjs done`, then delete the branch if it's not needed.

@@ -67,6 +67,14 @@ describe("shell commands in a locked run", () => {
     }
   });
 
+  it("refuses mixed-case writes on macOS and Linux too, where paths aren't folded", () => {
+    const unix = (command: string) => decide({ toolName: "Bash", toolInput: { command }, state: locked, projectDir, windows: false });
+    expect(unix(`node -e "require('fs').writeFileSync('${LOCKED}', '')"`).deny).toBe(true);
+    expect(unix(`node -e "fs.appendFileSync('${LOCKED}', 'x')"`).deny).toBe(true);
+    expect(unix("git commit --Amend").deny).toBe(true);
+    expect(unix(`cat ${LOCKED}`).deny).toBe(false);
+  });
+
   it("refuses writing to the checks or the run's state from the shell", () => {
     expect(shell("echo '' > vitest.config.mts").deny).toBe(true);
     expect(shell("rm -rf .claude/tdd").deny).toBe(true);

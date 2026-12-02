@@ -30,6 +30,7 @@ For complex tasks, Claude **suggests** the test-first flow and **asks** whether 
 
 - **Never work on `main`.** Every change is on its own branch and arrives through a pull request. GitHub blocks pushing to `main`.
 - **Only Lewis merges.** Merging deploys the live site. Claude never merges, and never deploys to Vercel.
+- **No rewriting shared history.** Claude asks before a force push, a rebase or amending a commit, on any branch. During a locked `/feature` or `/refactor` run, the hook refuses them outright.
 - **The test database only.** Everyone works against the test Supabase project (`.env.development.local`). Live keys, `--live` commands and the live database are for the co-owners, and Claude asks before any of them.
 - **Never commit secrets** (`.env` files, keys). The repository is public.
 - **Privacy is enforced in the database** (row-level security), never only in page code.
@@ -146,6 +147,8 @@ flowchart TD
   - a locked test changed;
   - the check setup changed;
   - the locked files don't match exactly what the test-reviewer approved (their fingerprints are in the pull request's description).
+
+  On GitHub it runs `main`'s own copy of the checker, so a branch can't get past it by editing the checker.
 - **Unlocking** is something only a person does, by deleting the run's folder `.claude/tdd/<slug>/`. Claude never does it.
 
 More detail: `.claude/rules/test-first.md`.
@@ -184,7 +187,7 @@ A bug fix starts with a test that fails without the fix. The unit tests' stand-i
 
 ### CI on GitHub
 
-Every pull request runs `.github/workflows/ci.yml` on GitHub. It needs no secrets.
+Every pull request runs `.github/workflows/ci.yml` and `.github/workflows/tdd-lock.yml` on GitHub. They need no secrets.
 
 | Check | What it runs | Blocks merging? |
 |---|---|---|
@@ -230,7 +233,8 @@ Every pull request runs `.github/workflows/ci.yml` on GitHub. It needs no secret
 | `scripts/gate/` | `npm run gate`, `red-check` and `lock-check` |
 | `scripts/tdd/state.mjs` | Keeps track of a run (started, rejections, locked, done) |
 | `scripts/tests/` | All the tests |
-| `.github/workflows/ci.yml` | CI |
+| `.github/workflows/ci.yml` | CI: quality, test, build, audit |
+| `.github/workflows/tdd-lock.yml` | CI: the locked-tests check |
 | `.github/dependabot.yml` | Dependency updates |
 | `.github/pull_request_template.md` | The pull request template for the normal flow |
 

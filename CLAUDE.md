@@ -144,6 +144,7 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
   - Only Lewis merges, and GitHub enforces it. Merging deploys the live site.
   - After merging, Lewis's Claude Code confirms the live data is unchanged (counts only) and updates "Current status".
   - Never try to merge, bypass the rules or deploy to Vercel.
+  - Claude asks before a force push, a rebase or amending a commit (`.claude/settings.json`), on any branch.
 - **Database changes.**
   - One person at a time, agreed in the group chat first.
   - Pull `main` before writing a migration, and apply it to the test project only.

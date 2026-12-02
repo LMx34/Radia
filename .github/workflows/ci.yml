@@ -1,7 +1,7 @@
 # Checks every pull request (and main after each merge) with the tests that
-# need no database, dev server or secrets. `quality`, `test`, `build` and
-# `tdd-lock` are the required checks on main; `audit` is for information only.
-# `npm run gate` runs the same npm scripts locally.
+# need no database, dev server or secrets. `quality`, `test` and `build` are
+# required checks on main (with `tdd-lock`, in tdd-lock.yml); `audit` is for
+# information only. `npm run gate` runs the same npm scripts locally.
 # The database rules (npm run test:db) and notifications aren't run here,
 # because they need the shared test project's secret key.
 name: CI
@@ -67,29 +67,6 @@ jobs:
         # No Supabase or Spotify settings needed: they're read per request.
         env:
           NEXT_TELEMETRY_DISABLED: "1"
-
-  # For /feature and /refactor branches: the tests locked in their
-  # "test(lock):" commit must not change, and must match the hashes the
-  # test-reviewer approved (in the pull request's description). Branches
-  # without a lock commit pass straight away.
-  tdd-lock:
-    name: tdd-lock
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # The branch itself (not GitHub's merge with main), with its history.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: Check the locked tests
-        # The description is passed as an environment variable, never pasted into the command.
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/gate/lock-check.mjs ${{ github.event_name == 'pull_request' && '--pr-body-env PR_BODY' || '' }}
 
   audit:
     name: audit

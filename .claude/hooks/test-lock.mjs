@@ -16,11 +16,12 @@ const STATE_FOLDER = ".claude/tdd/";
 const FILE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
 
-// Writing, moving or deleting files, in Bash, PowerShell or Node one-liners.
+// Writing, moving or deleting files, in Bash, PowerShell or Node one-liners
+// (case-insensitive everywhere; only paths are folded, and only on Windows).
 const WRITES =
-  /(^|[^=>\-0-9])>{1,2}(?![&=])|\b(sed|perl)\s+(-\w*\s+)*-\w*i|\btee\b|\b(cp|mv|rm|rmdir|del|copy|move|ren|truncate|install|ln)\b|set-content|add-content|out-file|remove-item|move-item|copy-item|new-item|rename-item|clear-content|\bgit\s+(checkout|restore|rm|mv|apply|stash|reset)\b|writefile|appendfile|unlink|\brmsync\b|\bpatch\b/;
+  /(^|[^=>\-0-9])>{1,2}(?![&=])|\b(sed|perl)\s+(-\w*\s+)*-\w*i|\btee\b|\b(cp|mv|rm|rmdir|del|copy|move|ren|truncate|install|ln)\b|set-content|add-content|out-file|remove-item|move-item|copy-item|new-item|rename-item|clear-content|\bgit\s+(checkout|restore|rm|mv|apply|stash|reset)\b|writefile|appendfile|unlink|\brmsync\b|\bpatch\b/i;
 // Rewriting history could swap the lock commit for an edited one.
-const REWRITES = /\bgit\b[^|;&\n]*\b(commit\b[^|;&\n]*--amend|rebase\b|reset\b[^|;&\n]*--hard|filter-branch|filter-repo|push\b[^|;&\n]*(--force|\s-f\b))/;
+const REWRITES = /\bgit\b[^|;&\n]*\b(commit\b[^|;&\n]*--amend|rebase\b|reset\b[^|;&\n]*--hard|filter-branch|filter-repo|push\b[^|;&\n]*(--force|\s-f\b))/i;
 
 const slash = (path) => path.replaceAll("\\", "/");
 
