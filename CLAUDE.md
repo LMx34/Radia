@@ -73,7 +73,8 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - **Test:** used by `npm run dev`, the test scripts and every Vercel preview. Its keys are in `.env.development.local`.
   - **Live:** Production only. Its keys are in `.env.local` and Vercel.
 - **The Spotify Web API** for search, artwork and "Open in Spotify". It's called only from the server (Client Credentials), and users never log into Spotify.
-- **Apple's iTunes Search API** for 30-second previews, because Spotify no longer provides them.
+- **Apple's iTunes Search API, then Deezer's API,** for 30-second previews (Spotify no longer provides them), and for Apple Music and Deezer links.
+- **All music calls go through one service** (`src/lib/music/`), so its providers can change without touching the rest of the app.
 - **Web Push** (the `web-push` library) for notifications.
 - **Vercel** (free Hobby plan, server code in Sydney via `vercel.json`), connected to the GitHub repo, which is **public** (Vercel's free plan only allows collaborators on public repositories), so never commit anything private.
   - Merging into `main` deploys the live site.
@@ -94,7 +95,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **`src/config.ts`** holds the app's settings, and **`src/proxy.ts`** runs before every request (Next.js needs it there).
 - **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`) and `tdd/` (the state of `/feature` and `/refactor` runs).
 - New code goes in the feature it belongs to. Move something to `components/` or `lib/` only once two or more areas use it.
-- Some test scripts load `src` files directly in Node (`config.ts`, `reveal/weekly-time.ts`, `first-run/device.ts`, `pick/song-previews.ts`, `pick/album-colour.ts`). Those files must not import anything, and if you move one, update its path in `scripts/`.
+- Some test scripts load `src` files directly in Node (`config.ts`, `reveal/weekly-time.ts`, `first-run/device.ts`, `lib/music/matching.ts`, `pick/album-colour.ts`). Those files must not import anything, and if you move one, update its path in `scripts/`.
 
 ## Pages
 
@@ -215,7 +216,7 @@ These load automatically when you work on matching files. Read one directly if a
 |---|---|
 | `.claude/rules/database.md` | Tables, row-level security details, writing and rolling out migrations |
 | `.claude/rules/friends-and-groups.md` | Codes, requests, groups, the owner account, invite links, sign-up |
-| `.claude/rules/home-and-picker.md` | The stereo countdown, the song picker, Spotify and iTunes |
+| `.claude/rules/home-and-picker.md` | The stereo countdown, the song picker, the music service (Spotify, iTunes, Deezer) |
 | `.claude/rules/feed-and-posts.md` | The Feed, likes, comments, the slide-up sheet, the reveal |
 | `.claude/rules/notifications.md` | The four kinds, timing, Cron and Vault |
 | `.claude/rules/first-run-setup.md` | The Home Screen and notifications setup on each device |

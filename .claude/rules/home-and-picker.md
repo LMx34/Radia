@@ -12,7 +12,10 @@ paths:
   - "src/config.ts"
   - "scripts/tests/logic/song-previews.mjs"
   - "scripts/tests/logic/weekly-time.mjs"
-  - "scripts/maintenance/backfill-previews.mjs"
+  - "scripts/maintenance/backfill-music.mjs"
+  - "src/lib/music/**"
+  - "src/app/api/previews/**"
+  - "scripts/tests/unit/music/**"
 ---
 
 # Home and the song picker
@@ -56,11 +59,23 @@ This is the landing page after login.
   - Live: its keys are only in Vercel's Production settings.
   - "Radia Test": its keys are in `.env.development.local` and Vercel's Preview settings.
 
-## Previews (iTunes)
+## The music service (`src/lib/music/`)
 
-- **Why iTunes.** Spotify no longer provides 30-second previews.
-- **Matching.** Radia finds them on iTunes by title, artist and length, in the Australian store first, then the US one.
-- **Rate limit.** iTunes allows about 20 calls a minute. `npm run previews:backfill` fills in missing ones.
+- **One interface.** Everything about songs goes through `music` (`service.ts`): `music.search(query)` for the picker and `music.getSong(id, { previous })` when saving. Nothing else calls Spotify, iTunes or Deezer directly, so providers can be swapped there.
+  - **The catalogue** (Spotify) gives search results and a song's details.
+  - **The sources** (`[itunesSource, deezerSource]`) add previews and links. They're asked at once, and each value comes from the first source, in order, that gives it. A source that fails counts as finding nothing, so the other's preview is still kept.
+- **Stored details.** `picks.music` holds a song's details as versioned JSON. Read and write it only through `SongDetails` (`schema.ts`), which checks every field (each address must be https on its expected host) and upgrades older versions. To change the shape, add a new version there; never edit an old one.
+  - The older columns (`track_name`, `artist_name`, `preview_url`…) are still written alongside it.
+- **Matching** (`matching.ts`, no imports, also used by `npm run test:previews`): the same title (ignoring extras like "Remastered"), at least one artist in common, and a length within a minute (the closest wins).
+
+## Previews (iTunes, then Deezer)
+
+- **Why not Spotify.** Spotify no longer provides 30-second previews.
+- **iTunes** (Apple): searched in the Australian store, then the US one. Its addresses don't expire. About 20 calls a minute.
+- **Deezer:** looked up by the song's ISRC when Spotify gives one, otherwise searched by artist and title. Its preview addresses are signed and expire, so only the track ID is stored, and `/api/previews/deezer/<id>` (logged in only) redirects to a fresh one. About 50 calls every 5 seconds.
+- **Both are kept** when both are found. `previewSourcesForPick(row)` gives the addresses to try (Apple's first), and `PreviewButton` moves on to the next if one won't play.
+- **`preview_url`** only ever holds Apple's preview (the database checks it).
+- **Older picks.** `npm run music:backfill` fills in `music` for picks without it (test project by default; a co-owner runs it with `--live`). It never changes the other columns.
 
 ## Timing
 
