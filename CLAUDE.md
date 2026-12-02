@@ -92,7 +92,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`).
 - **`src/config.ts`** holds the app's settings, and **`src/proxy.ts`** runs before every request (Next.js needs it there).
-- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks) and `lib/` (shared helpers).
+- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`) and `tdd/` (the state of `/feature` and `/refactor` runs).
 - New code goes in the feature it belongs to. Move something to `components/` or `lib/` only once two or more areas use it.
 - Some test scripts load `src` files directly in Node (`config.ts`, `reveal/weekly-time.ts`, `first-run/device.ts`, `pick/song-previews.ts`, `pick/album-colour.ts`). Those files must not import anything, and if you move one, update its path in `scripts/`.
 
@@ -149,13 +149,13 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
   - Pull `main` before writing a migration, and apply it to the test project only.
   - Lewis's Claude Code applies it to the live database just before merging.
 - **Before opening a pull request:**
-  1. Run `npm test`, `npm run lint`, `npx next build`, and `npm run test:db` (if the database changed).
+  1. Run `npm run gate` (lint, types, unit and logic tests, build, lock check and audit), or `npm run gate -- --db` if the database changed.
   2. Run the `code-reviewer` agent (`.claude/agents/code-review.md`) on the branch.
      - Pass it only the task description (in the requester's words), the branch name and its base (`main`).
      - Don't pass your implementation choices, file lists or test results: it must judge the work independently.
   3. Fix what it finds and run it again, or say in the pull request why a finding was left.
   4. Mention its verdict in the pull request.
-  - GitHub also runs lint, the type check, the unit and logic tests and a build on every pull request (`.github/workflows/ci.yml`). They must be green before Lewis merges. It doesn't run `test:db`, so that's still yours to run.
+  - GitHub runs the same checks on every pull request (`.github/workflows/ci.yml`). They must be green before Lewis merges. It doesn't run `test:db`, so that's still yours to run.
   - Its tests stay in `.review-tests/`, which Git ignores locally. Add any it marks "worth keeping" to `scripts/tests/` only if the person you're working with agrees.
 - **Pull requests.**
   - Keep them small and focused on one area.
@@ -163,6 +163,24 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
 - **Keeping up.** If `main` has moved on, update your branch from `main` and resolve any conflicts before asking for a merge.
 - **CLAUDE.md.** Don't edit "Current status" in feature branches. Describe the change in the pull request, and Lewis's Claude Code updates the status after merging.
 - **Commits.** Commit after each working step, with a clear message.
+
+### Test-first workflow (optional)
+
+`/feature <description>` and `/refactor <description>` run a test-first pipeline:
+1. A spec the user approves.
+2. Tests written from it by the `test-writer` agent and checked by the `test-reviewer`.
+3. The tests are **locked** before any code is written.
+4. Code until `npm run gate` is green.
+5. The `code-reviewer`, then a pull request.
+
+Details are in `.claude/rules/test-first.md`.
+
+- **Suggest it for complex tasks, and ask first.**
+  - Complex means: several files or areas, database rules or privacy, notifications, the reveal timing, or a risky refactor.
+  - Ask whether they'd like to use `/feature` or `/refactor`, and start it only if they say yes.
+  - Questions and small fixes skip it.
+- **Branches** are `<name>/feat-<slug>` and `<name>/refactor-<slug>`.
+- **Locked tests are never edited.** If one looks wrong, stop and ask the user. A hook blocks edits, and `npm run lock-check` (in the gate and in CI) fails if they change.
 
 ## Who you're working with
 
@@ -179,6 +197,7 @@ npm test                             # unit tests (no database or dev server nee
 npm run lint
 npm run typecheck                    # TypeScript, without a full build
 npx next build
+npm run gate                         # every check above, as CI runs them (-- --fast, --no-build, --db)
 npm run test:db                      # database rules, with temporary accounts
 npm run test:device | test:notifications | test:time | test:previews
 ```
@@ -198,4 +217,5 @@ These load automatically when you work on matching files. Read one directly if a
 | `.claude/rules/notifications.md` | The four kinds, timing, Cron and Vault |
 | `.claude/rules/first-run-setup.md` | The Home Screen and notifications setup on each device |
 | `.claude/rules/phone-behaviour.md` | Picking up where you left off, the keyboard, gestures |
+| `.claude/rules/test-first.md` | `/feature` and `/refactor`: the spec, the test lock, red-check and recovering a run |
 | `.claude/rules/testing.md` | The test scripts |

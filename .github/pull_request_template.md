@@ -13,8 +13,7 @@
 
 ## Checks run
 
-<!-- GitHub also runs lint, the type check, the unit and logic tests and a build on this pull request. They must be green. It doesn't run test:db. -->
+<!-- `npm run gate` runs all of these. GitHub runs them too on this pull request, and they must be green. It doesn't run test:db. A /feature or /refactor run fills in its own body from .claude/skills/feature/pr-body.md. -->
 
-- [ ] `npm run lint`
-- [ ] `npx next build`
+- [ ] `npm run gate`
 - [ ] `npm run test:db` (if the database changed)
