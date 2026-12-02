@@ -10,11 +10,24 @@ paths:
 
 All tests are in `scripts/tests/`, one folder per kind:
 
+- `unit/`: **`npm test`**, the app's own server code (server actions, API routes, the proxy, notifications), with Vitest. See "Unit tests" below.
 - `database/rules.mjs`: `npm run test:db`.
 - `logic/`: small checks of single `src` files (`test:time`, `test:device`, `test:previews`, `test:colours`).
 - `notifications/notifications.mjs`: `npm run test:notifications`.
 
 Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenance/` and `scripts/lib/`.
+
+## Unit tests
+
+- **`npm test`** runs them once and **`npm run test:watch`** re-runs them as you edit. They need no database, dev server or internet, so run them before every pull request.
+- **One file per area,** in `scripts/tests/unit/<area>/` (for example `unit/proxy/update-session.test.ts`). `src` files are imported with `@/`, as in the app.
+- **Stand-ins** (`unit/support/`), swapped in for every test by `setup.ts`:
+  - `fake-supabase.ts`: `createClient()` and `createAdminClient()` return a fake that records each call and answers with what the test queued, e.g. `fake().answer("rpc:add_friend", { data: [...] })`. Check calls with `fake().callsFor("table:picks")` or `fake().argsOf(...)`.
+  - `user.ts`: `getCurrentUser()` returns a test user; `signOut()` makes it a logged-out visitor.
+  - `next.ts`: `redirect()` throws a `Redirect` (check with `rejects.toMatchObject({ url: "/login" })`), `after()` callbacks wait for `runAfter()`, and `setRequestHeaders()` sets what `headers()` returns.
+- **A bug fix starts with a test** that fails without the fix.
+- **These don't replace `test:db`.** The fakes can't check the database's rules, so privacy rules are still tested against the test project.
+- `npm test` goes through `scripts/lib/vitest.mjs`, which works around a Windows quirk (a terminal opened in `c:\` instead of `C:\`). Use it rather than `npx vitest`.
 
 ## Database rules
 
