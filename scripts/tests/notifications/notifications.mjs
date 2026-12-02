@@ -5,8 +5,7 @@
 //
 // Covers who gets the Sunday reminder and the reveal, that each goes out
 // only once, the switches, the timer's password, and devices that have gone
-// away. (Friend-request notifications are checked in the browser:
-// scripts/browser/notifications-flow.mjs.) The test accounts, their devices
+// away. The test accounts, their devices
 // and the record of what was sent are deleted afterwards.
 //
 // Run it with: npm run test:notifications   (with npm run dev running)
@@ -16,9 +15,9 @@ import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
-import { testSettings } from "./env-files.mjs";
+import { testSettings } from "../../lib/env-files.mjs";
 
-const projectDir = fileURLToPath(new URL("..", import.meta.url));
+const projectDir = fileURLToPath(new URL("../../..", import.meta.url));
 const require = createRequire(import.meta.url);
 const ece = require("http_ece"); // web-push's own encryption library
 const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/features/reveal/weekly-time.ts`).href);

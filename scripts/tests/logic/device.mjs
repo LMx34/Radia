@@ -4,7 +4,7 @@
 // Run it with: npm run test:device
 
 const { platformOf, appleDeviceName, iosBrowserOf, androidBrowserOf, inAppBrowserOf } = await import(
-  new URL("../src/features/first-run/device.ts", import.meta.url).href
+  new URL("../../../src/features/first-run/device.ts", import.meta.url).href
 );
 
 let failures = 0;

@@ -13,9 +13,9 @@
 import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createClient } from "@supabase/supabase-js";
-import { liveSettings, scriptSettings } from "./env-files.mjs";
+import { liveSettings, scriptSettings } from "../../lib/env-files.mjs";
 
-const projectDir = fileURLToPath(new URL("..", import.meta.url));
+const projectDir = fileURLToPath(new URL("../../..", import.meta.url));
 const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/features/reveal/weekly-time.ts`).href);
 const { REVEAL_SCHEDULE } = await import(pathToFileURL(`${projectDir}src/config.ts`).href);
 

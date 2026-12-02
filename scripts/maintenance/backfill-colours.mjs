@@ -10,8 +10,8 @@
 
 import { createClient } from "@supabase/supabase-js";
 import sharp from "sharp";
-import { mainColour } from "../src/features/pick/album-colour.ts";
-import { liveSettings, scriptSettings } from "./env-files.mjs";
+import { mainColour } from "../../src/features/pick/album-colour.ts";
+import { liveSettings, scriptSettings } from "../lib/env-files.mjs";
 
 const LIVE = process.argv.includes("--live");
 const DRY_RUN = process.argv.includes("--dry-run");

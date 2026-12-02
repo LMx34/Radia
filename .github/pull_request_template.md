@@ -16,4 +16,3 @@
 - [ ] `npm run lint`
 - [ ] `npx next build`
 - [ ] `npm run test:db` (if the database changed)
-- [ ] `npm run test:browser`

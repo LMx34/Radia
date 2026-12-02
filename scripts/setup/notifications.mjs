@@ -15,7 +15,7 @@
 import { randomBytes } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import webpush from "web-push";
-import { liveSettings, scriptSettings } from "./env-files.mjs";
+import { liveSettings, scriptSettings } from "../lib/env-files.mjs";
 
 // Without --live, only the test settings (see env-files.mjs).
 const live = process.argv.includes("--live");

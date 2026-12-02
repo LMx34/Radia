@@ -3,7 +3,7 @@
 // Run it with: npm run test:time
 
 const { weeklyTimesAround, describeTime, describeAgo } = await import(
-  new URL("../src/features/reveal/weekly-time.ts", import.meta.url).href
+  new URL("../../../src/features/reveal/weekly-time.ts", import.meta.url).href
 );
 
 let failures = 0;
