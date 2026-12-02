@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { getRevealTimes } from "@/lib/reveal";
+import { getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
 
 // Your pick for the upcoming reveal, looked up once per page (Home uses it

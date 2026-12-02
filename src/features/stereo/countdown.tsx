@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { isCelebrating, useNow } from "@/components/reveal-clock";
+import { isCelebrating, useNow } from "@/features/reveal/clock";
 
 const SECOND = 1000;
 

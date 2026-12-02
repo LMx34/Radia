@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { findAlbumColour } from "@/lib/album-art";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { MAX_CAPTION_LENGTH } from "@/lib/pick-rules";
-import { getRevealTimes } from "@/lib/reveal";
+import { getRevealTimes } from "@/features/reveal/times";
 import { findPreviewUrl } from "@/lib/song-previews";
 import { getTrack } from "@/lib/spotify";
 import { createClient } from "@/lib/supabase/server";

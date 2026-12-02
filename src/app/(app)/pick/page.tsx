@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SongPicker, type CurrentPick } from "@/components/song-picker";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
+import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Pick a song" };

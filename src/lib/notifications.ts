@@ -2,7 +2,7 @@ import "server-only";
 import webpush from "web-push";
 import { NOTIFICATIONS_CONTACT, REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { describeClock, weeklyTimesAround } from "@/lib/weekly-time";
+import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
 
 // Notifications (Stage 6). The app's server sends them to people's phones
 // and computers through each device's notification service (Apple's,

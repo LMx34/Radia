@@ -16,7 +16,7 @@ import {
   snoozedNow,
 } from "@/lib/first-run";
 import { findDeviceState } from "@/lib/push-device";
-import { describeClock, weeklyTimesAround } from "@/lib/weekly-time";
+import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
 
 // The first-run setup, on Home: a full-screen window that helps each device
 // (1) add Radia to its Home Screen and (2) turn on notifications.

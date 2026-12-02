@@ -1,5 +1,5 @@
 import "server-only";
-import { getRevealTimes } from "@/lib/reveal";
+import { getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
 
 // Streaks: how many revealed weeks in a row each person has picked a song,

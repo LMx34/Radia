@@ -6,7 +6,7 @@ import { PostCard } from "@/components/post-card";
 import { CommentsSection, PostComments } from "@/components/post-comments";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { isUuid } from "@/lib/ids";
-import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
+import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { getSharedGroupsByPerson } from "@/lib/shared-groups";
 import { createClient } from "@/lib/supabase/server";
 

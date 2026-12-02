@@ -7,11 +7,11 @@ import { Countdown, CountdownFace } from "@/features/stereo/countdown";
 import { FirstFriends } from "@/components/first-friends";
 import { FirstRunSetup } from "@/components/first-run/first-run-setup";
 import { PreviewButton } from "@/components/preview-button";
-import { RevealBanner } from "@/components/reveal-banner";
+import { RevealBanner } from "@/features/reveal/banner";
 import { Stereo } from "@/features/stereo/stereo";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { getMyUpcomingPick } from "@/lib/my-pick";
-import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
+import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
 
 const STEREO_LABEL = "Choose your song for the next reveal";

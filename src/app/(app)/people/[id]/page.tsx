@@ -17,7 +17,7 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import type { Relation } from "@/lib/friend-requests";
 import type { GroupSummary } from "@/lib/groups";
 import { isUuid } from "@/lib/ids";
-import { describeMonthOf, getRevealTimes } from "@/lib/reveal";
+import { describeMonthOf, getRevealTimes } from "@/features/reveal/times";
 import { getStreaks } from "@/lib/streaks";
 import { createClient } from "@/lib/supabase/server";
 

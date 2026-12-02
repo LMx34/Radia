@@ -1,8 +1,8 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
-import { Burst } from "@/components/burst";
-import { celebratedReveal, isCelebrating, useNow } from "@/components/reveal-clock";
+import { Burst } from "@/features/reveal/burst";
+import { celebratedReveal, isCelebrating, useNow } from "@/features/reveal/clock";
 import { StereoParts } from "@/features/stereo/parts";
 
 const SECOND = 1000;

@@ -1,8 +1,8 @@
 "use client";
 
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
-import { Burst } from "@/components/burst";
-import { markRevealSeen, usePrefersReducedMotion } from "@/components/reveal-clock";
+import { Burst } from "@/features/reveal/burst";
+import { markRevealSeen, usePrefersReducedMotion } from "@/features/reveal/clock";
 
 // A pause before each post unveils, so they arrive one at a time.
 const PAUSE_MS = 650;

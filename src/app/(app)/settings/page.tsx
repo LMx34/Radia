@@ -11,9 +11,9 @@ import { PhotoForm } from "@/components/photo-form";
 import { REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { getNotificationKeys } from "@/lib/notifications";
-import { getRevealTimes } from "@/lib/reveal";
+import { getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
-import { describeWeekdayClock, weeklyTimesAround } from "@/lib/weekly-time";
+import { describeWeekdayClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
 
 export const metadata: Metadata = { title: "Settings" };
 

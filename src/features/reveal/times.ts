@@ -1,7 +1,7 @@
 import "server-only";
 import { io } from "next/cache";
 import { REVEAL_SCHEDULE } from "@/config";
-import { describeMonth, describeTime, weeklyTimesAround } from "@/lib/weekly-time";
+import { describeMonth, describeTime, weeklyTimesAround } from "@/features/reveal/weekly-time";
 
 export type RevealTimes = {
   now: number;

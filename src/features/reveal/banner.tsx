@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Burst } from "@/components/burst";
-import { useSeenReveal } from "@/components/reveal-clock";
+import { Burst } from "@/features/reveal/burst";
+import { useSeenReveal } from "@/features/reveal/clock";
 
 // "The picks are in!": shown on Home after a reveal, until this device has
 // watched that week's picks on the Feed. Its button plays the reveal.

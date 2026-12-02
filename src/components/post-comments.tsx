@@ -21,7 +21,7 @@ import { ConfirmSheet } from "@/components/confirm-sheet";
 import type { Liker as Person } from "@/components/post-likes";
 import { REVEAL_SCHEDULE } from "@/config";
 import { MAX_COMMENT_LENGTH } from "@/lib/pick-rules";
-import { describeAgo } from "@/lib/weekly-time";
+import { describeAgo } from "@/features/reveal/weekly-time";
 
 // Comments on a post. On the Feed they open in a sheet that slides up over
 // it (the comment button, "View all N comments" and "Add a comment…" all
