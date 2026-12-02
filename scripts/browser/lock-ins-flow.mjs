@@ -223,6 +223,25 @@ await withEdge({ projectDir, outDir }, async (kit) => {
   }
   await kit.shot("4-home-nobody");
 
+  // Down to one friend (Casey unfriends you), who has picked: "1 of your
+  // friends has…", not "All 1".
+  await casey.client.rpc("remove_friend", { p_friend_id: kit.userId });
+  await kit.admin.from("picks").insert({ user_id: robin.id, reveal_at: upcoming, ...robinsSong });
+  await kit.goto("/");
+  await kit.waitFor(`!!document.querySelector("[data-friends-locked-in]")`, 30000);
+  check(
+    "One friend out of one: \"1 of your friends has locked in…\" (not \"All 1\")",
+    (await friendsLine())?.text === "1 of your friends has locked in their song of the week!",
+    (await friendsLine())?.text,
+  );
+
+  // No friends at all (only group-mates): no line.
+  await robin.client.rpc("remove_friend", { p_friend_id: kit.userId });
+  await kit.goto("/");
+  await kit.waitFor(`document.body.innerText.includes("Next reveal")`, 30000);
+  await sleep(1500);
+  check("With no friends (only group-mates), Home has no friends line", (await friendsLine()) === null, JSON.stringify(await friendsLine()));
+
   const problems = kit.takeProblems().filter((problem) => !problem.includes("404"));
   check("No errors on the pages", problems.length === 0, problems.join(" | "));
 });

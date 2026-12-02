@@ -1599,6 +1599,31 @@ async function friendLockIns() {
     check("Nor is a friend of a friend", statusOf(rows, palsFriend) === undefined);
   }
   {
+    // A friend request waiting, either way, isn't a friendship yet. (The
+    // group-mate asks the viewer; the viewer asks the pal's friend. Both
+    // have picked. Reusing them keeps test:db under the test project's
+    // limit on log-ins.)
+    await mate.client.rpc("send_friend_request", { p_person_id: viewer.id });
+    await viewer.client.rpc("send_friend_request", { p_person_id: palsFriend.id });
+    const { rows } = await lockInsFor(viewer.client);
+    check(
+      "Someone with a friend request waiting (either way) isn't in it",
+      statusOf(rows, mate) === undefined && statusOf(rows, palsFriend) === undefined,
+      JSON.stringify(rows.length),
+    );
+    const { rows: theirs } = await lockInsFor(mate.client);
+    check("...and you're not in theirs", statusOf(theirs, viewer) === undefined);
+  }
+  {
+    await joinGroup(pal, (await groupRow(groupId)).invite_code);
+    const { rows } = await lockInsFor(viewer.client);
+    check(
+      "A friend who's also a group-mate is listed once",
+      rows.filter((row) => row.user_id === pal.id).length === 1 && rows.length === 3,
+      JSON.stringify(rows.length),
+    );
+  }
+  {
     const { error } = await viewer.client.rpc("friend_lock_ins", { reveal: upcoming.toISOString() }).select("track_name");
     check("Asking it for song details is refused (there are none to give)", Boolean(error), "it answered");
     const { data, error: picksError } = await viewer.client.from("picks").select("id, track_name").eq("id", pick.id);
