@@ -63,10 +63,8 @@ jobs:
       - run: npm ci
       - name: Build
         run: npx next build
+        # No Supabase or Spotify settings needed: they're read per request.
         env:
-          # Placeholders: nothing reads these while building, only per request.
-          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: placeholder
           NEXT_TELEMETRY_DISABLED: "1"
 
   audit:
@@ -78,5 +76,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Audit the app's dependencies
-        run: npm audit --omit=dev --audit-level=high
+      # Dev tools too: they run on everyone's own computer.
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
