@@ -22,7 +22,10 @@
     "test:notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/notifications/notifications.mjs",
     "test": "node scripts/lib/vitest.mjs run",
     "test:watch": "node scripts/lib/vitest.mjs",
-    "test:logic": "npm run test:time && npm run test:device && npm run test:previews && npm run test:colours"
+    "test:logic": "npm run test:time && npm run test:device && npm run test:previews && npm run test:colours",
+    "gate": "node scripts/gate/run.mjs",
+    "red-check": "node scripts/gate/red-check.mjs",
+    "lock-check": "node scripts/gate/lock-check.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
