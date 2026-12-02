@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { GROUP_COLOURS } from "@/lib/groups";
+import { GROUP_COLOURS } from "@/features/people/groups";
 
 // A one-off burst of confetti and music notes flying out from the middle of
 // its box, e.g. out of the stereo's speaker at the reveal. It plays when it

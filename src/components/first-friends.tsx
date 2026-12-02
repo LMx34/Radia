@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { FirstFriendsFrame } from "@/components/first-friends-frame";
-import { JoinGroupToggle } from "@/components/people-forms";
-import { PeopleSearch } from "@/components/people-search";
+import { JoinGroupToggle } from "@/features/people/forms";
+import { PeopleSearch } from "@/features/people/search";
 import { QrCode } from "@/components/qr-code";
 import { ShareLinkButton } from "@/components/share-link";
 import { getCurrentUser } from "@/features/auth/current-user";

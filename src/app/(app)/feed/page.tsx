@@ -10,7 +10,7 @@ import { RefreshAt } from "@/features/reveal/refresh-at";
 import { RevealSequence } from "@/features/reveal/sequence";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
-import { getSharedGroupsByPerson } from "@/lib/shared-groups";
+import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { getStreaks } from "@/features/streaks/streaks";
 import { createClient } from "@/lib/supabase/server";
 

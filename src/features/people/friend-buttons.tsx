@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useState, type ReactNode } from "react";
-import { changeFriendRequest, type FriendButtonState } from "@/app/(app)/people/actions";
+import { changeFriendRequest, type FriendButtonState } from "@/features/people/actions";
 import { ConfirmSheet } from "@/components/confirm-sheet";
-import type { Relation } from "@/lib/friend-requests";
+import type { Relation } from "@/features/people/friend-requests";
 
 // The friend-request buttons next to a person, depending on how you're
 // linked: "Add friend"; "Requested" (tap it to take the request back);

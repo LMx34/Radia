@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { cleanNameQuery, isRelation, MIN_NAME_SEARCH_LENGTH, type FoundPerson } from "@/lib/friend-requests";
+import { cleanNameQuery, isRelation, MIN_NAME_SEARCH_LENGTH, type FoundPerson } from "@/features/people/friend-requests";
 import { createClient } from "@/lib/supabase/server";
 
 // "Find friends" on the People page, e.g. /api/people?q=sam

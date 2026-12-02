@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
-import { GroupTags } from "@/components/group-tag";
+import { GroupTags } from "@/features/people/group-tag";
 import {
   CommentButton,
   CommentsPreview,
@@ -12,7 +12,7 @@ import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/fea
 import { PreviewButton } from "@/features/pick/preview-button";
 import { StreakFlame } from "@/features/streaks/flame";
 import { postTint } from "@/features/pick/album-colour";
-import type { GroupSummary } from "@/lib/groups";
+import type { GroupSummary } from "@/features/people/groups";
 
 export type Post = {
   id: string;

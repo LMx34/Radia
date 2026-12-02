@@ -7,7 +7,7 @@ import { CommentsSection, PostComments } from "@/features/posts/comments";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { isUuid } from "@/lib/ids";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
-import { getSharedGroupsByPerson } from "@/lib/shared-groups";
+import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Post" };

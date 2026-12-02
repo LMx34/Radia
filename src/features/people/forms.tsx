@@ -7,11 +7,11 @@ import {
   joinGroupWithCode,
   type CodeFormState,
   type GroupFormState,
-} from "@/app/(app)/people/actions";
+} from "@/features/people/actions";
 import { ConfirmSheet } from "@/components/confirm-sheet";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
 import type { CodeKind } from "@/lib/codes";
-import { MAX_GROUP_NAME_LENGTH } from "@/lib/groups";
+import { MAX_GROUP_NAME_LENGTH } from "@/features/people/groups";
 
 // The one button on an invite page: "Add friend" or "Join group".
 export function AcceptCodeForm({ code, kind, label }: { code: string; kind: CodeKind; label: string }) {

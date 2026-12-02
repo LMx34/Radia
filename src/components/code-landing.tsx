@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { Card } from "@/components/card";
 import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
-import { AcceptCodeForm } from "@/components/people-forms";
+import { AcceptCodeForm } from "@/features/people/forms";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { cleanCode, isCode } from "@/lib/codes";
 import { createClient } from "@/lib/supabase/server";

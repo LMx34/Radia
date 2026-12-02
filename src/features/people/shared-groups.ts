@@ -1,5 +1,5 @@
 import "server-only";
-import type { GroupSummary } from "@/lib/groups";
+import type { GroupSummary } from "@/features/people/groups";
 import { createClient } from "@/lib/supabase/server";
 
 // For each person, the groups you share with them (by name). The database

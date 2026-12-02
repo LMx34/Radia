@@ -1,4 +1,4 @@
-import { colourOf, type GroupSummary } from "@/lib/groups";
+import { colourOf, type GroupSummary } from "@/features/people/groups";
 
 // A small coloured tag with a group's name, e.g. on posts from people you
 // share that group with.

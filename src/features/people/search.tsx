@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
-import { FriendButtons } from "@/components/friend-buttons";
-import { cleanNameQuery, MIN_NAME_SEARCH_LENGTH, type FoundPerson } from "@/lib/friend-requests";
+import { FriendButtons } from "@/features/people/friend-buttons";
+import { cleanNameQuery, MIN_NAME_SEARCH_LENGTH, type FoundPerson } from "@/features/people/friend-requests";
 import { bringSearchToTop } from "@/lib/keyboard";
 
 type Results = { term: string; people: FoundPerson[]; error?: string };
