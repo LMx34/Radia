@@ -21,7 +21,8 @@ export const RESUME_WITHIN_S = 30 * 60;
 
 // The pages worth going back to: the Feed, People, a profile, a group, the
 // song picker, Settings or a post.
-export const RESUMABLE_PATH = /^\/(?:feed|people|groups|pick|settings|posts)(?:\/[0-9a-f-]{36})?$/;
+export const RESUMABLE_PATH =
+  /^\/(?:feed|people|groups|pick|settings|posts)(?:\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?$/;
 
 export type Place = {
   path: string; // e.g. "/feed"

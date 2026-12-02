@@ -108,7 +108,7 @@ describe("pages the Home Screen app may go back to", () => {
   });
 
   it("leaves out Home, log-in, the reveal replay and anything off-site", () => {
-    for (const path of ["/", "/login", "/feed?reveal=1", "/feed/", `/posts/${ID}/x`, "//evil.example", "/people/abc"]) {
+    for (const path of ["/", "/login", "/feed?reveal=1", "/feed/", `/posts/${ID}/x`, "//evil.example", "/people/abc", `/people/${"-".repeat(36)}`]) {
       expect(RESUMABLE_PATH.test(path), path).toBe(false);
     }
   });

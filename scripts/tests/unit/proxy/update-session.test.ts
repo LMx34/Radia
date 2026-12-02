@@ -12,6 +12,7 @@ import { RESUME_COOKIE } from "@/features/navigation/resume";
 const login = vi.hoisted(() => ({
   loggedIn: false,
   refreshed: false,
+  failed: false, // Supabase answers with an error (an expired or broken login)
 }));
 
 vi.mock("@supabase/ssr", () => ({
@@ -35,6 +36,7 @@ vi.mock("@supabase/ssr", () => ({
             { "Cache-Control": "private, no-store" },
           );
         }
+        if (login.failed) return { data: null, error: { message: "Invalid JWT" } };
         return { data: login.loggedIn ? { claims: { sub: "someone" } } : null, error: null };
       },
     },
@@ -108,6 +110,26 @@ describe("logged out", () => {
     expect(await destination("/signups")).toBe("/login");
     const notTheTimer = await updateSession(request("/api/notifications/scheduled-other", { method: "POST" }));
     expect(notTheTimer.status).toBe(401);
+  });
+});
+
+describe("when the login check fails", () => {
+  it("treats the visitor as logged out", async () => {
+    login.loggedIn = true;
+    login.failed = true;
+    try {
+      expect(await destination("/feed")).toBe("/login");
+      expect((await updateSession(request("/api/search?q=abc"))).status).toBe(401);
+    } finally {
+      login.failed = false;
+    }
+  });
+});
+
+describe("logged out, changing things", () => {
+  it("redirects a form sent to an app page (a server action) instead of running it", async () => {
+    login.loggedIn = false;
+    expect(await destination("/pick", { method: "POST", headers: { "next-action": "abc123" } })).toBe("/login");
   });
 });
 
