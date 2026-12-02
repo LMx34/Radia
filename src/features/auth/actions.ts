@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import {
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
-} from "@/lib/auth-rules";
+} from "@/features/auth/rules";
 import { cleanCode, isCode, isInvitePath } from "@/lib/codes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";

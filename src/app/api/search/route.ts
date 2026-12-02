@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { MIN_SEARCH_LENGTH } from "@/lib/pick-rules";
 import { searchTracks } from "@/lib/spotify";
 

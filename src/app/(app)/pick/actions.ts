@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { findAlbumColour } from "@/lib/album-art";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { MAX_CAPTION_LENGTH } from "@/lib/pick-rules";
 import { getRevealTimes } from "@/lib/reveal";
 import { findPreviewUrl } from "@/lib/song-previews";

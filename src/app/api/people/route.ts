@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { cleanNameQuery, isRelation, MIN_NAME_SEARCH_LENGTH, type FoundPerson } from "@/lib/friend-requests";
 import { createClient } from "@/lib/supabase/server";
 

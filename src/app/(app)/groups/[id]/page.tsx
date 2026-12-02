@@ -8,7 +8,7 @@ import { CodeCard } from "@/components/code-card";
 import { CodeSheetButton } from "@/components/code-sheet";
 import { GroupDot } from "@/components/group-tag";
 import { ConfirmButton } from "@/components/people-forms";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { codePath, formatCode } from "@/lib/codes";
 import { isUuid } from "@/lib/ids";
 import { getSiteOrigin } from "@/lib/site";

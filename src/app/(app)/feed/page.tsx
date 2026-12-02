@@ -8,7 +8,7 @@ import { PostCard, type Post } from "@/components/post-card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/components/refresh-at";
 import { RevealSequence } from "@/components/reveal-sequence";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
 import { getSharedGroupsByPerson } from "@/lib/shared-groups";
 import { getStreaks } from "@/lib/streaks";

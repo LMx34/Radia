@@ -11,7 +11,7 @@ import { GroupDot } from "@/components/group-tag";
 import { ConfirmButton, PeopleActions } from "@/components/people-forms";
 import { PeopleSearch } from "@/components/people-search";
 import { PullToRefresh } from "@/components/pull-to-refresh";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { codePath, formatCode } from "@/lib/codes";
 import { getSiteOrigin } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";

@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { BackLink } from "@/components/back-link";
 import { PostCard } from "@/components/post-card";
 import { CommentsSection, PostComments } from "@/components/post-comments";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { isUuid } from "@/lib/ids";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
 import { getSharedGroupsByPerson } from "@/lib/shared-groups";

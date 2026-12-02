@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { getRevealTimes } from "@/lib/reveal";
 import { createClient } from "@/lib/supabase/server";
 

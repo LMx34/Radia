@@ -5,7 +5,7 @@ paths:
   - "src/app/(app)/add/**"
   - "src/app/(app)/join/**"
   - "src/app/(auth)/**"
-  - "src/app/auth-actions.ts"
+  - "src/features/auth/actions.ts"
   - "src/app/api/people/**"
   - "src/lib/codes.ts"
   - "src/lib/friend-requests.ts"
@@ -18,9 +18,9 @@ paths:
   - "src/components/friend-buttons.tsx"
   - "src/components/code-*.tsx"
   - "src/components/group-tag.tsx"
-  - "src/components/signup-form.tsx"
-  - "src/components/login-form.tsx"
-  - "src/components/password-field.tsx"
+  - "src/features/auth/signup-form.tsx"
+  - "src/features/auth/login-form.tsx"
+  - "src/features/auth/password-field.tsx"
   - "scripts/set-owner.mjs"
 ---
 

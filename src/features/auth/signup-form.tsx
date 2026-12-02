@@ -1,13 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import { signUp, type AuthFormState } from "@/app/auth-actions";
+import { signUp, type AuthFormState } from "@/features/auth/actions";
 import {
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
-} from "@/lib/auth-rules";
+} from "@/features/auth/rules";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
-import { PasswordField } from "@/components/password-field";
+import { PasswordField } from "@/features/auth/password-field";
 
 const initialState: AuthFormState = {};
 

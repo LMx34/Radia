@@ -4,7 +4,7 @@ import { JoinGroupToggle } from "@/components/people-forms";
 import { PeopleSearch } from "@/components/people-search";
 import { QrCode } from "@/components/qr-code";
 import { ShareLinkButton } from "@/components/share-link";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { codePath, formatCode } from "@/lib/codes";
 import { FIRST_FRIENDS_HIDDEN_COOKIE } from "@/lib/first-friends";
 import { getSiteOrigin } from "@/lib/site";

@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { cleanCode, isCode } from "@/lib/codes";
 import { isRelation, type Relation } from "@/lib/friend-requests";
 import { MAX_GROUP_NAME_LENGTH } from "@/lib/groups";

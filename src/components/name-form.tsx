@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { updateDisplayName, type NameFormState } from "@/app/(app)/settings/actions";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
-import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/auth-rules";
+import { MAX_DISPLAY_NAME_LENGTH } from "@/features/auth/rules";
 
 // The "Your name" form in Settings.
 export function NameForm({ currentName }: { currentName: string }) {

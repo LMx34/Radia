@@ -3,8 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
-import { MAX_DISPLAY_NAME_LENGTH } from "@/lib/auth-rules";
+import { getCurrentUser } from "@/features/auth/current-user";
+import { MAX_DISPLAY_NAME_LENGTH } from "@/features/auth/rules";
 import { createClient } from "@/lib/supabase/server";
 
 export type NameFormState = {

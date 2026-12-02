@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
-import { logIn, type AuthFormState } from "@/app/auth-actions";
+import { logIn, type AuthFormState } from "@/features/auth/actions";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
-import { PasswordField } from "@/components/password-field";
+import { PasswordField } from "@/features/auth/password-field";
 
 const initialState: AuthFormState = {};
 

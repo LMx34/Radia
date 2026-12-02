@@ -9,7 +9,7 @@ import { FirstRunSetup } from "@/components/first-run/first-run-setup";
 import { PreviewButton } from "@/components/preview-button";
 import { RevealBanner } from "@/components/reveal-banner";
 import { Stereo } from "@/components/stereo";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { getMyUpcomingPick } from "@/lib/my-pick";
 import { describeRevealTime, getRevealTimes } from "@/lib/reveal";
 import { createClient } from "@/lib/supabase/server";

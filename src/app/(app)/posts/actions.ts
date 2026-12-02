@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser } from "@/features/auth/current-user";
 import { isUuid } from "@/lib/ids";
 import { MAX_COMMENT_LENGTH } from "@/lib/pick-rules";
 import { createClient } from "@/lib/supabase/server";
