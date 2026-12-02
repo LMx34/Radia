@@ -7,11 +7,11 @@ import { savePick, type PickFormState } from "@/features/pick/actions";
 import { FormError, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
 import { captionLength, MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/features/pick/rules";
-import type { SpotifyTrack } from "@/features/pick/spotify";
+import type { SongSummary } from "@/lib/music/service";
 
-export type CurrentPick = { track: SpotifyTrack; caption: string };
+export type CurrentPick = { track: SongSummary; caption: string };
 
-type Results = { term: string; tracks: SpotifyTrack[]; error?: string };
+type Results = { term: string; tracks: SongSummary[]; error?: string };
 
 // Wait this long after the last key press before searching.
 const SEARCH_DELAY_MS = 300;
@@ -28,12 +28,12 @@ export function SongPicker({
   currentPick: CurrentPick | null;
 }) {
   const searchParams = useSearchParams();
-  const [chosen, setChosen] = useState<SpotifyTrack | null>(null);
+  const [chosen, setChosen] = useState<SongSummary | null>(null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Results | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const request = useRef<AbortController | null>(null);
-  const cache = useRef(new Map<string, SpotifyTrack[]>());
+  const cache = useRef(new Map<string, SongSummary[]>());
 
   // Cancel any waiting search when leaving the page.
   useEffect(() => {
@@ -78,7 +78,7 @@ export function SongPicker({
         signal: controller.signal,
       });
       const body = (await response.json().catch(() => null)) as {
-        tracks?: SpotifyTrack[];
+        tracks?: SongSummary[];
         error?: string;
       } | null;
       if (response.ok && body?.tracks) {
@@ -92,7 +92,7 @@ export function SongPicker({
     }
   }
 
-  function choose(track: SpotifyTrack) {
+  function choose(track: SongSummary) {
     setChosen(track);
     window.history.pushState(null, "", `?track=${encodeURIComponent(track.id)}`);
     window.scrollTo({ top: 0 });
@@ -133,9 +133,9 @@ export function SongPicker({
         <section className="mt-5 rounded-3xl border border-lilac/20 bg-plum/80 p-4">
           <p className="text-xs font-semibold tracking-wider text-mist uppercase">Your pick so far</p>
           <div className="mt-3 flex items-center gap-3">
-            <Cover src={currentPick.track.albumArtSmallUrl} size={56} className="size-14 rounded-xl" />
+            <Cover src={currentPick.track.coverSmallUrl} size={56} className="size-14 rounded-xl" />
             <div className="min-w-0 flex-1">
-              <p className="truncate font-semibold">{currentPick.track.name}</p>
+              <p className="truncate font-semibold">{currentPick.track.title}</p>
               <p className="truncate text-sm text-mist">{currentPick.track.artists}</p>
             </div>
             <button
@@ -203,9 +203,9 @@ export function SongPicker({
                 onClick={() => choose(track)}
                 className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-grape/50 active:bg-grape/80"
               >
-                <Cover src={track.albumArtSmallUrl} size={48} className="size-12 rounded-lg" />
+                <Cover src={track.coverSmallUrl} size={48} className="size-12 rounded-lg" />
                 <span className="min-w-0">
-                  <span className="block truncate font-semibold">{track.name}</span>
+                  <span className="block truncate font-semibold">{track.title}</span>
                   <span className="block truncate text-sm text-mist">{track.artists}</span>
                 </span>
               </button>
@@ -223,7 +223,7 @@ function ConfirmPick({
   initialCaption,
   revealLabel,
 }: {
-  track: SpotifyTrack;
+  track: SongSummary;
   initialCaption: string;
   revealLabel: string;
 }) {
@@ -243,16 +243,16 @@ function ConfirmPick({
 
       <div className="mt-5 flex flex-col items-center text-center">
         <Cover
-          src={track.albumArtUrl}
+          src={track.coverSmallUrl}
           size={240}
-          alt={`Album cover for ${track.albumName}`}
+          alt={`Album cover for ${track.album}`}
           className="size-60 rounded-3xl shadow-2xl shadow-black/40"
         />
-        <h2 className="mt-5 text-2xl font-semibold text-balance">{track.name}</h2>
+        <h2 className="mt-5 text-2xl font-semibold text-balance">{track.title}</h2>
         <p className="mt-1 text-mist">{track.artists}</p>
-        <p className="text-sm text-mist/70">{track.albumName}</p>
+        <p className="text-sm text-mist/70">{track.album}</p>
         <a
-          href={track.spotifyUrl}
+          href={`https://open.spotify.com/track/${encodeURIComponent(track.id)}`}
           target="_blank"
           rel="noopener noreferrer"
           className="mt-3 text-sm font-semibold text-lilac hover:underline"

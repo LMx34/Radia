@@ -31,7 +31,7 @@ export type Post = {
   // The cover's main colour (#rrggbb), for the post's tint, if it's known.
   albumColour?: string | null;
   spotifyUrl: string;
-  previewUrl?: string | null; // a 30-second preview from Apple, if one was found
+  previewSources?: string[]; // where to play the 30-second preview from, in order (see previewSourcesForPick)
   caption: string | null;
   // You, the person looking at it (for likes and comments).
   viewer?: Liker;
@@ -189,9 +189,9 @@ function Cover({ post, first }: { post: Post; first: boolean }) {
       ) : (
         <div className="aspect-square w-full rounded-2xl bg-grape" />
       )}
-      {post.previewUrl && (
+      {post.previewSources && post.previewSources.length > 0 && (
         <PreviewButton
-          src={post.previewUrl}
+          sources={post.previewSources}
           song={`${post.trackName} by ${post.artistName}`}
           className="absolute right-2.5 bottom-2.5"
         />

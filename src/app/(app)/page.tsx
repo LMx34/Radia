@@ -9,6 +9,7 @@ import { FirstFriends } from "@/features/first-friends/card";
 import { FirstRunSetup } from "@/features/first-run/setup";
 import { FriendsLockedIn } from "@/features/lock-ins/friends-line";
 import { PreviewButton } from "@/features/pick/preview-button";
+import { previewSourcesForPick } from "@/lib/music/schema";
 import { RevealBanner } from "@/features/reveal/banner";
 import { Stereo } from "@/features/stereo/stereo";
 import { getCurrentUser } from "@/features/auth/current-user";
@@ -167,9 +168,9 @@ async function YourPick() {
           <p className="truncate font-semibold">{pick.track_name}</p>
           <p className="truncate text-sm text-mist">{pick.artist_name}</p>
         </div>
-        {pick.preview_url && (
+        {previewSourcesForPick(pick).length > 0 && (
           <PreviewButton
-            src={pick.preview_url}
+            sources={previewSourcesForPick(pick)}
             song={`${pick.track_name} by ${pick.artist_name}`}
             size="sm"
           />

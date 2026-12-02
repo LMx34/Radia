@@ -10,16 +10,19 @@ const SIZES = {
   sm: { button: "size-11", icon: "size-5" }, // beside a song, e.g. on Home
 };
 
-// A round play/pause button for a song's 30-second preview (from Apple).
-// A ring around it fills up as the preview plays. Nothing downloads until
-// someone taps it.
+// A round play/pause button for a song's 30-second preview. A ring around it
+// fills up as the preview plays. Nothing downloads until someone taps it.
+//
+// `sources` are the addresses to try, in order (Apple's preview, then Deezer's
+// through /api/previews/deezer/…; see previewSourcesForPick). If one won't
+// play (it's gone, or Deezer has no preview any more), the next is tried.
 export function PreviewButton({
-  src,
+  sources,
   song,
   size = "lg",
   className = "",
 }: {
-  src: string;
+  sources: string[];
   song: string; // e.g. "Wonderwall by Oasis", for screen readers
   size?: keyof typeof SIZES;
   className?: string;
@@ -27,6 +30,18 @@ export function PreviewButton({
   const audioRef = useRef<HTMLAudioElement>(null);
   const [status, setStatus] = useState<"stopped" | "loading" | "playing">("stopped");
   const [progress, setProgress] = useState(0); // 0 to 1
+  // The source that last worked (or is to be tried first).
+  const sourceIndex = useRef(0);
+  const sourcesKey = sources.join(" ");
+
+  // New sources (the page refreshed with a different song): start again from
+  // the first.
+  useEffect(() => {
+    sourceIndex.current = 0;
+    const audio = audioRef.current;
+    if (audio && !audio.paused) audio.pause();
+    audio?.removeAttribute("src");
+  }, [sourcesKey]);
 
   // Stop when this leaves the screen, such as when you go to another page
   // (Radia keeps recent pages ready in the background, so it wouldn't stop
@@ -47,11 +62,21 @@ export function PreviewButton({
     playingNow = audio;
     if (audio.ended) audio.currentTime = 0;
     setStatus("loading");
-    try {
-      await audio.play();
-    } catch {
-      setStatus("stopped"); // couldn't play (offline, say)
+
+    // Try each source in turn, starting with the one that last worked.
+    for (let index = sourceIndex.current; index < sources.length; index += 1) {
+      if (audio.getAttribute("src") !== sources[index]) audio.src = sources[index];
+      try {
+        await audio.play();
+        sourceIndex.current = index;
+        return;
+      } catch (error) {
+        // Paused before it started, or the browser won't allow playing: stop
+        // here. Anything else means this source can't be played.
+        if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) break;
+      }
     }
+    setStatus("stopped"); // nothing would play (offline, say)
   }
 
   const { button, icon } = SIZES[size];
@@ -64,7 +89,6 @@ export function PreviewButton({
     <span className={`inline-flex shrink-0 ${className}`}>
       <audio
         ref={audioRef}
-        src={src}
         preload="none"
         onPlaying={() => setStatus("playing")}
         onWaiting={() => setStatus("loading")}

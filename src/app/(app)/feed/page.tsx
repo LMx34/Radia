@@ -13,6 +13,7 @@ import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { getStreaks } from "@/features/streaks/streaks";
 import { createClient } from "@/lib/supabase/server";
+import { previewSourcesForPick } from "@/lib/music/schema";
 
 export const metadata: Metadata = { title: "Feed" };
 
@@ -46,7 +47,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     supabase
       .from("picks")
       .select(
-        "id, user_id, track_name, artist_name, album_name, album_art_url, album_colour, spotify_url, preview_url, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, body, created_at, author:profiles(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
+        "id, user_id, track_name, artist_name, album_name, album_art_url, album_colour, spotify_url, preview_url, music, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, body, created_at, author:profiles(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
       )
       .eq("reveal_at", new Date(previous).toISOString())
       .order("created_at", { ascending: true }) // in the order people first picked
@@ -83,7 +84,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     albumArtUrl: row.album_art_url,
     albumColour: row.album_colour,
     spotifyUrl: row.spotify_url,
-    previewUrl: row.preview_url,
+    previewSources: previewSourcesForPick(row),
     caption: row.caption,
     viewer: { id: user.id, name: user.displayName, photo: user.photo },
     likes: {
