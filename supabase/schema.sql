@@ -1,0 +1,1645 @@
+
+
+
+SET statement_timeout = 0;
+SET lock_timeout = 0;
+SET idle_in_transaction_session_timeout = 0;
+SET client_encoding = 'UTF8';
+SET standard_conforming_strings = on;
+SELECT pg_catalog.set_config('search_path', '', false);
+SET check_function_bodies = false;
+SET xmloption = content;
+SET client_min_messages = warning;
+SET row_security = off;
+
+
+CREATE SCHEMA IF NOT EXISTS "public";
+
+
+ALTER SCHEMA "public" OWNER TO "pg_database_owner";
+
+
+COMMENT ON SCHEMA "public" IS 'standard public schema';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."accept_friend_request"("p_person_id" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  removed integer;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  delete from public.friend_requests
+  where friend_requests.from_id = p_person_id and friend_requests.to_id = me;
+  get diagnostics removed = row_count;
+  if removed > 0 then
+    perform private.befriend(me, p_person_id);
+  end if;
+  return private.relation(me, p_person_id);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."accept_friend_request"("p_person_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."add_friend"("p_code" "text") RETURNS TABLE("status" "text", "target_id" "uuid", "target_name" "text")
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  cleaned text := private.clean_code(p_code);
+  friend uuid;
+  friend_name text;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+
+  select personal_codes.user_id, profiles.display_name
+  into friend, friend_name
+  from public.personal_codes
+  join public.profiles on profiles.id = personal_codes.user_id
+  where personal_codes.code = cleaned;
+
+  if friend is null then
+    if exists (select 1 from public.groups where groups.invite_code = cleaned) then
+      return query select 'group_code'::text, null::uuid, null::text;
+    else
+      return query select 'not_found'::text, null::uuid, null::text;
+    end if;
+  elsif friend = me then
+    return query select 'yourself'::text, friend, friend_name;
+  elsif private.befriend(me, friend) then
+    return query select 'added'::text, friend, friend_name;
+  else
+    return query select 'already'::text, friend, friend_name;
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."add_friend"("p_code" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."cancel_friend_request"("p_person_id" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  delete from public.friend_requests
+  where friend_requests.from_id = me and friend_requests.to_id = p_person_id;
+  return private.relation(me, p_person_id);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."cancel_friend_request"("p_person_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."check_code"("p_code" "text") RETURNS TABLE("kind" "text", "target_id" "uuid", "target_name" "text", "member_count" integer, "status" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  cleaned text := private.clean_code(p_code);
+begin
+  return query
+    select
+      'person'::text,
+      personal_codes.user_id,
+      profiles.display_name,
+      null::integer,
+      case
+        when personal_codes.user_id = me then 'yourself'
+        when exists (
+          select 1 from public.friendships
+          where friendships.user_id = me and friendships.friend_id = personal_codes.user_id
+        ) then 'already'
+        else 'new'
+      end
+    from public.personal_codes
+    join public.profiles on profiles.id = personal_codes.user_id
+    where personal_codes.code = cleaned;
+  if found then
+    return;
+  end if;
+
+  return query
+    select
+      'group'::text,
+      groups.id,
+      groups.name,
+      (select count(*)::integer from public.group_members where group_members.group_id = groups.id),
+      case
+        when exists (
+          select 1 from public.group_members
+          where group_members.group_id = groups.id and group_members.user_id = me
+        ) then 'already'
+        else 'new'
+      end
+    from public.groups
+    where groups.invite_code = cleaned;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."check_code"("p_code" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") RETURNS TABLE("kind" "text", "target_id" "uuid", "target_name" "text")
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  cleaned text := private.clean_code(p_code);
+  found_id uuid;
+  found_name text;
+begin
+  select personal_codes.user_id, profiles.display_name
+  into found_id, found_name
+  from public.personal_codes
+  join public.profiles on profiles.id = personal_codes.user_id
+  where personal_codes.code = cleaned and personal_codes.user_id <> p_user_id;
+
+  if found_id is not null then
+    perform private.befriend(p_user_id, found_id);
+    return query select 'person'::text, found_id, found_name;
+    return;
+  end if;
+
+  select groups.id, groups.name
+  into found_id, found_name
+  from public.groups
+  where groups.invite_code = cleaned;
+
+  if found_id is not null then
+    insert into public.group_members (group_id, user_id)
+    values (found_id, p_user_id)
+    on conflict do nothing;
+    return query select 'group'::text, found_id, found_name;
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."create_group"("p_name" "text") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  new_group uuid;
+  chosen_colour text;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+
+  select colours.colour
+  into chosen_colour
+  from unnest(array['coral', 'tangerine', 'amber', 'lime', 'mint', 'sky', 'blue', 'pink'])
+    as colours (colour)
+  order by
+    (
+      select count(*)
+      from public.group_members
+      join public.groups on groups.id = group_members.group_id
+      where group_members.user_id = me and groups.colour = colours.colour
+    ),
+    random()
+  limit 1;
+
+  -- The table's rules refuse names that are blank or over 30 characters.
+  insert into public.groups (name, colour, invite_code, created_by)
+  values (
+    btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')),
+    chosen_colour,
+    private.new_code(),
+    me
+  )
+  returning id into new_group;
+
+  insert into public.group_members (group_id, user_id) values (new_group, me);
+  return new_group;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."create_group"("p_name" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  delete from public.friend_requests
+  where friend_requests.from_id = p_person_id and friend_requests.to_id = me;
+  return private.relation(me, p_person_id);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) RETURNS TABLE("user_id" "uuid", "locked_in" boolean)
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select
+    friendships.friend_id,
+    exists (
+      select 1
+      from public.picks
+      where picks.user_id = friendships.friend_id
+        and picks.reveal_at = friend_lock_ins.reveal
+    ) as locked_in
+  from public.friendships
+  where friendships.user_id = (select auth.uid())
+    and friend_lock_ins.reveal > now();
+$$;
+
+
+ALTER FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) IS 'For each of the caller''s friends: whether they have picked for the given upcoming reveal (yes or no only, never the song). Nothing about anyone else, or for a reveal that has passed.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."group_lock_ins"("reveal" timestamp with time zone, "only_group" "uuid" DEFAULT NULL::"uuid") RETURNS TABLE("group_id" "uuid", "user_id" "uuid", "locked_in" boolean)
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select
+    members.group_id,
+    members.user_id,
+    exists (
+      select 1
+      from public.picks
+      where picks.user_id = members.user_id
+        and picks.reveal_at = group_lock_ins.reveal
+    ) as locked_in
+  from public.group_members as members
+  where members.group_id in (
+      select mine.group_id
+      from public.group_members as mine
+      where mine.user_id = (select auth.uid())
+    )
+    and (group_lock_ins.only_group is null or members.group_id = group_lock_ins.only_group)
+    and group_lock_ins.reveal > now();
+$$;
+
+
+ALTER FUNCTION "public"."group_lock_ins"("reveal" timestamp with time zone, "only_group" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."group_lock_ins"("reveal" timestamp with time zone, "only_group" "uuid") IS 'For each member of the caller''s groups: whether they have picked for the given upcoming reveal (yes or no only, never the song). Nothing for other groups, or for a reveal that has passed.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."handle_new_user"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  owner_account uuid;
+  befriend_owner boolean;
+begin
+  insert into public.profiles (id, display_name)
+  values (
+    new.id,
+    coalesce(
+      nullif(btrim(left(btrim(new.raw_user_meta_data ->> 'display_name'), 30)), ''),
+      nullif(btrim(left(split_part(new.email, '@', 1), 30)), ''),
+      'Friend'
+    )
+  );
+
+  insert into public.personal_codes (user_id, code)
+  values (new.id, private.new_code());
+
+  select app_settings.owner_id, app_settings.auto_friend_owner
+  into owner_account, befriend_owner
+  from public.app_settings;
+
+  if befriend_owner and owner_account is not null and owner_account <> new.id then
+    perform private.befriend(new.id, owner_account);
+  end if;
+
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."handle_new_user"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."join_group"("p_code" "text") RETURNS TABLE("status" "text", "target_id" "uuid", "target_name" "text")
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  cleaned text := private.clean_code(p_code);
+  found_group uuid;
+  found_name text;
+  added integer;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+
+  select groups.id, groups.name
+  into found_group, found_name
+  from public.groups
+  where groups.invite_code = cleaned;
+
+  if found_group is null then
+    if exists (select 1 from public.personal_codes where personal_codes.code = cleaned) then
+      return query select 'person_code'::text, null::uuid, null::text;
+    else
+      return query select 'not_found'::text, null::uuid, null::text;
+    end if;
+    return;
+  end if;
+
+  insert into public.group_members (group_id, user_id)
+  values (found_group, me)
+  on conflict do nothing;
+  get diagnostics added = row_count;
+
+  return query
+    select case when added > 0 then 'joined' else 'already' end, found_group, found_name;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."join_group"("p_code" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."leave_group"("p_group_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  delete from public.group_members
+  where group_members.group_id = p_group_id and group_members.user_id = me;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."leave_group"("p_group_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."my_friend_requests"() RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text", "requested_at" timestamp with time zone, "connected" boolean)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  return query
+    select
+      profiles.id,
+      profiles.display_name,
+      profiles.avatar_url,
+      friend_requests.created_at,
+      profiles.id in (select private.my_people())
+    from public.friend_requests
+    join public.profiles on profiles.id = friend_requests.from_id
+    where friend_requests.to_id = me
+    order by friend_requests.created_at desc, profiles.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."my_friend_requests"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."new_group_code"("p_group_id" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  fresh text;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  update public.groups
+  set invite_code = private.new_code()
+  where groups.id = p_group_id and groups.created_by = me
+  returning invite_code into fresh;
+  if fresh is null then
+    raise exception 'Only the group''s creator can change its code.' using errcode = '42501';
+  end if;
+  return fresh;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."new_group_code"("p_group_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."new_personal_code"() RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  fresh text;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  insert into public.personal_codes (user_id, code)
+  values (me, private.new_code())
+  on conflict (user_id) do update set code = excluded.code, created_at = now()
+  returning code into fresh;
+  return fresh;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."new_personal_code"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."notification_keys"() RETURNS TABLE("vapid_public_key" "text", "vapid_private_key" "text", "cron_secret" "text")
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select
+    (select decrypted_secret from vault.decrypted_secrets where name = 'radia_vapid_public_key'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'radia_vapid_private_key'),
+    (select decrypted_secret from vault.decrypted_secrets where name = 'radia_cron_secret')
+$$;
+
+
+ALTER FUNCTION "public"."notification_keys"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval DEFAULT '7 days'::interval) RETURNS TABLE("user_id" "uuid", "streak" integer)
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO ''
+    AS $$
+  with weeks as (
+    select
+      picks.user_id,
+      -- 0 for the latest reveal, 1 for the one before, and so on.
+      round(extract(epoch from (latest - picks.reveal_at)) / extract(epoch from step))::integer as weeks_ago
+    from public.picks
+    where picks.user_id = any (people)
+      and picks.reveal_at <= least(latest, now())
+  ),
+  numbered as (
+    select
+      weeks.user_id,
+      weeks.weeks_ago,
+      row_number() over (partition by weeks.user_id order by weeks.weeks_ago) - 1 as place
+    from weeks
+    where weeks.weeks_ago >= 0
+  )
+  -- Weeks in an unbroken run from the latest reveal: after the first gap,
+  -- each week's "weeks ago" is ahead of its place in the list, so it stops counting.
+  select numbered.user_id, (count(*) filter (where numbered.weeks_ago = numbered.place))::integer as streak
+  from numbered
+  group by numbered.user_id;
+$$;
+
+
+ALTER FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) IS 'How many revealed weeks in a row each person has picked, back from the latest reveal. Only counts picks the caller can see, and never one for a reveal still to come.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."remove_friend"("p_friend_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  delete from public.friendships
+  where (friendships.user_id = me and friendships.friend_id = p_friend_id)
+     or (friendships.user_id = p_friend_id and friendships.friend_id = me);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."remove_friend"("p_friend_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."remove_group_member"("p_group_id" "uuid", "p_member_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.groups where groups.id = p_group_id and groups.created_by = me
+  ) then
+    raise exception 'Only the group''s creator can remove people.' using errcode = '42501';
+  end if;
+  if p_member_id = me then
+    raise exception 'To leave a group, use leave_group.' using errcode = '22023';
+  end if;
+  delete from public.group_members
+  where group_members.group_id = p_group_id and group_members.user_id = p_member_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."remove_group_member"("p_group_id" "uuid", "p_member_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  delete from public.push_subscriptions
+  where push_subscriptions.endpoint = p_endpoint and push_subscriptions.user_id = me;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."save_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if p_endpoint is null or p_endpoint !~ (
+    '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com'
+    || '|[a-z0-9-]+\.notify\.windows\.com|[a-z0-9.-]+\.push\.apple\.com)/'
+  ) then
+    raise exception 'That isn''t a notification service Radia knows.' using errcode = '22023';
+  end if;
+  if coalesce(p_p256dh, '') !~ '^[A-Za-z0-9_-]{80,100}={0,2}$'
+    or coalesce(p_auth, '') !~ '^[A-Za-z0-9_-]{16,32}={0,2}$' then
+    raise exception 'Those notification keys don''t look right.' using errcode = '22023';
+  end if;
+
+  insert into public.push_subscriptions (endpoint, user_id, p256dh, auth)
+  values (p_endpoint, me, p_p256dh, p_auth)
+  on conflict (endpoint) do update
+    set user_id = excluded.user_id,
+        p256dh = excluded.p256dh,
+        auth = excluded.auth,
+        created_at = now();
+end;
+$_$;
+
+
+ALTER FUNCTION "public"."save_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."search_people"("p_query" "text") RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text", "relation" "text", "connected" boolean)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  term text := lower(btrim(regexp_replace(coalesce(p_query, ''), '\s+', ' ', 'g')));
+  -- What was typed, with LIKE's wildcards (% and _) made into plain letters.
+  pattern text;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if char_length(term) < 2 then
+    return;
+  end if;
+  pattern := replace(replace(replace(left(term, 50), '\', '\\'), '%', '\%'), '_', '\_');
+
+  return query
+    select
+      profiles.id,
+      profiles.display_name,
+      profiles.avatar_url,
+      private.relation(me, profiles.id),
+      profiles.id in (select private.my_people())
+    from public.profiles
+    where profiles.id <> me
+      and lower(profiles.display_name) like ('%' || pattern || '%')
+    order by
+      case
+        when lower(profiles.display_name) like (pattern || '%') then 0
+        when lower(profiles.display_name) like ('% ' || pattern || '%') then 1
+        else 2
+      end,
+      lower(profiles.display_name),
+      profiles.id
+    limit 10;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."search_people"("p_query" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."send_friend_request"("p_person_id" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  linked text;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if p_person_id = me then
+    raise exception 'You can''t send yourself a friend request.' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.profiles where profiles.id = p_person_id) then
+    raise exception 'There''s nobody on Radia with that id.' using errcode = 'P0002';
+  end if;
+
+  linked := private.relation(me, p_person_id);
+  if linked = 'received' then
+    -- They'd already asked you, so that's a yes from both of you. (Making
+    -- the friendship removes the request.)
+    perform private.befriend(me, p_person_id);
+  elsif linked = 'none' then
+    insert into public.friend_requests (from_id, to_id)
+    values (me, p_person_id)
+    on conflict do nothing;
+  end if;
+  return private.relation(me, p_person_id);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."send_friend_request"("p_person_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."set_notification_setting"("p_kind" "text", "p_on" boolean) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if p_kind is null or p_kind not in ('reminder', 'reveal', 'friend_request', 'request_accepted')
+    or p_on is null then
+    raise exception 'There''s no such notification switch.' using errcode = '22023';
+  end if;
+
+  insert into public.notification_settings (user_id) values (me) on conflict (user_id) do nothing;
+  update public.notification_settings
+  set reminder = case when p_kind = 'reminder' then p_on else reminder end,
+      reveal = case when p_kind = 'reveal' then p_on else reveal end,
+      friend_request = case when p_kind = 'friend_request' then p_on else friend_request end,
+      request_accepted = case when p_kind = 'request_accepted' then p_on else request_accepted end
+  where notification_settings.user_id = me;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."set_notification_setting"("p_kind" "text", "p_on" boolean) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."set_updated_at"() RETURNS "trigger"
+    LANGUAGE "plpgsql"
+    SET "search_path" TO ''
+    AS $$
+begin
+  new.updated_at := now();
+  return new;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."set_updated_at"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text", "p_vapid_private_key" "text", "p_cron_secret" "text", "p_site_url" "text") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+declare
+  report text := '';
+  existing uuid;
+begin
+  if exists (select 1 from vault.decrypted_secrets where name = 'radia_vapid_private_key') then
+    report := 'Notification keys: already there. ';
+  else
+    perform vault.create_secret(p_vapid_public_key, 'radia_vapid_public_key', 'Radia: public key for notifications');
+    perform vault.create_secret(p_vapid_private_key, 'radia_vapid_private_key', 'Radia: private key for signing notifications');
+    report := 'Notification keys: created. ';
+  end if;
+
+  if exists (select 1 from vault.decrypted_secrets where name = 'radia_cron_secret') then
+    report := report || 'Timer password: already there. ';
+  else
+    perform vault.create_secret(p_cron_secret, 'radia_cron_secret', 'Radia: password the timer uses to call the app');
+    report := report || 'Timer password: created. ';
+  end if;
+
+  if p_site_url is not null then
+    if p_site_url !~ '^https://[a-z0-9.-]+$' then
+      raise exception 'The site address should look like https://radia-omega.vercel.app' using errcode = '22023';
+    end if;
+    select id into existing from vault.decrypted_secrets where name = 'radia_site_url';
+    if existing is null then
+      perform vault.create_secret(p_site_url, 'radia_site_url', 'Radia: the app address the timer calls');
+    else
+      perform vault.update_secret(existing, p_site_url);
+    end if;
+    report := report || 'Timer calls: ' || p_site_url || '.';
+  else
+    report := report || 'Timer calls: none (no site address).';
+  end if;
+  return report;
+end;
+$_$;
+
+
+ALTER FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text", "p_vapid_private_key" "text", "p_cron_secret" "text", "p_site_url" "text") OWNER TO "postgres";
+
+SET default_tablespace = '';
+
+SET default_table_access_method = "heap";
+
+
+CREATE TABLE IF NOT EXISTS "public"."app_settings" (
+    "id" boolean DEFAULT true NOT NULL,
+    "owner_id" "uuid",
+    "auto_friend_owner" boolean DEFAULT true NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "app_settings_one_row" CHECK ("id")
+);
+
+
+ALTER TABLE "public"."app_settings" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."app_settings" IS 'Radia''s settings (one row). Edit them here; they take effect straight away.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."owner_id" IS 'The app owner''s account: their user id (see Authentication, Users).';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."auto_friend_owner" IS 'true: everyone who signs up automatically becomes the owner''s friend. false: they don''t.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."comments" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "pick_id" "uuid" NOT NULL,
+    "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
+    "body" "text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "comments_body_length" CHECK ((("char_length"("body") <= 500) AND ("body" ~ '\S'::"text")))
+);
+
+
+ALTER TABLE "public"."comments" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."comments" IS 'Comments on revealed picks. Readable by everyone signed in once the pick is revealed.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."friend_requests" (
+    "from_id" "uuid" NOT NULL,
+    "to_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "friend_requests_not_yourself" CHECK (("from_id" <> "to_id"))
+);
+
+
+ALTER TABLE "public"."friend_requests" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."friend_requests" IS 'Friend requests waiting for an answer. Accepting one makes a friendship; declining or cancelling one just removes it.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."friendships" (
+    "user_id" "uuid" NOT NULL,
+    "friend_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "friendships_not_yourself" CHECK (("user_id" <> "friend_id"))
+);
+
+
+ALTER TABLE "public"."friendships" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."friendships" IS 'Friendships are mutual, so each one is stored twice: once from each person''s side.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."group_members" (
+    "group_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "joined_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."group_members" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."group_members" IS 'Who is in each group.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."groups" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "name" "text" NOT NULL,
+    "colour" "text" NOT NULL,
+    "invite_code" "text" NOT NULL,
+    "created_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "groups_colour_choice" CHECK (("colour" = ANY (ARRAY['coral'::"text", 'tangerine'::"text", 'amber'::"text", 'lime'::"text", 'mint'::"text", 'sky'::"text", 'blue'::"text", 'pink'::"text"]))),
+    CONSTRAINT "groups_invite_code_format" CHECK (("invite_code" ~ '^[A-HJKMNP-Z2-9]{8}$'::"text")),
+    CONSTRAINT "groups_name_length" CHECK (((("char_length"("name") >= 1) AND ("char_length"("name") <= 30)) AND ("btrim"("name") <> ''::"text")))
+);
+
+
+ALTER TABLE "public"."groups" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."groups" IS 'Groups of friends. Members see each other''s songs, profiles and photos.';
+
+
+
+COMMENT ON COLUMN "public"."groups"."created_by" IS 'The group''s creator, who can replace its code and remove members. If they leave, the longest-standing member takes over.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."likes" (
+    "pick_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."likes" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."likes" IS 'Likes on picks: one per person per pick.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."notification_settings" (
+    "user_id" "uuid" NOT NULL,
+    "reminder" boolean DEFAULT true NOT NULL,
+    "reveal" boolean DEFAULT true NOT NULL,
+    "friend_request" boolean DEFAULT true NOT NULL,
+    "request_accepted" boolean DEFAULT true NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."notification_settings" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."notification_settings" IS 'Which notifications each person wants. No row means all of them.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."personal_codes" (
+    "user_id" "uuid" NOT NULL,
+    "code" "text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "personal_codes_code_format" CHECK (("code" ~ '^[A-HJKMNP-Z2-9]{8}$'::"text"))
+);
+
+
+ALTER TABLE "public"."personal_codes" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."personal_codes" IS 'Each person''s personal code. Entering it makes you their friend.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."picks" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
+    "reveal_at" timestamp with time zone NOT NULL,
+    "spotify_track_id" "text" NOT NULL,
+    "track_name" "text" NOT NULL,
+    "artist_name" "text" NOT NULL,
+    "album_name" "text" NOT NULL,
+    "album_art_url" "text",
+    "spotify_url" "text" NOT NULL,
+    "caption" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "preview_url" "text",
+    "album_colour" "text",
+    CONSTRAINT "picks_album_art_url_from_spotify" CHECK ((("char_length"("album_art_url") <= 1000) AND ("album_art_url" ~ '^https://([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)/'::"text"))),
+    CONSTRAINT "picks_album_colour_hex" CHECK ((("album_colour" IS NULL) OR ("album_colour" ~ '^#[0-9a-f]{6}$'::"text"))),
+    CONSTRAINT "picks_album_name_length" CHECK (("char_length"("album_name") <= 500)),
+    CONSTRAINT "picks_artist_name_length" CHECK ((("char_length"("artist_name") >= 1) AND ("char_length"("artist_name") <= 1000))),
+    CONSTRAINT "picks_caption_length" CHECK (("char_length"("caption") <= 150)),
+    CONSTRAINT "picks_preview_url_from_apple" CHECK ((("preview_url" IS NULL) OR (("char_length"("preview_url") <= 1000) AND ("preview_url" ~ '^https://audio-ssl\.itunes\.apple\.com/'::"text")))),
+    CONSTRAINT "picks_spotify_track_id_format" CHECK (("spotify_track_id" ~ '^[0-9A-Za-z]{1,64}$'::"text")),
+    CONSTRAINT "picks_spotify_url_from_spotify" CHECK (("spotify_url" ~ '^https://open\.spotify\.com/track/[0-9A-Za-z]{1,64}$'::"text")),
+    CONSTRAINT "picks_track_name_length" CHECK ((("char_length"("track_name") >= 1) AND ("char_length"("track_name") <= 500)))
+);
+
+
+ALTER TABLE "public"."picks" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."picks" IS 'One song per person per reveal. Hidden from everyone else until reveal_at.';
+
+
+
+COMMENT ON COLUMN "public"."picks"."reveal_at" IS 'When this pick is revealed. It is visible to others, and locked, from this moment.';
+
+
+
+COMMENT ON COLUMN "public"."picks"."preview_url" IS 'A 30-second preview from Apple (iTunes), found by matching the song. Empty if none was found.';
+
+
+
+COMMENT ON COLUMN "public"."picks"."album_colour" IS 'The album cover''s main colour as #rrggbb (lower case), worked out when the pick is saved. The Feed tints the post with a dark version of it.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."profiles" (
+    "id" "uuid" NOT NULL,
+    "display_name" "text" NOT NULL,
+    "avatar_url" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "profiles_avatar_url_own_folder" CHECK ((("avatar_url" IS NULL) OR ("avatar_url" ~ (('^'::"text" || ("id")::"text") || '/[0-9a-f-]{36}\.(jpg|png|webp)$'::"text")))),
+    CONSTRAINT "profiles_display_name_length" CHECK (((("char_length"("display_name") >= 1) AND ("char_length"("display_name") <= 30)) AND ("btrim"("display_name") <> ''::"text")))
+);
+
+
+ALTER TABLE "public"."profiles" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."profiles" IS 'One row per person, created automatically when their account is made.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."push_subscriptions" (
+    "endpoint" "text" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "p256dh" "text" NOT NULL,
+    "auth" "text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "push_subscriptions_sizes" CHECK ((("char_length"("endpoint") <= 2000) AND ("char_length"("p256dh") <= 200) AND ("char_length"("auth") <= 100)))
+);
+
+
+ALTER TABLE "public"."push_subscriptions" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."push_subscriptions" IS 'Devices with notifications turned on: one row per phone or computer.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."sent_notifications" (
+    "kind" "text" NOT NULL,
+    "reveal_at" timestamp with time zone NOT NULL,
+    "sent_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "sent_notifications_kind" CHECK (("kind" = ANY (ARRAY['reminder'::"text", 'reveal'::"text"])))
+);
+
+
+ALTER TABLE "public"."sent_notifications" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."sent_notifications" IS 'The weekly notifications (Sunday reminder, reveal) already sent.';
+
+
+
+ALTER TABLE ONLY "public"."app_settings"
+    ADD CONSTRAINT "app_settings_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."comments"
+    ADD CONSTRAINT "comments_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."friend_requests"
+    ADD CONSTRAINT "friend_requests_pkey" PRIMARY KEY ("from_id", "to_id");
+
+
+
+ALTER TABLE ONLY "public"."friendships"
+    ADD CONSTRAINT "friendships_pkey" PRIMARY KEY ("user_id", "friend_id");
+
+
+
+ALTER TABLE ONLY "public"."group_members"
+    ADD CONSTRAINT "group_members_pkey" PRIMARY KEY ("group_id", "user_id");
+
+
+
+ALTER TABLE ONLY "public"."groups"
+    ADD CONSTRAINT "groups_invite_code_unique" UNIQUE ("invite_code");
+
+
+
+ALTER TABLE ONLY "public"."groups"
+    ADD CONSTRAINT "groups_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."likes"
+    ADD CONSTRAINT "likes_pkey" PRIMARY KEY ("pick_id", "user_id");
+
+
+
+ALTER TABLE ONLY "public"."notification_settings"
+    ADD CONSTRAINT "notification_settings_pkey" PRIMARY KEY ("user_id");
+
+
+
+ALTER TABLE ONLY "public"."personal_codes"
+    ADD CONSTRAINT "personal_codes_code_unique" UNIQUE ("code");
+
+
+
+ALTER TABLE ONLY "public"."personal_codes"
+    ADD CONSTRAINT "personal_codes_pkey" PRIMARY KEY ("user_id");
+
+
+
+ALTER TABLE ONLY "public"."picks"
+    ADD CONSTRAINT "picks_one_per_person_per_reveal" UNIQUE ("user_id", "reveal_at");
+
+
+
+ALTER TABLE ONLY "public"."picks"
+    ADD CONSTRAINT "picks_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."profiles"
+    ADD CONSTRAINT "profiles_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."push_subscriptions"
+    ADD CONSTRAINT "push_subscriptions_pkey" PRIMARY KEY ("endpoint");
+
+
+
+ALTER TABLE ONLY "public"."sent_notifications"
+    ADD CONSTRAINT "sent_notifications_pkey" PRIMARY KEY ("kind", "reveal_at");
+
+
+
+CREATE INDEX "comments_pick_id_created_at_idx" ON "public"."comments" USING "btree" ("pick_id", "created_at");
+
+
+
+CREATE INDEX "comments_user_id_idx" ON "public"."comments" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "friend_requests_to_id_idx" ON "public"."friend_requests" USING "btree" ("to_id");
+
+
+
+CREATE INDEX "friendships_friend_id_idx" ON "public"."friendships" USING "btree" ("friend_id");
+
+
+
+CREATE INDEX "group_members_user_id_idx" ON "public"."group_members" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "groups_created_by_idx" ON "public"."groups" USING "btree" ("created_by");
+
+
+
+CREATE INDEX "likes_user_id_idx" ON "public"."likes" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "picks_reveal_at_idx" ON "public"."picks" USING "btree" ("reveal_at");
+
+
+
+CREATE INDEX "push_subscriptions_user_id_idx" ON "public"."push_subscriptions" USING "btree" ("user_id");
+
+
+
+CREATE OR REPLACE TRIGGER "app_settings_set_updated_at" BEFORE UPDATE ON "public"."app_settings" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "friendships_after_insert" AFTER INSERT ON "public"."friendships" FOR EACH ROW EXECUTE FUNCTION "private"."after_friendship_made"();
+
+
+
+CREATE OR REPLACE TRIGGER "group_members_after_leave" AFTER DELETE ON "public"."group_members" FOR EACH ROW EXECUTE FUNCTION "private"."after_group_member_leaves"();
+
+
+
+CREATE OR REPLACE TRIGGER "notification_settings_set_updated_at" BEFORE UPDATE ON "public"."notification_settings" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "picks_set_updated_at" BEFORE UPDATE ON "public"."picks" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+ALTER TABLE ONLY "public"."app_settings"
+    ADD CONSTRAINT "app_settings_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."comments"
+    ADD CONSTRAINT "comments_pick_id_fkey" FOREIGN KEY ("pick_id") REFERENCES "public"."picks"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."comments"
+    ADD CONSTRAINT "comments_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."friend_requests"
+    ADD CONSTRAINT "friend_requests_from_id_fkey" FOREIGN KEY ("from_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."friend_requests"
+    ADD CONSTRAINT "friend_requests_to_id_fkey" FOREIGN KEY ("to_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."friendships"
+    ADD CONSTRAINT "friendships_friend_id_fkey" FOREIGN KEY ("friend_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."friendships"
+    ADD CONSTRAINT "friendships_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."group_members"
+    ADD CONSTRAINT "group_members_group_id_fkey" FOREIGN KEY ("group_id") REFERENCES "public"."groups"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."group_members"
+    ADD CONSTRAINT "group_members_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."groups"
+    ADD CONSTRAINT "groups_created_by_fkey" FOREIGN KEY ("created_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."likes"
+    ADD CONSTRAINT "likes_pick_id_fkey" FOREIGN KEY ("pick_id") REFERENCES "public"."picks"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."likes"
+    ADD CONSTRAINT "likes_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."notification_settings"
+    ADD CONSTRAINT "notification_settings_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."personal_codes"
+    ADD CONSTRAINT "personal_codes_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."picks"
+    ADD CONSTRAINT "picks_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."profiles"
+    ADD CONSTRAINT "profiles_id_fkey" FOREIGN KEY ("id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."push_subscriptions"
+    ADD CONSTRAINT "push_subscriptions_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+CREATE POLICY "Add your own pick before the reveal" ON "public"."picks" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"())));
+
+
+
+CREATE POLICY "Change your own pick before the reveal" ON "public"."picks" FOR UPDATE TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"()))) WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"())));
+
+
+
+CREATE POLICY "Comment as yourself, on revealed picks you can see" ON "public"."comments" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."picks"
+  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
+
+
+
+CREATE POLICY "Delete your own comments, or any on your own pick" ON "public"."comments" FOR DELETE TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (EXISTS ( SELECT 1
+   FROM "public"."picks"
+  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."user_id" = ( SELECT "auth"."uid"() AS "uid")))))));
+
+
+
+CREATE POLICY "Like revealed picks you can see, as yourself, except your own" ON "public"."likes" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."picks"
+  WHERE (("picks"."id" = "likes"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" <> ( SELECT "auth"."uid"() AS "uid")) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
+
+
+
+CREATE POLICY "People can update their own profile" ON "public"."profiles" FOR UPDATE TO "authenticated" USING (("id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK (("id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "Remove your own pick before the reveal" ON "public"."picks" FOR DELETE TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"())));
+
+
+
+CREATE POLICY "See the friend requests you've sent or been sent" ON "public"."friend_requests" FOR SELECT TO "authenticated" USING ((("from_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("to_id" = ( SELECT "auth"."uid"() AS "uid"))));
+
+
+
+CREATE POLICY "See the groups you're in" ON "public"."groups" FOR SELECT TO "authenticated" USING (("id" IN ( SELECT "private"."my_group_ids"() AS "my_group_ids")));
+
+
+
+CREATE POLICY "See the profiles of people you're connected to" ON "public"."profiles" FOR SELECT TO "authenticated" USING (("id" IN ( SELECT "private"."my_people"() AS "my_people")));
+
+
+
+CREATE POLICY "See who's in your groups" ON "public"."group_members" FOR SELECT TO "authenticated" USING (("group_id" IN ( SELECT "private"."my_group_ids"() AS "my_group_ids")));
+
+
+
+CREATE POLICY "See your own devices" ON "public"."push_subscriptions" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "See your own friendships" ON "public"."friendships" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "See your own notification settings" ON "public"."notification_settings" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "See your own personal code" ON "public"."personal_codes" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "See your own pick, and your people's once revealed" ON "public"."picks" FOR SELECT TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("reveal_at" <= "now"()) AND ("user_id" IN ( SELECT "private"."my_people"() AS "my_people")))));
+
+
+
+CREATE POLICY "See your people's comments on picks you can see" ON "public"."comments" FOR SELECT TO "authenticated" USING ((("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND (EXISTS ( SELECT 1
+   FROM "public"."picks"
+  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
+
+
+
+CREATE POLICY "See your people's likes on picks you can see, and every like on" ON "public"."likes" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."picks"
+  WHERE (("picks"."id" = "likes"."pick_id") AND (("picks"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND ("likes"."user_id" IN ( SELECT "private"."my_people"() AS "my_people"))))))));
+
+
+
+CREATE POLICY "Unlike: remove your own likes" ON "public"."likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+ALTER TABLE "public"."app_settings" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."comments" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."friend_requests" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."friendships" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."group_members" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."groups" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."likes" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."notification_settings" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."personal_codes" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."picks" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."profiles" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."push_subscriptions" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."sent_notifications" ENABLE ROW LEVEL SECURITY;
+
+
+GRANT USAGE ON SCHEMA "public" TO "postgres";
+GRANT USAGE ON SCHEMA "public" TO "anon";
+GRANT USAGE ON SCHEMA "public" TO "authenticated";
+GRANT USAGE ON SCHEMA "public" TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."accept_friend_request"("p_person_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."accept_friend_request"("p_person_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."add_friend"("p_code" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."add_friend"("p_code" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."cancel_friend_request"("p_person_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."cancel_friend_request"("p_person_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."check_code"("p_code" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."check_code"("p_code" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."check_code"("p_code" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."create_group"("p_name" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."create_group"("p_name" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."group_lock_ins"("reveal" timestamp with time zone, "only_group" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."group_lock_ins"("reveal" timestamp with time zone, "only_group" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."handle_new_user"() FROM PUBLIC;
+
+
+
+REVOKE ALL ON FUNCTION "public"."join_group"("p_code" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."join_group"("p_code" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."leave_group"("p_group_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."leave_group"("p_group_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."my_friend_requests"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."my_friend_requests"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."new_group_code"("p_group_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."new_group_code"("p_group_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."new_personal_code"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."new_personal_code"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."notification_keys"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."notification_keys"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."remove_friend"("p_friend_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."remove_friend"("p_friend_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."remove_group_member"("p_group_id" "uuid", "p_member_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."remove_group_member"("p_group_id" "uuid", "p_member_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."save_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."save_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."search_people"("p_query" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."search_people"("p_query" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."send_friend_request"("p_person_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."send_friend_request"("p_person_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."set_notification_setting"("p_kind" "text", "p_on" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."set_notification_setting"("p_kind" "text", "p_on" boolean) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text", "p_vapid_private_key" "text", "p_cron_secret" "text", "p_site_url" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text", "p_vapid_private_key" "text", "p_cron_secret" "text", "p_site_url" "text") TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."app_settings" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."comments" TO "service_role";
+GRANT SELECT,INSERT,DELETE ON TABLE "public"."comments" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."friend_requests" TO "service_role";
+GRANT SELECT ON TABLE "public"."friend_requests" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."friendships" TO "service_role";
+GRANT SELECT ON TABLE "public"."friendships" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."group_members" TO "service_role";
+GRANT SELECT ON TABLE "public"."group_members" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."groups" TO "service_role";
+GRANT SELECT ON TABLE "public"."groups" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."likes" TO "service_role";
+GRANT SELECT,INSERT,DELETE ON TABLE "public"."likes" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."notification_settings" TO "service_role";
+GRANT SELECT ON TABLE "public"."notification_settings" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."personal_codes" TO "service_role";
+GRANT SELECT ON TABLE "public"."personal_codes" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."picks" TO "service_role";
+GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."picks" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."profiles" TO "service_role";
+GRANT SELECT ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT UPDATE("display_name") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT UPDATE("avatar_url") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."push_subscriptions" TO "service_role";
+GRANT SELECT ON TABLE "public"."push_subscriptions" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."sent_notifications" TO "service_role";
+
+
+
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQUENCES TO "postgres";
+
+
+
+
+
+
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON FUNCTIONS TO "postgres";
+
+
+
+
+
+
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "postgres";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLES TO "anon";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLES TO "authenticated";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLES TO "service_role";
+
+
+
+
+
+
+

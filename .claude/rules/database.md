@@ -51,7 +51,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 1. Agree it in the group chat first (one person at a time), and pull `main` before you start.
 2. Write it in `supabase/migrations/`.
 3. Apply it to the **test** project only (`supabase db push`).
-4. Regenerate `src/lib/database.types.ts`.
+4. Regenerate `src/lib/database.types.ts`, then `supabase/schema.sql` with `npm run db:schema` (needs Docker running and `npx supabase login` once).
 5. Run `npm run test:db`. Add cases with a stranger, a friend and a group-mate for any new rule.
 6. **Never delete or rewrite real people's data.** 
 
