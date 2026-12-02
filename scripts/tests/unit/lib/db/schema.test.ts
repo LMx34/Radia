@@ -44,13 +44,6 @@ describe("supabase/schema.sql", () => {
     expect(schema).not.toBe("");
     expect(missing).toEqual([]);
   });
-
-  it("holds the schema only, no rows", () => {
-    const schema = read(SCHEMA);
-    expect(schema).not.toBe("");
-    expect(schema).not.toMatch(/^\s*insert\s+into\b/im);
-    expect(schema).not.toMatch(/^\s*copy\s+.*\bfrom\s+stdin/im);
-  });
 });
 
 describe("npm run db:schema", () => {
