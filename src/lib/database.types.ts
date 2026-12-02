@@ -219,14 +219,14 @@ isOneToOne: true
                   ]
                 },"picks": {
                   Row: {
-                    "album_art_url": string | null,"album_colour": string | null,"album_name": string,"artist_name": string,"caption": string | null,"created_at": string,"id": string,"preview_url": string | null,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at": string,"user_id": string
+                    "album_art_url": string | null,"album_colour": string | null,"album_name": string,"artist_name": string,"caption": string | null,"created_at": string,"id": string,"music": Json | null,"preview_url": string | null,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name": string,"artist_name": string,"caption"?: string | null,"created_at"?: string,"id"?: string,"preview_url"?: string | null,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at"?: string,"user_id"?: string
+                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name": string,"artist_name": string,"caption"?: string | null,"created_at"?: string,"id"?: string,"music"?: Json | null,"preview_url"?: string | null,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at"?: string,"user_id"?: string
                   }
                   Update: {
-                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name"?: string,"artist_name"?: string,"caption"?: string | null,"created_at"?: string,"id"?: string,"preview_url"?: string | null,"reveal_at"?: string,"spotify_track_id"?: string,"spotify_url"?: string,"track_name"?: string,"updated_at"?: string,"user_id"?: string
+                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name"?: string,"artist_name"?: string,"caption"?: string | null,"created_at"?: string,"id"?: string,"music"?: Json | null,"preview_url"?: string | null,"reveal_at"?: string,"spotify_track_id"?: string,"spotify_url"?: string,"track_name"?: string,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {

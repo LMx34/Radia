@@ -1,4 +1,5 @@
 import "server-only";
+import type { Catalogue, CatalogueSong } from "@/lib/music/service";
 
 // Talks to the Spotify Web API from the server, using the app's own keys
 // (the "Client Credentials" flow). The client secret never reaches the browser.
@@ -23,6 +24,7 @@ export type SpotifyTrack = {
   albumArtSmallUrl: string | null; // about 300px, for lists
   spotifyUrl: string;
   durationMs: number | null; // the song's length, used to find its preview
+  isrc: string | null; // the recording's own code, used to find it on Deezer
 };
 
 type SpotifyTrackResponse = {
@@ -32,6 +34,7 @@ type SpotifyTrackResponse = {
   album: { name: string; images: { url: string; width: number | null }[] };
   external_urls: { spotify: string };
   duration_ms?: number;
+  external_ids?: { isrc?: string };
 };
 
 export class SpotifyError extends Error {
@@ -90,6 +93,16 @@ async function getAccessToken(): Promise<string> {
 }
 
 export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
+  return (await searchRaw(query)).map(toTrack);
+}
+
+// One song by its Spotify ID, or null if Spotify has no such song.
+export async function getTrack(id: string): Promise<SpotifyTrack | null> {
+  const track = await getRaw(id);
+  return track ? toTrack(track) : null;
+}
+
+async function searchRaw(query: string): Promise<SpotifyTrackResponse[]> {
   const params = new URLSearchParams({
     q: query,
     type: "track",
@@ -112,12 +125,10 @@ export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
     tracks?: { items?: (SpotifyTrackResponse | null)[] };
   };
   return (data.tracks?.items ?? [])
-    .filter((track) => track !== null)
-    .map(toTrack);
+    .filter((track) => track !== null);
 }
 
-// One song by its Spotify ID, or null if Spotify has no such song.
-export async function getTrack(id: string): Promise<SpotifyTrack | null> {
+async function getRaw(id: string): Promise<SpotifyTrackResponse | null> {
   if (!/^[0-9A-Za-z]{1,64}$/.test(id)) return null;
 
   const response = await fetch(`${TRACK_URL}/${id}?market=${MARKET}`, {
@@ -131,7 +142,7 @@ export async function getTrack(id: string): Promise<SpotifyTrack | null> {
       await readBody(response),
     );
   }
-  return toTrack((await response.json()) as SpotifyTrackResponse);
+  return (await response.json()) as SpotifyTrackResponse;
 }
 
 function toTrack(track: SpotifyTrackResponse): SpotifyTrack {
@@ -147,6 +158,34 @@ function toTrack(track: SpotifyTrackResponse): SpotifyTrack {
     albumArtSmallUrl: small?.url ?? null,
     spotifyUrl: track.external_urls.spotify,
     durationMs: typeof track.duration_ms === "number" ? track.duration_ms : null,
+    isrc: typeof track.external_ids?.isrc === "string" && track.external_ids.isrc ? track.external_ids.isrc : null,
+  };
+}
+
+// Spotify as the music service's catalogue (src/lib/music/service.ts).
+export const spotifyCatalogue: Catalogue = {
+  async search(query) {
+    return (await searchRaw(query)).map(toCatalogueSong);
+  },
+  async getSong(id) {
+    const track = await getRaw(id);
+    return track ? toCatalogueSong(track) : null;
+  },
+};
+
+// Built from Spotify's own artist list, so a name with a comma in it
+// ("Tyler, The Creator") stays whole.
+function toCatalogueSong(response: SpotifyTrackResponse): CatalogueSong {
+  const track = toTrack(response);
+  return {
+    id: track.id,
+    title: track.name,
+    artists: response.artists.map((artist) => artist.name).filter(Boolean),
+    album: track.albumName,
+    durationMs: track.durationMs,
+    isrc: track.isrc,
+    cover: track.albumArtUrl ? { large: track.albumArtUrl, small: track.albumArtSmallUrl ?? track.albumArtUrl } : null,
+    spotifyUrl: track.spotifyUrl,
   };
 }
 

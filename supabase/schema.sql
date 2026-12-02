@@ -989,11 +989,13 @@ CREATE TABLE IF NOT EXISTS "public"."picks" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "preview_url" "text",
     "album_colour" "text",
+    "music" "jsonb",
     CONSTRAINT "picks_album_art_url_from_spotify" CHECK ((("char_length"("album_art_url") <= 1000) AND ("album_art_url" ~ '^https://([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)/'::"text"))),
     CONSTRAINT "picks_album_colour_hex" CHECK ((("album_colour" IS NULL) OR ("album_colour" ~ '^#[0-9a-f]{6}$'::"text"))),
     CONSTRAINT "picks_album_name_length" CHECK (("char_length"("album_name") <= 500)),
     CONSTRAINT "picks_artist_name_length" CHECK ((("char_length"("artist_name") >= 1) AND ("char_length"("artist_name") <= 1000))),
     CONSTRAINT "picks_caption_length" CHECK (("char_length"("caption") <= 150)),
+    CONSTRAINT "picks_music_versioned_object" CHECK ((("music" IS NULL) OR (("jsonb_typeof"("music") = 'object'::"text") AND ("music" ? 'v'::"text") AND ("octet_length"(("music")::"text") <= 8192)))),
     CONSTRAINT "picks_preview_url_from_apple" CHECK ((("preview_url" IS NULL) OR (("char_length"("preview_url") <= 1000) AND ("preview_url" ~ '^https://audio-ssl\.itunes\.apple\.com/'::"text")))),
     CONSTRAINT "picks_spotify_track_id_format" CHECK (("spotify_track_id" ~ '^[0-9A-Za-z]{1,64}$'::"text")),
     CONSTRAINT "picks_spotify_url_from_spotify" CHECK (("spotify_url" ~ '^https://open\.spotify\.com/track/[0-9A-Za-z]{1,64}$'::"text")),
@@ -1017,6 +1019,10 @@ COMMENT ON COLUMN "public"."picks"."preview_url" IS 'A 30-second preview from Ap
 
 
 COMMENT ON COLUMN "public"."picks"."album_colour" IS 'The album cover''s main colour as #rrggbb (lower case), worked out when the pick is saved. The Feed tints the post with a dark version of it.';
+
+
+
+COMMENT ON COLUMN "public"."picks"."music" IS 'The song''s details as versioned JSON (see SongDetails in src/lib/music/schema.ts). Null for picks saved before it existed.';
 
 
 

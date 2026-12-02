@@ -1,11 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { MIN_SEARCH_LENGTH } from "@/features/pick/rules";
-import { searchTracks } from "@/features/pick/spotify";
+import { music } from "@/lib/music/service";
 
 // Song search for the picker, e.g. /api/search?q=mr%20brightside
-// Logged-in people only. Spotify is called from here, so the app's Spotify
-// keys never reach the browser.
+// Logged-in people only. The music service (Spotify) is called from here, so
+// the app's Spotify keys never reach the browser.
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) {
@@ -18,14 +18,14 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const tracks = await searchTracks(query);
+    const tracks = await music.search(query);
     return NextResponse.json(
       { tracks },
       // The same search within five minutes is answered by the browser.
       { headers: { "Cache-Control": "private, max-age=300" } },
     );
   } catch (error) {
-    console.error("Spotify search failed:", error);
+    console.error("Song search failed:", error);
     return NextResponse.json(
       { error: "Search isn’t working right now. Please try again." },
       { status: 502 },

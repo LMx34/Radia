@@ -15,7 +15,7 @@ export const getMyUpcomingPick = cache(async () => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("picks")
-    .select("track_name, artist_name, album_art_url, preview_url, caption")
+    .select("track_name, artist_name, album_art_url, preview_url, music, caption")
     .eq("user_id", user.id)
     .eq("reveal_at", new Date(next).toISOString())
     .maybeSingle();

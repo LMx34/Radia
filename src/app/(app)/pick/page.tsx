@@ -36,22 +36,20 @@ async function Picker() {
   const { data: pick } = await supabase
     .from("picks")
     .select(
-      "spotify_track_id, track_name, artist_name, album_name, album_art_url, spotify_url, caption",
+      "spotify_track_id, track_name, artist_name, album_name, album_art_url, caption",
     )
     .eq("user_id", user.id)
     .eq("reveal_at", new Date(next).toISOString())
     .maybeSingle();
 
   const currentPick: CurrentPick | null = pick && {
+    // Saving looks the song up again, so only what the picker shows is needed.
     track: {
       id: pick.spotify_track_id,
-      name: pick.track_name,
+      title: pick.track_name,
       artists: pick.artist_name,
-      albumName: pick.album_name,
-      albumArtUrl: pick.album_art_url,
-      albumArtSmallUrl: pick.album_art_url,
-      spotifyUrl: pick.spotify_url,
-      durationMs: null, // not stored; saving looks the song up on Spotify again
+      album: pick.album_name,
+      coverSmallUrl: pick.album_art_url,
     },
     caption: pick.caption ?? "",
   };
