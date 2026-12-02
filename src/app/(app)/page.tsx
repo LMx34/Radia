@@ -149,6 +149,7 @@ async function YourPick() {
     );
   }
 
+  const previewSources = previewSourcesForPick(pick);
   return (
     <Card>
       <p className="text-xs font-semibold tracking-wider text-mist uppercase">Your pick</p>
@@ -168,9 +169,9 @@ async function YourPick() {
           <p className="truncate font-semibold">{pick.track_name}</p>
           <p className="truncate text-sm text-mist">{pick.artist_name}</p>
         </div>
-        {previewSourcesForPick(pick).length > 0 && (
+        {previewSources.length > 0 && (
           <PreviewButton
-            sources={previewSourcesForPick(pick)}
+            sources={previewSources}
             song={`${pick.track_name} by ${pick.artist_name}`}
             size="sm"
           />
