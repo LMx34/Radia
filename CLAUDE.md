@@ -149,7 +149,7 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
   - Pull `main` before writing a migration, and apply it to the test project only.
   - Lewis's Claude Code applies it to the live database just before merging.
 - **Before opening a pull request:**
-  1. Run `npm run lint`, `npx next build`, and `npm run test:db` (if the database changed).
+  1. Run `npm test`, `npm run lint`, `npx next build`, and `npm run test:db` (if the database changed).
   2. Run the `code-reviewer` agent (`.claude/agents/code-review.md`) on the branch.
      - Pass it only the task description (in the requester's words), the branch name and its base (`main`).
      - Don't pass your implementation choices, file lists or test results: it must judge the work independently.
@@ -174,6 +174,7 @@ Three people work on Radia: Lewis (the owner) and two collaborators, each using 
 ```
 npm run dev                          # http://localhost:3000, against the test project
 DEV_REVEAL_EVERY_MINUTES=1 npm run dev   # a reveal every minute (Git Bash; dev only, never in production)
+npm test                             # unit tests (no database or dev server needed)
 npm run lint
 npx next build
 npm run test:db                      # database rules, with temporary accounts

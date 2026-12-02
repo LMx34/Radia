@@ -12,6 +12,7 @@ import { ConfirmSheet } from "@/components/confirm-sheet";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
 import type { CodeKind } from "@/features/codes/codes";
 import { MAX_GROUP_NAME_LENGTH } from "@/features/people/groups";
+import { typedLimit } from "@/lib/text-length";
 
 // The one button on an invite page: "Add friend" or "Join group".
 export function AcceptCodeForm({ code, kind, label }: { code: string; kind: CodeKind; label: string }) {
@@ -181,7 +182,7 @@ function CreateGroupForm() {
         name="name"
         autoFocus
         autoComplete="off"
-        maxLength={MAX_GROUP_NAME_LENGTH}
+        maxLength={typedLimit(MAX_GROUP_NAME_LENGTH)}
         placeholder="e.g. Uni crew"
         required
         hint="You’ll get a code and QR code to invite people."

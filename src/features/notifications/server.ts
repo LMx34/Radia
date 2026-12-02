@@ -96,8 +96,27 @@ type Device = { endpoint: string; p256dh: string; auth: string; user_id: string 
 // Sends a message to every device of these people (or of everyone) who
 // have this kind of notification switched on. Devices whose notification
 // service says they've gone (turned off, or the app was deleted) are
-// forgotten. Returns how many devices it reached.
+// forgotten. Returns how many devices it reached, or 0 if notifications
+// couldn't be sent at all (the problem is logged). For friend requests and
+// the test button, where there's nobody to retry.
 export async function sendNotifications(
+  people: string[] | "everyone",
+  kind: NotificationKind | "test",
+  message: PushMessage,
+  options: { timeToLiveSeconds?: number } = {},
+): Promise<number> {
+  try {
+    return await sendOrThrow(people, kind, message, options);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    return 0;
+  }
+}
+
+// The same, but if notifications can't be sent at all (not set up, or the
+// devices or switches couldn't be read) it throws, so the weekly ones can be
+// tried again at the next check instead of being recorded as sent.
+async function sendOrThrow(
   people: string[] | "everyone",
   kind: NotificationKind | "test",
   message: PushMessage,
@@ -105,18 +124,12 @@ export async function sendNotifications(
 ): Promise<number> {
   if (people !== "everyone" && people.length === 0) return 0;
   const found = await getNotificationKeys();
-  if (!found) {
-    console.error("Notifications aren't set up yet: run npm run notifications:setup.");
-    return 0;
-  }
+  if (!found) throw new Error("Notifications aren't set up yet: run npm run notifications:setup.");
 
   const admin = createAdminClient();
   const devicesQuery = admin.from("push_subscriptions").select("endpoint, p256dh, auth, user_id");
   const { data: devices, error } = await (people === "everyone" ? devicesQuery : devicesQuery.in("user_id", people));
-  if (error) {
-    console.error("Loading devices for notifications failed:", error.code, error.message);
-    return 0;
-  }
+  if (error) throw new Error(`Loading devices for notifications failed: ${error.code} ${error.message}`);
 
   // People who've switched this kind off. (No settings row means all on.)
   let switchedOff = new Set<string>();
@@ -126,8 +139,7 @@ export async function sendNotifications(
       .select("user_id")
       .eq(kind, false);
     if (settingsError) {
-      console.error("Loading notification settings failed:", settingsError.code, settingsError.message);
-      return 0;
+      throw new Error(`Loading notification settings failed: ${settingsError.code} ${settingsError.message}`);
     }
     switchedOff = new Set(settings.map((row) => row.user_id));
   }
@@ -199,22 +211,40 @@ export type ScheduledResult = {
   reminder?: number | "already sent";
 };
 
+// Which weekly notifications are due at `now`, and for which reveal:
+//   - the reveal, in the hour after it (`previous`);
+//   - the reminder, in the hour after it's due (`reminderHours` before the
+//     next reveal), and never once that reveal has happened.
+export function dueNotifications(
+  now: number,
+  previous: number,
+  next: number,
+  reminderHours: number,
+): { reveal?: number; reminder?: number } {
+  const due: { reveal?: number; reminder?: number } = {};
+  if (now >= previous && now - previous < WINDOW_MS) due.reveal = previous;
+  const reminderAt = next - reminderHours * HOUR;
+  if (now >= reminderAt && now - reminderAt < WINDOW_MS && now < next) due.reminder = next;
+  return due;
+}
+
 export async function sendScheduledNotifications(now: number, onlyFor?: string[]): Promise<ScheduledResult> {
   const { previous, next } = weeklyTimesAround(now, REVEAL_SCHEDULE);
+  const due = dueNotifications(now, previous, next, REMINDER_HOURS_BEFORE_REVEAL);
   const result: ScheduledResult = {};
 
-  if (now - previous < WINDOW_MS) {
-    result.reveal = await sendOnce("reveal", previous, () =>
-      sendNotifications(onlyFor ?? "everyone", "reveal", MESSAGES.reveal()),
+  if (due.reveal !== undefined) {
+    result.reveal = await sendOnce("reveal", due.reveal, () =>
+      sendOrThrow(onlyFor ?? "everyone", "reveal", MESSAGES.reveal()),
     );
   }
 
-  const reminderAt = next - REMINDER_HOURS_BEFORE_REVEAL * HOUR;
-  if (now >= reminderAt && now - reminderAt < WINDOW_MS && now < next) {
+  if (due.reminder !== undefined) {
+    const revealAt = due.reminder;
     // Not worth delivering once the reveal has happened.
-    result.reminder = await sendOnce("reminder", next, async () =>
-      sendNotifications(await peopleWithoutAPick(next, onlyFor), "reminder", MESSAGES.reminder(next), {
-        timeToLiveSeconds: (next - now) / 1000,
+    result.reminder = await sendOnce("reminder", revealAt, async () =>
+      sendOrThrow(await peopleWithoutAPick(revealAt, onlyFor), "reminder", MESSAGES.reminder(revealAt), {
+        timeToLiveSeconds: (revealAt - now) / 1000,
       }),
     );
   }

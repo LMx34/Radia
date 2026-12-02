@@ -5,6 +5,8 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { MAX_DISPLAY_NAME_LENGTH } from "@/features/auth/rules";
+import { characterCount } from "@/lib/text-length";
+import { imageKind } from "@/features/settings/photo-kind";
 import { createClient } from "@/lib/supabase/server";
 
 export type NameFormState = {
@@ -26,7 +28,7 @@ export async function updateDisplayName(
   if (!displayName) {
     return { error: "Please enter your name.", values };
   }
-  if (displayName.length > MAX_DISPLAY_NAME_LENGTH) {
+  if (characterCount(displayName) > MAX_DISPLAY_NAME_LENGTH) {
     return {
       error: `Please keep your name to ${MAX_DISPLAY_NAME_LENGTH} characters or fewer.`,
       values,
@@ -112,15 +114,4 @@ export async function removePhoto(): Promise<void> {
   }
   await supabase.storage.from("avatars").remove([user.photo]);
   refresh();
-}
-
-// Works out the image type from the file's first bytes, rather than trusting
-// what the browser says it is.
-function imageKind(bytes: Uint8Array) {
-  const startsWith = (...values: number[]) => values.every((value, index) => bytes[index] === value);
-  if (startsWith(0xff, 0xd8, 0xff)) return { type: "image/jpeg", extension: "jpg" };
-  if (startsWith(0x89, 0x50, 0x4e, 0x47)) return { type: "image/png", extension: "png" };
-  const webp = [0x57, 0x45, 0x42, 0x50].every((value, index) => bytes[8 + index] === value);
-  if (startsWith(0x52, 0x49, 0x46, 0x46) && webp) return { type: "image/webp", extension: "webp" };
-  return null;
 }

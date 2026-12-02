@@ -18,7 +18,9 @@
     "test:colours": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/logic/album-colours.mjs",
     "colours:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/maintenance/backfill-colours.mjs",
     "notifications:setup": "node scripts/setup/notifications.mjs",
-    "test:notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/notifications/notifications.mjs"
+    "test:notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/notifications/notifications.mjs",
+    "test": "node scripts/lib/vitest.mjs run",
+    "test:watch": "node scripts/lib/vitest.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -40,6 +42,7 @@
     "eslint-config-next": "16.4.6",
     "supabase": "^3.4.0",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

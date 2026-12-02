@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { savePick, type PickFormState } from "@/features/pick/actions";
 import { FormError, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
-import { MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/features/pick/rules";
+import { captionLength, MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/features/pick/rules";
 import type { SpotifyTrack } from "@/features/pick/spotify";
 
 export type CurrentPick = { track: SpotifyTrack; caption: string };
@@ -270,7 +270,6 @@ function ConfirmPick({
           id="caption"
           name="caption"
           rows={3}
-          maxLength={MAX_CAPTION_LENGTH}
           value={caption}
           onChange={(event) => setCaption(event.target.value)}
           // On a phone, keep "Save pick" in view above the keyboard.
@@ -279,8 +278,13 @@ function ConfirmPick({
           aria-describedby="caption-count"
           className="resize-none rounded-2xl border border-lilac/25 bg-grape/60 px-4 py-3 text-base text-white outline-none transition placeholder:text-mist/70 focus:border-lilac focus:ring-2 focus:ring-lilac/40"
         />
-        <p id="caption-count" className="text-right text-xs text-mist">
-          {caption.length}/{MAX_CAPTION_LENGTH}
+        {/* Counted the way the server and database count (an emoji is one),
+            so the browser's own maxLength, which counts emoji as two, isn't used. */}
+        <p
+          id="caption-count"
+          className={`text-right text-xs ${captionLength(caption) > MAX_CAPTION_LENGTH ? "font-semibold text-rose-300" : "text-mist"}`}
+        >
+          {captionLength(caption)}/{MAX_CAPTION_LENGTH}
         </p>
         <FormError message={state.error} />
         <div ref={saveRef} className="flex flex-col">

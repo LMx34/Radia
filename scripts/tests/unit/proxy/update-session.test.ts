@@ -1,0 +1,234 @@
+// The login gate that runs before every request (src/lib/supabase/proxy.ts):
+// who may see what when logged out, where invite links go, never sending
+// anyone off-site, and putting the Home Screen app back where it was.
+import { describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { getRedirectUrl } from "next/experimental/testing/server";
+import { updateSession } from "@/lib/supabase/proxy";
+import { RESUME_COOKIE } from "@/features/navigation/resume";
+
+// Stands in for Supabase's login check. `loggedIn` decides the answer, and
+// `refreshed` makes it hand back a renewed login cookie, as a real refresh does.
+const login = vi.hoisted(() => ({
+  loggedIn: false,
+  refreshed: false,
+  failed: false, // Supabase answers with an error (an expired or broken login)
+}));
+
+vi.mock("@supabase/ssr", () => ({
+  createServerClient: (
+    _url: string,
+    _key: string,
+    options: {
+      cookies: {
+        setAll: (
+          cookies: { name: string; value: string; options: object }[],
+          headers: Record<string, string>,
+        ) => void;
+      };
+    },
+  ) => ({
+    auth: {
+      getClaims: async () => {
+        if (login.refreshed) {
+          options.cookies.setAll(
+            [{ name: "sb-auth", value: "renewed", options: { path: "/" } }],
+            { "Cache-Control": "private, no-store" },
+          );
+        }
+        if (login.failed) return { data: null, error: { message: "Invalid JWT" } };
+        return { data: login.loggedIn ? { claims: { sub: "someone" } } : null, error: null };
+      },
+    },
+  }),
+}));
+
+type RequestOptions = { method?: string; headers?: Record<string, string>; cookies?: Record<string, string> };
+
+function request(path: string, { method = "GET", headers = {}, cookies = {} }: RequestOptions = {}) {
+  const cookieHeader = Object.entries(cookies)
+    .map(([name, value]) => `${name}=${value}`)
+    .join("; ");
+  return new NextRequest(`https://radia.test${path}`, {
+    method,
+    headers: cookieHeader ? { ...headers, cookie: cookieHeader } : headers,
+  });
+}
+
+// Where a response sends the browser, as a path with its query (or null if
+// it lets the request through).
+async function destination(path: string, options?: RequestOptions) {
+  const response = await updateSession(request(path, options));
+  const url = getRedirectUrl(response);
+  if (!url) return null;
+  const parsed = new URL(url);
+  expect(parsed.origin, "never redirects to another site").toBe("https://radia.test");
+  return parsed.pathname + parsed.search;
+}
+
+describe("logged out", () => {
+  it("sends app pages to the log-in page", async () => {
+    login.loggedIn = false;
+    for (const path of ["/", "/feed", "/people", "/settings", "/posts/abc", "/groups/x"]) {
+      expect(await destination(path), path).toBe("/login");
+    }
+  });
+
+  it("answers the app's own data requests with a plain 401, not a redirect", async () => {
+    login.loggedIn = false;
+    for (const path of ["/api/search?q=abc", "/api/people?q=sam"]) {
+      const response = await updateSession(request(path));
+      expect(response.status, path).toBe(401);
+      expect(await response.json()).toEqual({ error: "Please log in again." });
+    }
+  });
+
+  it("sends invite links to sign-up, keeping the code", async () => {
+    login.loggedIn = false;
+    expect(await destination("/add/K7MP3QXR")).toBe("/signup?code=K7MP3QXR");
+    expect(await destination("/join/k7mp-3qxr")).toBe("/signup?code=k7mp-3qxr");
+  });
+
+  it("treats a malformed invite link as an ordinary page", async () => {
+    login.loggedIn = false;
+    expect(await destination("/add/abc/extra")).toBe("/login");
+    expect(await destination(`/add/${"A".repeat(21)}`)).toBe("/login");
+  });
+
+  it("lets the log-in and sign-up pages and the notification timer through", async () => {
+    login.loggedIn = false;
+    expect(await destination("/login")).toBeNull();
+    expect(await destination("/signup?code=K7MP3QXR")).toBeNull();
+    const timer = await updateSession(request("/api/notifications/scheduled", { method: "POST" }));
+    expect(timer.status).toBe(200);
+    expect(getRedirectUrl(timer)).toBeNull();
+  });
+
+  it("doesn't treat pages that only start with a public name as public", async () => {
+    login.loggedIn = false;
+    expect(await destination("/loginx")).toBe("/login");
+    expect(await destination("/signups")).toBe("/login");
+    const notTheTimer = await updateSession(request("/api/notifications/scheduled-other", { method: "POST" }));
+    expect(notTheTimer.status).toBe(401);
+  });
+});
+
+describe("when the login check fails", () => {
+  it("treats the visitor as logged out", async () => {
+    login.loggedIn = true;
+    login.failed = true;
+    try {
+      expect(await destination("/feed")).toBe("/login");
+      expect((await updateSession(request("/api/search?q=abc"))).status).toBe(401);
+    } finally {
+      login.failed = false;
+    }
+  });
+});
+
+describe("logged out, changing things", () => {
+  it("redirects a form sent to an app page (a server action) instead of running it", async () => {
+    login.loggedIn = false;
+    expect(await destination("/pick", { method: "POST", headers: { "next-action": "abc123" } })).toBe("/login");
+  });
+});
+
+describe("logged in", () => {
+  it("lets app pages through", async () => {
+    login.loggedIn = true;
+    for (const path of ["/feed", "/people", "/add/K7MP3QXR", "/api/search?q=abc"]) {
+      expect(await destination(path), path).toBeNull();
+    }
+  });
+
+  it("sends the log-in and sign-up pages to Home", async () => {
+    login.loggedIn = true;
+    expect(await destination("/login")).toBe("/");
+    expect(await destination("/signup")).toBe("/");
+  });
+
+  it("sends a log-in link carrying an invite to that invite", async () => {
+    login.loggedIn = true;
+    expect(await destination("/login?next=/join/K7MP3QXR")).toBe("/join/K7MP3QXR");
+    expect(await destination("/login?next=/add/K7MP3QXR")).toBe("/add/K7MP3QXR");
+  });
+
+  it("never follows a `next` that isn't an invite link", async () => {
+    login.loggedIn = true;
+    for (const next of ["//evil.example", "https://evil.example/add/X", "/settings", "/add/../settings", "/add/X?y=1"]) {
+      expect(await destination(`/login?next=${encodeURIComponent(next)}`), next).toBe("/");
+    }
+  });
+
+  it("sends a sign-up link carrying a code to that invite, with the code tidied", async () => {
+    login.loggedIn = true;
+    expect(await destination("/signup?code=k7mp-3qxr")).toBe("/add/K7MP3QXR");
+    expect(await destination("/signup?code=nope")).toBe("/");
+  });
+});
+
+describe("putting the Home Screen app back where it was", () => {
+  const wholePage = { "sec-fetch-dest": "document" };
+  const note = (path: string) => ({ [RESUME_COOKIE]: encodeURIComponent(path) });
+
+  it("goes back to the noted page when Home opens as a whole page", async () => {
+    login.loggedIn = true;
+    expect(await destination("/", { headers: wholePage, cookies: note("/feed") })).toBe("/feed");
+    const post = "/posts/3f2b6c1e-8a4d-4f0e-9b7a-2c5d1e9f0a12";
+    expect(await destination("/", { headers: wholePage, cookies: note(post) })).toBe(post);
+  });
+
+  it("stays on Home when moving there within Radia", async () => {
+    login.loggedIn = true;
+    const cookies = note("/feed");
+    expect(await destination("/", { headers: { rsc: "1" }, cookies })).toBeNull();
+    expect(await destination("/", { headers: { "next-router-prefetch": "1" }, cookies })).toBeNull();
+    expect(await destination("/", { headers: { "sec-fetch-dest": "empty" }, cookies })).toBeNull();
+    expect(await destination("/", { method: "POST", headers: wholePage, cookies })).toBeNull();
+    expect(await destination("/?from=nav", { headers: wholePage, cookies })).toBeNull();
+  });
+
+  it("only goes back to Radia's own resumable pages", async () => {
+    login.loggedIn = true;
+    for (const path of ["//evil.example", "https://evil.example", "/login", "/feed?reveal=1", "/people/not-an-id", "/"]) {
+      expect(await destination("/", { headers: wholePage, cookies: note(path) }), path).toBeNull();
+    }
+  });
+
+  it("ignores a cookie that can't be decoded", async () => {
+    login.loggedIn = true;
+    expect(await destination("/", { headers: wholePage, cookies: { [RESUME_COOKIE]: "%E0%A4%A" } })).toBeNull();
+  });
+
+  it("never applies to logged-out visitors", async () => {
+    login.loggedIn = false;
+    expect(await destination("/", { headers: wholePage, cookies: note("/feed") })).toBe("/login");
+  });
+});
+
+describe("keeping a refreshed login", () => {
+  it("copies the renewed login cookie and its headers onto a redirect", async () => {
+    login.loggedIn = true;
+    login.refreshed = true;
+    try {
+      const response = await updateSession(request("/login"));
+      expect(getRedirectUrl(response)).toBe("https://radia.test/");
+      expect(response.cookies.get("sb-auth")?.value).toBe("renewed");
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    } finally {
+      login.refreshed = false;
+    }
+  });
+
+  it("copies it onto a request that's let through, too", async () => {
+    login.loggedIn = true;
+    login.refreshed = true;
+    try {
+      const response = await updateSession(request("/feed"));
+      expect(getRedirectUrl(response)).toBeNull();
+      expect(response.cookies.get("sb-auth")?.value).toBe("renewed");
+    } finally {
+      login.refreshed = false;
+    }
+  });
+});

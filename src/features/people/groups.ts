@@ -15,7 +15,8 @@ export const GROUP_COLOURS = {
 } as const;
 
 export function colourOf(colour: string): string {
-  return GROUP_COLOURS[colour as keyof typeof GROUP_COLOURS] ?? GROUP_COLOURS.blue;
+  // Only the listed colours (not "toString" and the like, which every object has).
+  return Object.hasOwn(GROUP_COLOURS, colour) ? GROUP_COLOURS[colour as keyof typeof GROUP_COLOURS] : GROUP_COLOURS.blue;
 }
 
 export type GroupSummary = { id: string; name: string; colour: string };

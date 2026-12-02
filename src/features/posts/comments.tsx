@@ -21,6 +21,7 @@ import { ConfirmSheet } from "@/components/confirm-sheet";
 import type { Liker as Person } from "@/features/posts/likes";
 import { REVEAL_SCHEDULE } from "@/config";
 import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
+import { typedLimit } from "@/lib/text-length";
 import { describeAgo } from "@/features/reveal/weekly-time";
 
 // Comments on a post. On the Feed they open in a sheet that slides up over
@@ -393,7 +394,7 @@ function CommentBox() {
           rows={1}
           value={text}
           onChange={(event) => setText(event.target.value)}
-          maxLength={MAX_COMMENT_LENGTH}
+          maxLength={typedLimit(MAX_COMMENT_LENGTH)}
           placeholder="Add a comment…"
           className="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border border-lilac/25 bg-grape/60 px-4 py-2.5 text-base text-white outline-none transition field-sizing-content placeholder:text-mist/70 focus:border-lilac"
         />

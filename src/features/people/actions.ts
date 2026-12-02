@@ -10,6 +10,7 @@ import { MAX_GROUP_NAME_LENGTH } from "@/features/people/groups";
 import { isUuid } from "@/lib/ids";
 import { MESSAGES, sendNotifications } from "@/features/notifications/server";
 import { createClient } from "@/lib/supabase/server";
+import { characterCount } from "@/lib/text-length";
 
 // Friends and groups. The database checks every rule (codes, who may remove
 // whom, and so on); these just pass on what was asked and explain problems.
@@ -95,7 +96,7 @@ export async function createGroup(
   const name = String(formData.get("name") ?? "").replace(/\s+/g, " ").trim();
   const values = { name };
   if (!name) return { error: "Please give your group a name.", values };
-  if ([...name].length > MAX_GROUP_NAME_LENGTH) {
+  if (characterCount(name) > MAX_GROUP_NAME_LENGTH) {
     return { error: `Please keep the name to ${MAX_GROUP_NAME_LENGTH} characters or fewer.`, values };
   }
 
@@ -143,6 +144,28 @@ export async function changeFriendRequest(
   }
 
   const supabase = await createClient();
+
+  // Which requests between you were waiting before this step, read from the
+  // database, never from what the browser says the button showed. Only a
+  // real change is announced, so pressing (or forging) a button over and
+  // over can't send someone the same notification again and again:
+  //   - "sent" means a new request only if you hadn't already asked them;
+  //   - "friend" means you've just said yes only if they'd asked you.
+  // If this can't be read, nobody is notified, but the step still happens.
+  let theyAsked = false;
+  let youAsked = false;
+  let known = false;
+  if (step === "accept" || step === "ask") {
+    const { data: waiting, error: readError } = await supabase
+      .from("friend_requests")
+      .select("from_id")
+      .or(`and(from_id.eq.${personId},to_id.eq.${user.id}),and(from_id.eq.${user.id},to_id.eq.${personId})`);
+    theyAsked = (waiting ?? []).some((request) => request.from_id === personId);
+    youAsked = (waiting ?? []).some((request) => request.from_id === user.id);
+    known = !readError;
+    if (readError) console.error("Reading friend requests failed:", readError.code, readError.message);
+  }
+
   const { data, error } = await supabase.rpc(
     FRIEND_REQUEST_STEPS[step as keyof typeof FRIEND_REQUEST_STEPS],
     { p_person_id: personId },
@@ -155,9 +178,9 @@ export async function changeFriendRequest(
   // Asking (when they hadn't asked you first) sends a friend request. Saying
   // yes (Accept, or asking someone who'd already asked you) makes you
   // friends, which they hear about too.
-  if (step === "ask" && data === "sent") {
+  if (known && step === "ask" && data === "sent" && !youAsked) {
     after(() => sendNotifications([personId], "friend_request", MESSAGES.friendRequest(user.displayName, user.id)));
-  } else if ((step === "ask" || step === "accept") && data === "friend" && previous.relation !== "friend") {
+  } else if (known && theyAsked && data === "friend") {
     after(() =>
       sendNotifications([personId], "request_accepted", MESSAGES.requestAccepted(user.displayName, user.id)),
     );
