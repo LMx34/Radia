@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { Card } from "@/components/card";
 import { Countdown, CountdownFace } from "@/features/stereo/countdown";
 import { FirstFriends } from "@/features/first-friends/card";
-import { FirstRunSetup } from "@/components/first-run/first-run-setup";
+import { FirstRunSetup } from "@/features/first-run/setup";
 import { PreviewButton } from "@/features/pick/preview-button";
 import { RevealBanner } from "@/features/reveal/banner";
 import { Stereo } from "@/features/stereo/stereo";

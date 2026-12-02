@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { AppLoginNote } from "@/components/app-login-note";
+import { AppLoginNote } from "@/features/first-run/app-login-note";
 import { Card } from "@/components/card";
 import { LoginForm } from "@/features/auth/login-form";
 import { isInvitePath } from "@/features/codes/codes";

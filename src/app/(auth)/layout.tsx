@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
+import { InAppBrowserNotice } from "@/features/first-run/in-app-browser-notice";
 
 // Shared look for the log-in and sign-up pages. Friends often open invite
 // links from a chat app, so these pages say when they're in an app's

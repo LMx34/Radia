@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { sendTestNotification } from "@/features/notifications/actions";
-import { AppIcon, BellIcon, NotificationArt, SettingsIcon } from "@/components/first-run/setup-art";
+import { AppIcon, BellIcon, NotificationArt, SettingsIcon } from "@/features/first-run/art";
 import {
   Actions,
   Callout,
@@ -12,8 +12,8 @@ import {
   StatusNote,
   StepLead,
   StepTitle,
-} from "@/components/first-run/setup-parts";
-import type { Platform } from "@/lib/device";
+} from "@/features/first-run/parts";
+import type { Platform } from "@/features/first-run/device";
 import { turnOnThisDevice } from "@/features/notifications/push-device";
 
 export type NotificationsStepDetails = {

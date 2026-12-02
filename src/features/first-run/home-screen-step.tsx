@@ -6,7 +6,7 @@ import {
   describeInAppBrowser,
   OpenInBrowserHint,
   properBrowserName,
-} from "@/components/in-app-browser-notice";
+} from "@/features/first-run/in-app-browser-notice";
 import {
   AddIcon,
   AppIcon,
@@ -17,7 +17,7 @@ import {
   MoreIcon,
   ShareIcon,
   SwitchOnIcon,
-} from "@/components/first-run/setup-art";
+} from "@/features/first-run/art";
 import {
   Actions,
   Callout,
@@ -29,9 +29,9 @@ import {
   StatusNote,
   StepLead,
   StepTitle,
-} from "@/components/first-run/setup-parts";
-import type { AndroidBrowser, IosBrowser } from "@/lib/device";
-import { currentInstallOffer, forgetInstallOffer, onInstallOfferChange } from "@/lib/first-run";
+} from "@/features/first-run/parts";
+import type { AndroidBrowser, IosBrowser } from "@/features/first-run/device";
+import { currentInstallOffer, forgetInstallOffer, onInstallOfferChange } from "@/features/first-run/memory";
 
 export type HomeScreenStepDetails = {
   platform: "iphone" | "android";
@@ -154,7 +154,7 @@ function AndroidInstall({
   onAdded: () => void;
   onNotNow: () => void;
 }) {
-  // Chrome's offer to install, once it arrives (see src/lib/first-run.ts).
+  // Chrome's offer to install, once it arrives (see src/features/first-run/memory.ts).
   const offer = useSyncExternalStore(onInstallOfferChange, currentInstallOffer, noOffer);
   const [phase, setPhase] = useState<"ask" | "installing" | "installed">("ask");
   const [note, setNote] = useState("");

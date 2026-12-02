@@ -1,10 +1,10 @@
-// Checks how Radia tells devices and browsers apart (src/lib/device.ts), for
+// Checks how Radia tells devices and browsers apart (src/features/first-run/device.ts), for
 // the first-run setup and the in-app browser notice, using real user agents
 // from iPhones, iPads, Android phones, chat apps and computers.
 // Run it with: npm run test:device
 
 const { platformOf, appleDeviceName, iosBrowserOf, androidBrowserOf, inAppBrowserOf } = await import(
-  new URL("../src/lib/device.ts", import.meta.url).href
+  new URL("../src/features/first-run/device.ts", import.meta.url).href
 );
 
 let failures = 0;

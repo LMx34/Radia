@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Pacifico } from "next/font/google";
 import Script from "next/script";
-import { INSTALL_OFFER_SCRIPT } from "@/lib/first-run";
+import { INSTALL_OFFER_SCRIPT } from "@/features/first-run/memory";
 import "./globals.css";
 
 const geistSans = Geist({

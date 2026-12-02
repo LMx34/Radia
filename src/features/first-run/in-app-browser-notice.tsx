@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { CopyIcon } from "@/components/first-run/setup-art";
-import { inAppBrowserOf, platformOf, type Platform } from "@/lib/device";
-import { isRunningAsApp } from "@/lib/first-run";
+import { CopyIcon } from "@/features/first-run/art";
+import { inAppBrowserOf, platformOf, type Platform } from "@/features/first-run/device";
+import { isRunningAsApp } from "@/features/first-run/memory";
 
 export type InAppBrowser = { name: string; platform: Platform };
 

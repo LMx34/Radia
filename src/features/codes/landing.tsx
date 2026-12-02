@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { Card } from "@/components/card";
-import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
+import { InAppBrowserNotice } from "@/features/first-run/in-app-browser-notice";
 import { AcceptCodeForm } from "@/features/people/forms";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { cleanCode, isCode } from "@/features/codes/codes";

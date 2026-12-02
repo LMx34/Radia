@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { isRunningAsApp } from "@/lib/first-run";
+import { isRunningAsApp } from "@/features/first-run/memory";
 
 const noChanges = () => () => {};
 

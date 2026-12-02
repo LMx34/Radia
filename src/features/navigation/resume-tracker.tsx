@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { isRunningAsApp } from "@/lib/first-run";
+import { isRunningAsApp } from "@/features/first-run/memory";
 import { PLACE_KEY, RESUMABLE_PATH, RESUME_COOKIE, RESUME_WITHIN_S, type Place } from "@/features/navigation/resume";
 
 // In the Home Screen app: notes where you are as you move around, scroll

@@ -2,10 +2,10 @@
 
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { getPushPublicKey } from "@/features/notifications/actions";
-import { HomeScreenStep, type HomeScreenStepDetails } from "@/components/first-run/home-screen-step";
-import { NotificationsStep, type NotificationsStepDetails } from "@/components/first-run/notifications-step";
+import { HomeScreenStep, type HomeScreenStepDetails } from "@/features/first-run/home-screen-step";
+import { NotificationsStep, type NotificationsStepDetails } from "@/features/first-run/notifications-step";
 import { REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
-import { androidBrowserOf, appleDeviceName, inAppBrowserOf, iosBrowserOf, platformOf } from "@/lib/device";
+import { androidBrowserOf, appleDeviceName, inAppBrowserOf, iosBrowserOf, platformOf } from "@/features/first-run/device";
 import {
   forgetShowAgain,
   homeScreenAdded,
@@ -14,7 +14,7 @@ import {
   showAgainRequested,
   snooze,
   snoozedNow,
-} from "@/lib/first-run";
+} from "@/features/first-run/memory";
 import { findDeviceState } from "@/features/notifications/push-device";
 import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
 
@@ -25,7 +25,7 @@ import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time"
 //   - Step 2 shows in the Home Screen app, or on a computer, while this
 //     device has no notifications.
 // So a device only ever needs one of them at a time. Each device keeps its
-// own progress (src/lib/first-run.ts). "Not now" always works, and if
+// own progress (src/features/first-run/memory.ts). "Not now" always works, and if
 // anything goes wrong the setup quietly stays out of the way.
 
 type Step =
