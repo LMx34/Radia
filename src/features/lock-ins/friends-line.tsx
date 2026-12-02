@@ -51,7 +51,7 @@ export async function FriendsLockedIn() {
   );
 }
 
-// The same green as the rings around friends who've picked.
+// The same green as the rings around friends who've picked, kept on one line.
 function Green({ children }: { children: ReactNode }) {
-  return <span className="font-semibold text-[#4ade80]">{children}</span>;
+  return <span className="font-semibold whitespace-nowrap text-[#4ade80]">{children}</span>;
 }

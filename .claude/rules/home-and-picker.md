@@ -35,7 +35,7 @@ This is the landing page after login.
   - All of them respect "reduce motion".
 - **Tapping the oval** opens the song picker.
 - **Under the stereo:** "What’s your song of the week?" and, smaller and in italics, "pick a songgg, any songgg".
-  - Then the next reveal's time, and a line for each of your groups, such as "Uni Crew: 7/12 locked in" (`src/features/lock-ins/home-lines.tsx`; see the friends and groups rules).
+  - Then the next reveal's time, and how many of your friends have locked in, such as "3 of your friends have locked in their song of the week!", or a nudge to be the first (`src/features/lock-ins/friends-line.tsx`; see the friends and groups rules).
 - **Pull down to refresh** brings the page up to date, such as who's locked in.
 - **Your current pick** for the upcoming week, with its preview and a way to change it.
 - **After a reveal,** a banner links to the Feed's reveal until this device has seen it.

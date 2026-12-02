@@ -46,16 +46,21 @@ paths:
 
 ## Who's locked in
 
-Members of a group can see who has picked a song for the upcoming reveal, but never which song. Friends who don't share a group can't see it. The code is in `src/features/lock-ins/`, and the data comes only from the `group_lock_ins` database function (see the database rules).
+Friends and group-mates can see who has picked a song for the upcoming reveal, but never which song. Strangers can't see it. The code is in `src/features/lock-ins/`, and the data comes only from the `group_lock_ins` and `friend_lock_ins` database functions (see the database rules).
 
 - **The group's page** has "7/12 locked in" at the top (members who've picked, out of everyone), with a slim bar in the group's colour.
 - **Its member list** has a softly glowing green ring around the photo of each member who's picked. Everyone else looks as usual.
-- **Home** has a line for each of your groups under the stereo, such as "Uni Crew: 7/12 locked in", with the name in the group's colour. Each line opens the group's page, and they're in name order.
+- **People** has the same ring around each friend who's picked, in "Your friends".
+- **Home** has one line under the stereo, about your friends only (not group-mates who aren't friends), with the number or the key words in the rings' green (`src/features/lock-ins/friends-line.tsx`):
+  - "3 of your friends have locked in their song of the week!" ("1 of your friends has…"), or "All 5 of your friends have…" when everyone has. It opens People.
+  - None yet, and you haven't picked: "The airwaves are quiet… be the first of your friends to lock in!", which opens the song picker.
+  - None yet, but you have: "You’re first on air! None of your friends have locked in yet."
+  - Nothing at all for someone with no friends.
 - **What changes it.**
   - Changing your song keeps you locked in, and removing your pick undoes it.
   - Each reveal starts again from nobody, because nobody has a pick for the next one yet.
 - **Updating.** It updates when the page loads and when you pull down to refresh. There's no live updating.
-- **If it can't be worked out,** the count, rings and Home lines quietly stay away.
+- **If it can't be worked out,** the count, rings and Home line quietly stay away.
 
 ## The owner account
 

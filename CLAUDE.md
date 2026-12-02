@@ -29,8 +29,12 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - Until the reveal, each person can pick, change or caption their song for the upcoming week.
   - At the reveal, picks lock and become visible to the picker's connections. They stay on the Feed until the next reveal.
   - People who didn't pick don't appear that week.
-  - **Locked in.** Inside a group, members can see who has picked for the upcoming reveal, but never which song: "7/12 locked in" and a green ring on the group's page, and a line per group on Home. Changing your song keeps you locked in, and removing your pick undoes it. Each reveal starts again from nobody.
-  - **Streaks** count the revealed weeks in a row someone has picked, back from the latest reveal. They only change at a reveal (up by 1, or back to 0), and a pick for the upcoming reveal never counts, so a streak never shows whether someone has picked yet. Inside a group that's no longer secret anyway (see "Locked in").
+  - **Locked in.** Friends and group-mates can see who has picked for the upcoming reveal, but never which song.
+    - A group's page has "7/12 locked in" and a green ring on each member who's picked.
+    - People has the same ring on each friend who's picked.
+    - Home says "3 of your friends have locked in their song of the week!", or nudges you to be the first.
+    - Changing your song keeps you locked in, and removing your pick undoes it. Each reveal starts again from nobody.
+  - **Streaks** count the revealed weeks in a row someone has picked, back from the latest reveal. They only change at a reveal (up by 1, or back to 0), and a pick for the upcoming reveal never counts, so a streak never shows whether someone has picked yet. Among friends and group-mates that's no longer secret anyway (see "Locked in").
 - **Connections.** You're connected to someone if you're friends or share at least one group.
   - **Friends** are always mutual. You become friends by:
     - entering someone's personal code;
@@ -46,9 +50,9 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 
 - **Visibility rule.** You can see someone's songs, profile, past picks, comments, likes and streak only if you're connected to them. Row-level security enforces this.
 - **Before the reveal,** nobody may read another person's pick.
-  - **The one exception is "locked in":** members of a group can see whether each other has picked for the upcoming reveal (yes or no only), never which song.
-  - Only the `group_lock_ins` database function gives this out, and only for groups you're in. The picks table's own rules are unchanged.
-  - Friends who don't share a group with you can't see even that.
+  - **The one exception is "locked in":** your friends and group-mates can see whether you've picked for the upcoming reveal (yes or no only), never which song.
+  - Only two database functions give this out: `group_lock_ins` (for groups you're in) and `friend_lock_ins` (for your own friends). The picks table's own rules are unchanged.
+  - Strangers can't see even that.
 - **Strangers** see only your name and current profile photo, through name search and friend requests. Anyone can find anyone by name, and there's no setting to hide.
 - **Personal codes** can be read only by their owner.
 - **Accounts are created only by the app's server.**
@@ -99,7 +103,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - Name, email and password, with a show/hide eye.
    - Invite links show who invited you.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
-2. **Home.** A retro SVG stereo with a live red countdown to the reveal, a line per group ("Uni Crew: 7/12 locked in"), and your current pick. Tapping the oval opens the picker.
+2. **Home.** A retro SVG stereo with a live red countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
 3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters).
 4. **Feed.**
    - The latest revealed week, as compact, Instagram-style posts.
@@ -108,7 +112,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 5. **Post.** One pick on its own page, with its likes and comments.
 6. **People.**
    - Friend requests, name search, and your code (its QR code and link open in a sheet).
-   - Your friends and groups. Tapping a person opens their profile, and tapping a group opens its page.
+   - Your friends (a green ring on each one who's locked in) and groups. Tapping a person opens their profile, and tapping a group opens its page.
    - Buttons to create or join a group and to add a friend.
 7. **Group page.** "7/12 locked in" with a bar in the group's colour, members (a green ring around the photo of each one who's picked), the invite code, the creator's controls and "Leave group".
 8. **Profile.**
