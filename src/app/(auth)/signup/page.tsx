@@ -50,22 +50,22 @@ function Signup({ invite, linkStopped = false }: { invite?: Invite; linkStopped?
     <>
       <Card>
         {invite && (
-          <p className="mb-5 rounded-2xl bg-lilac/10 px-4 py-3 text-balance text-lilac-soft">
+          <p className="mb-5 rounded-2xl bg-lilac/10 px-4 py-3 text-balance text-text-2">
             {invite.kind === "group" ? (
               <>
-                You’re joining <strong className="text-white">{invite.name}</strong>. You’ll see
+                You’re joining <strong className="text-text">{invite.name}</strong>. You’ll see
                 everyone’s songs there every Sunday.
               </>
             ) : (
               <>
-                <strong className="text-white">{invite.name}</strong> invited you. You’ll be friends
+                <strong className="text-text">{invite.name}</strong> invited you. You’ll be friends
                 as soon as you sign up.
               </>
             )}
           </p>
         )}
         {linkStopped && (
-          <p className="mb-5 rounded-2xl bg-lilac/10 px-4 py-3 text-balance text-lilac-soft">
+          <p className="mb-5 rounded-2xl bg-lilac/10 px-4 py-3 text-balance text-text-2">
             That invite link has stopped working, but you can still sign up and add your friends
             afterwards.
           </p>
@@ -73,7 +73,7 @@ function Signup({ invite, linkStopped = false }: { invite?: Invite; linkStopped?
         <h2 className="mb-5 text-2xl font-semibold">Create your account</h2>
         <SignupForm inviteCode={invite?.code} />
       </Card>
-      <p className="mt-6 text-center text-mist">
+      <p className="mt-6 text-center text-text-muted">
         Already have an account?{" "}
         <Link
           href={invite ? `/login?next=${codePath(invite.kind, invite.code)}` : "/login"}

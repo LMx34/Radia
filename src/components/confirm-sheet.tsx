@@ -44,7 +44,7 @@ function Choices({
   const [pending, startTransition] = useTransition();
   return (
     <div data-confirm-sheet className="pt-1 pb-2">
-      {message && <p className="text-center text-sm text-balance text-mist">{message}</p>}
+      {message && <p className="text-center text-sm text-balance text-text-muted">{message}</p>}
       <div className="mt-5 flex flex-col gap-2">
         <button
           type="button"
@@ -56,7 +56,7 @@ function Choices({
               close();
             })
           }
-          className="rounded-full bg-rose-300 py-3 font-semibold text-night transition hover:bg-rose-200 active:scale-[0.98] disabled:opacity-60"
+          className="min-h-12 rounded-full bg-rose font-semibold text-on-lilac transition hover:bg-rose-tint-text active:scale-[0.98] disabled:opacity-60"
         >
           {pending ? "One moment…" : confirmLabel}
         </button>
@@ -64,7 +64,7 @@ function Choices({
           type="button"
           data-dismiss
           onClick={close}
-          className="rounded-full py-3 font-semibold text-lilac transition hover:bg-lilac/10"
+          className="min-h-12 rounded-full border border-line-strong font-medium text-text transition hover:bg-surface-raised"
         >
           {dismissLabel}
         </button>

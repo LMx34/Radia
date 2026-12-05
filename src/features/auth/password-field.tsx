@@ -17,7 +17,7 @@ export function PasswordField({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-medium text-lilac-soft">
+      <label htmlFor={inputId} className="text-sm font-medium text-text-2">
         {label}
       </label>
       <div className="relative">
@@ -37,7 +37,7 @@ export function PasswordField({
           onClick={() => setVisible((shown) => !shown)}
           aria-label={visible ? "Hide password" : "Show password"}
           aria-controls={inputId}
-          className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-2xl text-mist transition hover:text-lilac-soft focus-visible:text-lilac-soft focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-lilac"
+          className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-2xl text-text-muted transition hover:text-lilac-hover focus-visible:text-text-2 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-lilac"
         >
           <svg
             viewBox="0 0 24 24"

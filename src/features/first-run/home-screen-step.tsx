@@ -66,7 +66,7 @@ function OpenInBrowser({ details, onNotNow }: { details: HomeScreenStepDetails; 
   const browser = properBrowserName(details.platform);
   return (
     <>
-      <div className="mx-auto mt-6 grid size-20 place-items-center rounded-3xl bg-grape text-lilac-soft shadow-xl shadow-black/40 [&_svg]:size-10">
+      <div className="mx-auto mt-6 grid size-20 place-items-center rounded-[18px] bg-surface-raised text-text-2 shadow-xl shadow-black/40 [&_svg]:size-10">
         {details.platform === "android" ? <MenuIcon /> : <CompassIcon />}
       </div>
       <StepTitle>Open Radia in {browser}</StepTitle>
@@ -133,7 +133,7 @@ function IphoneSteps({
           Open <strong>Radia</strong> from your Home Screen and log in.
         </Instruction>
       </Instructions>
-      <p className="mt-4 text-center text-sm text-balance text-mist">
+      <p className="mt-4 text-center text-sm text-balance text-text-muted">
         Can’t see “Add to Home Screen”? You may be in another app’s browser: open this page in Safari first.
       </p>
       <Actions onNotNow={onNotNow}>

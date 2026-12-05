@@ -33,7 +33,8 @@ type Step =
   | { kind: "notifications"; details: NotificationsStepDetails };
 
 const HOUR = 60 * 60 * 1000;
-const PAGE_BACKGROUND = "radial-gradient(120% 70% at 50% -10%, #3b1a6e 0%, transparent 60%), var(--color-night)";
+// The "dusk sky", as on Home.
+const PAGE_BACKGROUND = "linear-gradient(180deg, #221a24 0%, #161217 45%, #121015 100%)";
 
 export function FirstRunSetup() {
   return (
@@ -168,7 +169,7 @@ function SetupWindow({ step, onClose }: { step: Step; onClose: () => void }) {
         notNow();
       }}
       style={{ background: PAGE_BACKGROUND }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 p-0 text-white backdrop:bg-night"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 p-0 text-text backdrop:bg-bg"
     >
       <div
         data-setup-panel
@@ -178,7 +179,7 @@ function SetupWindow({ step, onClose }: { step: Step; onClose: () => void }) {
           <span aria-hidden="true" className="font-script text-3xl leading-normal text-lilac">
             Radia
           </span>
-          {label && <span className="text-xs font-semibold tracking-wider text-mist uppercase">{label}</span>}
+          {label && <span className="text-[11px] font-semibold tracking-[1px] text-lilac uppercase">{label}</span>}
         </div>
         {step.kind === "home-screen" ? (
           <HomeScreenStep details={step.details} onAdded={added} onNotNow={notNow} />

@@ -29,7 +29,7 @@ export function ShareLinkButton({ url, title, text }: { url: string; title: stri
     <button
       type="button"
       onClick={share}
-      className="inline-flex items-center gap-1.5 rounded-full bg-lilac px-4 py-2 text-sm font-semibold text-night transition hover:bg-lilac-soft"
+      className="inline-flex items-center gap-1.5 rounded-full bg-lilac px-4 py-2 text-sm font-semibold text-on-lilac transition hover:bg-lilac-hover"
     >
       <svg
         viewBox="0 0 24 24"

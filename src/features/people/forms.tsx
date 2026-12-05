@@ -84,7 +84,7 @@ export function JoinGroupToggle() {
         aria-expanded={open}
         aria-controls="join-group-panel"
         className={`flex w-full items-center justify-center gap-2 rounded-full border py-2.5 text-sm font-semibold transition ${
-          open ? "border-lilac bg-lilac text-night" : "border-lilac/30 text-lilac-soft hover:border-lilac/60"
+          open ? "border-lilac bg-lilac text-on-lilac" : "border-line text-text-2 hover:border-line-strong"
         }`}
       >
         <KeyIcon />
@@ -126,8 +126,8 @@ function PanelButton({
       aria-controls="people-panel"
       className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-sm font-semibold transition ${
         active
-          ? "border-lilac bg-lilac text-night"
-          : "border-lilac/25 bg-plum/80 text-lilac-soft hover:border-lilac/50"
+          ? "border-lilac bg-lilac text-on-lilac"
+          : "border-line bg-surface text-text-2 hover:border-line-strong"
       }`}
     >
       {icon}
@@ -137,7 +137,7 @@ function PanelButton({
 }
 
 const PANEL_CLASS =
-  "mt-3 flex flex-col gap-3 rounded-3xl border border-lilac/20 bg-plum/80 p-5 shadow-xl shadow-black/30";
+  "mt-3 flex flex-col gap-3 rounded-[18px] border border-line bg-surface p-5 shadow-xl shadow-black/30";
 
 function CodeForm({
   action,
@@ -247,11 +247,11 @@ export function ConfirmButton({
 
 const CONFIRM_STYLES = {
   outline:
-    "rounded-full border border-lilac/40 px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/10",
+    "rounded-full border border-line-strong px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/10",
   danger:
-    "w-full rounded-full border border-rose-300/40 py-3 font-semibold text-rose-300 transition hover:bg-rose-300/10",
+    "w-full rounded-full border border-rose-300/40 py-3 font-semibold text-rose-tint-text transition hover:bg-rose-300/10",
   small:
-    "rounded-full px-3 py-1.5 text-sm font-semibold text-mist transition hover:bg-rose-300/10 hover:text-rose-300",
+    "rounded-full px-3 py-1.5 text-sm font-semibold text-text-muted transition hover:bg-rose-300/10 hover:text-rose-tint-text",
   friends:
     "inline-flex items-center gap-1.5 rounded-full bg-lilac/15 px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/25 active:scale-95",
 };

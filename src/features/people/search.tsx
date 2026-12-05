@@ -90,7 +90,7 @@ export function PeopleSearch() {
 
   return (
     <section aria-label="Find friends">
-      <label htmlFor="people-search" className="block text-sm font-medium text-lilac-soft">
+      <label htmlFor="people-search" className="block text-sm font-medium text-text-2">
         Find friends
       </label>
       <div className="relative mt-2">
@@ -108,21 +108,21 @@ export function PeopleSearch() {
           spellCheck={false}
           enterKeyHint="search"
           aria-describedby="people-search-status"
-          className="w-full rounded-full border border-lilac/25 bg-grape/60 py-3 pr-12 pl-11 text-base text-white outline-none transition placeholder:text-mist/70 focus:border-lilac focus:ring-2 focus:ring-lilac/40 [&::-webkit-search-cancel-button]:hidden"
+          className="w-full rounded-full border border-line bg-surface-raised py-3 pr-12 pl-11 text-base text-text outline-none transition placeholder:text-text-muted/70 focus:border-focus focus:ring-2 focus:ring-lilac/40 [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button
             type="button"
             onClick={() => changeQuery("")}
             aria-label="Clear search"
-            className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-xl text-mist transition hover:bg-lilac/10 hover:text-white"
+            className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-xl text-text-muted transition hover:bg-lilac/10 hover:text-text"
           >
             ×
           </button>
         )}
       </div>
 
-      <p id="people-search-status" aria-live="polite" className="mt-2 min-h-5 px-1 text-sm text-balance text-mist">
+      <p id="people-search-status" aria-live="polite" className="mt-2 min-h-5 px-1 text-sm text-balance text-text-muted">
         {status}
         {upToDate && people.length > 0 && (
           <span className="sr-only">
@@ -160,7 +160,7 @@ function PersonName({ person }: { person: FoundPerson }) {
     </>
   );
   return person.connected ? (
-    <Link href={`/people/${person.id}`} className="flex min-w-0 flex-1 items-center gap-3 hover:text-lilac-soft">
+    <Link href={`/people/${person.id}`} className="flex min-w-0 flex-1 items-center gap-3 hover:text-lilac-hover">
       {content}
     </Link>
   ) : (
@@ -173,7 +173,7 @@ function SearchIcon() {
     <svg
       viewBox="0 0 24 24"
       aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-mist"
+      className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-text-muted"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"

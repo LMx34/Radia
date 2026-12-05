@@ -97,7 +97,7 @@ export function NotificationSettings({
       <h2 id="notifications-heading" className="text-lg font-semibold">
         Notifications
       </h2>
-      <div className="mt-1 text-sm text-balance text-mist">
+      <div className="mt-1 text-sm text-balance text-text-muted">
         <DeviceMessage device={device} ready={Boolean(publicKey)} />
       </div>
 
@@ -107,7 +107,7 @@ export function NotificationSettings({
             type="button"
             onClick={turnOn}
             disabled={busy}
-            className="rounded-full bg-lilac px-5 py-2.5 font-semibold text-night transition hover:bg-lilac-soft disabled:opacity-60"
+            className="rounded-full bg-lilac px-5 py-2.5 font-semibold text-on-lilac transition hover:bg-lilac-hover disabled:opacity-60"
           >
             {busy ? "One moment…" : "Turn on notifications"}
           </button>
@@ -118,7 +118,7 @@ export function NotificationSettings({
               type="button"
               onClick={sendTest}
               disabled={busy}
-              className="rounded-full bg-lilac px-4 py-2 text-sm font-semibold text-night transition hover:bg-lilac-soft disabled:opacity-60"
+              className="rounded-full bg-lilac px-4 py-2 text-sm font-semibold text-on-lilac transition hover:bg-lilac-hover disabled:opacity-60"
             >
               Send a test
             </button>
@@ -126,19 +126,19 @@ export function NotificationSettings({
               type="button"
               onClick={turnOff}
               disabled={busy}
-              className="rounded-full border border-lilac/40 px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/10 disabled:opacity-60"
+              className="rounded-full border border-line-strong px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/10 disabled:opacity-60"
             >
               Turn off on this device
             </button>
           </>
         )}
       </div>
-      <p aria-live="polite" className="mt-2 min-h-5 text-sm font-medium text-lilac-soft">
+      <p aria-live="polite" className="mt-2 min-h-5 text-sm font-medium text-text-2">
         {note}
       </p>
 
-      <h3 className="mt-4 text-sm font-semibold tracking-wider text-mist uppercase">What to send</h3>
-      <p className="mt-1 text-xs text-mist">These apply on all your devices.</p>
+      <h3 className="mt-4 text-[11px] font-semibold tracking-[1px] text-lilac uppercase">What to send</h3>
+      <p className="mt-1 text-xs text-text-muted">These apply on all your devices.</p>
       <ul className="mt-1 divide-y divide-lilac/10">
         {SWITCHES.map(({ kind, label, hint }) => (
           <li key={kind}>
@@ -206,7 +206,7 @@ function Switch({
         <span id={`${id}-label`} className="block font-medium">
           {label}
         </span>
-        <span id={`${id}-hint`} className="block text-sm text-mist">
+        <span id={`${id}-hint`} className="block text-sm text-text-muted">
           {hint}
         </span>
       </span>
@@ -219,13 +219,13 @@ function Switch({
         data-switch={kind}
         onClick={() => onChange(!on)}
         className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${
-          on ? "bg-lilac" : "bg-grape ring-1 ring-lilac/30"
+          on ? "bg-lilac" : "bg-surface-raised ring-1 ring-lilac/30"
         }`}
       >
         <span
           aria-hidden="true"
           className={`inline-block size-5 rounded-full shadow transition-transform motion-reduce:transition-none ${
-            on ? "translate-x-6 bg-night" : "translate-x-1 bg-mist"
+            on ? "translate-x-6 bg-bg" : "translate-x-1 bg-text-muted"
           }`}
         />
       </button>

@@ -105,7 +105,7 @@ export function NotificationsStep({
   if (phase === "blocked") {
     return (
       <>
-        <div className="mx-auto mt-6 grid size-20 place-items-center rounded-3xl bg-grape text-lilac-soft shadow-xl shadow-black/40 [&_svg]:size-10">
+        <div className="mx-auto mt-6 grid size-20 place-items-center rounded-[18px] bg-surface-raised text-text-2 shadow-xl shadow-black/40 [&_svg]:size-10">
           <BellIcon />
         </div>
         <StepTitle>Notifications are blocked</StepTitle>
