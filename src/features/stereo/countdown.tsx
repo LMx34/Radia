@@ -38,9 +38,14 @@ export function Countdown({
   return <CountdownFace secondsLeft={secondsLeft} />;
 }
 
-// The lettering in the oval: COUNT, the time left, DOWN. Without
-// `secondsLeft` it shows dashes, for while the page is loading. Each number
-// slides in when it changes, and in the last minute the numbers glow.
+// The lettering on the oval's smoked-glass display: COUNT, the time left as
+// rose digits (days:hours:minutes:seconds) with faint "8:88:88:88" ghost
+// segments behind them, then DOWN. Without `secondsLeft` it shows dashes,
+// for while the page is loading. Each number slides in when it changes, the
+// colons blink, and in the last minute the digits glow brighter.
+// Sizes are in cqw (hundredths of the stereo's width), so it scales with it;
+// the digits are as wide as in the drawing (164 of its 640 units), inside
+// the display.
 export function CountdownFace({ secondsLeft }: { secondsLeft?: number }) {
   const known = secondsLeft !== undefined;
   const total = secondsLeft ?? 0;
@@ -54,44 +59,32 @@ export function CountdownFace({ secondsLeft }: { secondsLeft?: number }) {
   const lastMinute = known && total <= 60;
 
   return (
-    <span
-      aria-hidden="true"
-      className="flex size-full flex-col items-center justify-center text-ink select-none"
-    >
-      <span className="pl-[0.25em] text-[3.8cqw] leading-none font-black tracking-[0.25em]">
-        COUNT
-      </span>
-      <span
-        className={`my-[1.6cqw] flex items-start font-mono font-bold text-signal transition-[filter] duration-500 ${
-          lastMinute ? "drop-shadow-[0_0_0.35em_rgba(255,51,71,0.75)]" : ""
-        }`}
-      >
-        {units.map((unit, index) => (
-          <Fragment key={unit.label}>
-            {index > 0 && (
-              <span
-                className={`-mx-[0.12em] text-[8.2cqw] leading-none transition-opacity duration-300 motion-reduce:opacity-100 ${colonDim ? "opacity-25" : ""}`}
-              >
-                :
-              </span>
-            )}
-            <span className="flex flex-col items-center">
-              <span
-                key={unit.value}
-                className="text-[8.2cqw] leading-none tabular-nums motion-safe:animate-digit-in"
-              >
+    <span aria-hidden="true" className="flex size-full flex-col items-center justify-center select-none">
+      <StereoPrinting>COUNT</StereoPrinting>
+      <span className="relative my-[3.4cqw] font-mono text-[4.7cqw] leading-none text-rose">
+        <span className="absolute inset-0 opacity-[0.08]">8:88:88:88</span>
+        <span
+          className={`relative flex transition-[filter] duration-500 [text-shadow:0_0_0.2em_rgb(240_138_162/0.45)] ${
+            lastMinute ? "drop-shadow-[0_0_0.3em_rgba(240,138,162,0.8)]" : ""
+          }`}
+        >
+          {units.map((unit, index) => (
+            <Fragment key={unit.label}>
+              {index > 0 && (
+                <span
+                  className={`transition-opacity duration-300 motion-reduce:opacity-100 ${colonDim ? "opacity-30" : ""}`}
+                >
+                  :
+                </span>
+              )}
+              <span key={unit.value} className="tabular-nums motion-safe:animate-digit-in">
                 {unit.value}
               </span>
-              <span className="mt-[0.7cqw] font-sans text-[2.2cqw] font-bold tracking-wider text-ink/60 uppercase">
-                {unit.label}
-              </span>
-            </span>
-          </Fragment>
-        ))}
+            </Fragment>
+          ))}
+        </span>
       </span>
-      <span className="pl-[0.25em] text-[3.8cqw] leading-none font-black tracking-[0.25em]">
-        DOWN
-      </span>
+      <StereoPrinting>DOWN</StereoPrinting>
     </span>
   );
 }
@@ -99,17 +92,21 @@ export function CountdownFace({ secondsLeft }: { secondsLeft?: number }) {
 // The oval at the moment of the reveal.
 function CelebrationFace() {
   return (
-    <span
-      aria-hidden="true"
-      className="flex size-full flex-col items-center justify-center text-ink select-none"
-    >
-      <span className="pl-[0.25em] text-[3.8cqw] leading-none font-black tracking-[0.25em]">
-        THE PICKS
-      </span>
-      <span className="my-[1.4cqw] font-mono text-[10.5cqw] leading-none font-black text-signal drop-shadow-[0_0_0.3em_rgba(255,51,71,0.6)] motion-safe:animate-celebrate">
+    <span aria-hidden="true" className="flex size-full flex-col items-center justify-center select-none">
+      <StereoPrinting>THE PICKS</StereoPrinting>
+      <span className="my-[2.6cqw] font-mono text-[6cqw] leading-none text-rose drop-shadow-[0_0_0.3em_rgba(240,138,162,0.6)] motion-safe:animate-celebrate">
         ARE IN!
       </span>
-      <span className="text-[3.8cqw] leading-none font-black tracking-[0.4em]">♪ ♫ ♪</span>
+      <StereoPrinting>♪ ♫ ♪</StereoPrinting>
+    </span>
+  );
+}
+
+// Small capitals printed on the stereo, like COUNT and DOWN.
+function StereoPrinting({ children }: { children: string }) {
+  return (
+    <span className="pl-[0.78cqw] font-stereo text-[1.72cqw] leading-none tracking-[0.78cqw] text-[#e8dfe9]">
+      {children}
     </span>
   );
 }

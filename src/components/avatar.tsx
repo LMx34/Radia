@@ -1,10 +1,12 @@
 import Image from "next/image";
 
 // A round avatar: the person's profile photo if they have one, otherwise the
-// first letter of their name.
+// first letter of their name, with a thin ring. Your own avatar (`own`, as
+// in the top-right corner) is rose; everyone else's is plain.
 const SIZES = {
   xs: { className: "size-5 text-[0.625rem]", pixels: 20 },
   sm: { className: "size-8 text-sm", pixels: 32 },
+  header: { className: "size-9 text-sm", pixels: 36 },
   md: { className: "size-10 text-base", pixels: 40 },
   lg: { className: "size-24 text-4xl", pixels: 96 },
 };
@@ -13,12 +15,15 @@ export function Avatar({
   name,
   photo,
   size = "md",
+  own = false,
 }: {
   name: string;
   photo?: string | null; // where the photo is kept, e.g. "<user id>/<file>.jpg"
   size?: keyof typeof SIZES;
+  own?: boolean;
 }) {
   const { className, pixels } = SIZES[size];
+  const ring = own ? "ring-1 ring-rose-tint-line" : "ring-1 ring-line-strong";
 
   if (photo) {
     return (
@@ -31,7 +36,7 @@ export function Avatar({
         // Photos are tiny, usually near the top of the page, and often shown
         // twice (your own in the corner and on the page), so load them straight away.
         loading="eager"
-        className={`shrink-0 rounded-full bg-grape object-cover ${className}`}
+        className={`shrink-0 rounded-full bg-avatar object-cover ${ring} ${className}`}
       />
     );
   }
@@ -39,7 +44,9 @@ export function Avatar({
   return (
     <span
       aria-hidden="true"
-      className={`grid shrink-0 place-items-center rounded-full bg-lilac font-bold text-night ${className}`}
+      className={`grid shrink-0 place-items-center rounded-full font-semibold ${
+        own ? "bg-rose-tint text-rose-tint-text" : "bg-avatar text-text"
+      } ${ring} ${className}`}
     >
       {initial(name)}
     </span>

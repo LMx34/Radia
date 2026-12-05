@@ -15,10 +15,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
       <header className="flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-1">
-        <Link href="/" className="font-script text-3xl leading-normal text-lilac">
+        <Link href="/" className="font-script text-[34px] leading-normal text-wordmark">
           Radia
         </Link>
-        <Suspense fallback={<span className="size-10 rounded-full bg-grape/60" />}>
+        <Suspense fallback={<span className="size-9 rounded-full bg-avatar" />}>
           <HeaderAvatar />
         </Suspense>
       </header>
@@ -62,7 +62,7 @@ async function HeaderAvatar() {
       aria-label="Your profile"
       className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
     >
-      <Avatar name={user.displayName} photo={user.photo} />
+      <Avatar name={user.displayName} photo={user.photo} size="header" own />
     </Link>
   );
 }

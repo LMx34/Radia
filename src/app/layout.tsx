@@ -1,24 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Pacifico } from "next/font/google";
+import { Barlow_Condensed, Damion, Outfit, Share_Tech_Mono } from "next/font/google";
 import Script from "next/script";
 import { INSTALL_OFFER_SCRIPT } from "@/features/first-run/memory";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+// Outfit for everything you read.
+const outfit = Outfit({
+  variable: "--font-outfit",
   subsets: ["latin"],
 });
 
 // The script font for the "Radia" name.
-const pacifico = Pacifico({
-  variable: "--font-pacifico",
+const damion = Damion({
+  variable: "--font-damion",
   subsets: ["latin"],
   weight: "400",
+});
+
+// The countdown digits, and personal and group codes (easy to read out).
+const shareTechMono = Share_Tech_Mono({
+  variable: "--font-share-tech-mono",
+  subsets: ["latin"],
+  weight: "400",
+});
+
+// The printing on the stereo (MON–SUN, COUNT, DOWN).
+const barlowCondensed = Barlow_Condensed({
+  variable: "--font-barlow-condensed",
+  subsets: ["latin"],
+  weight: "600",
 });
 
 export const metadata: Metadata = {
@@ -30,7 +40,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#160a29",
+  themeColor: "#121015",
   // Lets the page use the whole phone screen; the bottom bar pads itself
   // clear of the iPhone home indicator.
   viewportFit: "cover",
@@ -40,7 +50,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en-GB"
-      className={`${geistSans.variable} ${geistMono.variable} ${pacifico.variable} h-full antialiased`}
+      className={`${outfit.variable} ${damion.variable} ${shareTechMono.variable} ${barlowCondensed.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         {/* Catches Android's offer to install Radia, which can come before the
