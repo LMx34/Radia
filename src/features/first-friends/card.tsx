@@ -53,7 +53,7 @@ export async function FirstFriends({ className }: { className?: string }) {
           </div>
           <div className="min-w-0">
             <p className="text-xs font-semibold tracking-wide text-mist uppercase">Your code</p>
-            <p className="font-mono text-lg font-semibold tracking-wider text-white" data-code={myCode}>
+            <p className="font-mono text-lg tracking-wider text-white" data-code={myCode}>
               {formatCode(myCode)}
             </p>
             <p className="text-xs text-balance text-mist">Friends scan it, or open your link, to add you.</p>

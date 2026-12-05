@@ -8,9 +8,9 @@
 // loads, for example).
 
 export const VIEW = { width: 640, height: 560 };
-// The speaker's rose-gold rim, and the smoked-glass display inside it.
+// The speaker's rose-gold rim (the smoked-glass display sits inside it,
+// 92 by 63 units around the same centre).
 export const OVAL = { cx: 258, cy: 388, rx: 120, ry: 89 };
-export const DISPLAY = { cx: 258, cy: 388, rx: 92, ry: 63 };
 
 export const LILAC = "#d0c0ee";
 export const ROSE = "#f08aa2";

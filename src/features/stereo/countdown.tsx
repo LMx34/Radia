@@ -43,7 +43,9 @@ export function Countdown({
 // segments behind them, then DOWN. Without `secondsLeft` it shows dashes,
 // for while the page is loading. Each number slides in when it changes, the
 // colons blink, and in the last minute the digits glow brighter.
-// Sizes are in cqw (hundredths of the stereo's width), so it scales with it.
+// Sizes are in cqw (hundredths of the stereo's width), so it scales with it;
+// the digits are as wide as in the drawing (164 of its 640 units), inside
+// the display.
 export function CountdownFace({ secondsLeft }: { secondsLeft?: number }) {
   const known = secondsLeft !== undefined;
   const total = secondsLeft ?? 0;
@@ -59,7 +61,7 @@ export function CountdownFace({ secondsLeft }: { secondsLeft?: number }) {
   return (
     <span aria-hidden="true" className="flex size-full flex-col items-center justify-center select-none">
       <StereoPrinting>COUNT</StereoPrinting>
-      <span className="relative my-[3.2cqw] font-mono text-[5.4cqw] leading-none text-signal">
+      <span className="relative my-[3.4cqw] font-mono text-[4.7cqw] leading-none text-rose">
         <span className="absolute inset-0 opacity-[0.08]">8:88:88:88</span>
         <span
           className={`relative flex transition-[filter] duration-500 [text-shadow:0_0_0.2em_rgb(240_138_162/0.45)] ${
@@ -92,7 +94,7 @@ function CelebrationFace() {
   return (
     <span aria-hidden="true" className="flex size-full flex-col items-center justify-center select-none">
       <StereoPrinting>THE PICKS</StereoPrinting>
-      <span className="my-[2.6cqw] font-mono text-[6.4cqw] leading-none text-signal drop-shadow-[0_0_0.3em_rgba(240,138,162,0.6)] motion-safe:animate-celebrate">
+      <span className="my-[2.6cqw] font-mono text-[6cqw] leading-none text-rose drop-shadow-[0_0_0.3em_rgba(240,138,162,0.6)] motion-safe:animate-celebrate">
         ARE IN!
       </span>
       <StereoPrinting>♪ ♫ ♪</StereoPrinting>
