@@ -4,7 +4,7 @@ import Link from "next/link";
 export default function NotFound() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center px-4 py-10 text-center">
-      <p className="font-script text-5xl text-lilac">Radia</p>
+      <p className="font-script text-5xl text-wordmark">Radia</p>
       <h1 className="mt-6 text-2xl font-semibold">We couldn’t find that page</h1>
       <p className="mt-2 text-text-muted">The link might be wrong, or it may have moved.</p>
       <Link

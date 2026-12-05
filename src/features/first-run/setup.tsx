@@ -176,7 +176,7 @@ function SetupWindow({ step, onClose }: { step: Step; onClose: () => void }) {
         className="mx-auto flex min-h-full w-full max-w-md flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] motion-safe:animate-rise-in"
       >
         <div className="flex items-center justify-between">
-          <span aria-hidden="true" className="font-script text-3xl leading-normal text-lilac">
+          <span aria-hidden="true" className="font-script text-[34px] leading-normal text-wordmark">
             Radia
           </span>
           {label && <span className="text-[11px] font-semibold tracking-[1px] text-lilac uppercase">{label}</span>}
