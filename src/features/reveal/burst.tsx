@@ -1,12 +1,12 @@
 import type { CSSProperties } from "react";
-import { GROUP_COLOURS } from "@/features/people/groups";
 
 // A one-off burst of confetti and music notes flying out from the middle of
 // its box, e.g. out of the stereo's speaker at the reveal. It plays when it
 // first appears (give it a new `key` to play it again) and is skipped for
 // anyone whose device asks for reduced motion.
 
-const COLOURS = [...Object.values(GROUP_COLOURS), "#c7a8ff", "#ff3347"];
+// Lilac, rose, dusty pink and white.
+const COLOURS = ["#d0c0ee", "#f08aa2", "#e4cdd6", "#ffffff"];
 const NOTES = ["♪", "♫", "♬"];
 
 // The pieces are spread with the "golden angle" so they fan out evenly. They

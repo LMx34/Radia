@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CAPS_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
 import { Card } from "@/components/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { Countdown, CountdownFace } from "@/features/stereo/countdown";
@@ -16,6 +17,7 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { getMyUpcomingPick } from "@/features/pick/my-pick";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
+import { REVEAL_SCHEDULE } from "@/config";
 
 const STEREO_LABEL = "Choose your song for the next reveal";
 
@@ -25,28 +27,33 @@ const STEREO_LABEL = "Choose your song for the next reveal";
 // sign-up lands here. Someone new, with no connections yet, gets "Add your
 // first friends" under the stereo; someone with friends gets a line such as
 // "3 of your friends have locked in their song of the week!". Pull down to
-// refresh it.
+// refresh it. Behind it all, the "dusk sky", with a soft lilac glow behind
+// the stereo.
 export default function HomePage() {
   return (
     <div className="flex flex-col gap-5">
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 bg-sky" />
       <PullToRefresh />
       <FirstRunSetup />
-      <Suspense
-        fallback={
-          <Stereo label={STEREO_LABEL}>
-            <CountdownFace />
-          </Stereo>
-        }
-      >
-        <LiveStereo />
-      </Suspense>
+      <div className="relative">
+        <div aria-hidden="true" className="pointer-events-none absolute -inset-x-6 -inset-y-4 bg-stereo-glow" />
+        <Suspense
+          fallback={
+            <Stereo label={STEREO_LABEL}>
+              <CountdownFace />
+            </Stereo>
+          }
+        >
+          <LiveStereo />
+        </Suspense>
+      </div>
       <Suspense fallback={null}>
         <LatestReveal />
       </Suspense>
       <div className="flex flex-col items-center gap-3 text-center">
         <div>
-          <h1 className="text-xl font-semibold text-balance">What’s your song of the week?</h1>
-          <p className="mt-1 text-sm font-light text-mist italic">pick a songgg, any songgg</p>
+          <h1 className="text-[22px] font-semibold text-balance">What’s your song of the week?</h1>
+          <p className="mt-1 text-sm text-text-muted italic">pick a songgg, any songgg</p>
         </div>
         <Suspense fallback={<p className="h-5" />}>
           <NextReveal />
@@ -63,7 +70,7 @@ export default function HomePage() {
       <Suspense
         fallback={
           <Card>
-            <p className="text-mist">Loading your pick…</p>
+            <p className="text-text-muted">Loading your pick…</p>
           </Card>
         }
       >
@@ -103,9 +110,9 @@ async function NextReveal() {
   const { next, testEveryMinutes } = await getRevealTimes();
   return (
     <div className="flex flex-col items-center gap-2 text-center text-sm">
-      <p className="text-balance text-mist">
+      <p className="text-balance text-text-muted">
         Next reveal:{" "}
-        <time dateTime={new Date(next).toISOString()} className="font-semibold text-lilac-soft">
+        <time dateTime={new Date(next).toISOString()} className="font-medium text-text">
           {describeRevealTime(next)}
         </time>
       </p>
@@ -127,7 +134,7 @@ async function YourPick() {
   if (failed) {
     return (
       <Card>
-        <p className="text-rose-300">We couldn’t load your pick. Please refresh the page.</p>
+        <p className="text-rose-tint-text">We couldn’t load your pick. Please refresh the page.</p>
       </Card>
     );
   }
@@ -135,14 +142,12 @@ async function YourPick() {
   if (!pick) {
     return (
       <Card>
-        <p className="text-lg font-semibold">No song picked yet</p>
-        <p className="mt-1 text-sm text-mist">
+        <p className={CAPS_LABEL}>{LABEL}</p>
+        <p className="mt-2 text-[17px] font-semibold">No song picked yet</p>
+        <p className="mt-1 text-sm text-text-muted">
           Choose one before the reveal. You can change it as often as you like until then.
         </p>
-        <Link
-          href="/pick"
-          className="mt-5 block rounded-full bg-lilac py-3 text-center font-semibold text-night transition hover:bg-lilac-soft"
-        >
+        <Link href="/pick" className={`mt-4 ${PRIMARY_BUTTON}`}>
           Pick a song
         </Link>
       </Card>
@@ -151,39 +156,41 @@ async function YourPick() {
 
   const previewSources = previewSourcesForPick(pick);
   return (
-    <Card>
-      <p className="text-xs font-semibold tracking-wider text-mist uppercase">Your pick</p>
-      <div className="mt-3 flex items-center gap-4">
-        {pick.album_art_url ? (
-          <Image
-            src={pick.album_art_url}
-            alt=""
-            width={64}
-            height={64}
-            className="size-16 shrink-0 rounded-xl bg-grape"
-          />
-        ) : (
-          <div className="size-16 shrink-0 rounded-xl bg-grape" />
-        )}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold">{pick.track_name}</p>
-          <p className="truncate text-sm text-mist">{pick.artist_name}</p>
+    <div className="flex flex-col gap-3">
+      <Card>
+        <div className="flex items-center gap-3.5">
+          {pick.album_art_url ? (
+            <Image
+              src={pick.album_art_url}
+              alt=""
+              width={64}
+              height={64}
+              className="size-16 shrink-0 rounded-[10px] bg-surface-raised"
+            />
+          ) : (
+            <div className="size-16 shrink-0 rounded-[10px] bg-surface-raised" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className={CAPS_LABEL}>{LABEL}</p>
+            <p className="mt-1 truncate text-base font-semibold">{pick.track_name}</p>
+            <p className="truncate text-sm text-text-muted">{pick.artist_name}</p>
+          </div>
+          {previewSources.length > 0 && (
+            <PreviewButton
+              sources={previewSources}
+              song={`${pick.track_name} by ${pick.artist_name}`}
+              size="sm"
+            />
+          )}
         </div>
-        {previewSources.length > 0 && (
-          <PreviewButton
-            sources={previewSources}
-            song={`${pick.track_name} by ${pick.artist_name}`}
-            size="sm"
-          />
-        )}
-      </div>
-      {pick.caption && <p className="mt-3 text-sm text-lilac-soft">“{pick.caption}”</p>}
-      <Link
-        href="/pick"
-        className="mt-5 block rounded-full border border-lilac/40 py-2.5 text-center font-semibold text-lilac transition hover:bg-lilac/10"
-      >
+        {pick.caption && <p className="mt-3 text-sm text-text-2">“{pick.caption}”</p>}
+      </Card>
+      <Link href="/pick" className={SECONDARY_BUTTON}>
         Change song
       </Link>
-    </Card>
+    </div>
   );
 }
+
+// "YOUR PICK · LOCKS SUNDAY": picks lock at the reveal.
+const LABEL = `Your pick · locks ${REVEAL_SCHEDULE.day}`;

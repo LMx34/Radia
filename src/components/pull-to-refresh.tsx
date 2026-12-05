@@ -143,32 +143,27 @@ export function PullToRefresh() {
   );
 }
 
-// A small version of the stereo's knobs: a dotted lilac ring, the knurled
-// knob, and its red pointer.
+// A small version of the stereo's knobs: a dotted ring, the knurled
+// rose-gold knob with its dark cap, and its lilac pointer.
 function DialKnob() {
   return (
     <svg viewBox="0 0 40 40" className="size-8">
       <defs>
-        <radialGradient id="radia-pull-dial" cx="0.35" cy="0.3" r="0.85">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="0.45" stopColor="#dccbff" />
-          <stop offset="1" stopColor="#8d6fd3" />
-        </radialGradient>
+        <linearGradient id="radia-pull-metal" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f1e2de" />
+          <stop offset="0.55" stopColor="#ad918e" />
+          <stop offset="1" stopColor="#e4d3cf" />
+        </linearGradient>
+        <linearGradient id="radia-pull-cap" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#382e3c" />
+          <stop offset="1" stopColor="#0f0d11" />
+        </linearGradient>
       </defs>
-      <circle cx="20" cy="20" r="18.5" fill="none" stroke="#c7a8ff" strokeOpacity="0.6" strokeWidth="1.2" strokeDasharray="1 3" />
-      <circle cx="20" cy="20" r="14" fill="url(#radia-pull-dial)" />
-      <circle
-        cx="20"
-        cy="20"
-        r="12.8"
-        fill="none"
-        stroke="#6b4bb0"
-        strokeOpacity="0.7"
-        strokeWidth="2.4"
-        strokeDasharray="1.2 1.2"
-      />
-      <circle cx="20" cy="20" r="7.5" fill="url(#radia-pull-dial)" stroke="#8a6ad0" strokeWidth="0.8" />
-      <line x1="20" y1="19" x2="20" y2="8.5" stroke="#ff3347" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="20" cy="20" r="18.5" fill="none" stroke="#4a3f4f" strokeWidth="1.4" strokeDasharray="1 3" />
+      <circle cx="20" cy="20" r="14" fill="url(#radia-pull-metal)" stroke="#0a090c" strokeWidth="0.6" />
+      <circle cx="20" cy="20" r="13" fill="none" stroke="#ad918e" strokeWidth="1.6" strokeDasharray="1 1.2" opacity="0.8" />
+      <circle cx="20" cy="20" r="10" fill="url(#radia-pull-cap)" />
+      <line x1="20" y1="11.5" x2="20" y2="15.5" stroke="var(--color-lilac)" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );
 }

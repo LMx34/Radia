@@ -1,16 +1,17 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StereoMotion } from "@/features/stereo/motion";
-import { INK, LILAC, OVAL, StereoParts, VIEW } from "@/features/stereo/parts";
+import { LILAC, METAL, OVAL, ROSE, StereoParts, VIEW } from "@/features/stereo/parts";
 
-// The retro stereo on the Home page, based on Lewis's sketch. The still
-// drawing is one SVG; the parts that move (needle, knobs, "on air" light,
-// speaker pulse) are drawn over it by StereoParts. The countdown (passed in
-// as children) sits over the oval speaker window, which is also the link to
-// the song picker. With `live`, everything moves with the clock (see
-// StereoMotion); without it, the parts rest in place (while the page loads).
-
-const HANDLE = "#140a26";
+// The stereo on the Home page, in the Mauve dusk design
+// (docs/design/stereo-mauve-dusk.svg): front-on, a black-plum body with
+// rose-gold trim, two knurled knobs, a dial window showing the week, and the
+// oval speaker with a smoked-glass display. The still drawing is one SVG;
+// the parts that move (needle, knob pointers, "on air" light, speaker pulse)
+// are drawn over it by StereoParts. The countdown (passed in as children)
+// sits over the oval, which is also the link to the song picker. With
+// `live`, everything moves with the clock (see StereoMotion); without it,
+// the parts rest in place (while the page loads).
 
 const percent = (value: number, of: number) => `${(value / of) * 100}%`;
 
@@ -22,7 +23,7 @@ export const OVAL_BOX = {
   height: percent(OVAL.ry * 2, VIEW.height),
 };
 
-const FRAME = "@container relative mx-auto aspect-[400/360] w-full max-w-[26rem]";
+const FRAME = "@container relative mx-auto aspect-[640/560] w-full max-w-[20rem]";
 
 export function Stereo({
   label,
@@ -39,7 +40,7 @@ export function Stereo({
       <Link
         href="/pick"
         aria-label={label}
-        className="absolute rounded-[50%] transition-colors hover:bg-lilac/10 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-lilac active:bg-lilac/25"
+        className="absolute rounded-[50%] transition-colors hover:bg-lilac/10 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-lilac active:bg-lilac/20"
         style={OVAL_BOX}
       >
         {children}
@@ -62,6 +63,11 @@ export function Stereo({
   );
 }
 
+const PRINTING = "#e8dfe9"; // the lettering on the stereo
+const SHADOW = "#0a090c";
+const SEAM = "#4a3f4f";
+const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+
 function StereoDrawing() {
   return (
     <svg
@@ -72,225 +78,145 @@ function StereoDrawing() {
     >
       <defs>
         <linearGradient id="radia-stereo-body" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#7a55c9" />
-          <stop offset="1" stopColor="#4b2b90" />
+          <stop offset="0" stopColor="#281f2b" />
+          <stop offset="1" stopColor="#141015" />
         </linearGradient>
-        <linearGradient id="radia-stereo-face" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#f7f2ff" />
-          <stop offset="1" stopColor="#e6d9ff" />
+        <linearGradient id="radia-stereo-metal" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f1e2de" />
+          <stop offset="0.55" stopColor={METAL} />
+          <stop offset="1" stopColor="#e4d3cf" />
         </linearGradient>
-        <radialGradient id="radia-stereo-dial" cx="0.35" cy="0.3" r="0.85">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="0.45" stopColor="#dccbff" />
-          <stop offset="1" stopColor="#8d6fd3" />
+        <linearGradient id="radia-stereo-panel" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#141015" />
+          <stop offset="1" stopColor={SHADOW} />
+        </linearGradient>
+        <linearGradient id="radia-stereo-cap" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#382e3c" />
+          <stop offset="1" stopColor="#0f0d11" />
+        </linearGradient>
+        <radialGradient id="radia-stereo-floor" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stopColor="#000" stopOpacity="0.75" />
+          <stop offset="1" stopColor="#000" stopOpacity="0" />
         </radialGradient>
-        <pattern id="radia-stereo-grille" width="6.5" height="6.5" patternUnits="userSpaceOnUse">
-          <circle cx="3.25" cy="3.25" r="1.1" fill="#ebe1fc" />
+        <pattern id="radia-stereo-mesh" width="7" height="7" patternUnits="userSpaceOnUse">
+          <rect width="7" height="7" fill="#322a35" />
+          <circle cx="1.75" cy="1.75" r="1.4" fill="#0b090d" />
+          <circle cx="5.25" cy="5.25" r="1.4" fill="#0b090d" />
         </pattern>
       </defs>
 
       {/* Shadow on the ground */}
-      <ellipse cx="200" cy="349" rx="170" ry="7" fill="#000" opacity="0.35" />
+      <ellipse cx="320" cy="530" rx="270" ry="20" fill="url(#radia-stereo-floor)" />
 
       {/* Carry handle, wrapping round the sides */}
       <path
-        d="M12 136V46Q12 14 44 14H356Q388 14 388 46V136"
+        d="M12 262V82Q12 42 52 42H588Q628 42 628 82V262"
         fill="none"
-        stroke={HANDLE}
-        strokeWidth="14"
+        stroke="#141015"
+        strokeWidth="22"
         strokeLinecap="round"
       />
-      <path
-        d="M12 128V46Q12 14 44 14H356Q388 14 388 46V128"
-        fill="none"
-        stroke={LILAC}
-        strokeOpacity="0.35"
-        strokeWidth="1.2"
-        strokeDasharray="4 4"
-      />
+      <path d="M2 262V82Q2 32 52 32H588Q638 32 638 82V262" fill="none" stroke={SEAM} strokeWidth="1.2" />
 
-      {/* Feet */}
-      <rect x="62" y="330" width="46" height="16" rx="6" fill={HANDLE} />
-      <rect x="292" y="330" width="46" height="16" rx="6" fill={HANDLE} />
+      {/* Body, with its rose-gold edge */}
+      <rect x="24" y="138" width="600" height="380" rx="22" fill="#070608" />
+      <rect x="20" y="130" width="600" height="380" rx="22" fill="url(#radia-stereo-body)" />
+      <rect x="21.5" y="131.5" width="597" height="377" rx="20.5" fill="none" stroke={METAL} strokeWidth="2" />
+      <line x1="44" y1="132.5" x2="596" y2="132.5" stroke="#fff" strokeOpacity="0.3" />
 
-      {/* Body */}
-      <rect x="16" y="80" width="368" height="258" rx="30" fill="url(#radia-stereo-body)" />
-      <rect
-        x="17"
-        y="81"
-        width="366"
-        height="256"
-        rx="29"
-        fill="none"
-        stroke="#fff"
-        strokeOpacity="0.2"
-        strokeWidth="1.5"
-      />
+      {/* Handle rivets */}
+      <circle cx="12" cy="250" r="10" fill="url(#radia-stereo-metal)" stroke={SHADOW} strokeWidth="1.5" />
+      <circle cx="628" cy="250" r="10" fill="url(#radia-stereo-metal)" stroke={SHADOW} strokeWidth="1.5" />
 
-      {/* Handle pivots */}
-      {[12, 388].map((x) => (
-        <g key={x}>
-          <circle cx={x} cy="136" r="12" fill={HANDLE} />
-          <circle cx={x} cy="136" r="5.5" fill="url(#radia-stereo-dial)" />
+      <g transform="translate(20 130)">
+        {/* The top panel: knobs, the dial window and the keys */}
+        <rect x="16" y="14" width="568" height="122" rx="12" fill="url(#radia-stereo-metal)" />
+        <rect x="19" y="17" width="562" height="116" rx="10" fill="url(#radia-stereo-panel)" />
+        <Knob cx={66} />
+        <Knob cx={534} />
+
+        {/* The dial window: the week, from MON to SUN (the reveal, in rose) */}
+        <rect x="114" y="27" width="372" height="62" rx="6" fill={SHADOW} stroke={SEAM} />
+        <g
+          className="font-stereo"
+          fontSize="11"
+          fill={PRINTING}
+          textAnchor="middle"
+          letterSpacing="1.5"
+        >
+          {DAYS.map((day, index) => (
+            <text key={day} x={index === 6 ? 466 : 156 + index * 52} y="50" fill={day === "SUN" ? ROSE : undefined}>
+              {day}
+            </text>
+          ))}
         </g>
-      ))}
+        <line x1="138" y1="66" x2="482" y2="66" stroke={SEAM} strokeWidth="7" strokeDasharray="1 7.6" />
+        <line x1="138" y1="72" x2="482" y2="72" stroke={SEAM} strokeWidth="1" />
 
-      {/* Front panel */}
-      <rect
-        x="34"
-        y="96"
-        width="332"
-        height="226"
-        rx="20"
-        fill="url(#radia-stereo-face)"
-        stroke="#b49be6"
-        strokeWidth="1.5"
-      />
+        {/* Four rose-gold keys and a small lilac light */}
+        {[196, 244, 292, 340].map((x) => (
+          <rect key={x} x={x} y="101" width="40" height="17" rx="4" fill="url(#radia-stereo-metal)" stroke={SHADOW} />
+        ))}
+        <circle cx="410" cy="109.5" r="4.5" fill={SHADOW} stroke={SEAM} />
+        <circle cx="410" cy="109.5" r="2.6" fill={LILAC} />
 
-      <TuningPanel />
+        <rect x="10" y="143" width="580" height="4" rx="2" fill="url(#radia-stereo-metal)" />
 
-      {/* Speaker section: the arc, the dot and the sparkles from the sketch */}
-      <path d="M58 198Q34 247 58 296" fill="none" stroke={INK} strokeWidth="5" strokeLinecap="round" />
-      {[
-        [48, 186],
-        [352, 186],
-        [48, 310],
-        [352, 310],
-      ].map(([x, y]) => (
-        <path key={`${x}-${y}`} d={sparkle(x, y)} fill={INK} />
-      ))}
+        {/* The rose-gold sweep beside the speaker */}
+        <path d="M108 186Q66 258 108 330Q86 258 108 186Z" fill={METAL} />
 
-      {/* The oval speaker window (the countdown is laid over it) */}
-      <ellipse {...OVAL} fill="#fdfaff" />
-      <ellipse {...OVAL} fill="url(#radia-stereo-grille)" />
-      <ellipse {...OVAL} fill="none" stroke={INK} strokeWidth="4" />
-      <ellipse
-        cx={OVAL.cx}
-        cy={OVAL.cy}
-        rx={OVAL.rx - 6}
-        ry={OVAL.ry - 6}
-        fill="none"
-        stroke={LILAC}
-        strokeOpacity="0.7"
-        strokeWidth="1.2"
-      />
+        {/* The oval speaker: rose-gold rim, grille, and the smoked-glass
+            display the countdown sits on */}
+        <ellipse cx="238" cy="258" rx="120" ry="89" fill="url(#radia-stereo-metal)" />
+        <ellipse cx="238" cy="258" rx="113" ry="82" fill="url(#radia-stereo-mesh)" />
+        <ellipse cx="238" cy="258" rx="113" ry="82" fill="none" stroke="#000" strokeWidth="2" />
+        <ellipse cx="238" cy="258" rx="92" ry="63" fill={SHADOW} stroke={SEAM} strokeWidth="1.2" />
+        <path d="M162 228Q238 190 314 228Q238 210 162 238Z" fill="#fff" opacity="0.05" />
 
-      {/* The name, in script */}
-      <text
-        x="318"
-        y="298"
-        transform="rotate(-10 318 298)"
-        textAnchor="middle"
-        fontSize="26"
-        fill={INK}
-        className="font-script"
-      >
-        Radia
-      </text>
+        {/* Sparkles */}
+        <g fill={METAL}>
+          <path d="M86 164L87.2 168.8L92 170L87.2 171.2L86 176L84.8 171.2L80 170L84.8 168.8Z" />
+          <path d="M390 346L391.2 350.8L396 352L391.2 353.2L390 358L388.8 353.2L384 352L388.8 350.8Z" />
+        </g>
+
+        {/* The name, in script, and the model number */}
+        <text
+          x="478"
+          y="296"
+          fontSize="78"
+          textAnchor="middle"
+          fill="#e4cdd6"
+          transform="rotate(-9 478 296)"
+          className="font-script"
+        >
+          Radia
+        </text>
+        <text
+          x="478"
+          y="340"
+          fontSize="9"
+          letterSpacing="3"
+          textAnchor="middle"
+          fill={LILAC}
+          className="font-stereo"
+        >
+          RD-07
+        </text>
+
+        <rect x="10" y="368" width="580" height="3" rx="1.5" fill={METAL} opacity="0.8" />
+      </g>
     </svg>
   );
 }
 
-// The dark strip along the top: two dials, the radio scale and the buttons.
-function TuningPanel() {
-  const fm = ["88", "92", "96", "100", "104", "108"];
-  const am = ["530", "700", "900", "1200", "1400", "1600"];
-  const column = (index: number) => 140 + index * 28.5;
-
+// A knurled knob (its pointer is drawn by StereoParts, so it can turn).
+function Knob({ cx }: { cx: number }) {
   return (
     <g>
-      <rect x="46" y="108" width="308" height="60" rx="12" fill="#1c0e36" stroke="#4b2a86" strokeWidth="1.5" />
-
-      <Dial cx={82} cy={138} />
-      <Dial cx={318} cy={138} />
-
-      {/* Radio scale */}
-      <g className="font-mono" fill={LILAC}>
-        <text x="116" y="124" fontSize="6" fontWeight="700" fill="#fff">
-          FM
-        </text>
-        <text x="116" y="138" fontSize="6" fontWeight="700" fill="#fff">
-          AM
-        </text>
-        {fm.map((label, index) => (
-          <text key={label} x={column(index)} y="124" fontSize="6" textAnchor="middle">
-            {label}
-          </text>
-        ))}
-        {am.map((label, index) => (
-          <text key={label} x={column(index)} y="138" fontSize="5.5" textAnchor="middle">
-            {label}
-          </text>
-        ))}
-      </g>
-      <line x1="134" y1="129" x2="290" y2="129" stroke={LILAC} strokeOpacity="0.45" strokeWidth="0.8" />
-      <line
-        x1="134"
-        y1="129"
-        x2="290"
-        y2="129"
-        stroke={LILAC}
-        strokeOpacity="0.7"
-        strokeWidth="3"
-        strokeDasharray="0.8 4.9"
-      />
-
-      {/* Buttons: play/pause, back, forward, mode */}
-      {[128, 158, 188, 218].map((x) => (
-        <rect key={x} x={x} y="146" width="24" height="13" rx="4" fill={LILAC} />
-      ))}
-      <g fill="#1c0e36">
-        <path d="M135 149.5L139.5 152.5L135 155.5Z" />
-        <rect x="141" y="149.5" width="1.6" height="6" />
-        <rect x="143.6" y="149.5" width="1.6" height="6" />
-        <rect x="165" y="149.5" width="1.5" height="6" />
-        <path d="M171 149.5L166.8 152.5L171 155.5Z" />
-        <path d="M175 149.5L170.8 152.5L175 155.5Z" />
-        <path d="M195 149.5L199.2 152.5L195 155.5Z" />
-        <path d="M199 149.5L203.2 152.5L199 155.5Z" />
-        <rect x="203.5" y="149.5" width="1.5" height="6" />
-        <text x="230" y="154.6" fontSize="5" fontWeight="800" textAnchor="middle" className="font-sans">
-          MODE
-        </text>
-      </g>
-
-      {/* Slide switch */}
-      <rect x="252" y="147" width="30" height="11" rx="5.5" fill={INK} stroke={LILAC} strokeOpacity="0.6" />
-      <rect x="254" y="149" width="13" height="7" rx="3.5" fill={LILAC} />
+      <circle cx={cx} cy="75" r="43" fill="none" stroke={SEAM} strokeWidth="3" strokeDasharray="1 5" />
+      <circle cx={cx} cy="75" r="34" fill="url(#radia-stereo-metal)" stroke={SHADOW} strokeWidth="1" />
+      <circle cx={cx} cy="75" r="32" fill="none" stroke={METAL} strokeWidth="3" strokeDasharray="1.4 2" opacity="0.8" />
+      <circle cx={cx} cy="75" r="25" fill="url(#radia-stereo-cap)" />
     </g>
   );
-}
-
-function Dial({ cx, cy }: { cx: number; cy: number }) {
-  return (
-    <g>
-      <circle
-        cx={cx}
-        cy={cy}
-        r="24.5"
-        fill="none"
-        stroke={LILAC}
-        strokeOpacity="0.55"
-        strokeWidth="1.2"
-        strokeDasharray="1 3"
-      />
-      <circle cx={cx} cy={cy} r="19" fill="url(#radia-stereo-dial)" />
-      <circle
-        cx={cx}
-        cy={cy}
-        r="17.5"
-        fill="none"
-        stroke="#6b4bb0"
-        strokeOpacity="0.7"
-        strokeWidth="3"
-        strokeDasharray="1.4 1.4"
-      />
-      <circle cx={cx} cy={cy} r="10" fill="url(#radia-stereo-dial)" stroke="#8a6ad0" strokeWidth="1" />
-    </g>
-  );
-}
-
-// A four-pointed sparkle centred on (x, y).
-function sparkle(x: number, y: number, size = 5): string {
-  return `M${x} ${y - size}Q${x} ${y} ${x + size} ${y}Q${x} ${y} ${x} ${y + size}Q${x} ${y} ${x - size} ${y}Q${x} ${y} ${x} ${y - size}Z`;
 }

@@ -2,16 +2,18 @@
 // picks the colour when a group is made, from this list.
 export const MAX_GROUP_NAME_LENGTH = 30;
 
-// Each colour stands out on Radia's deep violet background.
+// Soft tones that sit with the Mauve dusk palette, each still easy to tell
+// apart on the dark background. (The database stores only the name, so the
+// shades can change here.)
 export const GROUP_COLOURS = {
-  coral: "#ff8a80",
-  tangerine: "#ffab5e",
-  amber: "#ffd166",
-  lime: "#b8f066",
-  mint: "#5eead4",
-  sky: "#67c7ff",
-  blue: "#93a8ff",
-  pink: "#ff8fd8",
+  coral: "#f2a7a0",
+  tangerine: "#efbd8f",
+  amber: "#e9d295",
+  lime: "#c4dc9c",
+  mint: "#a0d9ca",
+  sky: "#9fcae6",
+  blue: "#b3bbef",
+  pink: "#eba8d0",
 } as const;
 
 export function colourOf(colour: string): string {

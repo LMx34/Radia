@@ -7,7 +7,7 @@ export function GroupTag({ group }: { group: GroupSummary }) {
   return (
     <span
       data-group-tag={group.name}
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium"
       style={{ color: colour, backgroundColor: `${colour}1f`, boxShadow: `inset 0 0 0 1px ${colour}40` }}
     >
       <GroupDot colour={group.colour} className="size-1.5" />

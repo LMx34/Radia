@@ -24,16 +24,16 @@ paths:
 
 This is the landing page after login.
 
-- **The stereo.** A retro portable stereo in SVG, based on Lewis's sketch:
-  - a carry handle;
-  - two dials and buttons on top;
-  - a big oval speaker window, with "COUNT" above and "DOWN" below the time;
+- **The stereo.** A retro portable stereo in SVG, in the Mauve dusk design (`docs/design/stereo-mauve-dusk.svg`):
+  - a black-plum body with rose-gold trim, a carry handle and rivets;
+  - two knurled knobs with lilac pointers, a dial window showing MON–SUN (SUN in rose) and four rose-gold keys;
+  - a big oval speaker with a smoked-glass display, with "COUNT" above and "DOWN" below the time;
   - "Radia" in script on the front.
   - No real brand names.
-- **The countdown.** Large red digits in the oval (days, hours, minutes, seconds), counting down to the next reveal.
+- **The countdown.** Rose digits on the oval's display (days:hours:minutes:seconds), with faint "8:88:88:88" segments behind them, counting down to the next reveal.
 - **Animations.**
-  - The tuning needle moves across the week, and the dial pointers tick.
-  - An "on air" light shows once you've picked.
+  - The lilac needle moves across the week (MON to SUN), and the knob pointers tick.
+  - The "on air" light glows lilac once you've picked, and is dark until then.
   - The stereo shakes in the last 10 seconds, then celebrates at zero ("THE PICKS ARE IN!").
   - All of them respect "reduce motion".
 - **Tapping the oval** opens the song picker.
