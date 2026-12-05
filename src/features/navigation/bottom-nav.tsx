@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 // The bar along the bottom of every logged-in page, from Lewis's old designs:
-// music note → Feed, house → Home, planet → People (with a red dot when a
-// friend request is waiting). Tapping the page you're already on scrolls
-// it back to the top, as in Instagram.
+// music note → Feed, house → Home, planet → People (with a rose dot when a
+// friend request is waiting). The page you're on sits in a lilac pill.
+// Tapping the page you're already on scrolls it back to the top, as in
+// Instagram.
 // `also`: other pages that belong under the same icon.
 const ITEMS = [
   { href: "/feed", label: "Feed", Icon: MusicNoteIcon, also: [] },
@@ -28,7 +29,7 @@ function NavBar({ pathname, friendRequests }: { pathname: string | null; friendR
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-lilac/15 bg-night/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-md"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-divider bg-nav/95 pt-2 pb-[max(env(safe-area-inset-bottom),0.75rem)] backdrop-blur-md"
     >
       <ul className="mx-auto flex max-w-md items-center justify-around">
         {ITEMS.map(({ href, label, Icon, also }) => {
@@ -50,8 +51,10 @@ function NavBar({ pathname, friendRequests }: { pathname: string | null; friendR
                     window.scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
                   }
                 }}
-                className={`flex flex-col items-center gap-1 px-6 pt-3 pb-2 transition-colors ${
-                  current ? "text-lilac" : "text-mist/70 hover:text-lilac-soft"
+                className={`grid h-11 w-14 place-items-center rounded-[14px] border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${
+                  current
+                    ? "border-line-strong bg-lilac-tint text-lilac-tint-text"
+                    : "border-transparent text-icon-idle hover:text-text-2"
                 }`}
               >
                 <span className="relative">
@@ -60,7 +63,7 @@ function NavBar({ pathname, friendRequests }: { pathname: string | null; friendR
                     <span
                       aria-hidden="true"
                       data-friend-requests={waiting}
-                      className="absolute -top-0.5 -right-1 size-3 rounded-full bg-signal ring-2 ring-night"
+                      className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-rose ring-2 ring-nav"
                     />
                   )}
                 </span>
@@ -68,10 +71,6 @@ function NavBar({ pathname, friendRequests }: { pathname: string | null; friendR
                   {label}
                   {waiting > 0 && `, ${waiting === 1 ? "1 friend request" : `${waiting} friend requests`}`}
                 </span>
-                <span
-                  aria-hidden="true"
-                  className={`size-1 rounded-full ${current ? "bg-lilac" : "bg-transparent"}`}
-                />
               </Link>
             </li>
           );
@@ -83,10 +82,10 @@ function NavBar({ pathname, friendRequests }: { pathname: string | null; friendR
 
 const iconProps = {
   viewBox: "0 0 24 24",
-  className: "size-7",
+  className: "size-6",
   fill: "none",
   stroke: "currentColor",
-  strokeWidth: 2,
+  strokeWidth: 1.8,
   strokeLinecap: "round",
   strokeLinejoin: "round",
   "aria-hidden": true,

@@ -6,12 +6,12 @@ import { useEffect, useRef, useState } from "react";
 let playingNow: HTMLAudioElement | null = null;
 
 const SIZES = {
-  lg: { button: "size-14", icon: "size-6" }, // on an album cover
+  lg: { button: "size-13", icon: "size-6" }, // on an album cover
   sm: { button: "size-11", icon: "size-5" }, // beside a song, e.g. on Home
 };
 
-// A round play/pause button for a song's 30-second preview. A ring around it
-// fills up as the preview plays. Nothing downloads until someone taps it.
+// A round lilac play/pause button for a song's 30-second preview. A dark ring
+// inside its edge fills up as the preview plays. Nothing downloads until someone taps it.
 //
 // `sources` are the addresses to try, in order (Apple's preview, then Deezer's
 // through /api/previews/deezer/…; see previewSourcesForPick). If one won't
@@ -106,16 +106,17 @@ export function PreviewButton({
         type="button"
         onClick={toggle}
         aria-label={playing ? `Pause the preview of ${song}` : `Play a 30-second preview of ${song}`}
-        className={`relative grid place-items-center rounded-full bg-night/75 text-white shadow-lg shadow-black/40 backdrop-blur-sm transition hover:bg-night/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${button}`}
+        className={`relative grid place-items-center rounded-full bg-lilac text-on-lilac shadow-lg shadow-black/40 transition hover:bg-lilac-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${button}`}
       >
         <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full -rotate-90">
-          <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="6" />
+          <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="6" />
           <circle
             cx="50"
             cy="50"
             r="46"
             fill="none"
-            stroke="var(--color-lilac)"
+            stroke="currentColor"
+            strokeOpacity={progress > 0 ? 0.7 : 0}
             strokeWidth="6"
             strokeLinecap="round"
             strokeDasharray={circumference}

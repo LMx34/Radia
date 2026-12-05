@@ -1,6 +1,7 @@
 "use client";
 
 import type { ComponentProps, ReactNode } from "react";
+import { PRIMARY_BUTTON } from "@/components/buttons";
 import { keepAboveKeyboard } from "@/lib/keyboard";
 
 export type FieldProps = ComponentProps<"input"> & {
@@ -11,7 +12,7 @@ export type FieldProps = ComponentProps<"input"> & {
 
 // The look shared by every text box.
 export const INPUT_CLASS =
-  "w-full rounded-2xl border border-lilac/25 bg-grape/60 px-4 py-3 text-base text-white outline-none transition placeholder:text-mist/70 focus:border-lilac focus:ring-2 focus:ring-lilac/40";
+  "min-h-12 w-full rounded-[14px] border border-line-strong bg-surface px-4 py-2.5 text-base text-text outline-none transition placeholder:text-text-muted focus:border-focus focus:ring-2 focus:ring-lilac/20";
 
 // A labelled text box, with an optional hint underneath. On a phone, its
 // form's button stays in view above the keyboard while you type.
@@ -21,7 +22,7 @@ export function Field({ label, hint, name, id, onFocus, ...inputProps }: FieldPr
 
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={inputId} className="text-sm font-medium text-lilac-soft">
+      <label htmlFor={inputId} className="text-sm font-medium text-text-2">
         {label}
       </label>
       <input
@@ -43,7 +44,7 @@ export function Field({ label, hint, name, id, onFocus, ...inputProps }: FieldPr
 export function FieldHint({ id, hint }: { id?: string; hint?: ReactNode }) {
   if (!hint) return null;
   return (
-    <p id={id} className="text-xs text-mist">
+    <p id={id} className="text-xs text-text-muted">
       {hint}
     </p>
   );
@@ -52,7 +53,7 @@ export function FieldHint({ id, hint }: { id?: string; hint?: ReactNode }) {
 // Where a form's error message appears. Screen readers announce changes.
 export function FormError({ message }: { message?: string }) {
   return (
-    <p aria-live="polite" className="min-h-5 text-sm font-medium text-rose-300">
+    <p aria-live="polite" className="min-h-5 text-sm font-medium text-rose-tint-text">
       {message}
     </p>
   );
@@ -69,7 +70,7 @@ export function SubmitButton({
     <button
       type="submit"
       disabled={pending}
-      className="rounded-full bg-lilac py-3 font-semibold text-night transition hover:bg-lilac-soft disabled:opacity-60"
+      className={PRIMARY_BUTTON}
     >
       {pending ? "One moment…" : children}
     </button>

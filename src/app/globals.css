@@ -1,15 +1,60 @@
 @import "tailwindcss";
 
-/* Radia's colours. Use them as Tailwind classes, e.g. bg-night, text-lilac. */
+/* Radia's colours: the "Mauve dusk" design (docs/design/mauve-dusk-design.md).
+   Use the names as Tailwind classes, e.g. bg-surface, text-text-muted,
+   border-line. Lilac means "do something" (buttons, links, the active tab);
+   rose means "people and urgency" (streaks, the friend-request dot, your own
+   avatar, the countdown). Keep the two jobs apart. */
 @theme {
-  --color-night: #160a29; /* page background: deep violet */
-  --color-plum: #241041; /* cards */
-  --color-grape: #3a1d68; /* inputs and raised surfaces */
-  --color-lilac: #c7a8ff; /* accents and buttons */
-  --color-lilac-soft: #e9ddff; /* labels and soft text */
-  --color-mist: #b3a1d6; /* secondary text */
-  --color-signal: #ff3347; /* countdown red */
-  --color-ink: #2a1450; /* dark lettering on light surfaces, like the stereo */
+  /* Backgrounds and lines */
+  --color-bg: #121015; /* page background */
+  --color-surface: #1c171e; /* cards, inputs, sheets */
+  --color-surface-raised: #241d27; /* selected rows */
+  --color-nav: #151216; /* bottom bar, comment composer */
+  --color-avatar: #28212c; /* letter avatars */
+  --color-line: #2c2538; /* card borders */
+  --color-line-strong: #3d3444; /* input and secondary-button borders, avatar rings */
+  --color-divider: #29232d; /* between posts and list rows */
+  --color-focus: #5a5066; /* a focused input's border */
+
+  /* Text */
+  --color-text: #f5eff5;
+  --color-text-2: #d2c6d2; /* captions, secondary text */
+  --color-text-muted: #aa9eac; /* artists, times, hints */
+  --color-icon-idle: #8f8292; /* inactive bottom-bar icons */
+  --color-wordmark: #e4cdd6; /* the "Radia" name */
+
+  /* Lilac: do something */
+  --color-lilac: #d0c0ee;
+  --color-on-lilac: #1f1530; /* text on lilac */
+  --color-lilac-hover: #e0d5f4;
+  --color-lilac-tint: #2c2538; /* tags, the active tab, secondary chips */
+  --color-lilac-tint-text: #e0d5f4;
+
+  /* Rose: people and urgency */
+  --color-rose: #f08aa2;
+  --color-rose-tint: #3a2530;
+  --color-rose-tint-text: #f5bccb;
+  --color-rose-tint-line: #57374a;
+
+  /* The older names, kept pointing at the new colours while each screen
+     moves over to the names above. */
+  --color-night: var(--color-bg);
+  --color-plum: var(--color-surface);
+  --color-grape: var(--color-surface-raised);
+  --color-lilac-soft: var(--color-lilac-hover);
+  --color-mist: var(--color-text-muted);
+  --color-signal: var(--color-rose);
+  --color-ink: var(--color-on-lilac);
+}
+
+/* The "dusk sky" behind Home and profiles, and the soft lilac glow behind
+   the stereo. */
+@utility bg-sky {
+  background-image: linear-gradient(180deg, #221a24 0%, #161217 45%, #121015 100%);
+}
+@utility bg-stereo-glow {
+  background-image: radial-gradient(ellipse, rgb(208 192 238 / 0.16) 0%, transparent 70%);
 }
 
 /* Movement for the stereo and the reveal, used as Tailwind classes such as
@@ -181,11 +226,15 @@
   }
 }
 
-/* Fonts come from next/font in layout.tsx. font-script is for the "Radia" name. */
+/* Fonts come from next/font in layout.tsx: Outfit for everything, Damion
+   (font-script) for the "Radia" name, Share Tech Mono (font-mono) for the
+   countdown and codes, and Barlow Condensed (font-stereo) only for the
+   printing on the stereo. */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-script: var(--font-pacifico);
+  --font-sans: var(--font-outfit);
+  --font-mono: var(--font-share-tech-mono);
+  --font-script: var(--font-damion);
+  --font-stereo: var(--font-barlow-condensed);
 }
 
 :root {
@@ -195,8 +244,6 @@
 }
 
 body {
-  background:
-    radial-gradient(120% 70% at 50% -10%, #3b1a6e 0%, transparent 60%),
-    var(--color-night);
-  color: #fff;
+  background: var(--color-bg);
+  color: var(--color-text);
 }

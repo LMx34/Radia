@@ -30,7 +30,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - At the reveal, picks lock and become visible to the picker's connections. They stay on the Feed until the next reveal.
   - People who didn't pick don't appear that week.
   - **Locked in.** Friends and group-mates can see who has picked for the upcoming reveal, but never which song.
-    - A group's page has "7/12 locked in" and a green ring on each member who's picked.
+    - A group's page has "7/12 locked in" and a lilac ring on each member who's picked.
     - People has the same ring on each friend who's picked.
     - Home says "3 of your friends have locked in their song of the week!", or nudges you to be the first.
     - Changing your song keeps you locked in, and removing your pick undoes it. Each reveal starts again from nobody.
@@ -105,7 +105,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - Name, email and password, with a show/hide eye.
    - Invite links show who invited you.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
-2. **Home.** A retro SVG stereo with a live red countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
+2. **Home.** A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
 3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters).
 4. **Feed.**
    - The latest revealed week, as compact, Instagram-style posts.
@@ -114,9 +114,9 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 5. **Post.** One pick on its own page, with its likes and comments.
 6. **People.**
    - Friend requests, name search, and your code (its QR code and link open in a sheet).
-   - Your friends (a green ring on each one who's locked in) and groups. Tapping a person opens their profile, and tapping a group opens its page.
+   - Your friends (a lilac ring on each one who's locked in) and groups. Tapping a person opens their profile, and tapping a group opens its page.
    - Buttons to create or join a group and to add a friend.
-7. **Group page.** "7/12 locked in" with a bar in the group's colour, members (a green ring around the photo of each one who's picked), the invite code, the creator's controls and "Leave group".
+7. **Group page.** "7/12 locked in" with a bar in the group's colour, members (a lilac ring around the photo of each one who's picked), the invite code, the creator's controls and "Leave group".
 8. **Profile.**
    - A grid of past picks.
    - "✓ Friends" (which offers Remove friend) or "Add friend".
@@ -126,9 +126,16 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 
 **Visual style.**
 
-- A purple palette: deep violet backgrounds, lilac accents and white text.
-- Red countdown digits and rounded cards.
-- Playful but uncluttered.
+"Mauve dusk" (December 2026). The full spec is `docs/design/mauve-dusk-design.md`, and the stereo drawing is `docs/design/stereo-mauve-dusk.svg`.
+
+- **Colours** are tokens in `src/app/globals.css` (`bg`, `surface`, `line`, `text-muted`, `lilac`, `rose`…). Use the names, never raw hex, outside the stereo drawing.
+  - Near-black plum backgrounds, with a "dusk sky" gradient (`bg-sky`) behind Home and profiles.
+  - **Lilac means "do something":** primary buttons, play buttons, links, the active tab, the dial needle, the small caps labels and the locked-in rings.
+  - **Rose means "people and urgency":** streaks, the friend-request dot, your own avatar, the countdown digits and the last seconds before the reveal.
+  - Keep the two jobs apart. Group colours are soft tones that sit with the palette.
+- **Fonts:** Outfit for everything, Damion for the "Radia" name, Share Tech Mono for the countdown and codes, and Barlow Condensed only for the printing on the stereo.
+- **Shared looks:** `PRIMARY_BUTTON` (one lilac pill per screen), `SECONDARY_BUTTON` and `CAPS_LABEL` in `src/components/buttons.ts`; cards (`src/components/card.tsx`) are rounded 18px on `surface` with a `line` border.
+- Playful but uncluttered, with text contrast of at least 4.5:1 and touch targets of at least 44px.
 - Animations respect "reduce motion".
 - "Are you sure?" is always Radia's own slide-up sheet (`src/components/confirm-sheet.tsx`), never a browser pop-up.
 
