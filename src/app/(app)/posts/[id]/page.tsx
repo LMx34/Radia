@@ -21,7 +21,7 @@ export const metadata: Metadata = { title: "Post" };
 export default function PostPage({ params }: PageProps<"/posts/[id]">) {
   return (
     <Suspense
-      fallback={<div className="aspect-[3/4] rounded-3xl bg-plum/50 motion-safe:animate-pulse" />}
+      fallback={<div className="aspect-[3/4] rounded-[18px] bg-surface motion-safe:animate-pulse" />}
     >
       {params.then(({ id }) => (
         <Post id={id} />
@@ -65,7 +65,8 @@ async function Post({ id }: { id: string }) {
   return (
     <>
       <BackLink fallback="/feed" fallbackLabel="Feed" />
-      <p className="mt-2 mb-4 text-sm text-balance text-mist">
+      <h1 className="mt-2 text-2xl font-semibold tracking-[-0.3px] break-words">{authorName}’s pick</h1>
+      <p className="mt-1 mb-4 text-sm text-balance text-text-muted">
         {revealed
           ? `Revealed ${describeRevealTime(revealAt)}`
           : `Only you can see this until it’s revealed: ${describeRevealTime(revealAt)}`}

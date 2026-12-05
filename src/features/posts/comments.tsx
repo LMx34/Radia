@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CAPS_LABEL } from "@/components/buttons";
 import {
   createContext,
   startTransition,
@@ -197,7 +198,7 @@ export function CommentButton() {
       data-action="comments"
       aria-label={`Comment on ${comments.author}’s pick`}
       onClick={() => comments.open(true)}
-      className="grid size-10 place-items-center rounded-full text-white transition hover:text-lilac-soft active:scale-90"
+      className="grid size-11 place-items-center rounded-full text-text transition hover:text-lilac-hover active:scale-90"
     >
       <svg
         viewBox="0 0 24 24"
@@ -231,13 +232,13 @@ export function CommentsPreview() {
       className="mt-2 block w-full space-y-1 text-left text-[0.8125rem] leading-snug"
     >
       {latest.map((comment) => (
-        <span key={comment.id} className="line-clamp-2 break-words text-mist">
-          <span className="font-semibold text-lilac-soft">{comment.name ?? "Someone"}</span>{" "}
+        <span key={comment.id} className="line-clamp-2 break-words text-text-muted">
+          <span className="font-semibold text-lilac">{comment.name ?? "Someone"}</span>{" "}
           {comment.body.replace(/\s+/g, " ")}
         </span>
       ))}
-      {all.length > latest.length && <span className="block text-mist/80">View all {all.length} comments</span>}
-      {all.length === 0 && <span className="block text-mist/65">Add a comment…</span>}
+      {all.length > latest.length && <span className="block text-text-muted">View all {all.length} comments</span>}
+      {all.length === 0 && <span className="block text-text-muted/80">Add a comment…</span>}
     </button>
   );
 }
@@ -249,7 +250,7 @@ export function CommentsSection() {
   const count = comments.comments.length;
   return (
     <section id="comments" className="mt-6 scroll-mt-4">
-      <h2 className="text-sm font-semibold tracking-wider text-mist uppercase">
+      <h2 className={CAPS_LABEL}>
         Comments{count > 0 ? ` (${count})` : ""}
       </h2>
       <CommentList />
@@ -280,12 +281,12 @@ function CommentList() {
   return (
     <>
       {comments.note && (
-        <p role="status" className="mt-2 text-sm text-rose-300">
+        <p role="status" className="mt-2 text-sm text-rose-tint-text">
           {comments.note}
         </p>
       )}
       {count === 0 ? (
-        <p className="py-4 text-sm text-mist">
+        <p className="py-4 text-sm text-text-muted">
           {comments.canComment ? "No comments yet. Start the conversation!" : "Comments open once it’s revealed."}
         </p>
       ) : (
@@ -317,13 +318,13 @@ function CommentItem({ comment }: { comment: PostComment }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm">
           {profile ? (
-            <Link href={profile} onClick={comments.close} className="font-semibold hover:text-lilac-soft">
+            <Link href={profile} onClick={comments.close} className="font-semibold hover:text-lilac-hover">
               {name}
             </Link>
           ) : (
             <span className="font-semibold">{name}</span>
           )}
-          <span className="text-mist">
+          <span className="text-text-muted">
             {" · "}
             {comment.pending ? (
               "posting…"
@@ -334,14 +335,14 @@ function CommentItem({ comment }: { comment: PostComment }) {
             )}
           </span>
         </p>
-        <p className="mt-0.5 break-words whitespace-pre-line text-lilac-soft">{comment.body}</p>
+        <p className="mt-0.5 break-words whitespace-pre-line text-text-2">{comment.body}</p>
       </div>
       {canDelete && (
         <button
           type="button"
           aria-label="Delete comment"
           onClick={() => comments.remove(comment)}
-          className="self-start rounded-full p-1.5 text-mist transition hover:bg-lilac/10 hover:text-rose-300"
+          className="self-start rounded-full p-1.5 text-text-muted transition hover:bg-surface-raised hover:text-rose"
         >
           <svg
             viewBox="0 0 24 24"
@@ -396,18 +397,30 @@ function CommentBox() {
           onChange={(event) => setText(event.target.value)}
           maxLength={typedLimit(MAX_COMMENT_LENGTH)}
           placeholder="Add a comment…"
-          className="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border border-lilac/25 bg-grape/60 px-4 py-2.5 text-base text-white outline-none transition field-sizing-content placeholder:text-mist/70 focus:border-lilac"
+          className="max-h-32 min-h-11 flex-1 resize-none rounded-[22px] border border-line-strong bg-surface px-4 py-2.5 text-base text-text outline-none transition field-sizing-content placeholder:text-text-muted focus:border-focus"
         />
         <button
           type="submit"
           disabled={empty}
-          className="h-11 shrink-0 rounded-full bg-lilac px-4 font-semibold text-night transition hover:bg-lilac-soft active:scale-95 disabled:opacity-40"
+          aria-label="Post comment"
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-lilac text-on-lilac transition hover:bg-lilac-hover active:scale-95 disabled:opacity-40"
         >
-          Post
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className="size-5"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
+          </svg>
         </button>
       </div>
       {error && (
-        <p role="alert" className="mt-1 px-2 text-sm text-rose-300">
+        <p role="alert" className="mt-1 px-2 text-sm text-rose-tint-text">
           {error}
         </p>
       )}

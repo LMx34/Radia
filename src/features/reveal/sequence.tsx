@@ -64,7 +64,7 @@ export function RevealSequence({
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
           disabled={!finished}
-          className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-lilac/40 px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/10 disabled:opacity-40"
+          className="mb-4 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line-strong bg-lilac-tint px-4 text-sm font-medium text-lilac-tint-text transition hover:bg-surface-raised disabled:opacity-40"
         >
           <span aria-hidden="true">↻</span> Replay the reveal
         </button>
@@ -82,7 +82,7 @@ export function RevealSequence({
               className="group/reveal relative"
             >
               {/* The frame keeps the blur inside the card's rounded edges. */}
-              <div className="overflow-hidden rounded-3xl shadow-xl shadow-black/30">
+              <div className="overflow-hidden rounded-t-[18px]">
                 <div
                   inert={sealed}
                   className="transition duration-700 ease-out group-data-[state=sealed]/reveal:scale-105 group-data-[state=sealed]/reveal:blur-xl group-data-[state=sealed]/reveal:saturate-50 motion-reduce:transition-none"
@@ -105,18 +105,18 @@ function SealedCover() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-3xl transition-opacity duration-500 group-data-[state=shown]/reveal:opacity-0 motion-reduce:transition-none"
+      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-t-[18px] transition-opacity duration-500 group-data-[state=shown]/reveal:opacity-0 motion-reduce:transition-none"
     >
       <svg viewBox="0 0 100 100" className="size-24 drop-shadow-xl motion-safe:animate-spin-slow">
-        <circle cx="50" cy="50" r="48" fill="#120822" />
+        <circle cx="50" cy="50" r="48" fill="#0a090c" />
         {[40, 33, 26].map((r) => (
-          <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="#c7a8ff" strokeOpacity="0.18" strokeWidth="1" />
+          <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="#d0c0ee" strokeOpacity="0.18" strokeWidth="1" />
         ))}
-        <circle cx="50" cy="50" r="16" fill="#c7a8ff" />
-        <path d="M50 37a13 13 0 0 1 11 6" fill="none" stroke="#3a1d68" strokeWidth="2.5" strokeLinecap="round" />
-        <circle cx="50" cy="50" r="3" fill="#120822" />
+        <circle cx="50" cy="50" r="16" fill="#d0c0ee" />
+        <path d="M50 37a13 13 0 0 1 11 6" fill="none" stroke="#1f1530" strokeWidth="2.5" strokeLinecap="round" />
+        <circle cx="50" cy="50" r="3" fill="#0a090c" />
       </svg>
-      <p className="rounded-full bg-night/70 px-4 py-1.5 text-xs font-bold tracking-[0.3em] text-lilac-soft uppercase">
+      <p className="rounded-full bg-bg/75 px-4 py-1.5 text-[11px] font-semibold tracking-[1px] text-lilac uppercase">
         Revealing…
       </p>
     </div>

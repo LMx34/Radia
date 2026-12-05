@@ -45,13 +45,14 @@ export type Post = {
 };
 
 // One post, Instagram-style: who picked it (and the groups you share with
-// them), the album cover (double-tap it to like), the song, a row of actions
-// (like, comments, and "Open in Spotify"), who liked it, the caption after
-// the person's name, and on the Feed the latest comments. The cover is kept
-// smaller than the screen, so the next post peeks in below. Like Spotify, the
-// card is tinted with a dark, gentle version of the cover's main colour,
-// fading into the normal background (or just the normal background, if the
-// colour is unknown, grey, or would make the text hard to read).
+// them), the album cover (double-tap it to like; a "0:30 PREVIEW" pill and
+// the play button sit on it), the song, a row of actions (like, comments,
+// and "Open in Spotify"), who liked it, the caption after the person's name,
+// and on the Feed the latest comments. The cover is kept smaller than the
+// screen, so the next post peeks in below. Posts are separated by a thin
+// divider. Like Spotify, each is tinted with a dark, gentle version of the
+// cover's main colour, fading into the background (or just the background,
+// if the colour is unknown, grey, or would make the text hard to read).
 export function PostCard({ post, first = false }: { post: Post; first?: boolean }) {
   let content = <PostBody post={post} first={first} />;
   if (post.viewer && post.likes) {
@@ -87,7 +88,7 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
       aria-label={`${post.authorName}’s pick`}
       data-post={post.id}
       data-tint={tint ?? undefined}
-      className="relative isolate overflow-hidden rounded-3xl border border-lilac/10 bg-plum/80"
+      className="relative isolate overflow-hidden rounded-t-[18px] border-b border-divider"
       style={
         tint
           ? { backgroundImage: `linear-gradient(180deg, ${tint} 0%, ${tint}cc 40%, transparent 85%)` }
@@ -106,7 +107,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
       <header className="px-3.5 pt-3 pb-2.5">
         <Link
           href={`/people/${post.authorId}`}
-          className="flex w-fit max-w-full items-center gap-2.5 rounded-2xl pr-2 hover:text-lilac-soft"
+          className="flex w-fit max-w-full items-center gap-2.5 rounded-2xl pr-2 hover:text-lilac-hover"
         >
           <Avatar name={post.authorName} photo={post.authorPhoto} size="sm" />
           {/* The name, then any group tags beside it (wrapping below if they don't fit). */}
@@ -114,7 +115,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
             <span className="min-w-0 truncate text-[0.9375rem] font-semibold">{post.authorName}</span>
             <StreakFlame weeks={post.streak} />
             {post.isYou && (
-              <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-lilac">
+              <span className="shrink-0 rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
                 You
               </span>
             )}
@@ -129,8 +130,8 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
 
       <div className="px-3.5 pt-2.5 pb-3.5">
         <div className="text-center">
-          <h2 className="leading-snug font-semibold text-balance break-words">{post.trackName}</h2>
-          <p className="text-sm text-balance text-mist">{post.artistName}</p>
+          <h2 className="text-[17px] leading-snug font-semibold text-balance break-words">{post.trackName}</h2>
+          <p className="text-sm text-balance text-text-muted">{post.artistName}</p>
         </div>
 
         <div className="mt-1.5 -ml-2 flex items-center">
@@ -144,7 +145,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
         {post.caption && (
           // The caption is the post's own words: white and a little larger,
           // so it stands apart from the comments under it (smaller, quieter).
-          <p data-caption className="mt-1.5 text-[0.9375rem] leading-snug break-words text-white">
+          <p data-caption className="mt-1.5 text-[0.9375rem] leading-snug break-words text-text">
             <span className="font-semibold">{post.authorName}</span> <span>{post.caption}</span>
           </p>
         )}
@@ -183,11 +184,19 @@ function Cover({ post, first }: { post: Post; first: boolean }) {
             height={640}
             sizes={sizes}
             preload={first}
-            className="aspect-square w-full rounded-2xl bg-grape object-cover shadow-lg shadow-black/40"
+            className="aspect-square w-full rounded-[16px] bg-surface-raised object-cover shadow-lg shadow-black/40"
           />
         </>
       ) : (
-        <div className="aspect-square w-full rounded-2xl bg-grape" />
+        <div className="aspect-square w-full rounded-[16px] bg-surface-raised" />
+      )}
+      {post.previewSources && post.previewSources.length > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold tracking-[1px] text-text backdrop-blur-sm"
+        >
+          0:30 PREVIEW
+        </span>
       )}
       {post.previewSources && post.previewSources.length > 0 && (
         <PreviewButton
@@ -200,7 +209,7 @@ function Cover({ post, first }: { post: Post; first: boolean }) {
   );
 }
 
-// A small "Open in Spotify" pill, with Spotify's logo.
+// A small secondary "Open in Spotify" pill, with Spotify's logo.
 function SpotifyPill({ href, song }: { href: string; song: string }) {
   return (
     <a
@@ -208,7 +217,7 @@ function SpotifyPill({ href, song }: { href: string; song: string }) {
       target="_blank"
       rel="noopener noreferrer"
       data-action="spotify"
-      className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white/8 pr-3 pl-1.5 text-[0.8125rem] font-semibold text-white ring-1 ring-white/15 transition hover:bg-white/15 active:scale-95"
+      className="ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-strong pr-3 pl-1.5 text-[0.8125rem] font-medium text-text transition hover:border-focus hover:bg-surface-raised active:scale-95"
     >
       <SpotifyLogo className="size-5" />
       Open in Spotify
