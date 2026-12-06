@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { REVEAL_SCHEDULE } from "@/config";
 import { isCelebrating, useNow } from "@/features/reveal/clock";
 import { describeDaysLeft } from "@/features/reveal/weekly-time";
-import { OVAL, PANEL, PRINTING, ROSE } from "@/features/stereo/parts";
+import { PRINTING, ROSE } from "@/features/stereo/parts";
+import { DIGITS_X, SPEAKER, STEREO, fontClass } from "@/features/stereo/sizes";
 
 const SECOND = 1000;
 
@@ -64,20 +65,20 @@ export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; day
 
   return (
     <Display>
-      <GlowFilter id={glow} size={DIGITS.size} opacity={0.8} />
-      <Printing y={204}>COUNT</Printing>
+      <GlowFilter id={glow} size={STEREO.digits.size} opacity={0.8} />
+      <Printing y={STEREO.labels.countY}>COUNT</Printing>
       <text
         x={CENTRE.x}
-        y={236}
-        fontSize={17}
-        letterSpacing={2}
+        y={STEREO.days.y}
+        fontSize={STEREO.days.size}
+        letterSpacing={STEREO.days.letterSpacing}
         textAnchor="middle"
         fill={ROSE}
-        className="font-mono"
+        className={fontClass(STEREO.days.font)}
       >
         {(known && days ? days : "- days").toUpperCase()}
       </text>
-      <g fontSize={DIGITS.size} className="font-mono">
+      <g fontSize={STEREO.digits.size} className={fontClass(STEREO.digits.font)}>
         <Digits text="88:88:88" cell={0} fill={ROSE} opacity={0.08} />
         <g filter={lastMinute ? `url(#${glow})` : undefined}>
           {units.map((unit, index) => (
@@ -94,7 +95,7 @@ export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; day
           ))}
         </g>
       </g>
-      <Printing y={322}>DOWN</Printing>
+      <Printing y={STEREO.labels.downY}>DOWN</Printing>
     </Display>
   );
 }
@@ -102,28 +103,27 @@ export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; day
 // The oval at the moment of the reveal.
 function CelebrationFace() {
   const glow = useGlowId();
+  const { size, y, font } = STEREO.celebration;
   return (
     <Display>
-      <GlowFilter id={glow} size={48} opacity={0.6} />
-      <Printing y={204}>THE PICKS</Printing>
-      <g fontSize={48} className="[transform-box:fill-box] [transform-origin:center] motion-safe:animate-celebrate">
-        <text x={CENTRE.x} y={287} textAnchor="middle" fill={ROSE} filter={`url(#${glow})`} className="font-mono">
+      <GlowFilter id={glow} size={size} opacity={0.6} />
+      <Printing y={STEREO.labels.countY}>THE PICKS</Printing>
+      <g fontSize={size} className="[transform-box:fill-box] [transform-origin:center] motion-safe:animate-celebrate">
+        <text x={CENTRE.x} y={y} textAnchor="middle" fill={ROSE} filter={`url(#${glow})`} className={fontClass(font)}>
           ARE IN!
         </text>
       </g>
-      <Printing y={322}>♪ ♫ ♪</Printing>
+      <Printing y={STEREO.labels.downY}>♪ ♫ ♪</Printing>
     </Display>
   );
 }
 
 // The display is drawn in the front panel's units, so the numbers match
 // docs/design/stereo-option-d.svg: the box is the oval's rose-gold rim, and
-// the smoked glass (118 by 76) sits around its centre.
-const CENTRE = { x: OVAL.cx - PANEL.x, y: OVAL.cy - PANEL.y };
-const VIEW_BOX = `${CENTRE.x - OVAL.rx} ${CENTRE.y - OVAL.ry} ${OVAL.rx * 2} ${OVAL.ry * 2}`;
-// The big digits: eight characters ("04:17:52"), each squeezed into a 25.5
-// unit cell, so 204 units across and 58 tall.
-const DIGITS = { x: 150, y: 292, size: 58, cell: 25.5 };
+// the smoked glass sits around its middle. The sizes are in sizes.ts.
+const CENTRE = SPEAKER.centre;
+const { rx, ry } = SPEAKER.rim;
+const VIEW_BOX = `${CENTRE.x - rx} ${CENTRE.y - ry} ${rx * 2} ${ry * 2}`;
 
 function Display({ children }: { children: ReactNode }) {
   return (
@@ -134,6 +134,7 @@ function Display({ children }: { children: ReactNode }) {
 }
 
 // Big digits starting at the given cell (0 to 7), in the group's font size.
+// Each character is squeezed into its own cell, so they line up in any font.
 function Digits({
   text,
   cell,
@@ -149,9 +150,9 @@ function Digits({
 }) {
   return (
     <text
-      x={DIGITS.x + cell * DIGITS.cell}
-      y={DIGITS.y}
-      textLength={text.length * DIGITS.cell}
+      x={DIGITS_X + cell * STEREO.digits.spacing}
+      y={STEREO.digits.y}
+      textLength={text.length * STEREO.digits.spacing}
       lengthAdjust="spacingAndGlyphs"
       {...paint}
     >
@@ -202,11 +203,11 @@ function Printing({ y, children }: { y: number; children: string }) {
     <text
       x={CENTRE.x}
       y={y}
-      fontSize={9}
-      letterSpacing={5}
+      fontSize={STEREO.labels.size}
+      letterSpacing={STEREO.labels.letterSpacing}
       textAnchor="middle"
       fill={PRINTING}
-      className="font-stereo"
+      className={fontClass(STEREO.labels.font)}
     >
       {children}
     </text>

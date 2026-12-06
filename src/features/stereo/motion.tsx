@@ -17,6 +17,7 @@ export function StereoMotion({
   serverNow,
   onAir,
   className,
+  style,
   ovalBox,
   children,
 }: {
@@ -25,6 +26,7 @@ export function StereoMotion({
   serverNow: number;
   onAir: boolean; // you've picked a song for the next reveal
   className: string;
+  style: CSSProperties; // the stereo's size on screen
   ovalBox: CSSProperties; // where the speaker's oval sits, for the burst
   children: ReactNode;
 }) {
@@ -34,7 +36,10 @@ export function StereoMotion({
   const weekDone = celebrating ? 1 : Math.min(1, Math.max(0, (now - previous) / (next - previous)));
 
   return (
-    <div className={`${className} ${!celebrating && secondsLeft <= 10 ? "motion-safe:animate-stereo-shake" : ""}`}>
+    <div
+      className={`${className} ${!celebrating && secondsLeft <= 10 ? "motion-safe:animate-stereo-shake" : ""}`}
+      style={style}
+    >
       {children}
       <StereoParts
         live={{

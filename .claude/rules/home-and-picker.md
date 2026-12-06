@@ -34,6 +34,8 @@ This is the landing page after login.
   - the days on their own small line: "3 DAYS", "1 DAY", "TODAY" on reveal day, or "0 DAYS" when it's under a day away but still the day before (`describeDaysLeft` in `src/features/reveal/weekly-time.ts`);
   - hours:minutes:seconds in large rose digits (about 29px on a phone), with faint "88:88:88" segments behind them.
   - It's drawn in the drawing's own units (`src/features/stereo/countdown.tsx`), so it lines up with the reference.
+- **Sizes and fonts** are all in `src/features/stereo/sizes.ts` (`STEREO`): the stereo's width on screen, the oval, the glass, the digits, the days line, COUNT and DOWN, "ARE IN!" and "Radia".
+  - Everything else is worked out from them in that file: the tap area, the grille, the shadow, the crescent, the on-air light, the sparkles and centring the digits. Change sizes there, never as numbers in the drawing.
 - **Animations.**
   - The lilac needle moves across the week (MON to SUN), and the knob pointers tick.
   - The "on air" light glows lilac once you've picked, and is dark until then.

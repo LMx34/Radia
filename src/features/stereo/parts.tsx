@@ -5,15 +5,9 @@
 //   - the "on air" light, which glows lilac once you've picked your song;
 //   - a ring that pulses out from the speaker every second.
 // Without `live` they rest where the drawing always had them (while the page
-// loads, for example).
+// loads, for example). Sizes and positions come from sizes.ts.
 
-export const VIEW = { width: 640, height: 560 };
-// The front panel (everything below the handle) is drawn 20 units in and 130
-// down, so docs/design/stereo-option-d.svg's numbers can be used as they are.
-export const PANEL = { x: 20, y: 130 };
-// The speaker's rose-gold rim (the smoked-glass display sits inside it,
-// 118 by 76 units around the same centre).
-export const OVAL = { cx: PANEL.x + 252, cy: PANEL.y + 258, rx: 142, ry: 98 };
+import { ON_AIR, OVAL, VIEW } from "@/features/stereo/sizes";
 
 export const LILAC = "#d0c0ee";
 export const ROSE = "#f08aa2";
@@ -25,7 +19,6 @@ const UNLIT = "#2a2630";
 // the next one).
 const SCALE = { from: 158, to: 502, top: 161, bottom: 215 };
 const KNOBS = { left: { cx: 86, cy: 205, rest: -40 }, right: { cx: 554, cy: 205, rest: 55 } };
-const ON_AIR = { cx: PANEL.x + 124, cy: PANEL.y + 174 };
 
 export type StereoLive = {
   weekDone: number; // 0 just after a reveal, 1 at the next one
