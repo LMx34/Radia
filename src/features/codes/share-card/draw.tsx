@@ -2,7 +2,8 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
-import { SHARE_DESCRIPTION, type HeadingPart } from "@/features/codes/invite-preview";
+import { SHARE_DESCRIPTION, inviteHeading, type HeadingPart } from "@/features/codes/invite-preview";
+import { canDraw, charactersIn } from "@/features/codes/share-card/font-coverage";
 
 // The picture on a Radia link's preview card in iMessage, WhatsApp and the
 // like (1200×630): the "Radia" name, an optional heading, the line about
@@ -31,8 +32,11 @@ const COLOURS = {
 // The heading's text column is about 560px wide.
 const COLUMN = 560;
 
+// The characters the heading's font has, read once.
+let headingCharacters: Set<number> | undefined;
+
 export async function drawShareCard({
-  heading,
+  heading: asked,
   cacheControl,
 }: {
   heading?: HeadingPart[];
@@ -44,6 +48,13 @@ export async function drawShareCard({
     readFile(join(FILES, "Damion-Regular.ttf")),
     readFile(join(FILES, "stereo.svg")),
   ]);
+  // A name with characters these fonts don't have (emoji, other alphabets)
+  // gets the general heading, so next/og never fetches them from elsewhere
+  // (see font-coverage.ts). The card's title still has the name, in the chat
+  // app's own fonts.
+  headingCharacters ??= charactersIn(outfitSemiBold);
+  const characters = headingCharacters;
+  const heading = asked && !asked.every((part) => canDraw(part.text, characters)) ? inviteHeading(null) : asked;
   return new ImageResponse(
     (
       <div

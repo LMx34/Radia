@@ -302,6 +302,16 @@ async function main() {
   check("Every unknown code shares it", otherUnknownCard?.ogImage === unknownCard?.ogImage, pathOf(otherUnknownCard?.ogImage));
   const generalPicture = await checkPicture("the general invitation", unknownCard.ogImage, "general");
   check("The general picture isn't Mary's", !generalPicture.buffer.equals(maryPicture.buffer));
+  if (emojiCard?.ogImage) {
+    // The card's fonts have no emoji or Chinese, so it draws the general
+    // heading rather than have next/og fetch them from elsewhere.
+    const emojiPicture = await fetchPicture(emojiCard.ogImage);
+    check(
+      "A name with characters the card's fonts don't have gets the general heading in its picture",
+      emojiPicture.status === 200 && emojiPicture.buffer.equals(generalPicture.buffer),
+      `got ${emojiPicture.status}, ${emojiPicture.bytes} bytes`,
+    );
+  }
   if (ON_VERCEL) {
     const again = await fetchPicture(unknownCard.ogImage);
     check("Vercel keeps the general picture (served from its cache)", /HIT|STALE/.test(again.vercelCache ?? ""), `x-vercel-cache ${again.vercelCache}`);
