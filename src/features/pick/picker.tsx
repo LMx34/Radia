@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { savePick, type PickFormState } from "@/features/pick/actions";
 import { CAPS_LABEL } from "@/components/buttons";
-import { FormError, SubmitButton } from "@/components/form-parts";
+import { FormError, INPUT_CLASS, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
 import { captionLength, MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/features/pick/rules";
 import type { SongSummary } from "@/lib/music/service";
@@ -172,7 +172,7 @@ export function SongPicker({
           autoCapitalize="none"
           spellCheck={false}
           enterKeyHint="search"
-          className="min-h-12 w-full rounded-[14px] border border-line-strong bg-surface py-2.5 pr-12 pl-11 text-base text-text outline-none transition placeholder:text-text-muted focus:border-focus focus:ring-2 focus:ring-lilac/20 [&::-webkit-search-cancel-button]:hidden"
+          className={`${INPUT_CLASS} pr-12 pl-11 [&::-webkit-search-cancel-button]:hidden`}
         />
         {query && (
           <button

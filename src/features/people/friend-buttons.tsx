@@ -130,7 +130,6 @@ export function FriendButtons({
 const STYLES = {
   primary: "bg-lilac text-on-lilac hover:bg-lilac-hover",
   outline: "border border-line-strong text-text hover:border-focus hover:bg-surface-raised",
-  quiet: "text-text-muted hover:bg-surface-raised hover:text-text",
 };
 
 const iconProps = {

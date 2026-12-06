@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
+import { INPUT_CLASS } from "@/components/form-parts";
 import { FriendButtons } from "@/features/people/friend-buttons";
 import { cleanNameQuery, MIN_NAME_SEARCH_LENGTH, type FoundPerson } from "@/features/people/friend-requests";
 import { bringSearchToTop } from "@/lib/keyboard";
@@ -108,7 +109,7 @@ export function PeopleSearch() {
           spellCheck={false}
           enterKeyHint="search"
           aria-describedby="people-search-status"
-          className="min-h-12 w-full rounded-[14px] border border-line-strong bg-surface py-2.5 pr-12 pl-11 text-base text-text outline-none transition placeholder:text-text-muted focus:border-focus focus:ring-2 focus:ring-lilac/20 [&::-webkit-search-cancel-button]:hidden"
+          className={`${INPUT_CLASS} pr-12 pl-11 [&::-webkit-search-cancel-button]:hidden`}
         />
         {query && (
           <button
