@@ -210,7 +210,8 @@ Updated after each merge by whoever merged (on a new branch).
   3. People and the rest: **live since 6 December, 10:33am** (#35).
   - The jade "locked in" colour (`#5FD3A0`, Lewis's choice): **live since 6 December, 11:06am** (#36). It's used only for the rings on friends and group members who've picked, and the number in Home's friends line.
   - The stereo's bigger countdown, "option D" (`docs/design/stereo-option-d.svg`): **live since 6 December, 6:30pm** (#39).
-    - It has the days on their own line ("0 DAYS" on Saturday evening, Lewis's choice), then big `hh:mm:ss` digits, about 29px on a phone.
+    - It has the days on their own line, then big `hh:mm:ss` digits, about 29px on a phone.
+    - On Saturday afternoon and evening the days line says "TOMORROW" (Lewis's choice): **live since 6 December, 8:13pm** (#41). It was "0 DAYS" before.
     - Every stereo size and font is in `src/features/stereo/sizes.ts`, for tuning by hand. `scripts/tests/unit/stereo/` keeps passing after a tune.
   4. The reveal (the last 10 seconds, the zero moment, unveiling the Feed): not started.
 - **Account preferences** (Ben): **live since 6 December, 12:29pm** (#38).
