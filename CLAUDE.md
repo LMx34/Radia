@@ -209,7 +209,7 @@ Updated after each merge by whoever merged (on a new branch).
   3. People and the rest: pull request open, not merged.
   4. The reveal (the last 10 seconds, the zero moment, unveiling the Feed): not started.
 - **Not built:** the streak chip in Home's header from the spec (Home doesn't show streaks yet).
-- **The test database got `picks.music` on 6 December (about 10:15am).** The `20261202200000_pick_music.sql` migration from #31 had reached the live database but not the test one, so until then dev and Vercel previews couldn't load or save picks. The test project's older picks have no `music` yet (`npm run music:backfill` fills them on the test project).
+- **The test database got `picks.music` on 6 December (about 10:15am).** The `20261202200000_pick_music.sql` migration from #31 had reached the live database but not the test one, so until then dev and Vercel previews couldn't load or save picks. `npm run music:backfill` then filled in `music` for the test project's older picks.
 - **`.browser-shots/`** is no longer in `.gitignore` or the lint ignores (since #18). An old copy left in a working folder makes `npm run lint` crawl it for minutes, so delete or move it.
 
 ## Commands
