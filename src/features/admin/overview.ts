@@ -5,7 +5,10 @@ export function pickPercent(picked: number, eligible: number): number | null {
   return Math.round((picked / eligible) * 100);
 }
 
-// Stub for /feature playback-tracking: replaced by the implementation.
-export function monthChange(_thisMonth: number, _lastMonth: number): string {
-  return "";
+// This month's playbacks against last month's: "▲ 5", "▼ 7" or
+// "same as last month".
+export function monthChange(thisMonth: number, lastMonth: number): string {
+  const difference = thisMonth - lastMonth;
+  if (difference === 0) return "same as last month";
+  return difference > 0 ? `▲ ${difference}` : `▼ ${-difference}`;
 }

@@ -1,8 +1,8 @@
-import type { DailyActivity } from "./data";
+import type { DailyActivity, DailyPlaybacks } from "./data";
 
-// Daily active users as thin lilac bars, one per Brisbane day, drawn in SVG.
-// Each bar has its own tooltip (its title), and the same numbers are in a
-// table for screen readers.
+// A daily figure as thin lilac bars, one per Brisbane day, drawn in SVG: daily
+// active users, and preview plays. Each bar has its own tooltip (its title),
+// and the same numbers are in a table for screen readers.
 
 const HEIGHT = 160;
 
@@ -24,7 +24,41 @@ function niceCeiling(value: number): number {
 }
 
 export function ActivityChart({ days }: { days: DailyActivity[] }) {
-  const most = Math.max(0, ...days.map((day) => day.activeUsers));
+  return (
+    <DailyBars
+      title="Daily active users"
+      emptyText="No visits recorded yet"
+      columns={["Active users", "Visits"]}
+      days={days.map((day) => ({
+        day: day.day,
+        value: day.activeUsers,
+        tooltip: `${day.activeUsers} active, ${day.visits} visits`,
+        cells: [day.activeUsers, day.visits],
+      }))}
+    />
+  );
+}
+
+export function PlaybackChart({ days }: { days: DailyPlaybacks[] }) {
+  return (
+    <DailyBars
+      title="Playbacks per day"
+      emptyText="No playbacks recorded yet"
+      columns={["Playbacks"]}
+      days={days.map((day) => ({
+        day: day.day,
+        value: day.plays,
+        tooltip: `${day.plays} ${day.plays === 1 ? "playback" : "playbacks"}`,
+        cells: [day.plays],
+      }))}
+    />
+  );
+}
+
+type Bar = { day: string; value: number; tooltip: string; cells: number[] };
+
+function DailyBars({ title, emptyText, columns, days }: { title: string; emptyText: string; columns: string[]; days: Bar[] }) {
+  const most = Math.max(0, ...days.map((day) => day.value));
   const top = niceCeiling(most);
   const width = Math.max(days.length, 1) * 10;
   const barWidth = 8; // 10 per day, leaving a 2px gap
@@ -44,7 +78,7 @@ export function ActivityChart({ days }: { days: DailyActivity[] }) {
             preserveAspectRatio="none"
             className="absolute inset-0 size-full overflow-visible"
             role="img"
-            aria-label={`Daily active users, ${describeDay(days[0]?.day ?? "", false)} to ${describeDay(days.at(-1)?.day ?? "", false)}`}
+            aria-label={`${title}, ${describeDay(days[0]?.day ?? "", false)} to ${describeDay(days.at(-1)?.day ?? "", false)}`}
           >
             {[0, 0.5, 1].map((share) => (
               <line
@@ -59,13 +93,13 @@ export function ActivityChart({ days }: { days: DailyActivity[] }) {
               />
             ))}
             {days.map((day, index) => {
-              const barHeight = top ? (day.activeUsers / top) * HEIGHT : 0;
+              const barHeight = top ? (day.value / top) * HEIGHT : 0;
               const x = index * 10 + 1;
               return (
                 <g key={day.day}>
                   {/* A full-height hit area, so the tooltip is easy to reach. */}
                   <rect x={index * 10} y={0} width={10} height={HEIGHT} fill="transparent">
-                    <title>{`${describeDay(day.day)}: ${day.activeUsers} active, ${day.visits} visits`}</title>
+                    <title>{`${describeDay(day.day)}: ${day.tooltip}`}</title>
                   </rect>
                   {barHeight > 0 && (
                     <path
@@ -78,7 +112,7 @@ export function ActivityChart({ days }: { days: DailyActivity[] }) {
             })}
           </svg>
           {empty && (
-            <p className="absolute inset-0 grid place-items-center text-sm text-text-muted">No visits recorded yet</p>
+            <p className="absolute inset-0 grid place-items-center text-sm text-text-muted">{emptyText}</p>
           )}
         </div>
       </div>
@@ -87,20 +121,22 @@ export function ActivityChart({ days }: { days: DailyActivity[] }) {
         <span>{describeDay(days.at(-1)?.day ?? "", false)}</span>
       </figcaption>
       <table className="sr-only">
-        <caption>Daily active users</caption>
+        <caption>{title}</caption>
         <thead>
           <tr>
             <th scope="col">Day</th>
-            <th scope="col">Active users</th>
-            <th scope="col">Visits</th>
+            {columns.map((column) => (
+              <th key={column} scope="col">{column}</th>
+            ))}
           </tr>
         </thead>
         <tbody>
           {days.map((day) => (
             <tr key={day.day}>
               <th scope="row">{describeDay(day.day)}</th>
-              <td>{day.activeUsers}</td>
-              <td>{day.visits}</td>
+              {day.cells.map((cell, index) => (
+                <td key={columns[index]}>{cell}</td>
+              ))}
             </tr>
           ))}
         </tbody>

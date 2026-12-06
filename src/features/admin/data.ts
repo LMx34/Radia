@@ -41,7 +41,7 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     picks: row.picks,
     likes: row.likes,
     comments: row.comments,
-    playbacks: 0, // Stub for /feature playback-tracking: replaced by the implementation.
+    playbacks: row.playbacks,
   }));
 }
 
@@ -54,6 +54,8 @@ export function parseActivityRange(value: string | string[] | undefined): Activi
 }
 
 export type DailyActivity = { day: string; activeUsers: number; visits: number };
+
+export type DailyPlaybacks = { day: string; plays: number };
 
 export type KeyActionLatency = {
   kind: keyof typeof LATENCY_TARGETS_MS;
@@ -72,8 +74,9 @@ export type Overview = {
   thisWeek: { eligible: number; picked: number; revealAt: number };
   lastWeek: { eligible: number; picked: number; revealAt: number };
   latency: { overall: LatencyRating; actions: KeyActionLatency[] };
-  // Stub for /feature playback-tracking: replaced by the implementation.
-  playbacks: { daily: { day: string; plays: number }[]; thisMonth: number; lastMonth: number };
+  // Preview plays: per Brisbane day over the chart's period, this calendar
+  // month so far and the whole of last month.
+  playbacks: { daily: DailyPlaybacks[]; thisMonth: number; lastMonth: number };
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -91,7 +94,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const today = brisbaneDate(now);
   const from = range === "all" ? null : daysBefore(today, Number(range) - 1);
 
-  const [totals, activity, thisWeek, lastWeek, timings] = await Promise.all([
+  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months] = await Promise.all([
     supabase.rpc("admin_user_totals"),
     // The "all" range is limited only by the Data API's 1 000-row answers
     // (about 2.7 years of days).
@@ -99,6 +102,10 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(next).toISOString() }),
     supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(previous).toISOString() }),
     supabase.rpc("admin_timing_summary", { p_since: new Date(now - 7 * DAY_MS).toISOString() }),
+    // The same period as the activity chart.
+    supabase.rpc("admin_daily_playbacks", { p_from: from as string, p_to: today }),
+    // The month totals, whatever the chart's period.
+    supabase.rpc("admin_playback_months", { p_today: today }),
   ]);
   for (const [what, result] of [
     ["the totals", totals],
@@ -106,6 +113,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     ["this week's picks", thisWeek],
     ["last week's picks", lastWeek],
     ["timings", timings],
+    ["daily playbacks", playbacks],
+    ["the month's playbacks", months],
   ] as const) {
     if (result.error) {
       console.error(`Loading ${what} for the admin overview failed:`, result.error.code, result.error.message);
@@ -137,8 +146,11 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     thisWeek: { eligible: thisWeek.data?.[0]?.eligible ?? 0, picked: thisWeek.data?.[0]?.picked ?? 0, revealAt: next },
     lastWeek: { eligible: lastWeek.data?.[0]?.eligible ?? 0, picked: lastWeek.data?.[0]?.picked ?? 0, revealAt: previous },
     latency: { overall: overallRating(actions.map((action) => action.rating)), actions },
-    // Stub for /feature playback-tracking: replaced by the implementation.
-    playbacks: { daily: [], thisMonth: 0, lastMonth: 0 },
+    playbacks: {
+      daily: (playbacks.data ?? []).map((row) => ({ day: row.day, plays: row.plays })),
+      thisMonth: months.data?.[0]?.this_month ?? 0,
+      lastMonth: months.data?.[0]?.last_month ?? 0,
+    },
   };
 }
 
