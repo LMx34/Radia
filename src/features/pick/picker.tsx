@@ -311,14 +311,15 @@ function ConfirmPick({
 // confirm step the title is the heading.
 function SongLines({ track, heading = false }: { track: SongSummary; heading?: boolean }) {
   const Title = heading ? "h2" : "span";
+  const Wrapper = heading ? "div" : "span"; // a span inside the result buttons
   return (
-    <span className="min-w-0">
+    <Wrapper className="min-w-0">
       <Title className="block truncate font-semibold">{track.title}</Title>
       <span className="block truncate text-sm text-text-muted">
         {track.artists}
         {track.album && ` · ${track.album}`}
       </span>
-    </span>
+    </Wrapper>
   );
 }
 
