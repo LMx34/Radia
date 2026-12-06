@@ -95,48 +95,67 @@ export async function drawShareCard({
         { name: "Outfit", data: outfitSemiBold, weight: 600, style: "normal" },
         { name: "Damion", data: damion, weight: 400, style: "normal" },
       ],
-      // Lower case, to replace next/og's own (a year, in production).
+      // Replaces next/og's own, which tells Vercel's servers not to keep it.
       headers: cacheControl ? { "cache-control": cacheControl } : undefined,
     },
   );
 }
 
-// next/og can't mix colours within one run of text, so with a name each word
-// is laid out on its own and they wrap like a sentence; the name's words are
-// rose. Only spaces separate words, so "Mary-Jane" stays whole. Without a
-// name it's one run of text. The size comes down for a long heading, or a
-// long word that would otherwise run into the stereo. (next/og measures words
-// without kerning but draws them with it, so a word starting "Yo" or "We"
-// gets a little extra room after it.)
+// Each word is laid out on its own and they wrap like a sentence; the name's
+// words are rose. Only spaces separate words, so "Mary-Jane" stays whole.
+// The size comes down for a long heading, or a wide word that would
+// otherwise run into the stereo.
+//
+// Each letter is drawn on its own too. next/og measures a word a letter at a
+// time but draws it whole, tucking pairs like "Yo", "To" and "We" together,
+// so such words used to get extra room after them ("You’ve  been").
 function Heading({ parts }: { parts: HeadingPart[] }) {
   const words = parts.flatMap((part) =>
     part.text
       .split(/\s+/)
       .filter(Boolean)
-      .map((word) => ({ word, name: part.name === true })),
+      .map((word) => ({ letters: lettersOf(word), name: part.name === true })),
   );
   const length = parts.reduce((sum, part) => sum + part.text.length, 0);
-  const longest = Math.max(1, ...words.map(({ word }) => word.length));
-  const size = Math.min(length > 34 ? 50 : 60, Math.floor(COLUMN / (longest * 0.7)));
-  const style = {
-    display: "flex",
-    flexWrap: "wrap",
-    columnGap: Math.round(size * 0.26),
-    fontSize: size,
-    fontWeight: 600,
-    lineHeight: 1.12,
-    letterSpacing: -0.5,
-    color: COLOURS.text,
-    overflow: "hidden",
-  } as const;
-  if (!words.some(({ name }) => name)) return <div style={style}>{words.map(({ word }) => word).join(" ")}</div>;
+  const widest = Math.max(1, ...words.map(({ letters }) => emsOf(letters)));
+  const size = Math.min(length > 34 ? 50 : 60, Math.floor(COLUMN / widest));
   return (
-    <div style={style}>
-      {words.map(({ word, name }, index) => (
-        <span key={index} style={name ? { color: COLOURS.rose } : undefined}>
-          {word}
-        </span>
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        columnGap: Math.round(size * 0.26),
+        fontSize: size,
+        fontWeight: 600,
+        lineHeight: 1.12,
+        letterSpacing: -0.5,
+        color: COLOURS.text,
+        overflow: "hidden",
+      }}
+    >
+      {words.map(({ letters, name }, index) => (
+        <div key={index} style={{ display: "flex", color: name ? COLOURS.rose : COLOURS.text }}>
+          {letters.map((letter, at) => (
+            <span key={at}>{letter}</span>
+          ))}
+        </div>
       ))}
     </div>
   );
+}
+
+const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+function lettersOf(word: string): string[] {
+  return Array.from(graphemes.segment(word), ({ segment }) => segment);
+}
+
+// Roughly how many ems wide a word is drawn, erring on the wide side: most
+// letters about 0.7em, capitals 0.8em, and M, W, Chinese, Japanese and
+// Korean characters and emoji a whole em.
+const WIDE = /[MWmw@\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Extended_Pictographic}＀-￯]/u;
+const CAPITAL = /\p{Lu}/u;
+
+function emsOf(letters: string[]): number {
+  return letters.reduce((sum, letter) => sum + (WIDE.test(letter) ? 1 : CAPITAL.test(letter) ? 0.8 : 0.7), 0);
 }

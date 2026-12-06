@@ -1,10 +1,14 @@
 // What a Radia link's preview card says in iMessage, WhatsApp and the like.
 // An invite link's card names only the person or group the code belongs to,
 // as sign-up does: never photos, member counts or songs. A code that's been
-// replaced, or was never right, gets a general invitation instead. No
-// imports, so the unit tests can load it directly.
+// replaced, or was never right, gets a general invitation instead.
+import { REVEAL_SCHEDULE } from "@/config";
 
-export const SHARE_DESCRIPTION = "Pick a song every week. See your friends’ picks on Sunday at 1pm.";
+// "Sunday at 1pm", from the reveal's one setting.
+const [hour, minute] = REVEAL_SCHEDULE.time.split(":").map(Number);
+const REVEAL_CLOCK = `${hour % 12 || 12}${minute ? `:${String(minute).padStart(2, "0")}` : ""}${hour < 12 ? "am" : "pm"}`;
+
+export const SHARE_DESCRIPTION = `Pick a song every week. See your friends’ picks on ${REVEAL_SCHEDULE.day} at ${REVEAL_CLOCK}.`;
 
 export type InvitePreview = { kind: "person" | "group"; name: string } | null;
 

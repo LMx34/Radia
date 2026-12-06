@@ -34,7 +34,9 @@ paths:
     - **A code that doesn't match** gets the one shared general picture, `/invite-preview/card`, kept by Vercel's servers until the next release. So a made-up code never has a picture of its own drawn.
   - **Every other link** gets a plain Radia card (`src/app/opengraph-image.tsx` and the root layout's `openGraph`), kept by Vercel's servers until the next release.
   - **Sign-up** still does its own lookup of the code, because it tells a failed lookup apart from a code that doesn't match.
-  - **Testing a real preview.** iMessage and WhatsApp remember a link's preview, so test with a link they haven't seen, such as one with `?v=2` added.
+  - **The description's day and time** come from `REVEAL_SCHEDULE` in `src/config.ts`.
+  - **Testing a real preview.** iMessage and WhatsApp remember a link's preview, so test with a link they haven't seen, such as one with `?v=2` added. (Messenger may still show the card it has for the link without it, since the card's own address leaves `?v=2` out.)
+  - **`npm run test:link-previews`** checks the cards the way the preview services see them, logged out, against `npm run dev` or a branch's preview (`-- <preview address>`), with temporary test accounts.
 
 ## Friend requests
 
