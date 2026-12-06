@@ -25,6 +25,13 @@ paths:
   - A logged-in person gets one confirming tap: "Add friend" or "Join group".
   - A logged-out person goes to sign-up, which says who invited them. They're connected once they've signed up.
   - If the code has been replaced, sign-up says so, and they can still sign up.
+- **Link previews.** Shared in iMessage, WhatsApp and the like, an invite link shows a preview card: "Sam invited you to Radia" or "Join Sunday Club on Radia", then "Pick a song every week. See your friends’ picks on Sunday at 1pm.", with a picture of the stereo and the name in rose.
+  - **How.** The apps that make previews are recognised by their User-Agent (`src/features/codes/link-preview-bots.ts`: Next's own list plus a few more, and never an app's built-in browser). For a logged-out invite link, the proxy shows them `src/app/(auth)/invite-preview/[kind]/[code]` at the same address instead of sending them to sign-up. People still go to sign-up.
+  - **Privacy.** Only the name of the person or group, looked up on the server as sign-up does (`src/features/codes/look-up-invite.ts`). Never photos, member counts or songs, and the page asks search engines not to index it.
+  - **Unknown or replaced codes** get a general "You’ve been invited to Radia" card, not an error.
+  - **The picture** is drawn by `src/features/codes/share-card/draw.tsx` with `next/og`, using TrueType copies of Damion and Outfit (OFL) and a copy of the stereo without its printing. It's cached by Vercel for a day (`s-maxage`), so a changed name shows within a day.
+  - **Every other link** gets a plain Radia card (`src/app/opengraph-image.tsx`, drawn when the site is built, and the root layout's `openGraph`).
+  - **Testing a real preview.** iMessage and WhatsApp remember a link's preview, so test with a link they haven't seen, such as one with `?v=2` added.
 
 ## Friend requests
 

@@ -58,7 +58,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **Accounts are created only by the app's server.**
   - Supabase's public sign-up and email confirmation stay off.
   - There's one account per email address, and addresses aren't verified.
-- **Logged out,** you can only open login, sign-up and the invite links.
+- **Logged out,** you can only open login, sign-up and the invite links. Link-preview services (iMessage, WhatsApp…) opening an invite link get its preview card, which shows only the person's or group's name.
 - **Profile photos** are in a private bucket, served through `/api/avatars/…` so the storage rules apply.
 - **Notification keys** live only in each Supabase project's Vault, never in the code.
 - **When checking the live database,** print counts only. Never print anyone's email, or picks for a reveal that hasn't happened yet.
@@ -104,7 +104,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 
 1. **Login / Sign-up.**
    - Name, email and password, with a show/hide eye.
-   - Invite links show who invited you.
+   - Invite links show who invited you, and shared in a chat app they show a preview card naming them.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
 2. **Home.** A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
 3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters).

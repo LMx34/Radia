@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Damion, Outfit, Share_Tech_Mono } from "next/font/google";
 import Script from "next/script";
+import { SHARE_DESCRIPTION } from "@/features/codes/invite-preview";
 import { INSTALL_OFFER_SCRIPT } from "@/features/first-run/memory";
 import "./globals.css";
 
@@ -37,6 +38,11 @@ export const metadata: Metadata = {
   // Opened from an iPhone home screen: full-screen, called "Radia", with the
   // clock and battery shown over the app's dark background.
   appleWebApp: { capable: true, title: "Radia", statusBarStyle: "black-translucent" },
+  // The preview card when a Radia link is shared in iMessage, WhatsApp and
+  // the like (its picture is opengraph-image.tsx). Invite links have their
+  // own (src/app/(auth)/invite-preview).
+  openGraph: { type: "website", siteName: "Radia", title: "Radia", description: SHARE_DESCRIPTION, locale: "en_GB" },
+  twitter: { card: "summary_large_image", title: "Radia", description: SHARE_DESCRIPTION },
 };
 
 export const viewport: Viewport = {

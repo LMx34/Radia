@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { cleanCode, codePath, isCode, isInvitePath } from "@/features/codes/codes";
+import { LINK_PREVIEW_BOTS } from "@/features/codes/link-preview-bots";
 import type { Database } from "@/lib/database.types";
 import { RESUMABLE_PATH, RESUME_COOKIE } from "@/features/navigation/resume";
 
@@ -12,13 +13,20 @@ const PUBLIC_PATHS = ["/login", "/signup"];
 const TIMER_PATHS = ["/api/notifications/scheduled"];
 
 // Invite links from QR codes: /add/CODE (a person) or /join/CODE (a group).
-const INVITE_LINK = /^\/(?:add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
+const INVITE_LINK = /^\/(add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
+
+// For link previews, open to everyone, logged in or not: an invite link's
+// preview page (src/app/(auth)/invite-preview) and the preview cards'
+// pictures (its opengraph-image, and the site's own).
+const OPEN_PATHS =
+  /^\/(?:invite-preview\/(?:add|join)\/[A-Za-z0-9-]{1,20}(?:\/opengraph-image[\w-]*)?|opengraph-image[\w-]*)\/?$/;
 
 // Called by src/proxy.ts on every request. It refreshes the login cookie,
 // sends logged-out visitors to /login (or, from an invite link, to sign-up,
 // which keeps the code), sends logged-in people away from the log-in and
 // sign-up pages, and puts the Home Screen app back where you were when iOS
-// reopens it on Home.
+// reopens it on Home. Link-preview services (iMessage, WhatsApp…) opening an
+// invite link see its preview page instead of being sent to sign-up.
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -62,15 +70,27 @@ export async function updateSession(request: NextRequest) {
     (publicPath) => path === publicPath || path.startsWith(`${publicPath}/`),
   );
 
+  if (OPEN_PATHS.test(path)) return response;
+
   if (!loggedIn && !isPublic && !TIMER_PATHS.includes(path)) {
+    // A link-preview service gets the invite's preview page, at the same
+    // address, so the card in the chat names who it's from rather than
+    // showing the sign-up page.
+    const invite = path.match(INVITE_LINK);
+    if (invite && LINK_PREVIEW_BOTS.test(request.headers.get("user-agent") ?? "")) {
+      return keepLogin(
+        NextResponse.rewrite(urlFor(`/invite-preview/${invite[1]}/${invite[2]}`, request)),
+        response,
+        authHeaders,
+      );
+    }
     // The app's own data requests get a plain "not logged in" answer.
     // Invite links go to sign-up, which keeps the code; other pages go to
     // the log-in page.
-    const invite = path.match(INVITE_LINK);
     const blocked = path.startsWith("/api/")
       ? NextResponse.json({ error: "Please log in again." }, { status: 401 })
       : NextResponse.redirect(
-          invite ? urlFor("/signup", request, { code: invite[1] }) : urlFor("/login", request),
+          invite ? urlFor("/signup", request, { code: invite[2] }) : urlFor("/login", request),
         );
     return keepLogin(blocked, response, authHeaders);
   }

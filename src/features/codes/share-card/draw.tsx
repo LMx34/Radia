@@ -1,0 +1,139 @@
+import "server-only";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { ImageResponse } from "next/og";
+import { SHARE_DESCRIPTION, type HeadingPart } from "@/features/codes/invite-preview";
+
+// The picture on a Radia link's preview card in iMessage, WhatsApp and the
+// like (1200×630): the "Radia" name, an optional heading, the line about
+// Radia, and the stereo, in the Mauve dusk colours. It's drawn by Next.js
+// (next/og) outside the page's CSS, so the colours are written out here;
+// they match the tokens in src/app/globals.css.
+//
+// The fonts are TrueType copies of the app's own (next/og can't read the
+// web fonts the pages use), under the SIL Open Font Licence (the OFL files
+// here). The stereo is docs/design/stereo-option-d.svg without its
+// printing, which wouldn't have its fonts here.
+
+export const SHARE_CARD_SIZE = { width: 1200, height: 630 };
+
+const FILES = join(process.cwd(), "src/features/codes/share-card");
+
+const COLOURS = {
+  text: "#f5eff5",
+  text2: "#d2c6d2",
+  wordmark: "#e4cdd6",
+  rose: "#f08aa2",
+  sky: "linear-gradient(180deg, #221a24 0%, #161217 45%, #121015 100%)",
+  glow: "radial-gradient(ellipse, rgba(208,192,238,0.16) 0%, rgba(208,192,238,0) 70%)",
+};
+
+// The heading's text column is about 560px wide.
+const COLUMN = 560;
+
+export async function drawShareCard({
+  heading,
+  cacheControl,
+}: {
+  heading?: HeadingPart[];
+  cacheControl?: string;
+}): Promise<ImageResponse> {
+  const [outfit, outfitSemiBold, damion, stereo] = await Promise.all([
+    readFile(join(FILES, "Outfit-Regular.ttf")),
+    readFile(join(FILES, "Outfit-SemiBold.ttf")),
+    readFile(join(FILES, "Damion-Regular.ttf")),
+    readFile(join(FILES, "stereo.svg")),
+  ]);
+  return new ImageResponse(
+    (
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          alignItems: "center",
+          padding: "0 64px 0 80px",
+          background: COLOURS.sky,
+          fontFamily: "Outfit",
+        }}
+      >
+        <div style={{ display: "flex", flexDirection: "column", flex: 1, paddingRight: 32 }}>
+          <div
+            style={{
+              fontFamily: "Damion",
+              fontSize: heading ? 104 : 150,
+              lineHeight: 1,
+              color: COLOURS.wordmark,
+              marginBottom: heading ? 28 : 36,
+            }}
+          >
+            Radia
+          </div>
+          {heading && <Heading parts={heading} />}
+          <div style={{ fontSize: heading ? 30 : 36, lineHeight: 1.35, color: COLOURS.text2, marginTop: 24 }}>
+            {SHARE_DESCRIPTION}
+          </div>
+        </div>
+        <div style={{ display: "flex", position: "relative", width: 460, height: 403 }}>
+          <div
+            style={{ position: "absolute", left: -80, top: -60, width: 620, height: 520, background: COLOURS.glow }}
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element -- drawn into the picture, not a page */}
+          <img
+            src={`data:image/svg+xml;base64,${stereo.toString("base64")}`}
+            width={460}
+            height={403}
+            alt=""
+          />
+        </div>
+      </div>
+    ),
+    {
+      ...SHARE_CARD_SIZE,
+      fonts: [
+        { name: "Outfit", data: outfit, weight: 400, style: "normal" },
+        { name: "Outfit", data: outfitSemiBold, weight: 600, style: "normal" },
+        { name: "Damion", data: damion, weight: 400, style: "normal" },
+      ],
+      // Lower case, to replace next/og's own (a year, in production).
+      headers: cacheControl ? { "cache-control": cacheControl } : undefined,
+    },
+  );
+}
+
+// next/og can't mix colours within one run of text, so each word is laid out
+// on its own and they wrap like a sentence; the name's words are rose. The
+// size comes down for a long heading, or a long word that would otherwise
+// run into the stereo.
+function Heading({ parts }: { parts: HeadingPart[] }) {
+  const words = parts.flatMap((part) =>
+    part.text
+      .split(/(?<=-)|\s+/)
+      .filter(Boolean)
+      .map((word) => ({ word, name: part.name === true })),
+  );
+  const length = parts.reduce((sum, part) => sum + part.text.length, 0);
+  const longest = Math.max(1, ...words.map(({ word }) => word.length));
+  const size = Math.min(length > 34 ? 50 : 60, Math.floor(COLUMN / (longest * 0.7)));
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        columnGap: Math.round(size * 0.26),
+        fontSize: size,
+        fontWeight: 600,
+        lineHeight: 1.12,
+        letterSpacing: -0.5,
+        color: COLOURS.text,
+        overflow: "hidden",
+      }}
+    >
+      {words.map(({ word, name }, index) => (
+        <span key={index} style={name ? { color: COLOURS.rose } : undefined}>
+          {word}
+        </span>
+      ))}
+    </div>
+  );
+}
