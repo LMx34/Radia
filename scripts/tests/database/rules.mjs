@@ -874,6 +874,7 @@ async function run() {
   await lockIns();
   await friendLockIns();
   await adminCentre(seeing);
+  await adminFigures(seeing);
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -2134,6 +2135,454 @@ async function adminCentre({ sam, friend, groupMate: mate, stranger }) {
       before.every((count) => count === 1) && after.every((count) => count === 0),
       JSON.stringify({ before, after }),
     );
+  }
+}
+
+// The admin centre's figures: the admin-only functions behind the Overview
+// and Users pages (admin_daily_activity, admin_user_totals, admin_pick_rate,
+// admin_users, admin_timing_summary), the cap on record_timings, and three
+// follow-ups from part 1's review. To keep logins down (Supabase limits
+// them), only one new account logs in: Boss, an admin. whoCanSeeWhat()'s
+// friend becomes Boss's friend and its group-mate joins Boss's group, so they
+// (with Sam and the stranger) are the callers who must be refused. Three more
+// accounts never log in, so they're made with the secret key alone: Alpha
+// (Boss's friend, in Boss's group), Beta (deleted part-way through) and Late
+// (joined after the made-up reveal below). The secret key backdates them and
+// fills in their visits, picks and timings on dates nobody else uses: March
+// 2020 for visits and picks, and over a year ahead for timings.
+async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nThe admin centre: figures for the Overview and Users pages");
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
+  const iso = (time) => new Date(time).toISOString();
+  // A Brisbane calendar date (UTC+10, no daylight saving), e.g. "2026-12-06".
+  const brisbaneDay = (time) => new Date(time + 10 * HOUR).toISOString().slice(0, 10);
+  const sameTime = (stamp, time) => Date.parse(stamp ?? "") === Date.parse(time);
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+
+  // An account made with the secret key that never logs in.
+  const createWithoutLogin = async (label) => {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { display_name: `Test ${label}` },
+    });
+    if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
+    createdUserIds.push(data.user.id);
+    return { id: data.user.id, label };
+  };
+
+  const boss = await createTestPerson("Boss");
+  const alpha = await createWithoutLogin("Alpha");
+  const beta = await createWithoutLogin("Beta");
+  const late = await createWithoutLogin("Late");
+  const alphaEmail = `${TEST_EMAIL_PREFIX}${runId}-alpha@${TEST_EMAIL_DOMAIN}`;
+
+  {
+    const { error } = await admin.from("admins").insert({ user_id: boss.id });
+    if (error) throw new Error(`Couldn't make Boss an admin: ${error.message}`);
+  }
+  await addFriend(friend, boss.code);
+  const { data: groupId } = await boss.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Admin` });
+  const { invite_code: inviteCode } = (await groupRow(groupId)) ?? {};
+  await joinGroup(mate, inviteCode);
+  const connected = [];
+  const connect = (label, { error }) => {
+    if (error) connected.push(`${label}: ${error.message}`);
+  };
+  connect("Alpha's friendship", await admin.from("friendships").insert([
+    { user_id: alpha.id, friend_id: boss.id },
+    { user_id: boss.id, friend_id: alpha.id },
+  ]));
+  connect("Alpha's group", await admin.from("group_members").insert({ group_id: groupId, user_id: alpha.id }));
+  check(
+    "(Boss is an admin, with a friend and a group-mate)",
+    connected.length === 0 && (await areFriends(friend.id, boss.id)) && (await isMember(groupId, mate.id)),
+    connected.join("; "),
+  );
+
+  // Everyone who must be refused: a stranger, a friend and a group-mate of an
+  // admin, any other logged-in person, and a logged-out visitor.
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  const refusals = async (name, args) => {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    return answered;
+  };
+  const asAdmin = (name, args) => boss.client.rpc(name, args);
+  const countProfiles = async (filter = (query) => query) => {
+    const { count, error } = await filter(admin.from("profiles").select("id", { count: "exact", head: true }));
+    return error ? null : count;
+  };
+
+  // --- Refused for everyone but admins ------------------------------------------
+  {
+    const calls = [
+      ["admin_daily_activity", { p_from: "2020-03-01", p_to: "2020-03-05" }],
+      ["admin_user_totals", undefined],
+      ["admin_pick_rate", { p_reveal_at: iso(latest) }],
+      ["admin_users", undefined],
+      ["admin_timing_summary", { p_since: iso(serverNow() - 7 * DAY) }],
+    ];
+    for (const [name, args] of calls) {
+      const answered = await refusals(name, args);
+      check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+      const { error } = await asAdmin(name, args);
+      check(`...and ${name}() answers for an admin`, !error, error ? `${error.code} ${error.message}` : undefined);
+    }
+  }
+
+  // --- Setting up the figures -------------------------------------------------------
+  // The made-up reveal: Sunday 8 March 2020, 1pm Brisbane.
+  const OLD_REVEAL = "2020-03-08T03:00:00.000Z";
+  const setUp = [];
+  const note = (label, { error }) => {
+    if (error) setUp.push(`${label}: ${error.message}`);
+  };
+  note("Alpha's created_at", await admin.from("profiles").update({ created_at: "2020-03-01T00:00:00.000Z" }).eq("id", alpha.id));
+  note("Beta's created_at", await admin.from("profiles").update({ created_at: OLD_REVEAL }).eq("id", beta.id));
+
+  // Totals, before and after backdating Late by 20 days.
+  const totals = async () => {
+    const { data, error } = await asAdmin("admin_user_totals");
+    const row = Array.isArray(data) ? data[0] : data;
+    return error ? { error: error.message } : row;
+  };
+  {
+    const before = await totals();
+    const expected = {
+      total_users: await countProfiles(),
+      new_users_7d: await countProfiles((query) => query.gte("created_at", iso(serverNow() - 7 * DAY))),
+      new_users_30d: await countProfiles((query) => query.gte("created_at", iso(serverNow() - 30 * DAY))),
+    };
+    check(
+      "admin_user_totals() gives every profile, and those created in the last 7 and 30 days",
+      Boolean(before) && Object.keys(before).sort().join() === "new_users_30d,new_users_7d,total_users" &&
+        before.total_users === expected.total_users && before.new_users_7d === expected.new_users_7d && before.new_users_30d === expected.new_users_30d,
+      JSON.stringify({ got: before, expected }),
+    );
+    note("Late's created_at", await admin.from("profiles").update({ created_at: iso(serverNow() - 20 * DAY) }).eq("id", late.id));
+    const after = await totals();
+    check(
+      "...so someone who joined 20 days ago leaves the 7-day count but not the 30-day one",
+      after?.total_users === before?.total_users && after?.new_users_7d === before?.new_users_7d - 1 && after?.new_users_30d === before?.new_users_30d,
+      JSON.stringify({ before, after }),
+    );
+  }
+
+  // Picks: Alpha at the made-up reveal, the latest real one and the upcoming
+  // one; Beta at the made-up reveal; Late at the made-up reveal (joined after it).
+  const { data: picks, error: picksError } = await admin
+    .from("picks")
+    .insert([
+      { ...testPick(new Date(OLD_REVEAL), { track_name: "Admin secret song", caption: "Admin secret caption" }), user_id: alpha.id },
+      { ...testPick(new Date(latest), { track_name: "Admin secret song", caption: "Admin secret caption" }), user_id: alpha.id },
+      { ...testPick(new Date(next), { track_name: "Admin secret song", caption: "Admin secret caption" }), user_id: alpha.id },
+      { ...testPick(new Date(OLD_REVEAL), { track_name: "Admin secret song", caption: "Admin secret caption" }), user_id: beta.id },
+      { ...testPick(new Date(OLD_REVEAL), { track_name: "Admin secret song", caption: "Admin secret caption" }), user_id: late.id },
+    ])
+    .select("id, user_id, reveal_at");
+  if (picksError) setUp.push(`picks: ${picksError.message}`);
+  const betaPick = picks?.find((pick) => pick.user_id === beta.id)?.id;
+  const alphaOldPick = picks?.find((pick) => pick.user_id === alpha.id && sameTime(pick.reveal_at, OLD_REVEAL))?.id;
+  // Alpha likes two picks and writes one comment.
+  note("likes", await admin.from("likes").insert([
+    { pick_id: betaPick, user_id: alpha.id },
+    { pick_id: picks?.find((pick) => pick.user_id === late.id)?.id, user_id: alpha.id },
+  ]));
+  note("comment", await admin.from("comments").insert({ pick_id: betaPick, user_id: alpha.id, body: "Admin secret comment" }));
+  note("Beta's like", await admin.from("likes").insert({ pick_id: alphaOldPick, user_id: beta.id }));
+
+  // Visits: March 2020 for the daily chart, and Alpha's recent days.
+  const now = serverNow();
+  note("activity_days", await admin.from("activity_days").insert([
+    { user_id: alpha.id, day: "2020-03-02", visits: 3, last_seen_at: "2020-03-02T05:00:00.000Z" },
+    { user_id: beta.id, day: "2020-03-02", visits: 1, last_seen_at: "2020-03-02T06:00:00.000Z" },
+    { user_id: alpha.id, day: "2020-03-04", visits: 0, last_seen_at: "2020-03-04T05:00:00.000Z" },
+    { user_id: alpha.id, day: brisbaneDay(now), visits: 3, last_seen_at: iso(now - 5 * MINUTE) },
+    { user_id: alpha.id, day: brisbaneDay(now - 6 * DAY), visits: 2, last_seen_at: iso(now - 6 * DAY) },
+    { user_id: alpha.id, day: brisbaneDay(now - 7 * DAY), visits: 4, last_seen_at: iso(now - 7 * DAY) },
+    { user_id: alpha.id, day: brisbaneDay(now - 29 * DAY), visits: 5, last_seen_at: iso(now - 29 * DAY) },
+    { user_id: alpha.id, day: brisbaneDay(now - 30 * DAY), visits: 10, last_seen_at: iso(now - 30 * DAY) },
+  ]));
+  check("(Setting up the admin figures with the secret key worked)", setUp.length === 0, setUp.join("; "));
+
+  // --- admin_daily_activity ------------------------------------------------------------
+  const daily = async (from, to) => {
+    const { data, error } = await asAdmin("admin_daily_activity", { p_from: from, p_to: to });
+    return error ? { error: error.code } : data;
+  };
+  {
+    const rows = await daily("2020-03-01", "2020-03-05");
+    const expected = [
+      { day: "2020-03-01", active_users: 0, visits: 0 },
+      { day: "2020-03-02", active_users: 2, visits: 4 },
+      { day: "2020-03-03", active_users: 0, visits: 0 },
+      { day: "2020-03-04", active_users: 1, visits: 0 },
+      { day: "2020-03-05", active_users: 0, visits: 0 },
+    ];
+    check(
+      "admin_daily_activity() gives every day in order, with who was active and their visits, and zeros for empty days",
+      isDeepStrictEqual(rows, expected),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const rows = await daily("2020-03-02", "2020-03-02");
+    check("...one row for a one-day range", isDeepStrictEqual(rows, [{ day: "2020-03-02", active_users: 2, visits: 4 }]), JSON.stringify(rows));
+  }
+  {
+    // Nobody else has activity before March 2020, so the earliest day is Alpha's and Beta's 2 March.
+    const rows = await daily(null, "2020-03-05");
+    check(
+      "...and with no start date, it starts from the earliest recorded day",
+      Array.isArray(rows) && rows.length === 4 && rows[0].day === "2020-03-02" && rows[3].day === "2020-03-05" &&
+        rows[0].active_users === 2 && rows[2].active_users === 1 && rows[1].visits === 0,
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const refused = [
+      ["no end date", await daily("2020-03-01", null)],
+      ["an end before the start", await daily("2020-03-05", "2020-03-04")],
+      ["a range of over 3 660 days", await daily("2009-01-01", "2020-03-05")],
+    ];
+    const wrong = refused.filter(([, answer]) => answer?.error !== "22023").map(([label, answer]) => `${label}: ${JSON.stringify(answer).slice(0, 80)}`);
+    check("...and refuses (22023) no end date, an end before the start, or a range over 3 660 days", wrong.length === 0, wrong.join("; "));
+  }
+
+  // --- admin_pick_rate ----------------------------------------------------------------
+  const pickRate = async (revealAt) => {
+    const { data, error } = await asAdmin("admin_pick_rate", { p_reveal_at: revealAt });
+    const row = Array.isArray(data) ? data[0] : data;
+    return error ? { error: error.code } : row;
+  };
+  {
+    const rate = await pickRate(OLD_REVEAL);
+    const eligible = await countProfiles((query) => query.lte("created_at", OLD_REVEAL));
+    check(
+      "admin_pick_rate() counts accounts created at or before the reveal, and how many of them picked",
+      Boolean(rate) && Object.keys(rate).sort().join() === "eligible,picked" && rate.eligible === eligible && eligible >= 2 && rate.picked === 2,
+      JSON.stringify({ got: rate, eligible }),
+    );
+    check("...leaving out someone who joined after the reveal, even with a pick", rate?.picked === 2);
+    const text = JSON.stringify(rate ?? {});
+    check("...without names or songs", typeof rate?.eligible === "number" && !/Admin secret|Test (Alpha|Beta|Late)/.test(text) && !text.includes(alpha.id), text);
+  }
+  {
+    const rate = await pickRate(iso(next));
+    const total = await countProfiles();
+    const { count: pickedSoFar } = await admin.from("picks").select("id", { count: "exact", head: true }).eq("reveal_at", iso(next));
+    check(
+      "...and for the upcoming reveal, picks so far among every account",
+      rate?.eligible === total && rate?.picked === pickedSoFar && pickedSoFar >= 1,
+      JSON.stringify({ got: rate, total, pickedSoFar }),
+    );
+  }
+
+  // --- admin_users ---------------------------------------------------------------------
+  const usersList = async () => {
+    const { data, error } = await asAdmin("admin_users");
+    return error ? { error: error.code } : data;
+  };
+  {
+    const rows = await usersList();
+    const list = Array.isArray(rows) ? rows : [];
+    const row = list.find((entry) => entry.user_id === alpha.id);
+    const columns = "comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,sign_up_method,user_id,visits_30d,visits_7d";
+    const expectedFriends = 1 + (ownerId && ownerId !== alpha.id ? 1 : 0);
+    check(
+      "admin_users() gives one row per profile, with exactly the agreed columns",
+      list.length === (await countProfiles()) && new Set(list.map((entry) => entry.user_id)).size === list.length && Boolean(row) &&
+        Object.keys(row).sort().join() === columns,
+      JSON.stringify({ rows: list.length, columns: row ? Object.keys(row).sort().join() : rows }),
+    );
+    check(
+      "...with the name, sign-up method (email) and when they joined",
+      row?.display_name === "Test Alpha" && row?.sign_up_method === "email" && sameTime(row?.created_at, "2020-03-01T00:00:00.000Z"),
+      JSON.stringify(row && { name: row.display_name, method: row.sign_up_method, created: row.created_at }),
+    );
+    check("...last seen at their latest last_seen_at", sameTime(row?.last_seen_at, iso(now - 5 * MINUTE)), row?.last_seen_at);
+    check(
+      "...visits on the last 7 and last 30 Brisbane dates, today included",
+      row?.visits_7d === 5 && row?.visits_30d === 14,
+      JSON.stringify(row && { d7: row.visits_7d, d30: row.visits_30d }),
+    );
+    check(
+      "...friends, groups, likes given and comments written",
+      row?.friends === expectedFriends && row?.groups === 1 && row?.likes === 2 && row?.comments === 1,
+      JSON.stringify(row && { friends: row.friends, groups: row.groups, likes: row.likes, comments: row.comments, expectedFriends }),
+    );
+    check("...and only picks whose reveal has passed (not the upcoming one)", row?.picks === 2, JSON.stringify(row?.picks));
+    const lateRow = list.find((entry) => entry.user_id === late.id);
+    check("...and null last seen, with zero visits, for someone with no activity", lateRow?.last_seen_at === null && lateRow?.visits_7d === 0 && lateRow?.visits_30d === 0, JSON.stringify(lateRow && { seen: lateRow.last_seen_at, d7: lateRow.visits_7d }));
+    const text = JSON.stringify(list);
+    check(
+      "...and never email addresses, songs, captions or comment text",
+      list.length > 0 && !text.includes(alphaEmail) && !text.includes(TEST_EMAIL_DOMAIN) && !/Admin secret/.test(text),
+    );
+  }
+
+  // --- admin_timing_summary -------------------------------------------------------------
+  {
+    // Late's timings, over a year ahead so nobody else's fall in the window.
+    const since = serverNow() + 400 * DAY;
+    const at = (offset) => iso(since + offset);
+    const row = (kind, ms, ok, offset = HOUR) => ({ user_id: late.id, kind, ms, ok, detail: null, recorded_at: at(offset) });
+    const { error } = await admin.from("timings").insert([
+      ...[100, 200, 300, 400, 500, 600, 700, 800, 900, 1000].map((ms) => row("song-search", ms, true)),
+      row("song-search", 5000, false),
+      row("song-search", 6000, false),
+      row("song-search", 100_000, true, -HOUR), // before the window
+      row("preview-start", 3000, false),
+      row("preview-start", 4000, false),
+      row("page-lcp", 1, true),
+      row("page-lcp", 2, true),
+      row("page-lcp", 4, true),
+      row("people-search", 50, true, -HOUR), // before the window
+    ]);
+    const { data, error: summaryError } = await asAdmin("admin_timing_summary", { p_since: at(0) });
+    const byKind = Object.fromEntries((Array.isArray(data) ? data : []).map((entry) => [entry.kind, entry]));
+    check(
+      "admin_timing_summary() gives one row per kind with timings since then",
+      !error && !summaryError && Array.isArray(data) && Object.keys(byKind).sort().join() === "page-lcp,preview-start,song-search",
+      error?.message ?? summaryError?.message ?? JSON.stringify(data),
+    );
+    check(
+      "...with successful samples, failures, and p50, p90, p95 and p99 of the successful ones (rounded)",
+      isDeepStrictEqual(byKind["song-search"], { kind: "song-search", samples: 10, failures: 2, p50: 550, p90: 910, p95: 955, p99: 991 }) &&
+        isDeepStrictEqual(byKind["page-lcp"], { kind: "page-lcp", samples: 3, failures: 0, p50: 2, p90: 4, p95: 4, p99: 4 }),
+      JSON.stringify([byKind["song-search"], byKind["page-lcp"]]),
+    );
+    check(
+      "...and null percentiles for a kind with only failures",
+      isDeepStrictEqual(byKind["preview-start"], { kind: "preview-start", samples: 0, failures: 2, p50: null, p90: null, p95: null, p99: null }),
+      JSON.stringify(byKind["preview-start"]),
+    );
+  }
+
+  // --- The rate cap on record_timings ----------------------------------------------------
+  {
+    const timing = { kind: "song-search", ms: 420, ok: true, detail: null };
+    const batch = (size) => Array.from({ length: size }, () => timing);
+    const stored = async (person) => {
+      const { count } = await admin.from("timings").select("id", { count: "exact", head: true }).eq("user_id", person.id);
+      return count;
+    };
+    const preload = (person, size, ago) =>
+      admin.from("timings").insert(Array.from({ length: size }, () => ({ ...timing, user_id: person.id, recorded_at: iso(serverNow() - ago) })));
+    // The group-mate and the stranger may have recorded timings earlier in
+    // this run: move those out of the last hour first, so the counts below
+    // are exact. Then the group-mate gets 190 in the last hour and 50 from
+    // 61 minutes ago, and Beta (someone else) 100 in the last hour.
+    const errors = [
+      (await admin.from("timings").update({ recorded_at: iso(serverNow() - 2 * HOUR) }).in("user_id", [mate.id, stranger.id])).error,
+      (await preload(mate, 190, 10 * MINUTE)).error,
+      (await preload(mate, 50, 61 * MINUTE)).error,
+      (await preload(beta, 100, 5 * MINUTE)).error,
+    ].filter(Boolean);
+    const { data, error } = await mate.client.rpc("record_timings", { p_events: batch(10) });
+    check(
+      "record_timings() allows exactly 200 in the last hour, counting only the caller's own and not those 61 minutes old",
+      errors.length === 0 && !error && data === 10,
+      errors[0]?.message ?? (error ? `${error.code} ${error.message}` : JSON.stringify(data)),
+    );
+    const before = await stored(mate);
+    const { error: overError } = await mate.client.rpc("record_timings", { p_events: batch(1) });
+    check("...refuses (54000) a batch that would make 201", overError?.code === "54000", overError ? overError.code : "it was stored");
+    check("...storing none of it", (await stored(mate)) === before, `${await stored(mate)} vs ${before}`);
+
+    const strangerBefore = await stored(stranger);
+    const { error: preloadError } = await preload(stranger, 195, 30 * MINUTE);
+    const { error: tooMany } = await stranger.client.rpc("record_timings", { p_events: batch(10) });
+    check(
+      "...refuses a whole batch that would go over, even part of which would fit",
+      !preloadError && tooMany?.code === "54000" && (await stored(stranger)) === strangerBefore + 195,
+      preloadError?.message ?? (tooMany ? tooMany.code : "it was stored"),
+    );
+
+    const { error: bossPreload } = await preload(boss, 200, 20 * MINUTE);
+    const { error: bossError } = await boss.client.rpc("record_timings", { p_events: batch(1) });
+    check("...and applies to admins too", !bossPreload && bossError?.code === "54000", bossPreload?.message ?? (bossError ? bossError.code : "it was stored"));
+  }
+
+  // --- Follow-ups from part 1's review -----------------------------------------------------
+  {
+    const { error: firstError } = await sam.client.rpc("record_visit");
+    const today = brisbaneDay(serverNow());
+    const todays = async () => {
+      const { data } = await admin.from("activity_days").select("visits").eq("user_id", sam.id).eq("day", today).maybeSingle();
+      return data?.visits ?? null;
+    };
+    const { error: moveError } = await admin
+      .from("activity_days")
+      .update({ last_seen_at: iso(serverNow() - 31 * MINUTE) })
+      .eq("user_id", sam.id);
+    const before = await todays();
+    const results = await Promise.all([sam.client.rpc("record_visit"), sam.client.rpc("record_visit")]);
+    const after = await todays();
+    check(
+      "Two record_visit() calls at once after a 30-minute gap count one visit",
+      !firstError && !moveError && results.every((result) => !result.error) && before !== null && after === before + 1,
+      JSON.stringify({ before, after }),
+    );
+  }
+  {
+    const timingsOf = async (person) => {
+      const { count } = await admin.from("timings").select("id", { count: "exact", head: true }).eq("user_id", person.id);
+      return count;
+    };
+    const samBefore = await timingsOf(sam);
+    const strangerBefore = await timingsOf(stranger);
+    const { data, error } = await sam.client.rpc("record_timings", {
+      p_events: [{ kind: "people-search", ms: 300, ok: true, detail: null, user_id: stranger.id }],
+    });
+    check(
+      "A user_id inside a timing event is ignored: it's stored as the caller's",
+      !error && data === 1 && (await timingsOf(sam)) === samBefore + 1 && (await timingsOf(stranger)) === strangerBefore,
+      error?.message,
+    );
+    const answered = [];
+    for (const [label, detail] of [["an accented letter (é)", "café"], ["ß", "straße"], ["a trailing newline", "home\n"]]) {
+      const { error: detailError } = await sam.client.rpc("record_timings", {
+        p_events: [{ kind: "page-lcp", ms: 100, ok: true, detail }],
+      });
+      if (!detailError) answered.push(label);
+    }
+    check(
+      "record_timings() refuses a detail with an accented letter, ß or a trailing newline",
+      answered.length === 0 && (await timingsOf(sam)) === samBefore + 1,
+      `it took: ${answered.join(", ")}`,
+    );
+  }
+
+  // --- A deleted account disappears from every figure ------------------------------------------
+  {
+    await deletePerson(beta);
+    const rows = await usersList();
+    const list = Array.isArray(rows) ? rows : [];
+    const day = await daily("2020-03-02", "2020-03-02");
+    const rate = await pickRate(OLD_REVEAL);
+    const eligible = await countProfiles((query) => query.lte("created_at", OLD_REVEAL));
+    check(
+      "Deleting an account takes it out of admin_users(), the daily figures and the pick rate",
+      list.length > 0 && !list.some((entry) => entry.user_id === beta.id) &&
+        isDeepStrictEqual(day, [{ day: "2020-03-02", active_users: 1, visits: 3 }]) &&
+        rate?.picked === 1 && rate?.eligible === eligible,
+      JSON.stringify({ day, rate, eligible }),
+    );
+    const alphaRow = list.find((entry) => entry.user_id === alpha.id);
+    check("...and from others' counts (Alpha's likes keep only the like on a pick still there)", alphaRow?.likes === 1 && alphaRow?.comments === 0, JSON.stringify(alphaRow && { likes: alphaRow.likes, comments: alphaRow.comments }));
   }
 }
 
