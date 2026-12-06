@@ -20,7 +20,8 @@ export function readPreferences(raw: unknown): Preferences {
     const preferences: Preferences = {};
     for (const [key, value] of Object.entries(raw)) {
       if (key === "notificationsSetup" && !isNotificationsSetupChoice(value)) continue;
-      preferences[key] = value;
+      // defineProperty, so a "__proto__" key is kept as a key, never as the prototype.
+      Object.defineProperty(preferences, key, { value, enumerable: true, writable: true, configurable: true });
     }
     return preferences;
   } catch {
@@ -30,5 +31,5 @@ export function readPreferences(raw: unknown): Preferences {
 
 // The notifications step asks until the account has said "done" or "declined".
 export function shouldAskForNotifications(prefs: Preferences): boolean {
-  return !isNotificationsSetupChoice(prefs?.notificationsSetup);
+  return !(prefs != null && Object.hasOwn(prefs, "notificationsSetup") && isNotificationsSetupChoice(prefs.notificationsSetup));
 }
