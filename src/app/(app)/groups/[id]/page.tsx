@@ -70,7 +70,7 @@ async function Group({ id }: { id: string }) {
 
   return (
     <>
-      <Link href="/people" className="text-sm font-semibold text-lilac hover:underline">
+      <Link href="/people" className="inline-flex min-h-11 items-center text-sm font-semibold text-lilac hover:underline">
         ← People
       </Link>
       <header className="mt-3 mb-5">

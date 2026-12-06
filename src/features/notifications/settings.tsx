@@ -218,8 +218,9 @@ function Switch({
         aria-describedby={`${id}-hint`}
         data-switch={kind}
         onClick={() => onChange(!on)}
-        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${
-          on ? "bg-lilac" : "bg-surface-raised ring-1 ring-lilac/30"
+        // The track is 28px tall; the ::before layer makes the tap area 44px.
+        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${
+          on ? "bg-lilac" : "bg-surface-raised ring-1 ring-line-strong"
         }`}
       >
         <span

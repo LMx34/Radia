@@ -1,5 +1,6 @@
 "use client";
 
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
 import { useState, useSyncExternalStore } from "react";
 import { CopyIcon } from "@/features/first-run/art";
 import { inAppBrowserOf, platformOf, type Platform } from "@/features/first-run/device";
@@ -104,11 +105,7 @@ export function CopyLinkButton({ className = "", primary = false }: { className?
         type="button"
         onClick={(event) => void copy(event.currentTarget)}
         data-copy-link
-        className={`flex w-full items-center justify-center gap-2 rounded-full py-3 font-semibold transition ${
-          primary
-            ? "bg-lilac text-on-lilac hover:bg-lilac-hover"
-            : "border border-line-strong text-lilac hover:bg-lilac/10"
-        }`}
+        className={`w-full gap-2 ${primary ? PRIMARY_BUTTON : SECONDARY_BUTTON}`}
       >
         <CopyIcon />
         <span aria-live="polite">{copied === "yes" ? "Link copied" : "Copy link"}</span>

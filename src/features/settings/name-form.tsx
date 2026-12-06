@@ -25,7 +25,7 @@ export function NameForm({ currentName }: { currentName: string }) {
         hint="This is how your friends see you."
       />
       {state.saved && !pending ? (
-        <p role="status" className="min-h-5 text-sm font-medium text-emerald-300">
+        <p role="status" className="min-h-5 text-sm font-medium text-lilac">
           Saved.
         </p>
       ) : (

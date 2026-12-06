@@ -70,7 +70,7 @@ export function PhotoForm({ name, photo }: { name: string; photo: string | null 
         {error ? (
           <span className="text-rose-tint-text">{error}</span>
         ) : state.saved && photo && !busy ? (
-          <span className="text-emerald-300">Photo saved.</span>
+          <span className="text-lilac">Photo saved.</span>
         ) : null}
       </p>
     </div>

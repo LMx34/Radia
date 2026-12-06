@@ -100,7 +100,7 @@ export function FriendButtons({
           <>
             Decline<span className="sr-only"> {name}’s friend request</span>
           </>,
-          "quiet",
+          "outline",
         )}
       </>
     );

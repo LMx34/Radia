@@ -194,7 +194,7 @@ export function BottomSheet({
             onClick={close}
             aria-label="Close"
             data-sheet-close
-            className="absolute top-2 right-2 grid size-10 place-items-center rounded-full text-text-muted transition hover:bg-surface-raised hover:text-text active:scale-90"
+            className="absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-full text-text-muted transition hover:bg-surface-raised hover:text-text active:scale-90"
           >
             <svg
               viewBox="0 0 24 24"

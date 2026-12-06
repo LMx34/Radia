@@ -1,3 +1,4 @@
+import { SECONDARY_BUTTON } from "@/components/buttons";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -87,7 +88,7 @@ async function Settings() {
         <Link
           href="/?setup=1"
           data-show-setup
-          className="mt-4 block rounded-full border border-line-strong py-2.5 text-center font-semibold text-lilac transition hover:bg-lilac/10"
+          className={`mt-4 ${SECONDARY_BUTTON}`}
         >
           Show the setup again
         </Link>
@@ -98,7 +99,7 @@ async function Settings() {
         <form action={logOut} className="mt-5">
           <button
             type="submit"
-            className="w-full rounded-full border border-line-strong py-3 font-semibold text-lilac transition hover:bg-lilac/10"
+            className={`w-full ${SECONDARY_BUTTON}`}
           >
             Log out
           </button>

@@ -23,7 +23,7 @@ export function CodeCard({
 }) {
   return (
     <div className="flex flex-col items-center pt-2 pb-2 text-center">
-      <div className="rounded-[18px] bg-[#f5eff5] p-3 shadow-xl shadow-black/30">
+      <div className="rounded-[18px] bg-text p-3 shadow-xl shadow-black/30">
         <QrCode value={link} label={`QR code for ${formatCode(code)}`} className="size-52" />
       </div>
       <p className="mt-4 font-mono text-3xl tracking-[3px] text-text" data-code={code}>

@@ -1,3 +1,4 @@
+import { SECONDARY_BUTTON } from "@/components/buttons";
 import type { ReactNode } from "react";
 
 // The pieces every first-run setup screen is made of, so they all look alike.
@@ -90,7 +91,7 @@ export function SecondaryButton({ children, onClick }: { children: ReactNode; on
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-full border border-line-strong py-3 font-semibold text-lilac transition hover:bg-lilac/10"
+      className={`w-full ${SECONDARY_BUTTON}`}
     >
       {children}
     </button>

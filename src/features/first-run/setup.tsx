@@ -33,8 +33,6 @@ type Step =
   | { kind: "notifications"; details: NotificationsStepDetails };
 
 const HOUR = 60 * 60 * 1000;
-// The "dusk sky", as on Home.
-const PAGE_BACKGROUND = "linear-gradient(180deg, #221a24 0%, #161217 45%, #121015 100%)";
 
 export function FirstRunSetup() {
   return (
@@ -168,8 +166,8 @@ function SetupWindow({ step, onClose }: { step: Step; onClose: () => void }) {
         event.preventDefault();
         notNow();
       }}
-      style={{ background: PAGE_BACKGROUND }}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 p-0 text-text backdrop:bg-bg"
+      // On the "dusk sky", as on Home.
+      className="fixed inset-0 m-0 h-dvh bg-bg bg-sky max-h-none w-full max-w-none overflow-y-auto overscroll-contain border-0 p-0 text-text backdrop:bg-bg"
     >
       <div
         data-setup-panel

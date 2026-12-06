@@ -108,14 +108,14 @@ export function PeopleSearch() {
           spellCheck={false}
           enterKeyHint="search"
           aria-describedby="people-search-status"
-          className="w-full rounded-full border border-line bg-surface-raised py-3 pr-12 pl-11 text-base text-text outline-none transition placeholder:text-text-muted/70 focus:border-focus focus:ring-2 focus:ring-lilac/40 [&::-webkit-search-cancel-button]:hidden"
+          className="min-h-12 w-full rounded-[14px] border border-line-strong bg-surface py-2.5 pr-12 pl-11 text-base text-text outline-none transition placeholder:text-text-muted focus:border-focus focus:ring-2 focus:ring-lilac/20 [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button
             type="button"
             onClick={() => changeQuery("")}
             aria-label="Clear search"
-            className="absolute top-1/2 right-0.5 grid size-11 -translate-y-1/2 place-items-center rounded-full text-xl text-text-muted transition hover:bg-lilac/10 hover:text-text"
+            className="absolute top-1/2 right-0.5 grid size-11 -translate-y-1/2 place-items-center rounded-full text-xl text-text-muted transition hover:bg-surface-raised hover:text-text"
           >
             ×
           </button>
