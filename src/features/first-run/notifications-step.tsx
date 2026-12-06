@@ -9,12 +9,15 @@ import {
   Instruction,
   Instructions,
   PrimaryButton,
+  SecondaryButton,
   StatusNote,
   StepLead,
   StepTitle,
 } from "@/features/first-run/parts";
 import type { Platform } from "@/features/first-run/device";
 import { turnOnThisDevice } from "@/features/notifications/push-device";
+import { saveNotificationsSetup } from "@/features/first-run/actions";
+import type { NotificationsSetupChoice } from "@/features/first-run/preferences";
 
 export type NotificationsStepDetails = {
   platform: Platform;
@@ -28,6 +31,9 @@ export type NotificationsStepDetails = {
 // Step 2 of the first-run setup: turn on notifications. Shown in the Home
 // Screen app (or on a computer) when this device doesn't have them yet. The
 // button does exactly what Settings' "Turn on notifications" does.
+// The answer is kept on the account, so no device asks again: turning them on
+// (or "I’ve already done this") saves "done", and "Don’t ask me again" saves
+// "declined". "Maybe later" saves nothing.
 export function NotificationsStep({
   details,
   onFinish,
@@ -37,6 +43,16 @@ export function NotificationsStep({
   onFinish: () => void;
   onNotNow: () => void;
 }) {
+  // Saving never gets in the way: if it fails, they're simply asked again.
+  function remember(choice: NotificationsSetupChoice) {
+    void saveNotificationsSetup(choice).catch(() => {});
+  }
+
+  function answer(choice: NotificationsSetupChoice) {
+    remember(choice);
+    onFinish();
+  }
+
   const [phase, setPhase] = useState<"ask" | "working" | "blocked" | "done">(details.blocked ? "blocked" : "ask");
   const [note, setNote] = useState("");
   const [testSent, setTestSent] = useState(false);
@@ -47,6 +63,7 @@ export function NotificationsStep({
     setNote("");
     const result = await turnOnThisDevice(details.publicKey);
     if (result === "on") {
+      remember("done");
       const { sent } = await sendTestNotification().catch(() => ({ sent: 0 }));
       setTestSent(sent > 0);
       setPhase("done");
@@ -111,9 +128,10 @@ export function NotificationsStep({
         <StepTitle>Notifications are blocked</StepTitle>
         <StepLead>You can still turn them on. It takes a few taps:</StepLead>
         <BlockedSteps platform={details.platform} device={details.device} />
-        <Actions onNotNow={onNotNow}>
+        <Actions onNotNow={onNotNow} notNowLabel="Maybe later" onNeverAsk={() => answer("declined")}>
           <StatusNote>{note}</StatusNote>
           <PrimaryButton onClick={() => void checkAgain()}>Done, check again</PrimaryButton>
+          <SecondaryButton onClick={() => answer("done")}>I’ve already done this</SecondaryButton>
         </Actions>
       </>
     );
@@ -134,12 +152,13 @@ export function NotificationsStep({
           Your {details.device} only asks once, so tap <strong>Allow</strong> when it does.
         </Callout>
       )}
-      <Actions onNotNow={onNotNow}>
+      <Actions onNotNow={onNotNow} notNowLabel="Maybe later" onNeverAsk={() => answer("declined")}>
         <StatusNote>{note}</StatusNote>
         <PrimaryButton onClick={() => void turnOn()} disabled={phase === "working"}>
           <BellIcon />
           {phase === "working" ? "One moment…" : "Turn on notifications"}
         </PrimaryButton>
+        <SecondaryButton onClick={() => answer("done")}>I’ve already done this</SecondaryButton>
       </Actions>
     </>
   );

@@ -43,11 +43,13 @@ A device only ever needs one step at a time.
 - **If they're refused or blocked,** it shows how to allow them (iPhone: Settings → Notifications → Radia), with "Done, check again".
 - **The end.** "You’re all set" → Home.
 
-## Progress is kept per device, never per account
+- **The answer is kept on the account.** Turning notifications on, or "I’ve already done this", saves `notificationsSetup: "done"` in `profiles.preferences`; "Don’t ask me again" saves `"declined"`. Either stops step 2 on every device (Settings → "Show the setup again" still opens it). "Maybe later" (the step's "Not now") saves nothing. Missing or unreadable preferences mean it asks as usual.
 
-- **localStorage:** `radia:setup:home-screen` ("added").
-- **sessionStorage:** `radia:setup:snoozed` ("Not now").
-- **Notifications:** whether they're on is read from the device's push subscription.
+## Progress
+
+- **localStorage:** `radia:setup:home-screen` ("added"), per device.
+- **sessionStorage:** `radia:setup:snoozed` ("Not now" / "Maybe later"), per device.
+- **Notifications:** whether they're on is read from the device's push subscription. The account's answer to step 2 is in `profiles.preferences`.
 
 ## Testing
 

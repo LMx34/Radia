@@ -47,21 +47,50 @@ export function Hint({ children }: { children: ReactNode }) {
 
 // The buttons at the bottom of a screen, with "Not now" last (left out once
 // the step is done).
-export function Actions({ children, onNotNow }: { children?: ReactNode; onNotNow?: () => void }) {
+// The notifications step calls it "Maybe later", and adds "Don’t ask me again"
+// beside it.
+export function Actions({
+  children,
+  onNotNow,
+  notNowLabel = "Not now",
+  onNeverAsk,
+}: {
+  children?: ReactNode;
+  onNotNow?: () => void;
+  notNowLabel?: string;
+  onNeverAsk?: () => void;
+}) {
   return (
     <div className="mt-auto flex flex-col gap-3 pt-8">
       {children}
-      {onNotNow && (
-        <button
-          type="button"
-          onClick={onNotNow}
-          data-setup-not-now
-          className="mx-auto min-h-11 rounded-full px-4 text-sm font-medium text-text-muted underline-offset-4 transition hover:text-lilac-hover hover:underline"
-        >
-          Not now
-        </button>
+      {(onNotNow || onNeverAsk) && (
+        <div className="flex flex-wrap items-center justify-center gap-x-2">
+          {onNotNow && (
+            <TextButton onClick={onNotNow} data-setup-not-now>
+              {notNowLabel}
+            </TextButton>
+          )}
+          {onNeverAsk && (
+            <TextButton onClick={onNeverAsk} data-setup-never-ask>
+              Don’t ask me again
+            </TextButton>
+          )}
+        </div>
       )}
     </div>
+  );
+}
+
+function TextButton({ children, onClick, ...data }: { children: ReactNode; onClick: () => void } & Record<`data-${string}`, boolean>) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      {...data}
+      className="min-h-11 rounded-full px-4 text-sm font-medium text-text-muted underline-offset-4 transition hover:text-lilac-hover hover:underline"
+    >
+      {children}
+    </button>
   );
 }
 

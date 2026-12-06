@@ -447,6 +447,24 @@ $$;
 ALTER FUNCTION "public"."my_friend_requests"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."my_preferences"() RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select coalesce(
+    (select profiles.preferences from public.profiles where profiles.id = (select auth.uid())),
+    '{}'::jsonb
+  );
+$$;
+
+
+ALTER FUNCTION "public"."my_preferences"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."my_preferences"() IS 'The caller''s own preferences ({} if none). Nothing about anyone else.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."new_group_code"("p_group_id" "uuid") RETURNS "text"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -725,6 +743,45 @@ $$;
 
 
 ALTER FUNCTION "public"."send_friend_request"("p_person_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."set_my_preference"("key" "text", "value" "jsonb") RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  updated jsonb;
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+  if key is null or char_length(key) < 1 or char_length(key) > 64 then
+    raise exception 'A preference''s name must be 1 to 64 characters' using errcode = '22023';
+  end if;
+
+  select profiles.preferences || jsonb_build_object(key, coalesce(value, 'null'::jsonb))
+    into updated
+    from public.profiles
+    where profiles.id = me;
+  if updated is null then
+    raise exception 'No profile' using errcode = 'P0002';
+  end if;
+  if octet_length(updated::text) > 4096 then
+    raise exception 'Preferences can be at most 4096 bytes' using errcode = '22023';
+  end if;
+
+  update public.profiles set preferences = updated where profiles.id = me;
+  return updated;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."set_my_preference"("key" "text", "value" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."set_my_preference"("key" "text", "value" "jsonb") IS 'Sets one key of the caller''s own preferences, keeping the rest, and returns them. Key: 1 to 64 characters. Preferences: at most 4096 bytes.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."set_notification_setting"("p_kind" "text", "p_on" boolean) RETURNS "void"
@@ -1031,8 +1088,11 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "display_name" "text" NOT NULL,
     "avatar_url" "text",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "preferences" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
     CONSTRAINT "profiles_avatar_url_own_folder" CHECK ((("avatar_url" IS NULL) OR ("avatar_url" ~ (('^'::"text" || ("id")::"text") || '/[0-9a-f-]{36}\.(jpg|png|webp)$'::"text")))),
-    CONSTRAINT "profiles_display_name_length" CHECK (((("char_length"("display_name") >= 1) AND ("char_length"("display_name") <= 30)) AND ("btrim"("display_name") <> ''::"text")))
+    CONSTRAINT "profiles_display_name_length" CHECK (((("char_length"("display_name") >= 1) AND ("char_length"("display_name") <= 30)) AND ("btrim"("display_name") <> ''::"text"))),
+    CONSTRAINT "profiles_preferences_object" CHECK (("jsonb_typeof"("preferences") = 'object'::"text")),
+    CONSTRAINT "profiles_preferences_size" CHECK (("octet_length"(("preferences")::"text") <= 4096))
 );
 
 
@@ -1040,6 +1100,10 @@ ALTER TABLE "public"."profiles" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."profiles" IS 'One row per person, created automatically when their account is made.';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."preferences" IS 'The owner''s preferences, as a JSON object (at most 4096 bytes). Readable and changeable only by the owner, through my_preferences() and set_my_preference().';
 
 
 
@@ -1493,6 +1557,11 @@ GRANT ALL ON FUNCTION "public"."my_friend_requests"() TO "authenticated";
 
 
 
+REVOKE ALL ON FUNCTION "public"."my_preferences"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."my_preferences"() TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."new_group_code"("p_group_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."new_group_code"("p_group_id" "uuid") TO "authenticated";
 
@@ -1540,6 +1609,11 @@ GRANT ALL ON FUNCTION "public"."search_people"("p_query" "text") TO "authenticat
 
 REVOKE ALL ON FUNCTION "public"."send_friend_request"("p_person_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."send_friend_request"("p_person_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."set_my_preference"("key" "text", "value" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."set_my_preference"("key" "text", "value" "jsonb") TO "authenticated";
 
 
 
@@ -1603,15 +1677,22 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."picks" TO "authenticated";
 
 
 GRANT ALL ON TABLE "public"."profiles" TO "service_role";
-GRANT SELECT ON TABLE "public"."profiles" TO "authenticated";
 
 
 
-GRANT UPDATE("display_name") ON TABLE "public"."profiles" TO "authenticated";
+GRANT SELECT("id") ON TABLE "public"."profiles" TO "authenticated";
 
 
 
-GRANT UPDATE("avatar_url") ON TABLE "public"."profiles" TO "authenticated";
+GRANT SELECT("display_name"),UPDATE("display_name") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT SELECT("avatar_url"),UPDATE("avatar_url") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT SELECT("created_at") ON TABLE "public"."profiles" TO "authenticated";
 
 
 

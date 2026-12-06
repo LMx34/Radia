@@ -264,7 +264,7 @@ async function run() {
       .from("profiles")
       .update({ display_name: "Renamed A" })
       .eq("id", a.id)
-      .select();
+      .select("id, display_name, avatar_url, created_at");
     check("People can change their own name", !error && data.length === 1, error?.message);
   }
   {
@@ -820,7 +820,7 @@ async function run() {
       .from("profiles")
       .update({ avatar_url: aPath })
       .eq("id", a.id)
-      .select();
+      .select("id, display_name, avatar_url, created_at");
     check("People can set their own photo", !error && data.length === 1, error?.message);
   }
   // Since Stage 5, search results and friend requests show profile photos.
@@ -865,7 +865,7 @@ async function run() {
     check("People can delete their own photo", !error && (data ?? []).length === 0, error?.message);
   }
 
-  await whoCanSeeWhat();
+  await preferences(await whoCanSeeWhat());
   await signUpCodes(a);
   await findingFriends();
   await notifications();
@@ -1137,6 +1137,7 @@ async function whoCanSeeWhat() {
         .join("")}`,
     );
   }
+  return { sam, friend, groupMate, stranger };
 }
 
 // Sign-up: the app's server connects each new account using the code it
@@ -1894,6 +1895,171 @@ async function notifications() {
     check(
       "Deleting an account removes its devices and switches",
       (await owner(laptop.p_endpoint)) === null && (await switchesOf(leaving)) === null,
+    );
+  }
+}
+
+// Account preferences (profiles.preferences): a JSON object, {} by default,
+// that only its owner can read or change, and only through my_preferences()
+// and set_my_preference(key, value). Friends, group-mates and strangers can't
+// read the column, and every other profile column stays as readable as before.
+// It borrows the people from "Who can see what" (Sam, his friend, his
+// group-mate and a stranger) rather than making more accounts, which would
+// run into the test project's login rate limit.
+async function preferences({ sam: holder, friend, groupMate: mate, stranger }) {
+  console.log("\nAccount preferences");
+  const holderName = await actualName(holder.id);
+
+  // What's really stored, read as the server (ignoring the rules).
+  const storedPreferences = async (person) => {
+    const { data, error } = await admin.from("profiles").select("preferences").eq("id", person.id).maybeSingle();
+    return error ? { unreadable: error.message } : data?.preferences;
+  };
+  const mine = async (person) => {
+    const { data, error } = await person.client.rpc("my_preferences");
+    return error ? { unreadable: error.message } : data;
+  };
+  const setMine = (person, key, value) => person.client.rpc("set_my_preference", { key, value });
+  const same = (actual, expected) => isDeepStrictEqual(actual, expected);
+
+  {
+    check("A new account's preferences start as {}", same(await storedPreferences(holder), {}), JSON.stringify(await storedPreferences(holder)));
+    const { count, error } = await admin.from("profiles").select("id", { count: "exact", head: true }).is("preferences", null);
+    check("No account, old or new, is without preferences", !error && count === 0, error?.message ?? `${count} without`);
+    check("The owner reads their own preferences ({} to start with)", same(await mine(holder), {}), JSON.stringify(await mine(holder)));
+  }
+  {
+    const { data, error } = await setMine(holder, "notificationsSetup", "done");
+    check(
+      "The owner can set a preference, and gets the new preferences back",
+      !error && same(data, { notificationsSetup: "done" }),
+      error?.message ?? JSON.stringify(data),
+    );
+    check("...which is what they read back", same(await mine(holder), { notificationsSetup: "done" }), JSON.stringify(await mine(holder)));
+    check("...and what's stored", same(await storedPreferences(holder), { notificationsSetup: "done" }));
+  }
+  {
+    const { data, error } = await setMine(holder, "theme", "dark");
+    check(
+      "Setting another key keeps the ones already there",
+      !error && same(data, { notificationsSetup: "done", theme: "dark" }),
+      error?.message ?? JSON.stringify(data),
+    );
+    const again = await setMine(holder, "notificationsSetup", "done");
+    check(
+      "Saving the same value twice is fine",
+      !again.error && same(again.data, { notificationsSetup: "done", theme: "dark" }),
+      again.error?.message ?? JSON.stringify(again.data),
+    );
+    const replaced = await setMine(holder, "notificationsSetup", "declined");
+    check(
+      "Saving a different value replaces it, and keeps the other keys",
+      !replaced.error && same(await storedPreferences(holder), { notificationsSetup: "declined", theme: "dark" }),
+      replaced.error?.message ?? JSON.stringify(await storedPreferences(holder)),
+    );
+    const back = await setMine(holder, "notificationsSetup", "done");
+    check(
+      "...and back again",
+      !back.error && same(await storedPreferences(holder), { notificationsSetup: "done", theme: "dark" }),
+      back.error?.message ?? JSON.stringify(await storedPreferences(holder)),
+    );
+  }
+
+  const holderNow = { notificationsSetup: "done", theme: "dark" };
+  const otherColumns = "id, display_name, avatar_url, created_at";
+  for (const [who, person, seesProfile] of [
+    ["a friend", friend, true],
+    ["a group-mate", mate, true],
+    ["a stranger", stranger, false],
+  ]) {
+    {
+      const { data, error } = await person.client.from("profiles").select("preferences").eq("id", holder.id);
+      check(
+        `Selecting someone's preferences from profiles is refused for ${who}`,
+        Boolean(error) || (data ?? []).every((row) => row.preferences === undefined),
+        JSON.stringify(data),
+      );
+    }
+    {
+      const { data, error } = await person.client.from("profiles").select("*").eq("id", holder.id);
+      check(
+        `...and selecting every column doesn't reveal them to ${who}`,
+        Boolean(error) || (data ?? []).every((row) => !("preferences" in row)),
+        JSON.stringify(data),
+      );
+    }
+    {
+      const { data, error } = await person.client.from("profiles").select(otherColumns).eq("id", holder.id);
+      if (seesProfile) {
+        check(
+          `...but ${who} can still select the other profile columns`,
+          !error && data.length === 1 && data[0].display_name === holderName && data[0].id === holder.id,
+          error?.message ?? JSON.stringify(data),
+        );
+      } else {
+        check(`...and ${who} still can't see the profile at all, as before`, !error && data.length === 0, error?.message ?? JSON.stringify(data));
+      }
+    }
+    {
+      const theirs = await mine(person);
+      check(`my_preferences gives ${who} their own preferences, never someone else's`, same(theirs, {}), JSON.stringify(theirs));
+    }
+    {
+      await person.client.from("profiles").update({ preferences: { notificationsSetup: "declined" } }).eq("id", holder.id);
+      check(`${who[0].toUpperCase()}${who.slice(1)} can't change someone's preferences through profiles`, same(await storedPreferences(holder), holderNow));
+    }
+    {
+      const { error } = await setMine(person, "notificationsSetup", "declined");
+      check(
+        `set_my_preference from ${who} changes only their own preferences`,
+        !error && same(await storedPreferences(holder), holderNow) && same(await storedPreferences(person), { notificationsSetup: "declined" }),
+        error?.message ?? JSON.stringify(await storedPreferences(person)),
+      );
+    }
+  }
+  {
+    const { data: own, error } = await holder.client.from("profiles").select(otherColumns).eq("id", holder.id);
+    check("The owner can still select the other columns of their own profile", !error && own.length === 1, error?.message);
+  }
+  {
+    // The column is hidden, so asking for every column at once is refused,
+    // the owner included.
+    const { data, error } = await holder.client.from("profiles").select("*").eq("id", holder.id);
+    check("Selecting every column of profiles is refused, even for the owner", Boolean(error), JSON.stringify(data));
+  }
+  {
+    const read = await loggedOut.rpc("my_preferences");
+    check("Logged-out visitors can't read preferences", Boolean(read.error) || read.data === null || same(read.data, {}), JSON.stringify(read.data));
+    const write = await loggedOut.rpc("set_my_preference", { key: "notificationsSetup", value: "declined" });
+    check("Logged-out visitors can't set any", Boolean(write.error) && same(await storedPreferences(holder), holderNow), JSON.stringify(write.data));
+    const { data, error } = await loggedOut.from("profiles").select("preferences").eq("id", holder.id);
+    check("...or select them from profiles", Boolean(error) || data.length === 0, JSON.stringify(data));
+    await loggedOut.from("profiles").update({ preferences: {} }).eq("id", holder.id);
+    check("...or change them through profiles", same(await storedPreferences(holder), holderNow));
+  }
+  {
+    const empty = await setMine(holder, "", "x");
+    check("An empty key is refused, and nothing changes", Boolean(empty.error) && same(await storedPreferences(holder), holderNow), JSON.stringify(empty.data));
+    const long = await setMine(holder, "k".repeat(65), "x");
+    check("A key longer than 64 characters is refused, and nothing changes", Boolean(long.error) && same(await storedPreferences(holder), holderNow), JSON.stringify(long.data));
+    const fits = await setMine(holder, "k".repeat(64), "x");
+    check(
+      "A key of 64 characters is allowed",
+      !fits.error && same(await storedPreferences(holder), { ...holderNow, ["k".repeat(64)]: "x" }),
+      fits.error?.message ?? JSON.stringify(await storedPreferences(holder)),
+    );
+    const before = await storedPreferences(holder);
+    const huge = await setMine(holder, "big", "x".repeat(5000));
+    check(
+      "A change that would make the preferences larger than 4096 bytes is refused, and nothing changes",
+      Boolean(huge.error) && same(await storedPreferences(holder), before) && Object.keys(before ?? {}).length === 3,
+      huge.error ? JSON.stringify(await storedPreferences(holder)).slice(0, 80) : "it was saved",
+    );
+    const growing = await setMine(holder, "theme", "y".repeat(4100));
+    check(
+      "...including making an existing key's value too big",
+      Boolean(growing.error) && same(await storedPreferences(holder), before) && Object.keys(before ?? {}).length === 3,
+      growing.error ? "changed" : "it was saved",
     );
   }
 }

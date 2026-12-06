@@ -1,6 +1,5 @@
 // Generated from the database by the Supabase CLI. Do not edit by hand.
 // Regenerate after each migration (see the database-migrations notes).
-
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
@@ -239,14 +238,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"display_name": string,"id": string
+                    "avatar_url": string | null,"created_at": string,"display_name": string,"id": string,"preferences": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string,"preferences"?: NonNullable<Json>
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"preferences"?: NonNullable<Json>
                   }
                   Relationships: [
                     
@@ -341,6 +340,9 @@ isOneToOne: false
               "connected": boolean,"person_id": string,"person_name": string,"person_photo": string,"requested_at": string
             }[]
                            },
+"my_preferences":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "new_group_code":
 { Args: { "p_group_id": string }; Returns: string
                            },
@@ -376,6 +378,9 @@ isOneToOne: false
                            },
 "send_friend_request":
 { Args: { "p_person_id": string }; Returns: string
+                           },
+"set_my_preference":
+{ Args: { "key": string,"value": Json }; Returns: Json
                            },
 "set_notification_setting":
 { Args: { "p_kind": string,"p_on": boolean }; Returns: undefined

@@ -32,6 +32,9 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
   - You see likes from your connections on picks you can see, and every like on your own picks.
   - If someone who liked your pick later unfriends you, their like stays but shows as "Someone".
   - `likes` also links picks and profiles. Embeds must name the foreign key (`profiles!picks_user_id_fkey`), or Supabase refuses the request as ambiguous.
+- **`profiles`.**
+  - `preferences` is the owner's settings as a JSON object (`{}` by default, at most 4 KB). Only the owner reads or changes it, through `my_preferences()` and `set_my_preference(key, value)` (one key at a time, keeping the rest). The app reads it through `readPreferences` (`src/features/first-run/preferences.ts`), where a missing or unexpected value means "not decided".
+  - It's hidden with column grants, so **never select every column of `profiles`**: `select("*")`, `profiles(*)` or `.update(…).select()` with no columns is refused for everyone, the owner included. Name the columns (`id, display_name, avatar_url, created_at`).
 - **`personal_codes`.** Each code is readable only by its owner.
 - **`friendships`.** Always mutual, stored once each way.
 - **`groups` and `group_members`.**
