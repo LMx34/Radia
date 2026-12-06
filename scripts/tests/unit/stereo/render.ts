@@ -66,7 +66,7 @@ export function countdownLines(markup: string, rose: string) {
     .filter((tag) => tag.attrs.fill === rose && tag.attrs.textLength && !tag.attrs.opacity)
     .sort((a, b) => Number(a.attrs.x) - Number(b.attrs.x));
   return {
-    days: texts.find((tag) => /^(\d+ DAYS?|TODAY|- DAYS)$/.test(tag.text))?.text,
+    days: texts.find((tag) => /^(\d+ DAYS?|TODAY|TOMORROW|- DAYS)$/.test(tag.text))?.text,
     digits: digits.map((tag) => tag.text).join(""),
     words: texts.map((tag) => tag.text),
   };
