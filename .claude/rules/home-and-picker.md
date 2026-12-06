@@ -31,7 +31,7 @@ This is the landing page after login.
   - "Radia" in script on the front.
   - No real brand names.
 - **The countdown.** Two lines on the oval's display, counting down to the next reveal:
-  - the days on their own small line: "3 DAYS", "1 DAY", "TODAY" on reveal day, or "0 DAYS" when it's under a day away but still the day before (`describeDaysLeft` in `src/features/reveal/weekly-time.ts`);
+  - the days on their own small line: "3 DAYS", "1 DAY", "TODAY" on reveal day, or "TOMORROW" when it's under a day away but still the day before, so Saturday afternoon and evening (`describeDaysLeft` in `src/features/reveal/weekly-time.ts`);
   - hours:minutes:seconds in large rose digits (about 29px on a phone), with faint "88:88:88" segments behind them.
   - It's drawn in the drawing's own units (`src/features/stereo/countdown.tsx`), so it lines up with the reference.
 - **Sizes and fonts** are all in `src/features/stereo/sizes.ts` (`STEREO`): the stereo's width on screen, the oval, the glass, and every piece of lettering (the countdown's lines, "ARE IN!", "Radia", RD-07, the dial's days and ON AIR).
