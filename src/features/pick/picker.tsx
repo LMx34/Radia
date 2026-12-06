@@ -9,6 +9,7 @@ import { FormError, INPUT_CLASS, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
 import { captionLength, MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/features/pick/rules";
 import type { SongSummary } from "@/lib/music/service";
+import { startTiming } from "@/features/analytics/timing-queue";
 
 export type CurrentPick = { track: SongSummary; caption: string };
 
@@ -74,6 +75,9 @@ export function SongPicker({
 
     const controller = new AbortController();
     request.current = controller;
+    // How long people wait for results (for the admin centre). A search
+    // replaced by newer typing isn't recorded.
+    const finished = startTiming("song-search");
     try {
       const response = await fetch(`/api/search?q=${encodeURIComponent(term)}`, {
         signal: controller.signal,
@@ -85,11 +89,16 @@ export function SongPicker({
       if (response.ok && body?.tracks) {
         cache.current.set(key, body.tracks);
         setResults({ term, tracks: body.tracks });
+        if (!controller.signal.aborted) finished(true);
       } else {
         setResults({ term, tracks: [], error: body?.error ?? SEARCH_FAILED });
+        if (!controller.signal.aborted) finished(false);
       }
     } catch {
-      if (!controller.signal.aborted) setResults({ term, tracks: [], error: SEARCH_FAILED });
+      if (!controller.signal.aborted) {
+        setResults({ term, tracks: [], error: SEARCH_FAILED });
+        finished(false);
+      }
     }
   }
 

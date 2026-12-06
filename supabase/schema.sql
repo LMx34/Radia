@@ -357,6 +357,23 @@ $$;
 ALTER FUNCTION "public"."handle_new_user"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."is_admin"() RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select exists (
+    select 1 from public.admins where admins.user_id = (select auth.uid())
+  );
+$$;
+
+
+ALTER FUNCTION "public"."is_admin"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."is_admin"() IS 'True when the caller''s account is in admins; false otherwise (logged out included).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."join_group"("p_code" "text") RETURNS TABLE("status" "text", "target_id" "uuid", "target_name" "text")
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -561,6 +578,126 @@ ALTER FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp wit
 
 
 COMMENT ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) IS 'How many revealed weeks in a row each person has picked, back from the latest reveal. Only counts picks the caller can see, and never one for a reveal still to come.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."purge_old_timings"() RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  removed integer;
+begin
+  delete from public.timings where timings.recorded_at < now() - interval '90 days';
+  get diagnostics removed = row_count;
+  return removed;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."purge_old_timings"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."purge_old_timings"() IS 'Deletes timings over 90 days old and returns how many. Secret key (and Cron) only. Never touches activity_days.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."record_timings"("p_events" "jsonb") RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+declare
+  me uuid := (select auth.uid());
+  event jsonb;
+  stored integer;
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+  if p_events is null or jsonb_typeof(p_events) <> 'array'
+     or jsonb_array_length(p_events) not between 1 and 20 then
+    raise exception 'Timings come as a list of 1 to 20 events' using errcode = '22023';
+  end if;
+
+  for event in select value from jsonb_array_elements(p_events) loop
+    if jsonb_typeof(event) <> 'object'
+       or jsonb_typeof(event -> 'kind') is distinct from 'string'
+       or (event ->> 'kind') not in (
+         'song-search', 'people-search', 'preview-start', 'page-ttfb', 'page-fcp', 'page-lcp',
+         'song-search-server', 'people-search-server', 'deezer-preview-server'
+       )
+       or jsonb_typeof(event -> 'ms') is distinct from 'number'
+       or (event ->> 'ms')::numeric not between 0 and 120000
+       or (event ->> 'ms')::numeric <> trunc((event ->> 'ms')::numeric)
+       or jsonb_typeof(event -> 'ok') is distinct from 'boolean'
+       or not (
+         coalesce(jsonb_typeof(event -> 'detail'), 'null') = 'null'
+         or (jsonb_typeof(event -> 'detail') = 'string' and (event ->> 'detail') ~ '^[a-z0-9-]{1,32}$')
+       )
+    then
+      raise exception 'Not a valid timing: %', left(event::text, 200) using errcode = '22023';
+    end if;
+  end loop;
+
+  insert into public.timings (user_id, kind, ms, ok, detail)
+    select me,
+           value ->> 'kind',
+           (value ->> 'ms')::integer,
+           (value ->> 'ok')::boolean,
+           value ->> 'detail'
+      from jsonb_array_elements(p_events);
+  get diagnostics stored = row_count;
+  return stored;
+end;
+$_$;
+
+
+ALTER FUNCTION "public"."record_timings"("p_events" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."record_timings"("p_events" "jsonb") IS 'Stores 1 to 20 timings ({kind, ms, ok, detail?}) for the caller and returns how many. One bad event refuses the batch.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."record_visit"() RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  seen_now timestamptz := now();
+  today date := (now() at time zone 'Australia/Brisbane')::date;
+  last_seen timestamptz;
+  new_visit integer;
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+
+  -- One at a time per person, so two tabs opening together count once.
+  perform pg_advisory_xact_lock(hashtextextended('record_visit:' || me::text, 0));
+
+  select max(activity_days.last_seen_at) into last_seen
+    from public.activity_days
+    where activity_days.user_id = me;
+  new_visit := case
+    when last_seen is null or last_seen <= seen_now - interval '30 minutes' then 1
+    else 0
+  end;
+
+  insert into public.activity_days as days (user_id, day, visits, last_seen_at)
+    values (me, today, new_visit, seen_now)
+    on conflict (user_id, day) do update
+      set visits = days.visits + excluded.visits,
+          last_seen_at = greatest(days.last_seen_at, excluded.last_seen_at);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."record_visit"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."record_visit"() IS 'Records that the caller is using the app: a new visit after 30+ minutes away, otherwise the same one. Acts on the caller''s own activity_days only.';
 
 
 
@@ -876,6 +1013,35 @@ SET default_tablespace = '';
 SET default_table_access_method = "heap";
 
 
+CREATE TABLE IF NOT EXISTS "public"."activity_days" (
+    "user_id" "uuid" NOT NULL,
+    "day" "date" NOT NULL,
+    "visits" integer DEFAULT 0 NOT NULL,
+    "last_seen_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "activity_days_visits_check" CHECK (("visits" >= 0))
+);
+
+
+ALTER TABLE "public"."activity_days" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."activity_days" IS 'One row per person per Brisbane date they used the app: visits started that day (30+ minutes away starts a new one) and when they were last seen. Written only by record_visit().';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."admins" (
+    "user_id" "uuid" NOT NULL,
+    "added_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."admins" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."admins" IS 'Accounts that may open the admin centre (/admin). Managed only with the secret key, e.g. in the Table Editor.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "id" boolean DEFAULT true NOT NULL,
     "owner_id" "uuid",
@@ -1139,6 +1305,48 @@ COMMENT ON TABLE "public"."sent_notifications" IS 'The weekly notifications (Sun
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."timings" (
+    "id" bigint NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "kind" "text" NOT NULL,
+    "ms" integer NOT NULL,
+    "ok" boolean NOT NULL,
+    "detail" "text",
+    "recorded_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "timings_detail_check" CHECK (("detail" ~ '^[a-z0-9-]{1,32}$'::"text")),
+    CONSTRAINT "timings_kind_check" CHECK (("kind" = ANY (ARRAY['song-search'::"text", 'people-search'::"text", 'preview-start'::"text", 'page-ttfb'::"text", 'page-fcp'::"text", 'page-lcp'::"text", 'song-search-server'::"text", 'people-search-server'::"text", 'deezer-preview-server'::"text"]))),
+    CONSTRAINT "timings_ms_check" CHECK ((("ms" >= 0) AND ("ms" <= 120000)))
+);
+
+
+ALTER TABLE "public"."timings" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."timings" IS 'How long searches, previews and page loads took (src/features/analytics/timings.ts). Written only by record_timings(); kept 90 days.';
+
+
+
+ALTER TABLE "public"."timings" ALTER COLUMN "id" ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME "public"."timings_id_seq"
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+
+ALTER TABLE ONLY "public"."activity_days"
+    ADD CONSTRAINT "activity_days_pkey" PRIMARY KEY ("user_id", "day");
+
+
+
+ALTER TABLE ONLY "public"."admins"
+    ADD CONSTRAINT "admins_pkey" PRIMARY KEY ("user_id");
+
+
+
 ALTER TABLE ONLY "public"."app_settings"
     ADD CONSTRAINT "app_settings_pkey" PRIMARY KEY ("id");
 
@@ -1219,6 +1427,15 @@ ALTER TABLE ONLY "public"."sent_notifications"
 
 
 
+ALTER TABLE ONLY "public"."timings"
+    ADD CONSTRAINT "timings_pkey" PRIMARY KEY ("id");
+
+
+
+CREATE INDEX "activity_days_day_idx" ON "public"."activity_days" USING "btree" ("day");
+
+
+
 CREATE INDEX "comments_pick_id_created_at_idx" ON "public"."comments" USING "btree" ("pick_id", "created_at");
 
 
@@ -1255,6 +1472,18 @@ CREATE INDEX "push_subscriptions_user_id_idx" ON "public"."push_subscriptions" U
 
 
 
+CREATE INDEX "timings_kind_recorded_at_idx" ON "public"."timings" USING "btree" ("kind", "recorded_at");
+
+
+
+CREATE INDEX "timings_recorded_at_idx" ON "public"."timings" USING "btree" ("recorded_at");
+
+
+
+CREATE INDEX "timings_user_id_idx" ON "public"."timings" USING "btree" ("user_id");
+
+
+
 CREATE OR REPLACE TRIGGER "app_settings_set_updated_at" BEFORE UPDATE ON "public"."app_settings" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
 
 
@@ -1272,6 +1501,16 @@ CREATE OR REPLACE TRIGGER "notification_settings_set_updated_at" BEFORE UPDATE O
 
 
 CREATE OR REPLACE TRIGGER "picks_set_updated_at" BEFORE UPDATE ON "public"."picks" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+ALTER TABLE ONLY "public"."activity_days"
+    ADD CONSTRAINT "activity_days_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."admins"
+    ADD CONSTRAINT "admins_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -1357,6 +1596,11 @@ ALTER TABLE ONLY "public"."profiles"
 
 ALTER TABLE ONLY "public"."push_subscriptions"
     ADD CONSTRAINT "push_subscriptions_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."timings"
+    ADD CONSTRAINT "timings_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -1446,6 +1690,12 @@ CREATE POLICY "Unlike: remove your own likes" ON "public"."likes" FOR DELETE TO 
 
 
 
+ALTER TABLE "public"."activity_days" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."admins" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."app_settings" ENABLE ROW LEVEL SECURITY;
 
 
@@ -1483,6 +1733,9 @@ ALTER TABLE "public"."push_subscriptions" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."sent_notifications" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."timings" ENABLE ROW LEVEL SECURITY;
 
 
 GRANT USAGE ON SCHEMA "public" TO "postgres";
@@ -1542,6 +1795,13 @@ REVOKE ALL ON FUNCTION "public"."handle_new_user"() FROM PUBLIC;
 
 
 
+REVOKE ALL ON FUNCTION "public"."is_admin"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."is_admin"() TO "anon";
+GRANT ALL ON FUNCTION "public"."is_admin"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."is_admin"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."join_group"("p_code" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."join_group"("p_code" "text") TO "authenticated";
 
@@ -1579,6 +1839,21 @@ GRANT ALL ON FUNCTION "public"."notification_keys"() TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."purge_old_timings"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."purge_old_timings"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."record_timings"("p_events" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."record_timings"("p_events" "jsonb") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."record_visit"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."record_visit"() TO "authenticated";
 
 
 
@@ -1624,6 +1899,14 @@ GRANT ALL ON FUNCTION "public"."set_notification_setting"("p_kind" "text", "p_on
 
 REVOKE ALL ON FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text", "p_vapid_private_key" "text", "p_cron_secret" "text", "p_site_url" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text", "p_vapid_private_key" "text", "p_cron_secret" "text", "p_site_url" "text") TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."activity_days" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."admins" TO "service_role";
 
 
 
@@ -1702,6 +1985,10 @@ GRANT SELECT ON TABLE "public"."push_subscriptions" TO "authenticated";
 
 
 GRANT ALL ON TABLE "public"."sent_notifications" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."timings" TO "service_role";
 
 
 

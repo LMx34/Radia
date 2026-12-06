@@ -5,6 +5,7 @@ import { TrackNavigation } from "@/features/navigation/back-link";
 import { BottomNav, BottomNavPlaceholder } from "@/features/navigation/bottom-nav";
 import { NotificationsSync } from "@/features/notifications/sync";
 import { ResumeTracker } from "@/features/navigation/resume-tracker";
+import { UsageTracker } from "@/features/analytics/usage-tracker";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,6 +28,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <BottomNavWithRequests />
         <TrackNavigation />
         <ResumeTracker />
+        <UsageTracker />
         <DeviceSync />
       </Suspense>
     </div>

@@ -7,6 +7,7 @@ import { INPUT_CLASS } from "@/components/form-parts";
 import { FriendButtons } from "@/features/people/friend-buttons";
 import { cleanNameQuery, MIN_NAME_SEARCH_LENGTH, type FoundPerson } from "@/features/people/friend-requests";
 import { bringSearchToTop } from "@/lib/keyboard";
+import { startTiming } from "@/features/analytics/timing-queue";
 
 type Results = { term: string; people: FoundPerson[]; error?: string };
 
@@ -54,6 +55,9 @@ export function PeopleSearch() {
   async function search(term: string) {
     const controller = new AbortController();
     request.current = controller;
+    // How long people wait for results (for the admin centre). A search
+    // replaced by newer typing isn't recorded.
+    const finished = startTiming("people-search");
     try {
       const response = await fetch(`/api/people?q=${encodeURIComponent(term)}`, {
         signal: controller.signal,
@@ -65,11 +69,16 @@ export function PeopleSearch() {
       } | null;
       if (response.ok && body?.people) {
         setResults({ term, people: body.people });
+        if (!controller.signal.aborted) finished(true);
       } else {
         setResults({ term, people: [], error: body?.error ?? SEARCH_FAILED });
+        if (!controller.signal.aborted) finished(false);
       }
     } catch {
-      if (!controller.signal.aborted) setResults({ term, people: [], error: SEARCH_FAILED });
+      if (!controller.signal.aborted) {
+        setResults({ term, people: [], error: SEARCH_FAILED });
+        finished(false);
+      }
     }
   }
 
