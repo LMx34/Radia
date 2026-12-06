@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { getFreshDeezerPreviewUrl } from "@/lib/music/providers/deezer";
+import { startServerTiming } from "@/features/analytics/server-timing";
 
 // A Deezer preview, e.g. /api/previews/deezer/3135556, used as an <audio> src.
 // Deezer's preview addresses are signed and run out within a day or so, so a
@@ -17,7 +18,13 @@ export async function GET(_request: NextRequest, context: { params: Promise<{ id
   }
 
   const { id } = await context.params;
-  const preview = /^\d{1,20}$/.test(id) ? await getFreshDeezerPreviewUrl(id) : null;
+  if (!/^\d{1,20}$/.test(id)) {
+    return NextResponse.json({ error: "There’s no preview for this song." }, { status: 404 });
+  }
+
+  const finished = startServerTiming("deezer-preview-server");
+  const preview = await getFreshDeezerPreviewUrl(id);
+  await finished(Boolean(preview));
   if (!preview) {
     return NextResponse.json({ error: "There’s no preview for this song." }, { status: 404 });
   }
