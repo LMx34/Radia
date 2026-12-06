@@ -92,5 +92,33 @@ expect("Days left: just after a reveal (6 days 23 hours)", daysLeft("2026-11-29T
 expect("Days left: a whole day less 1 ms rounds up to the second, as the countdown does", daysLeft("2026-12-05T03:00:00.001Z"), "1 day");
 expect("Days left: never below zero", daysLeft("2026-12-06T03:00:05Z"), "today");
 
+// The whole week before a reveal, in odd steps, with this computer set to
+// other time zones (the answer must only depend on Brisbane's clock): the
+// days line agrees with the whole days in the countdown's digits, and says
+// "today" only on the reveal day.
+const brisbaneDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Brisbane" });
+const ownZone = process.env.TZ;
+for (const zone of ["Australia/Brisbane", "Pacific/Kiritimati", "America/New_York", "Europe/London"]) {
+  process.env.TZ = zone;
+  let wrong = "none";
+  let steps = 0;
+  for (let at = reveal - 7 * 86_400_000 + 1; at <= reveal; at += 37 * 60_000 + 13_457) {
+    const days = Math.floor(Math.max(0, Math.ceil((reveal - at) / 1000)) / 86_400);
+    const wanted = brisbaneDate.format(at) === "2026-12-06" ? "today" : days === 1 ? "1 day" : `${days} days`;
+    const got = describeDaysLeft(at, reveal, "Australia/Brisbane");
+    if (got !== wanted && wrong === "none") wrong = `${iso(at)}: ${got}, wanted ${wanted}`;
+    steps += 1;
+  }
+  expect(`Days left: the week in ${steps} steps, with this computer in ${zone}`, wrong, "none");
+}
+if (ownZone === undefined) delete process.env.TZ;
+else process.env.TZ = ownZone;
+
+// Where the clocks change (London, forward an hour at 1am on Sunday 29 March
+// 2026), "today" still starts at midnight there.
+const london = t("2026-03-29T12:00:00Z"); // Sunday 1pm, summer time
+expect("Days left in London: Saturday 11:30pm", describeDaysLeft(t("2026-03-28T23:30:00Z"), london, "Europe/London"), "0 days");
+expect("Days left in London: Sunday 12:30am (reveal day)", describeDaysLeft(t("2026-03-29T00:30:00Z"), london, "Europe/London"), "today");
+
 console.log(failures === 0 ? "\nAll date checks passed." : `\n${failures} date check(s) failed.`);
 process.exitCode = failures ? 1 : 0;

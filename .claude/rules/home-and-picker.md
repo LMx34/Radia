@@ -39,6 +39,7 @@ This is the landing page after login.
     - the tap area, the grille, the shadow, the crescent, the on-air light and the sparkles move with the oval;
     - the countdown's lines are measured from the oval's middle, and the digits stay centred and keep their shape when their size changes.
   - Change sizes there, never as numbers in the drawing.
+  - `scripts/tests/unit/stereo/` checks that every number in the block changes the stereo, that the tap area always matches the oval, and what the stereo does with the clock. These tests don't pin exact sizes, so they still pass after the sizes are tuned.
 - **Animations.**
   - The lilac needle moves across the week (MON to SUN), and the knob pointers tick.
   - The "on air" light glows lilac once you've picked, and is dark until then.

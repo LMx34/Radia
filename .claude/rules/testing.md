@@ -10,7 +10,7 @@ paths:
 
 All tests are in `scripts/tests/`, one folder per kind:
 
-- `unit/`: **`npm test`**, the app's own server code (server actions, API routes, the proxy, notifications), with Vitest. See "Unit tests" below.
+- `unit/`: **`npm test`**, the app's own server code (server actions, API routes, the proxy, notifications) and Home's stereo (`unit/stereo/`, rendered to markup), with Vitest. See "Unit tests" below.
 - `database/rules.mjs`: `npm run test:db`.
 - `logic/`: small checks of single `src` files (`test:time`, `test:device`, `test:previews`, `test:colours`).
 - `notifications/notifications.mjs`: `npm run test:notifications`.
