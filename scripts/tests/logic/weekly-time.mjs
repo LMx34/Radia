@@ -91,6 +91,11 @@ expect("Days left: Sunday 12:59:59pm", daysLeft("2026-12-06T02:59:59Z"), "today"
 expect("Days left: just after a reveal (6 days 23 hours)", daysLeft("2026-11-29T03:00:01Z"), "6 days");
 expect("Days left: a whole day less 1 ms rounds up to the second, as the countdown does", daysLeft("2026-12-05T03:00:00.001Z"), "1 day");
 expect("Days left: never below zero", daysLeft("2026-12-06T03:00:05Z"), "today");
+expect("Days left: Saturday 1:00:00.999pm (the digits show 24:00:00, so still 1 day)", daysLeft("2026-12-05T03:00:00.999Z"), "1 day");
+expect("Days left: Saturday 11:59:59.999pm (the last moment of tomorrow)", daysLeft("2026-12-05T13:59:59.999Z"), "tomorrow");
+// Test mode (DEV_REVEAL_EVERY_MINUTES): a reveal under a minute away.
+expect("Days left in test mode: a reveal 30 seconds away, the same day", describeDaysLeft(t("2026-12-05T02:00:00Z"), t("2026-12-05T02:00:30Z"), "Australia/Brisbane"), "today");
+expect("Days left in test mode: a reveal 30 seconds away, just after midnight", describeDaysLeft(t("2026-12-05T13:59:45Z"), t("2026-12-05T14:00:15Z"), "Australia/Brisbane"), "tomorrow");
 
 // The whole week before a reveal, in odd steps, with this computer set to
 // other time zones (the answer must only depend on Brisbane's clock): the
