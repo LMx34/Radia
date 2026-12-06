@@ -14,6 +14,7 @@ All tests are in `scripts/tests/`, one folder per kind:
 - `database/rules.mjs`: `npm run test:db`.
 - `logic/`: small checks of single `src` files (`test:time`, `test:device`, `test:previews`, `test:colours`).
 - `notifications/notifications.mjs`: `npm run test:notifications`.
+- `link-previews/invite-previews.mjs`: `npm run test:link-previews`.
 
 Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenance/` and `scripts/lib/`.
 
@@ -38,12 +39,13 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
 
 - **`npm run test:device`** checks how devices and browsers are told apart (`src/features/first-run/device.ts`).
 - **The rest:** `npm run test:notifications`, `npm run test:time` and `npm run test:previews`.
+- **`npm run test:link-previews`** checks invite links' preview cards the way iMessage, WhatsApp and the like see them, logged out: the words, the pictures, people still going to sign-up, odd names, unknown and replaced codes. It runs against `npm run dev`, or a branch's Vercel preview with `-- <preview address>` (never the live site), with temporary test accounts, and `--pictures=<folder>` saves the pictures to look at. Run it when a change touches the preview cards, the proxy or sign-up.
 
 ## In CI
 
 - **On every pull request,** GitHub Actions runs four required checks: `quality` (lint and `npm run typecheck`), `test` (`npm test` and `npm run test:logic`) and `build` (`next build`) in `.github/workflows/ci.yml`, and `tdd-lock` (locked tests from a `/feature` or `/refactor` run haven't changed, checked with the base branch's copy of the checker) in `.github/workflows/tdd-lock.yml`. A fifth, `audit`, is for information only.
 - **Locally,** `npm run gate` runs the same checks in one go (see `.claude/rules/test-first.md` for `red-check` and `lock-check`).
-- **Not in CI:** `test:db` and `test:notifications`. They need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database or notifications.
+- **Not in CI:** `test:db`, `test:notifications` and `test:link-previews`. They need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications or link previews.
 - **CI runs on Linux,** where file names are case-sensitive. An import whose case doesn't match the file passes on Windows but fails there (and on Vercel).
 
 ## Things to know

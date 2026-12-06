@@ -34,6 +34,11 @@ describe("an invite link's card", () => {
     expect(inviteHeading(null).some((part) => part.name)).toBe(false);
   });
 
+  it("keeps a name exactly as it is, spaces and symbols included", () => {
+    expect(inviteTitle({ kind: "person", name: "Mary  Jane" })).toBe("Mary  Jane invited you to Radia");
+    expect(inviteHeading({ kind: "group", name: "A & B" }).filter((part) => part.name)).toEqual([{ text: "A & B", name: true }]);
+  });
+
   it("describes Radia the same way on every card", () => {
     expect(SHARE_DESCRIPTION).toBe("Pick a song every week. See your friends’ picks on Sunday at 1pm.");
   });
@@ -80,6 +85,14 @@ describe("link-preview services", () => {
     Slack: "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
     Teams: "Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5 skype-url-preview@microsoft.com",
     Snapchat: "Mozilla/5.0 (compatible; Snap URL Preview Service; bot; snapchat; https://developers.snap.com/robots)",
+    "WhatsApp on an iPhone": "WhatsApp/2.23.18.78 i",
+    "WhatsApp in lower case": "whatsapp/2.24.1.0 A",
+    LINE: "facebookexternalhit/1.1;line-poker/1.0",
+    KakaoTalk: "facebookexternalhit/1.1; kakaotalk-scrap/1.0; +https://devtalk.kakao.com/",
+    LinkedIn: "LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)",
+    X: "Twitterbot/1.0",
+    Mastodon: "http.rb/5.1.1 (Mastodon/4.2.1; +https://mastodon.social/)",
+    Pinterest: "Pinterestbot/1.0 (+http://www.pinterest.com/bot.html)",
   };
   const people = {
     "Safari on an iPhone":
@@ -94,6 +107,27 @@ describe("link-preview services", () => {
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Snapchat/13.17.0.40 (like Safari/8618.1.15.10.15, panda)",
     "Telegram's built-in browser":
       "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Telegram-Android/11.5.3 (Google Pixel 8; Android 14; SDK 34; HIGH)",
+    "Chrome on an iPhone":
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/138.0.7204.156 Mobile/15E148 Safari/604.1",
+    "Firefox on an iPhone":
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/141.0 Mobile/15E148 Safari/605.1.15",
+    "DuckDuckGo on an iPhone":
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 DuckDuckGo/7 Safari/605.1.15",
+    "Samsung Internet":
+      "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0.0.0 Mobile Safari/537.36",
+    "Chrome on a computer":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "X's built-in browser":
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A.240805.005; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 TwitterAndroid",
+    "LinkedIn's built-in browser":
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [LinkedInApp]/9.30.1",
+    "Pinterest's built-in browser":
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 [Pinterest/iOS]",
+    "Discord's built-in browser":
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Discord/250.0",
+    "KakaoTalk's built-in browser":
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.8.5",
+    "No User-Agent at all": "",
   };
 
   it("recognises the services that make preview cards", () => {
