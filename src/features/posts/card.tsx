@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
+import { ExplicitBadge } from "@/components/explicit-badge";
 import { GroupTags } from "@/features/people/group-tag";
 import {
   CommentButton,
@@ -25,6 +26,8 @@ export type Post = {
   // The groups you share with the person who picked it, shown as coloured tags.
   groups?: GroupSummary[];
   trackName: string;
+  // Spotify marks the song explicit (an "E" beside the title).
+  explicit?: boolean;
   artistName: string;
   albumName: string;
   albumArtUrl: string | null;
@@ -130,7 +133,10 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
 
       <div className="px-3.5 pt-2.5 pb-3.5">
         <div className="text-center">
-          <h2 className="text-[17px] leading-snug font-semibold text-balance break-words">{post.trackName}</h2>
+          <h2 className="text-[17px] leading-snug font-semibold text-balance break-words">
+            {post.trackName}
+            {post.explicit && <ExplicitBadge className="ml-1.5 -translate-y-px align-middle" />}
+          </h2>
           <p className="text-sm text-balance text-text-muted">{post.artistName}</p>
         </div>
 

@@ -119,6 +119,7 @@ for (const [index, pick] of picks.entries()) {
         itunes: itunes?.previewUrl ?? legacy.previews.itunes,
         deezerId: deezer?.hasPreview ? deezer.deezerId : null,
       },
+      explicit: typeof track?.explicit === "boolean" ? track.explicit : null,
     });
   } catch {
     // Spotify's extra details didn't pass the checks: use the pick's own.
