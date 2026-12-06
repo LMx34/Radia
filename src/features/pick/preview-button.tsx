@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { recordTiming } from "@/features/analytics/timing-queue";
 
 // Only one preview plays at a time: starting one stops the others.
 let playingNow: HTMLAudioElement | null = null;
@@ -63,20 +64,36 @@ export function PreviewButton({
     if (audio.ended) audio.currentTime = 0;
     setStatus("loading");
 
+    // For the admin centre: how long from the tap until sound starts, when
+    // it has to load (resuming a loaded preview is instant, so isn't timed).
+    const started = performance.now();
+    const timed = audio.readyState < HTMLMediaElement.HAVE_FUTURE_DATA;
+
     // Try each source in turn, starting with the one that last worked.
     for (let index = sourceIndex.current; index < sources.length; index += 1) {
       if (audio.getAttribute("src") !== sources[index]) audio.src = sources[index];
       try {
         await audio.play();
         sourceIndex.current = index;
+        if (timed) recordTiming("preview-start", performance.now() - started, true, previewProvider(sources[index]));
         return;
       } catch (error) {
-        // Paused before it started, or the browser won't allow playing: stop
+        // Paused before it started (nothing to record: they changed their
+        // mind), or the browser won't allow playing (it never played): stop
         // here. Anything else means this source can't be played.
-        if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) break;
+        if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) {
+          setStatus("stopped");
+          if (timed && error.name === "NotAllowedError") {
+            recordTiming("preview-start", performance.now() - started, false, previewProvider(sources[index]));
+          }
+          return;
+        }
       }
     }
     setStatus("stopped"); // nothing would play (offline, say)
+    if (timed) {
+      recordTiming("preview-start", performance.now() - started, false, previewProvider(sources[sources.length - 1] ?? ""));
+    }
   }
 
   const { button, icon } = SIZES[size];
@@ -143,4 +160,9 @@ export function PreviewButton({
       </button>
     </span>
   );
+}
+
+// Which service a preview address belongs to, for its timing.
+function previewProvider(source: string): string {
+  return source.startsWith("/api/previews/deezer/") ? "deezer" : "itunes";
 }

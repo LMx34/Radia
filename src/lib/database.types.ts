@@ -1,12 +1,57 @@
 // Generated from the database by the Supabase CLI. Do not edit by hand.
 // Regenerate after each migration (see the database-migrations notes).
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
 
 export type Database = {
-  
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: '17.1'
+  }
   "public": {
           Tables: {
-            "app_settings": {
+            "activity_days": {
+                  Row: {
+                    "day": string,"last_seen_at": string,"user_id": string,"visits": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "day": string,"last_seen_at"?: string,"user_id": string,"visits"?: number
+                  }
+                  Update: {
+                    "day"?: string,"last_seen_at"?: string,"user_id"?: string,"visits"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "activity_days_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"admins": {
+                  Row: {
+                    "added_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "added_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "admins_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"app_settings": {
                   Row: {
                     "auto_friend_owner": boolean,"id": boolean,"owner_id": string | null,"updated_at": string
                   }
@@ -284,6 +329,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"timings": {
+                  Row: {
+                    "detail": string | null,"id": number,"kind": string,"ms": number,"ok": boolean,"recorded_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "detail"?: string | null,"id"?: never,"kind": string,"ms": number,"ok": boolean,"recorded_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "detail"?: string | null,"id"?: never,"kind"?: string,"ms"?: number,"ok"?: boolean,"recorded_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "timings_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -296,6 +361,41 @@ isOneToOne: false
 "add_friend":
 { Args: { "p_code": string }; Returns: {
               "status": string,"target_id": string,"target_name": string
+            }[]
+                           },
+"admin_daily_activity":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "active_users": number,"day": string,"visits": number
+            }[]
+                           },
+"admin_pick_rate":
+{ Args: { "p_reveal_at": string }; Returns: {
+              "eligible": number,"picked": number
+            }[]
+                           },
+"admin_timing_breakdown":
+{ Args: { "p_kind": string,"p_since": string }; Returns: {
+              "detail": string,"failures": number,"p50": number,"p90": number,"p95": number,"p99": number,"samples": number
+            }[]
+                           },
+"admin_timing_daily":
+{ Args: { "p_from": string,"p_kind": string,"p_to": string }; Returns: {
+              "day": string,"failures": number,"p50": number,"p90": number,"p95": number,"p99": number,"samples": number
+            }[]
+                           },
+"admin_timing_summary":
+{ Args: { "p_since": string }; Returns: {
+              "failures": number,"kind": string,"p50": number,"p90": number,"p95": number,"p99": number,"samples": number
+            }[]
+                           },
+"admin_user_totals":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "new_users_30d": number,"new_users_7d": number,"total_users": number
+            }[]
+                           },
+"admin_users":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"sign_up_method": string,"user_id": string,"visits_30d": number,"visits_7d": number
             }[]
                            },
 "cancel_friend_request":
@@ -326,6 +426,9 @@ isOneToOne: false
 { Args: { "only_group"?: string,"reveal": string }; Returns: {
               "group_id": string,"locked_in": boolean,"user_id": string
             }[]
+                           },
+"is_admin":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "join_group":
 { Args: { "p_code": string }; Returns: {
@@ -358,6 +461,15 @@ isOneToOne: false
 { Args: { "latest": string,"people": (string)[],"step"?: string }; Returns: {
               "streak": number,"user_id": string
             }[]
+                           },
+"purge_old_timings":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"record_timings":
+{ Args: { "p_events": Json }; Returns: number
+                           },
+"record_visit":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "remove_friend":
 { Args: { "p_friend_id": string }; Returns: undefined

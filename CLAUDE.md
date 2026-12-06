@@ -64,6 +64,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **When checking the live database,** print counts only. Never print anyone's email, or picks for a reveal that hasn't happened yet.
 - **Test changes to the rules** with strangers, friends and group-mates. `npm run test:db` does this.
 - **Previews are public** (Vercel's login is off), so treat anything on the test project as public too.
+- **The admin centre** (`/admin`) opens only for accounts in the `admins` table, and shows "not found" to everyone else. Admins see names, counts and timings, never email addresses, songs or anyone's upcoming pick. Visits and timings are written only for the caller, and nobody reads them directly, their own included. The plan is `docs/specs/admin-centre.md`.
 
 ## Tech stack
 
@@ -88,7 +89,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 
 - **`src/app/`** holds routes only: pages, layouts and API routes.
 - **`src/features/<area>/`** holds everything for one area: its components, its logic and its server actions (`actions.ts`).
-  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run` and `settings`.
+  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run`, `settings`, `analytics` (recording visits and timings) and `admin` (the admin centre).
   - File names don't repeat the folder's name, so it's `features/posts/card.tsx`, not `post-card.tsx`.
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`). `src/lib/db/` is a typed data layer (`getPick`, `listComments`, `callRpc`…): each function takes the client to use, so row-level security still applies, and throws `DbError` on errors.

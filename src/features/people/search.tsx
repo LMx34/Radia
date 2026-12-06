@@ -7,6 +7,7 @@ import { INPUT_CLASS } from "@/components/form-parts";
 import { FriendButtons } from "@/features/people/friend-buttons";
 import { cleanNameQuery, MIN_NAME_SEARCH_LENGTH, type FoundPerson } from "@/features/people/friend-requests";
 import { bringSearchToTop } from "@/lib/keyboard";
+import { startTiming } from "@/features/analytics/timing-queue";
 
 type Results = { term: string; people: FoundPerson[]; error?: string };
 
@@ -47,13 +48,20 @@ export function PeopleSearch() {
     if (event.key !== "Enter") return;
     clearTimeout(timer.current);
     const term = cleanNameQuery(query);
-    if (term.length >= MIN_NAME_SEARCH_LENGTH && results?.term !== term) void search(term);
+    if (term.length >= MIN_NAME_SEARCH_LENGTH && results?.term !== term) {
+      // Replaces a search still on its way, so only one is waited for (and timed).
+      request.current?.abort();
+      void search(term);
+    }
     event.currentTarget.blur(); // hides the phone keyboard so the results show
   }
 
   async function search(term: string) {
     const controller = new AbortController();
     request.current = controller;
+    // How long people wait for results (for the admin centre). A search
+    // replaced by newer typing isn't recorded.
+    const finished = startTiming("people-search");
     try {
       const response = await fetch(`/api/people?q=${encodeURIComponent(term)}`, {
         signal: controller.signal,
@@ -65,11 +73,16 @@ export function PeopleSearch() {
       } | null;
       if (response.ok && body?.people) {
         setResults({ term, people: body.people });
+        if (!controller.signal.aborted) finished(true);
       } else {
         setResults({ term, people: [], error: body?.error ?? SEARCH_FAILED });
+        if (!controller.signal.aborted) finished(false);
       }
     } catch {
-      if (!controller.signal.aborted) setResults({ term, people: [], error: SEARCH_FAILED });
+      if (!controller.signal.aborted) {
+        setResults({ term, people: [], error: SEARCH_FAILED });
+        finished(false);
+      }
     }
   }
 

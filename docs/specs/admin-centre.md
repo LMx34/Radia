@@ -1,0 +1,57 @@
+# Master spec: the admin centre
+
+The plan for the whole feature, split into three `/feature` runs on one branch (`ben/feat-admin-centre`) and one pull request at the end. Each run has its own detailed spec in `.claude/tdd/<run>/spec.md` (git-ignored), written from this file.
+
+## Goal
+
+The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast it feels, without opening Supabase: a private admin centre at `/admin` with three pages, Overview, Users and Performance. Only admin accounts can open it, and the database refuses its data to everyone else.
+
+## Decisions (agreed with Ben, 6 December 2026)
+
+| Question | Decision |
+|---|---|
+| Access | **Admin accounts.** A list of admin accounts in the database. You log in to Radia as normal; `/admin` opens only for those accounts and shows "not found" to everyone else. No separate shared password. |
+| "Log-ins" | **Visits.** A visit is opening (or returning to) the app while logged in after 30+ minutes without activity. "Last logged in" becomes "last seen". |
+| Active user | Anyone who opened the app while logged in that day (Brisbane date). |
+| % picked this week | Picks so far for the **upcoming** reveal, as a count only (never which song), out of accounts that exist now. Compared with **last week's final** figure: picks for the latest revealed week, out of accounts that existed at that reveal. |
+| Latency rating | **Tiered percentiles** over the last 7 days, per key action with a target time T: excellent if p99 ≤ T, good if p95 ≤ T, okay if p90 ≤ T, otherwise bad. The overall rating is the worst of the key actions. Targets live in `src/config.ts`. |
+| Retention | Raw timings kept **90 days**, then deleted by a nightly database job. Daily activity per person is kept for good (it's small). |
+| Charts | Drawn by hand in SVG with the Mauve dusk tokens. No new chart library. |
+| Split | Three runs on one branch, one pull request at the end. |
+
+## Run 1: collecting the data, and admin access (`admin-centre-collect`)
+
+- **Admin accounts:** an `admins` table (managed in Supabase's Table Editor, like `app_settings`), and `is_admin()` for the caller.
+- **Activity:** `activity_days` (per person per Brisbane day: visits and last seen), filled by `record_visit()`. The app calls it through `POST /api/activity` when a logged-in person opens the app or comes back to it.
+- **Timings:** a `timings` table (kind, milliseconds, ok, small detail, when, who), filled by `record_timings(events)`.
+  - From the browser, through `POST /api/timings`: song search round trip, friend search round trip, preview start (tap → sound), and page loads (time to first byte, first contentful paint, largest contentful paint, per page).
+  - From the server, after the response is sent: the song search, people search and Deezer preview routes.
+- **Retention:** `purge_old_timings()` runs nightly (Supabase Cron) and deletes timings older than 90 days.
+- **Admin gate:** `/admin` with a layout that 404s for non-admins and links to the three pages (empty for now).
+- Nobody but admins (through the admin functions of runs 2 and 3) can read activity or timings, their own included.
+
+## Run 2: Overview and Users (`admin-centre-overview-users`)
+
+- **Admin-only database functions** (each refuses non-admins):
+  - daily active users between two dates;
+  - total accounts, and new accounts per period;
+  - picks for the upcoming reveal so far, and for the latest revealed week (counts and eligible accounts);
+  - the users list: name, sign-up method (from the login provider: email today, Google later), account created, last seen, visits in the last 7 and 30 days, friends, groups, picks (revealed weeks only, so it never shows who's locked in), likes given, comments written. No email addresses, no songs.
+  - timing percentiles (p50, p90, p95, p99, count) per kind over a period, which also feeds the Overview's latency rating.
+- **Overview page:** total users, a daily-active-users chart (30 / 90 days / all), % picked so far for the upcoming reveal vs last week's final, and the latency rating with its p90/p95/p99 per key action.
+- **Users page:** the table, newest accounts first, sortable by any column (tap the header to toggle), with filters (name search, sign-up method, active in the last 7 days / inactive, has picked this month).
+- **No link** to the admin centre in the app: admins type `/admin` (Ben's choice).
+- **A rate cap on timings:** `record_timings` refuses a batch that would take the caller past 200 timings in the last hour (normal use is a few dozen a day).
+- **Latency targets** (in `src/config.ts`): song search 1s, friend search 600ms, preview start 1.5s, page load (largest contentful paint) 2.5s.
+- **Extra database checks** from run 1's code review: two simultaneous `record_visit()` calls count one visit; a `user_id` inside a timing event is ignored; `detail` refuses accented letters and a trailing newline.
+
+## Run 3: Performance (`admin-centre-performance`)
+
+- **Admin-only database function** for timings per day per kind (p50/p90/p95/p99 and count), and a breakdown by detail (page, preview provider, ok/failed).
+- **Performance page:** for song search, previews, friend search and initial loads: the current p50/p90/p95/p99 against the target, the rating, a trend chart over 7 / 30 / 90 days, the failure rate, and the client vs server split where both are measured. Page loads broken down by page.
+
+## Privacy
+
+- Admins see names, counts and timings. Never email addresses, songs, captions, comments' text or anyone's upcoming pick.
+- Activity and timings are only ever written for the logged-in caller, through functions that check what's stored.
+- Every admin page checks admin status on the server, and every admin database function checks it again, so a non-admin gets nothing even by calling the database directly.

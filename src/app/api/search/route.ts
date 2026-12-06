@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { MIN_SEARCH_LENGTH } from "@/features/pick/rules";
 import { music } from "@/lib/music/service";
+import { startServerTiming } from "@/features/analytics/server-timing";
 
 // Song search for the picker, e.g. /api/search?q=mr%20brightside
 // Logged-in people only. The music service (Spotify) is called from here, so
@@ -17,8 +18,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ tracks: [] });
   }
 
+  const finished = startServerTiming("song-search-server");
   try {
     const tracks = await music.search(query);
+    await finished(true);
     return NextResponse.json(
       { tracks },
       // The same search within five minutes is answered by the browser.
@@ -26,6 +29,7 @@ export async function GET(request: NextRequest) {
     );
   } catch (error) {
     console.error("Song search failed:", error);
+    await finished(false);
     return NextResponse.json(
       { error: "Search isn’t working right now. Please try again." },
       { status: 502 },

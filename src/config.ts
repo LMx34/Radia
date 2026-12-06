@@ -17,3 +17,18 @@ export const REMINDER_HOURS_BEFORE_REVEAL = 3;
 // Notification services (Apple's, Google's…) are told this address belongs
 // to whoever sends Radia's notifications.
 export const NOTIFICATIONS_CONTACT = "https://radia-omega.vercel.app";
+
+// The admin centre's latency rating: how long each key action should take
+// (in milliseconds). Over the last 7 days, an action is "excellent" if 99% of
+// its timings are within its target, "good" if 95% are, "okay" if 90% are,
+// and "bad" otherwise. The overall rating is the worst of them.
+export const LATENCY_TARGETS_MS = {
+  "song-search": 1000, // typing settled → song results shown
+  "people-search": 600, // typing settled → people results shown
+  "preview-start": 1500, // tap play → sound
+  "page-lcp": 2500, // a full page load's largest paint (Google's "good")
+} as const;
+
+// Fewer timings than this in the period and an action shows "Not enough data
+// yet" rather than a rating.
+export const MIN_LATENCY_SAMPLES = 20;

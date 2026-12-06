@@ -1,0 +1,107 @@
+// Loading the Users page's table (src/features/admin/data.ts). loadAdminUsers()
+// calls the database's admin_users() with the logged-in person's own client
+// (never the secret key, so the database's own admin check applies) and turns
+// each row into an AdminUserRow.
+import { describe, expect, it, vi } from "vitest";
+import { loadAdminUsers } from "@/features/admin/data";
+import { fake } from "../support/fake-supabase";
+
+// The secret-key client must never be used here: count any use of it.
+const secretKey = vi.hoisted(() => ({ used: 0 }));
+vi.mock("@/lib/supabase/admin", async () => {
+  const { fake } = await import("../support/fake-supabase");
+  return {
+    createAdminClient: () => {
+      secretKey.used += 1;
+      return fake().client;
+    },
+  };
+});
+
+const DATABASE_ROWS = [
+  {
+    user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    display_name: "Zoë Hart",
+    sign_up_method: "email",
+    created_at: "2026-11-26T03:00:00.000Z",
+    last_seen_at: "2026-12-06T01:15:00.000Z",
+    visits_7d: 5,
+    visits_30d: 14,
+    friends: 3,
+    groups: 2,
+    picks: 2,
+    likes: 7,
+    comments: 1,
+  },
+  {
+    user_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    display_name: "Ben",
+    sign_up_method: "google",
+    created_at: "2026-12-01T09:30:00.000Z",
+    last_seen_at: null,
+    visits_7d: 0,
+    visits_30d: 0,
+    friends: 0,
+    groups: 0,
+    picks: 0,
+    likes: 0,
+    comments: 0,
+  },
+];
+
+describe("loadAdminUsers", () => {
+  it("calls admin_users() and turns each row into an AdminUserRow", async () => {
+    fake().answer("rpc:admin_users", { data: DATABASE_ROWS });
+    const rows = await loadAdminUsers();
+    expect(fake().callsFor("rpc:admin_users")).toHaveLength(1);
+    expect(rows).toEqual([
+      {
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        name: "Zoë Hart",
+        signUpMethod: "email",
+        createdAt: "2026-11-26T03:00:00.000Z",
+        lastSeenAt: "2026-12-06T01:15:00.000Z",
+        visits7d: 5,
+        visits30d: 14,
+        friends: 3,
+        groups: 2,
+        picks: 2,
+        likes: 7,
+        comments: 1,
+      },
+      {
+        id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        name: "Ben",
+        signUpMethod: "google",
+        createdAt: "2026-12-01T09:30:00.000Z",
+        lastSeenAt: null,
+        visits7d: 0,
+        visits30d: 0,
+        friends: 0,
+        groups: 0,
+        picks: 0,
+        likes: 0,
+        comments: 0,
+      },
+    ]);
+  });
+
+  it("uses the logged-in person's own client, never the secret key", async () => {
+    secretKey.used = 0;
+    fake().answer("rpc:admin_users", { data: DATABASE_ROWS });
+    await loadAdminUsers();
+    expect(fake().wasCalled("rpc:admin_users")).toBe(true);
+    expect(secretKey.used).toBe(0);
+  });
+
+  it("throws when admin_users() fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fake().answer("rpc:admin_users", { error: { code: "42501", message: "Admins only" } });
+    const outcome = await loadAdminUsers().then(
+      (rows) => ({ resolvedWith: rows }),
+      (thrown: unknown) => thrown,
+    );
+    expect(outcome).toBeInstanceOf(Error);
+    expect(fake().wasCalled("rpc:admin_users")).toBe(true);
+  });
+});
