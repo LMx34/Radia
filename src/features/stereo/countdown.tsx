@@ -46,7 +46,7 @@ export function Countdown({
 
 // The lettering on the oval's smoked-glass display, laid out as in
 // docs/design/stereo-option-d.svg: COUNT, then the days on their own small
-// line ("3 DAYS", "1 DAY" or "TODAY"), the hours, minutes and seconds in
+// line ("3 DAYS", "1 DAY", "TOMORROW" or "TODAY"), the hours, minutes and seconds in
 // large rose digits with faint "88:88:88" ghost segments behind them, then
 // DOWN. Without `secondsLeft` it shows dashes, for while the page is loading.
 // Each number slides in when it changes, the colons blink, and in the last
