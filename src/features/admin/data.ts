@@ -192,7 +192,8 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
   const supabase = await createClient();
   const to = brisbaneDate(Date.now());
   const from = daysBefore(to, period - 1);
-  // Midnight at the start of `from`, in Brisbane (UTC+10, no daylight saving).
+  // Midnight at the start of `from`, in Brisbane. Brisbane is always UTC+10
+  // (no daylight saving), as the database's own day windows assume too.
   const since = new Date(Date.parse(`${from}T00:00:00+10:00`)).toISOString();
 
   const breakdownKinds = PERFORMANCE_AREAS.flatMap((area) => (area.breakdownKind ? [area.breakdownKind] : []));

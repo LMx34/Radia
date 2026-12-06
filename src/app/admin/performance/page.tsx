@@ -88,7 +88,12 @@ function AreaSection({ figures }: { figures: AreaFigures }) {
                 figures={key}
                 targetMs={targetMs}
               />
-              {server && <FiguresRow label="Server’s part" figures={server} />}
+              {server && (
+                <FiguresRow
+                  label={area.serverKind === "deezer-preview-server" ? "Server’s part (Deezer only)" : "Server’s part"}
+                  figures={server}
+                />
+              )}
               {extras.map((extra) => (
                 <FiguresRow key={extra.kind} label={KIND_LABELS[extra.kind] ?? extra.kind} figures={extra.figures} />
               ))}
@@ -113,7 +118,7 @@ function FiguresTable({ children }: { children: ReactNode }) {
         <thead className="text-text-muted">
           <tr>
             <th scope="col" className="px-1 py-1.5 font-medium"><span className="sr-only">Measure</span></th>
-            {["p50", "p90", "p95", "p99", "Target", "Timings", "Failed"].map((heading) => (
+            {["p50", "p90", "p95", "p99", "Target", "Successful", "Failed"].map((heading) => (
               <th key={heading} scope="col" className="px-1 py-1.5 text-right font-medium">{heading}</th>
             ))}
           </tr>
@@ -155,7 +160,7 @@ function Breakdown({ title, rows, kind }: { title: string; rows: ({ detail: stri
           <thead className="text-text-muted">
             <tr>
               <th scope="col" className="px-1 py-1.5 font-medium">{kind === "preview-start" ? "Provider" : "Page"}</th>
-              {["Timings", "p50", "p95", "Failed"].map((heading) => (
+              {["Successful", "p50", "p95", "Failed"].map((heading) => (
                 <th key={heading} scope="col" className="px-1 py-1.5 text-right font-medium">{heading}</th>
               ))}
             </tr>

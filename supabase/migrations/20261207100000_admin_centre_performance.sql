@@ -67,6 +67,8 @@ end;
 $$;
 
 -- --- Is this a timing kind? ----------------------------------------------------------
+-- The same nine kinds as TIMING_KINDS (src/features/analytics/timings.ts), the
+-- timings.kind check and record_timings(): change them all together.
 
 create function private.require_timing_kind(p_kind text)
 returns void
