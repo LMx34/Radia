@@ -41,6 +41,7 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     picks: row.picks,
     likes: row.likes,
     comments: row.comments,
+    playbacks: 0, // Stub for /feature playback-tracking: replaced by the implementation.
   }));
 }
 
@@ -71,6 +72,8 @@ export type Overview = {
   thisWeek: { eligible: number; picked: number; revealAt: number };
   lastWeek: { eligible: number; picked: number; revealAt: number };
   latency: { overall: LatencyRating; actions: KeyActionLatency[] };
+  // Stub for /feature playback-tracking: replaced by the implementation.
+  playbacks: { daily: { day: string; plays: number }[]; thisMonth: number; lastMonth: number };
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -134,6 +137,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     thisWeek: { eligible: thisWeek.data?.[0]?.eligible ?? 0, picked: thisWeek.data?.[0]?.picked ?? 0, revealAt: next },
     lastWeek: { eligible: lastWeek.data?.[0]?.eligible ?? 0, picked: lastWeek.data?.[0]?.picked ?? 0, revealAt: previous },
     latency: { overall: overallRating(actions.map((action) => action.rating)), actions },
+    // Stub for /feature playback-tracking: replaced by the implementation.
+    playbacks: { daily: [], thisMonth: 0, lastMonth: 0 },
   };
 }
 
