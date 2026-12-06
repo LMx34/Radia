@@ -14,7 +14,8 @@ const PAUSE_MS = 650;
 // "Replay the reveal" runs it again. Opening the Feed marks this week's
 // reveal as watched on this device, so Home stops showing "The picks are in!".
 // Coming back to it carries on where you'd got to on this device (see
-// progress.ts): posts already unveiled stay unveiled, and nothing replays.
+// progress.ts): posts already unveiled stay unveiled, and nothing replays
+// (the burst removes itself once it's over, so it can't play again either).
 export function RevealSequence({
   revealAt,
   play,
@@ -83,6 +84,10 @@ export function RevealSequence({
       <div className="flex flex-col gap-5">
         {posts.map((post, index) => {
           const sealed = animating && index >= shown;
+          // Unveiled on an earlier visit: on a full page load these start
+          // sealed (the server can't know this device's progress), so they
+          // switch straight to unveiled rather than unveiling again.
+          const restored = index < already && index >= unveiled;
           return (
             <div
               key={index}
@@ -96,12 +101,12 @@ export function RevealSequence({
               <div className="overflow-hidden rounded-t-[18px]">
                 <div
                   inert={sealed}
-                  className="transition duration-700 ease-out group-data-[state=sealed]/reveal:scale-105 group-data-[state=sealed]/reveal:blur-xl group-data-[state=sealed]/reveal:saturate-50 motion-reduce:transition-none"
+                  className={`transition duration-700 ease-out group-data-[state=sealed]/reveal:scale-105 group-data-[state=sealed]/reveal:blur-xl group-data-[state=sealed]/reveal:saturate-50 motion-reduce:transition-none ${restored ? "transition-none!" : ""}`}
                 >
                   {post}
                 </div>
               </div>
-              {animating && <SealedCover />}
+              {animating && <SealedCover instant={restored} />}
             </div>
           );
         })}
@@ -111,12 +116,13 @@ export function RevealSequence({
   );
 }
 
-// What a post looks like before it's unveiled: a spinning record.
-function SealedCover() {
+// What a post looks like before it's unveiled: a spinning record. `instant`
+// skips the fade (see `restored` above).
+function SealedCover({ instant }: { instant: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-t-[18px] transition-opacity duration-500 group-data-[state=shown]/reveal:opacity-0 motion-reduce:transition-none"
+      className={`pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-t-[18px] transition-opacity duration-500 group-data-[state=shown]/reveal:opacity-0 motion-reduce:transition-none ${instant ? "transition-none!" : ""}`}
     >
       <svg viewBox="0 0 100 100" className="size-24 drop-shadow-xl motion-safe:animate-spin-slow">
         <circle cx="50" cy="50" r="48" fill="var(--color-bg)" />

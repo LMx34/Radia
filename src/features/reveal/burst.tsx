@@ -1,9 +1,13 @@
-import type { CSSProperties } from "react";
+"use client";
+
+import { useRef, useState, type CSSProperties } from "react";
 
 // A one-off burst of confetti and music notes flying out from the middle of
 // its box, e.g. out of the stereo's speaker at the reveal. It plays when it
 // first appears (give it a new `key` to play it again) and is skipped for
-// anyone whose device asks for reduced motion.
+// anyone whose device asks for reduced motion. Once every piece has landed
+// it removes itself: Radia keeps pages you've left in the background, hidden,
+// and the browser would otherwise play it again when you come back.
 
 // Lilac, rose, dusty pink and white.
 const COLOURS = ["#d0c0ee", "#f08aa2", "#e4cdd6", "#ffffff"];
@@ -26,8 +30,18 @@ const PIECES = Array.from({ length: 26 }, (_, index) => {
 });
 
 export function Burst({ className = "absolute inset-0" }: { className?: string }) {
+  const [over, setOver] = useState(false);
+  const landed = useRef(0);
+  if (over) return null;
   return (
-    <span aria-hidden="true" className={`pointer-events-none overflow-visible ${className}`}>
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none overflow-visible ${className}`}
+      onAnimationEnd={() => {
+        landed.current += 1;
+        if (landed.current >= PIECES.length) setOver(true);
+      }}
+    >
       {PIECES.map((piece, index) => (
         <span
           key={index}
