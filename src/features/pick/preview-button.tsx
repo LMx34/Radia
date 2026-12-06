@@ -78,11 +78,14 @@ export function PreviewButton({
         if (timed) recordTiming("preview-start", performance.now() - started, true, previewProvider(sources[index]));
         return;
       } catch (error) {
-        // Paused before it started, or the browser won't allow playing: stop
-        // here (and record nothing). Anything else means this source can't
-        // be played.
+        // Paused before it started (nothing to record: they changed their
+        // mind), or the browser won't allow playing (it never played): stop
+        // here. Anything else means this source can't be played.
         if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) {
           setStatus("stopped");
+          if (timed && error.name === "NotAllowedError") {
+            recordTiming("preview-start", performance.now() - started, false, previewProvider(sources[index]));
+          }
           return;
         }
       }

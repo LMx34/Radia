@@ -28,12 +28,28 @@ const PAGE_LOAD_KINDS: Record<string, TimingKind> = {
   LCP: "page-lcp",
 };
 
+// The kinds already sent for this document. A tracker mounting after moving
+// inside Radia (logging in, or going between the app and the admin centre)
+// is told about the document's first load again, so each is sent only once.
+const pageLoadsSent = new Set<TimingKind>();
+
 // Must keep the same reference, or metrics are reported more than once.
 function reportPageLoad(metric: { name: string; value: number; navigationType?: string }) {
   const kind = PAGE_LOAD_KINDS[metric.name];
   // Only whole-page loads: moving between pages inside Radia isn't one.
-  if (!kind || metric.navigationType === "soft-navigation") return;
-  recordTiming(kind, metric.value, true, pageName(window.location.pathname));
+  if (!kind || metric.navigationType === "soft-navigation" || pageLoadsSent.has(kind)) return;
+  pageLoadsSent.add(kind);
+  recordTiming(kind, metric.value, true, pageName(loadedPath()));
+}
+
+// The page the document first loaded, which may not be the one showing now.
+function loadedPath(): string {
+  const [entry] = performance.getEntriesByType("navigation");
+  try {
+    return entry ? new URL(entry.name).pathname : window.location.pathname;
+  } catch {
+    return window.location.pathname;
+  }
 }
 
 export function UsageTracker() {

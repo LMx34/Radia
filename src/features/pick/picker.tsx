@@ -61,7 +61,11 @@ export function SongPicker({
     if (event.key !== "Enter") return;
     clearTimeout(timer.current);
     const term = query.trim();
-    if (term.length >= MIN_SEARCH_LENGTH && results?.term !== term) void search(term);
+    if (term.length >= MIN_SEARCH_LENGTH && results?.term !== term) {
+      // Replaces a search still on its way, so only one is waited for (and timed).
+      request.current?.abort();
+      void search(term);
+    }
     event.currentTarget.blur(); // hides the phone keyboard so the results show
   }
 

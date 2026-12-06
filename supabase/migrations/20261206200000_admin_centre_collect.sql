@@ -186,7 +186,7 @@ begin
   insert into public.timings (user_id, kind, ms, ok, detail)
     select me,
            value ->> 'kind',
-           (value ->> 'ms')::integer,
+           (value ->> 'ms')::numeric::integer, -- 5.0 is a whole number too
            (value ->> 'ok')::boolean,
            value ->> 'detail'
       from jsonb_array_elements(p_events);
