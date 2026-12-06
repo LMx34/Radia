@@ -874,7 +874,8 @@ async function run() {
   await lockIns();
   await friendLockIns();
   await adminCentre(seeing);
-  await adminFigures(seeing);
+  const figures = await adminFigures(seeing);
+  await adminPerformance(seeing, figures);
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -2583,6 +2584,293 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     );
     const alphaRow = list.find((entry) => entry.user_id === alpha.id);
     check("...and from others' counts (Alpha's likes keep only the like on a pick still there)", alphaRow?.likes === 1 && alphaRow?.comments === 0, JSON.stringify(alphaRow && { likes: alphaRow.likes, comments: alphaRow.comments }));
+  }
+
+  // adminPerformance() carries on with Boss (still an admin, with a friend and
+  // a group-mate) and Late (never logs in), to keep logins down.
+  return { boss, late };
+}
+
+// The admin centre's Performance page: admin_timing_daily and
+// admin_timing_breakdown, half-up rounding in every admin percentile, the
+// 1 000-row limit on admin_daily_activity with no start date, two record_timings
+// batches at once near the cap, and an admin who's been removed. No new
+// account logs in: it reuses adminFigures()'s Boss (an admin, whose friend and
+// group-mate are whoCanSeeWhat()'s friend and group-mate) and Late (made with
+// the secret key, never logs in), who holds the made-up timings. Timings go in
+// a year chosen from this run's id (2040 to 2079), so neither real timings nor
+// (usually) another run's fall in the same days; the summary's rounding check
+// uses 2085, after them all.
+async function adminPerformance({ sam, friend, groupMate: mate, stranger }, { boss, late }) {
+  console.log("\nThe admin centre: figures for the Performance page");
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
+  const iso = (time) => new Date(time).toISOString();
+  const Y = 2040 + (parseInt(runId, 16) % 40);
+  const asAdmin = (name, args) => boss.client.rpc(name, args);
+  const answer = async (name, args) => {
+    const { data, error } = await asAdmin(name, args);
+    return error ? { error: error.code, message: error.message } : data;
+  };
+  const timing = (kind, ms, ok, recordedAt, detail = null) => ({ user_id: late.id, kind, ms, ok, detail, recorded_at: recordedAt });
+  const none = { p50: null, p90: null, p95: null, p99: null };
+  const all = (value) => ({ p50: value, p90: value, p95: value, p99: value });
+
+  // --- Refused for everyone but admins ------------------------------------------
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  const newCalls = [
+    ["admin_timing_daily", { p_kind: "song-search", p_from: `${Y}-03-02`, p_to: `${Y}-03-06` }],
+    ["admin_timing_breakdown", { p_kind: "preview-start", p_since: `${Y}-06-01T00:00:00.000Z` }],
+  ];
+
+  // --- Setting up the timings ----------------------------------------------------------
+  // Song searches across Brisbane days 2 to 6 March (Brisbane is UTC+10):
+  //   1 March 13:59 UTC is still 1 March in Brisbane (before the range);
+  //   1 March 14:00 UTC is midnight on 2 March in Brisbane;
+  //   2 March 23:30 UTC is 9:30am on 3 March in Brisbane;
+  //   6 March 14:00 UTC is 7 March in Brisbane (after the range).
+  // Previews from 1 June for the breakdown, and people searches in 2085.
+  {
+    const { error } = await admin.from("timings").insert([
+      timing("song-search", 7777, true, `${Y}-03-01T13:59:00.000Z`),
+      timing("song-search", 100, true, `${Y}-03-01T14:00:00.000Z`),
+      timing("song-search", 101, true, `${Y}-03-02T13:59:00.000Z`),
+      timing("song-search", 5000, false, `${Y}-03-02T05:00:00.000Z`),
+      timing("song-search", 400, true, `${Y}-03-02T23:30:00.000Z`),
+      timing("song-search-server", 50, true, `${Y}-03-04T02:00:00.000Z`),
+      ...[100, 200, 300, 400, 500, 600, 700, 800, 900, 1000].map((ms) => timing("song-search", ms, true, `${Y}-03-05T02:00:00.000Z`)),
+      timing("song-search", 6000, false, `${Y}-03-05T03:00:00.000Z`),
+      timing("song-search", 6000, false, `${Y}-03-06T02:00:00.000Z`),
+      timing("song-search", 7000, false, `${Y}-03-06T03:00:00.000Z`),
+      timing("song-search", 9999, true, `${Y}-03-06T14:00:00.000Z`),
+
+      timing("preview-start", 9999, true, `${Y}-05-31T23:59:59.000Z`, "itunes"),
+      timing("preview-start", 300, true, `${Y}-06-01T00:00:00.000Z`, "deezer"),
+      timing("preview-start", 500, true, `${Y}-06-01T01:00:00.000Z`, "deezer"),
+      timing("preview-start", 100, true, `${Y}-06-01T01:00:00.000Z`, "itunes"),
+      timing("preview-start", 101, true, `${Y}-06-01T01:00:00.000Z`, "itunes"),
+      timing("preview-start", 3000, false, `${Y}-06-01T01:00:00.000Z`, "itunes"),
+      timing("preview-start", 50, true, `${Y}-06-01T01:00:00.000Z`),
+      timing("preview-start", 70, true, `${Y}-06-01T01:00:00.000Z`),
+      timing("preview-start", 4000, false, `${Y}-06-01T01:00:00.000Z`, "broken"),
+      timing("preview-start", 4000, false, `${Y}-06-01T02:00:00.000Z`, "broken"),
+      timing("page-lcp", 1000, true, `${Y}-06-01T01:00:00.000Z`, "home"),
+
+      timing("people-search", 100, true, "2085-06-01T00:00:00.000Z"),
+      timing("people-search", 101, true, "2085-06-01T00:00:00.000Z"),
+    ]);
+    check("(Setting up the Performance page's timings with the secret key worked)", !error, error?.message);
+  }
+
+  for (const [name, args] of newCalls) {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+    const { error } = await asAdmin(name, args);
+    check(`...and ${name}() answers for an admin`, !error, error ? `${error.code} ${error.message}` : undefined);
+  }
+
+  // --- admin_timing_daily ----------------------------------------------------------------
+  const daily = (kind, from, to) => answer("admin_timing_daily", { p_kind: kind, p_from: from, p_to: to });
+  {
+    const rows = await daily("song-search", `${Y}-03-02`, `${Y}-03-06`);
+    const expected = [
+      { day: `${Y}-03-02`, samples: 2, failures: 1, ...all(101) },
+      { day: `${Y}-03-03`, samples: 1, failures: 0, ...all(400) },
+      { day: `${Y}-03-04`, samples: 0, failures: 0, ...none },
+      { day: `${Y}-03-05`, samples: 10, failures: 1, p50: 550, p90: 910, p95: 955, p99: 991 },
+      { day: `${Y}-03-06`, samples: 0, failures: 2, ...none },
+    ];
+    check(
+      "admin_timing_daily() gives every Brisbane day in order, with that kind's successful samples, failures and percentiles, and zeros and nulls for empty days",
+      isDeepStrictEqual(rows, expected),
+      JSON.stringify(rows),
+    );
+    const byDay = Object.fromEntries((Array.isArray(rows) ? rows : []).map((row) => [row.day, row]));
+    check(
+      "...counting a timing at 14:00 UTC (midnight in Brisbane) in the new day, and one at 13:59 UTC in the old one",
+      byDay[`${Y}-03-02`]?.samples === 2 && Array.isArray(rows) && rows.length === 5 && rows[0].day === `${Y}-03-02`,
+      JSON.stringify(byDay[`${Y}-03-02`]),
+    );
+    check("...and one at 23:30 UTC in the next Brisbane day", byDay[`${Y}-03-03`]?.samples === 1 && byDay[`${Y}-03-03`]?.p50 === 400, JSON.stringify(byDay[`${Y}-03-03`]));
+    check("...with every percentile of a single successful timing equal to it", isDeepStrictEqual(byDay[`${Y}-03-03`], { day: `${Y}-03-03`, samples: 1, failures: 0, ...all(400) }), JSON.stringify(byDay[`${Y}-03-03`]));
+    check("...leaving out timings of other kinds", isDeepStrictEqual(byDay[`${Y}-03-04`], { day: `${Y}-03-04`, samples: 0, failures: 0, ...none }), JSON.stringify(byDay[`${Y}-03-04`]));
+    check("...rounding half up (successful timings of 100 and 101 give a p50 of 101)", byDay[`${Y}-03-02`]?.p50 === 101, JSON.stringify(byDay[`${Y}-03-02`]));
+    check("...with null percentiles on a day of only failures", isDeepStrictEqual(byDay[`${Y}-03-06`], { day: `${Y}-03-06`, samples: 0, failures: 2, ...none }), JSON.stringify(byDay[`${Y}-03-06`]));
+    check("...and never whose timings they were", Array.isArray(rows) && !JSON.stringify(rows).includes(late.id) && !/Test Late/.test(JSON.stringify(rows)));
+  }
+  {
+    const rows = await daily("song-search", `${Y}-03-03`, `${Y}-03-03`);
+    check("...one row for a one-day range", isDeepStrictEqual(rows, [{ day: `${Y}-03-03`, samples: 1, failures: 0, ...all(400) }]), JSON.stringify(rows));
+  }
+  {
+    // Late's song searches all fall on or before 7 March (Brisbane).
+    const rows = await daily("song-search", `${Y}-03-08`, `${Y}-03-10`);
+    const zero = (day) => ({ day, samples: 0, failures: 0, ...none });
+    check(
+      "...every day zero for a kind with timings only before the range",
+      isDeepStrictEqual(rows, [zero(`${Y}-03-08`), zero(`${Y}-03-09`), zero(`${Y}-03-10`)]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const ninety = await daily("song-search", `${Y}-01-01`, `${Y}-03-31`);
+    const year = await daily("page-lcp", `${Y}-01-01`, `${Y}-12-31`);
+    const daysInYear = Y % 4 === 0 ? 366 : 365;
+    check(
+      "...and answers for 90 days and for a whole year",
+      Array.isArray(ninety) && ninety.length === (Y % 4 === 0 ? 91 : 90) && Array.isArray(year) && year.length === daysInYear &&
+        year[0].day === `${Y}-01-01` && year.at(-1).day === `${Y}-12-31`,
+      JSON.stringify({ ninety: Array.isArray(ninety) ? ninety.length : ninety, year: Array.isArray(year) ? year.length : year }),
+    );
+  }
+  {
+    const refused = [
+      ["an unknown kind", await daily("page-cls", `${Y}-03-02`, `${Y}-03-06`)],
+      ["no start date", await daily("song-search", null, `${Y}-03-06`)],
+      ["no end date", await daily("song-search", `${Y}-03-02`, null)],
+      ["an end before the start", await daily("song-search", `${Y}-03-06`, `${Y}-03-05`)],
+      ["a range of over 366 days", await daily("song-search", `${Y}-01-01`, `${Y + 1}-01-10`)],
+    ];
+    const wrong = refused.filter(([, result]) => result?.error !== "22023").map(([label, result]) => `${label}: ${JSON.stringify(result).slice(0, 80)}`);
+    check("...and refuses (22023) an unknown kind, a missing date, an end before the start, or a range over 366 days", wrong.length === 0, wrong.join("; "));
+  }
+
+  // --- admin_timing_breakdown ----------------------------------------------------------------
+  const breakdown = (kind, since) => answer("admin_timing_breakdown", { p_kind: kind, p_since: since });
+  {
+    const rows = await breakdown("preview-start", `${Y}-06-01T00:00:00.000Z`);
+    const expected = [
+      { detail: "deezer", samples: 2, failures: 0, p50: 400, p90: 480, p95: 490, p99: 498 },
+      { detail: "itunes", samples: 2, failures: 1, ...all(101) },
+      { detail: null, samples: 2, failures: 0, p50: 60, p90: 68, p95: 69, p99: 70 },
+      { detail: "broken", samples: 0, failures: 2, ...none },
+    ];
+    check(
+      "admin_timing_breakdown() gives one row per detail (a missing detail its own row) since then, most samples first, then by detail with the missing one last",
+      isDeepStrictEqual(rows, expected),
+      JSON.stringify(rows),
+    );
+    const byDetail = new Map((Array.isArray(rows) ? rows : []).map((row) => [row.detail, row]));
+    check("...counting a timing at exactly p_since but not one a second before", byDetail.get("deezer")?.p50 === 400 && byDetail.get("itunes")?.samples === 2, JSON.stringify([byDetail.get("deezer"), byDetail.get("itunes")]));
+    check("...rounding half up (successful timings of 100 and 101 give a p50 of 101)", byDetail.get("itunes")?.p50 === 101, JSON.stringify(byDetail.get("itunes")));
+    check("...with zero samples and null percentiles for a detail with only failures", isDeepStrictEqual(byDetail.get("broken"), { detail: "broken", samples: 0, failures: 2, ...none }), JSON.stringify(byDetail.get("broken")));
+    check("...leaving out other kinds' details", Array.isArray(rows) && !byDetail.has("home"), JSON.stringify(rows));
+    check("...and never whose timings they were", Array.isArray(rows) && !JSON.stringify(rows).includes(late.id) && !/Test Late/.test(JSON.stringify(rows)));
+  }
+  {
+    const rows = await breakdown("preview-start", `${Y}-06-01T01:30:00.000Z`);
+    check(
+      "...and only timings recorded at or after p_since",
+      isDeepStrictEqual(rows, [{ detail: "broken", samples: 0, failures: 1, ...none }]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const result = await breakdown("page-cls", `${Y}-06-01T00:00:00.000Z`);
+    check("...and refuses (22023) an unknown kind", result?.error === "22023", JSON.stringify(result).slice(0, 80));
+  }
+
+  // --- Half-up rounding in admin_timing_summary ----------------------------------------------------
+  {
+    const { data, error } = await asAdmin("admin_timing_summary", { p_since: "2085-01-01T00:00:00.000Z" });
+    const row = (Array.isArray(data) ? data : []).find((entry) => entry.kind === "people-search");
+    check(
+      "admin_timing_summary() rounds half up (successful timings of 100 and 101 give a p50 of 101)",
+      !error && isDeepStrictEqual(row, { kind: "people-search", samples: 2, failures: 0, ...all(101) }),
+      error ? `${error.code} ${error.message}` : JSON.stringify(row),
+    );
+  }
+
+  // --- admin_daily_activity with no start date ------------------------------------------------------
+  // Late's visit on 1 February 2001 is the earliest anyone has.
+  {
+    const { error } = await admin
+      .from("activity_days")
+      .insert({ user_id: late.id, day: "2001-02-01", visits: 2, last_seen_at: "2001-02-01T05:00:00.000Z" });
+    check("(Adding a visit in 2001 with the secret key worked)", !error, error?.message);
+    const activity = (from, to) => answer("admin_daily_activity", { p_from: from, p_to: to });
+    const long = await activity(null, "2003-12-31");
+    check(
+      "admin_daily_activity() with no start date starts 999 days before the end when the earliest day is further back, giving exactly 1 000 rows",
+      Array.isArray(long) && long.length === 1000 && long[0].day === "2001-04-06" && long.at(-1).day === "2003-12-31" &&
+        long.every((row) => row.active_users === 0 && row.visits === 0),
+      Array.isArray(long) ? JSON.stringify({ rows: long.length, first: long[0]?.day, last: long.at(-1)?.day }) : JSON.stringify(long),
+    );
+    const short = await activity(null, "2001-02-03");
+    check(
+      "...and from the earliest recorded day when that's later",
+      isDeepStrictEqual(short, [
+        { day: "2001-02-01", active_users: 1, visits: 2 },
+        { day: "2001-02-02", active_users: 0, visits: 0 },
+        { day: "2001-02-03", active_users: 0, visits: 0 },
+      ]),
+      JSON.stringify(short),
+    );
+  }
+
+  // --- Two record_timings batches at once near the cap ------------------------------------------------
+  {
+    const event = { kind: "song-search", ms: 420, ok: true, detail: null };
+    const batch = Array.from({ length: 10 }, () => event);
+    const inLastHour = async () => {
+      const { count } = await admin
+        .from("timings")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", boss.id)
+        .gte("recorded_at", iso(serverNow() - 55 * MINUTE))
+        .lte("recorded_at", iso(serverNow() + 5 * MINUTE));
+      return count;
+    };
+    // Boss's earlier timings move out of the last hour, then 190 go in 10 minutes ago.
+    const errors = [
+      (await admin.from("timings").update({ recorded_at: iso(serverNow() - 2 * HOUR) }).eq("user_id", boss.id)).error,
+      (await admin.from("timings").insert(Array.from({ length: 190 }, () => ({ ...event, user_id: boss.id, recorded_at: iso(serverNow() - 10 * MINUTE) })))).error,
+    ].filter(Boolean);
+    const results = await Promise.all([
+      boss.client.rpc("record_timings", { p_events: batch }),
+      boss.client.rpc("record_timings", { p_events: batch }),
+    ]);
+    const succeeded = results.filter((result) => !result.error && result.data === 10).length;
+    const refused = results.filter((result) => result.error?.code === "54000").length;
+    const stored = await inLastHour();
+    check(
+      "Two record_timings() batches of 10 at once, with 190 in the last hour: one is stored and the other refused (54000), leaving exactly 200",
+      errors.length === 0 && succeeded === 1 && refused === 1 && stored === 200,
+      errors[0]?.message ?? JSON.stringify({ results: results.map((result) => result.error?.code ?? result.data), stored }),
+    );
+  }
+
+  // --- An admin who's been removed ---------------------------------------------------------------------
+  {
+    const { error: removeError } = await admin.from("admins").delete().eq("user_id", boss.id);
+    const calls = [
+      ["admin_daily_activity", { p_from: "2020-03-01", p_to: "2020-03-05" }],
+      ["admin_user_totals", undefined],
+      ["admin_pick_rate", { p_reveal_at: iso(weeklyTimesAround(serverNow(), REVEAL_SCHEDULE).previous) }],
+      ["admin_users", undefined],
+      ["admin_timing_summary", { p_since: iso(serverNow() - 7 * DAY) }],
+      ...newCalls,
+    ];
+    const answered = [];
+    for (const [name, args] of calls) {
+      const { error } = await boss.client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${name}: ${error ? error.code : "answered"}`);
+    }
+    check(
+      "An account removed from admins is refused (42501) by every admin_* function straight away",
+      !removeError && answered.length === 0,
+      removeError?.message ?? answered.join("; "),
+    );
   }
 }
 
