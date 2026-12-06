@@ -40,7 +40,10 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
   - timing percentiles (p50, p90, p95, p99, count) per kind over a period, which also feeds the Overview's latency rating.
 - **Overview page:** total users, a daily-active-users chart (30 / 90 days / all), % picked so far for the upcoming reveal vs last week's final, and the latency rating with its p90/p95/p99 per key action.
 - **Users page:** the table, newest accounts first, sortable by any column (tap the header to toggle), with filters (name search, sign-up method, active in the last 7 days / inactive, has picked this month).
-- **A link to the admin centre** on your own profile or Settings, shown to admins only.
+- **No link** to the admin centre in the app: admins type `/admin` (Ben's choice).
+- **A rate cap on timings:** `record_timings` refuses a batch that would take the caller past 200 timings in the last hour (normal use is a few dozen a day).
+- **Latency targets** (in `src/config.ts`): song search 1s, friend search 600ms, preview start 1.5s, page load (largest contentful paint) 2.5s.
+- **Extra database checks** from run 1's code review: two simultaneous `record_visit()` calls count one visit; a `user_id` inside a timing event is ignored; `detail` refuses accented letters and a trailing newline.
 
 ## Run 3: Performance (`admin-centre-performance`)
 
