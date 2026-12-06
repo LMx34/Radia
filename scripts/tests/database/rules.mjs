@@ -865,13 +865,15 @@ async function run() {
     check("People can delete their own photo", !error && (data ?? []).length === 0, error?.message);
   }
 
-  await preferences(await whoCanSeeWhat());
+  const seeing = await whoCanSeeWhat();
+  await preferences(seeing);
   await signUpCodes(a);
   await findingFriends();
   await notifications();
   await streaks();
   await lockIns();
   await friendLockIns();
+  await adminCentre(seeing);
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -1769,6 +1771,369 @@ async function friendLockIns() {
     check("Once unfriended, they're gone from it", statusOf(rows, quiet) === undefined && rows.length === 2, JSON.stringify(rows.length));
     const { rows: theirs } = await lockInsFor(quiet.client);
     check("...both ways", statusOf(theirs, viewer) === undefined);
+  }
+}
+
+// The admin centre's data (admins, activity_days, timings) and its functions
+// (is_admin, record_visit, record_timings, purge_old_timings). Nobody reads
+// or writes the tables directly, not even their own rows: only through the
+// functions, which only ever write the caller's own rows. It reuses
+// whoCanSeeWhat()'s Sam and the friend, group-mate and stranger around Sam,
+// plus one new account (an admin, deleted part-way through), to keep logins
+// down.
+async function adminCentre({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nThe admin centre: admins, visits and timings");
+  const gone = await createTestPerson("AdminGone");
+  const MINUTE = 60 * 1000;
+  // A Brisbane calendar date (UTC+10, no daylight saving), e.g. "2026-12-06".
+  const brisbaneDay = (time) => new Date(time + 10 * 60 * MINUTE).toISOString().slice(0, 10);
+  const iso = (time) => new Date(time).toISOString();
+  const near = (stamp, time, slack = 15_000) => Math.abs(Date.parse(stamp ?? "") - time) <= slack;
+  const others = [
+    ["a friend", friend],
+    ["a group-mate", mate],
+    ["a stranger", stranger],
+  ];
+
+  // What's really stored, read as the server (ignoring the rules).
+  const daysOf = async (person) => {
+    const { data } = await admin
+      .from("activity_days")
+      .select("day, visits, last_seen_at")
+      .eq("user_id", person.id)
+      .order("day");
+    return data ?? [];
+  };
+  const dayRow = async (person, day) => (await daysOf(person)).find((row) => row.day === day);
+  const timingsOf = async (person) => {
+    const { data } = await admin
+      .from("timings")
+      .select("id, kind, ms, ok, detail, recorded_at")
+      .eq("user_id", person.id);
+    return data ?? [];
+  };
+  const countOf = async (table, person) => {
+    const { count, error } = await admin.from(table).select("*", { count: "exact", head: true }).eq("user_id", person.id);
+    return error ? null : count;
+  };
+  const isAdmin = async (client) => {
+    const { data, error } = await client.rpc("is_admin");
+    return error ? { error: error.message } : data;
+  };
+  const moveLastSeen = (person, time) =>
+    admin.from("activity_days").update({ last_seen_at: iso(time) }).eq("user_id", person.id);
+  const recordVisit = async (person) => (await person.client.rpc("record_visit")).error;
+  const recordTimings = (client, events) => client.rpc("record_timings", { p_events: events });
+  const timing = (changes = {}) => ({ kind: "song-search", ms: 420, ok: true, detail: null, ...changes });
+
+  // --- Admin accounts --------------------------------------------------------
+  {
+    const { error } = await admin.from("admins").insert({ user_id: gone.id });
+    check("The secret key can add an admin", !error, error?.message);
+  }
+  {
+    check("is_admin() is true for an admin", (await isAdmin(gone.client)) === true, JSON.stringify(await isAdmin(gone.client)));
+    const answers = await Promise.all([sam, friend, mate, stranger].map((person) => isAdmin(person.client)));
+    check("...and false for anyone else logged in", answers.every((answer) => answer === false), JSON.stringify(answers));
+    const loggedOutAnswer = await isAdmin(loggedOut);
+    check("...and false for a logged-out visitor", loggedOutAnswer === false, JSON.stringify(loggedOutAnswer));
+  }
+  {
+    const read = async (client) => {
+      const { data, error } = await client.from("admins").select("user_id");
+      return error ? [] : data;
+    };
+    const seen = [await read(gone.client), await read(sam.client), await read(stranger.client), await read(loggedOut)];
+    check(
+      "Nobody can read admins, not even an admin their own row",
+      (await countOf("admins", gone)) === 1 && seen.every((rows) => rows.length === 0),
+      JSON.stringify(seen),
+    );
+  }
+  {
+    await stranger.client.from("admins").insert({ user_id: stranger.id });
+    await loggedOut.from("admins").insert({ user_id: friend.id });
+    check(
+      "Nobody can make themselves (or anyone) an admin",
+      (await countOf("admins", stranger)) === 0 && (await countOf("admins", friend)) === 0 && (await isAdmin(stranger.client)) === false,
+    );
+  }
+  {
+    const { data: before } = await admin.from("admins").select("added_at").eq("user_id", gone.id).maybeSingle();
+    await gone.client.from("admins").update({ added_at: "2000-01-01T00:00:00Z" }).eq("user_id", gone.id);
+    const { data: after } = await admin.from("admins").select("added_at").eq("user_id", gone.id).maybeSingle();
+    check("An admin can't change their own row", Boolean(before) && after?.added_at === before.added_at, JSON.stringify(after));
+    await gone.client.from("admins").delete().eq("user_id", gone.id);
+    await stranger.client.from("admins").delete().eq("user_id", gone.id);
+    check("...nor can anyone remove it", (await countOf("admins", gone)) === 1);
+  }
+
+  // --- Counting visits ----------------------------------------------------------
+  {
+    const { error } = await loggedOut.rpc("record_visit");
+    check("Logged-out visitors can't record a visit", Boolean(error), "it answered");
+  }
+  {
+    const before = await daysOf(sam);
+    const error = await recordVisit(sam);
+    const rows = await daysOf(sam);
+    const today = brisbaneDay(serverNow());
+    check(
+      "A first visit makes today's row (Brisbane's date) with 1 visit",
+      before.length === 0 && !error && rows.length === 1 && rows[0].day === today && rows[0].visits === 1 && near(rows[0].last_seen_at, serverNow()),
+      error?.message ?? JSON.stringify(rows),
+    );
+  }
+  {
+    const before = await dayRow(sam, brisbaneDay(serverNow()));
+    await recordVisit(sam);
+    const after = await dayRow(sam, brisbaneDay(serverNow()));
+    check(
+      "Coming back straight away isn't a new visit",
+      after?.visits === 1 && Date.parse(after.last_seen_at) >= Date.parse(before?.last_seen_at ?? ""),
+      JSON.stringify(after),
+    );
+  }
+  {
+    await moveLastSeen(sam, serverNow() - 29 * MINUTE);
+    await recordVisit(sam);
+    const after = await dayRow(sam, brisbaneDay(serverNow()));
+    check(
+      "Coming back after 29 minutes isn't a new visit, but moves last_seen_at to now",
+      after?.visits === 1 && near(after.last_seen_at, serverNow()),
+      JSON.stringify(after),
+    );
+  }
+  {
+    // Exactly 30 minutes, give or take this computer's clock: a second over.
+    await moveLastSeen(sam, serverNow() - 30 * MINUTE - 1000);
+    await recordVisit(sam);
+    const after = await dayRow(sam, brisbaneDay(serverNow()));
+    check("Coming back after 30 minutes is a new visit", after?.visits === 2 && near(after.last_seen_at, serverNow()), JSON.stringify(after));
+  }
+  {
+    await moveLastSeen(sam, serverNow() - 3 * 60 * MINUTE);
+    await recordVisit(sam);
+    const rows = await daysOf(sam);
+    check("...and so is coming back hours later, on the same row", rows.length === 1 && rows[0].visits === 3, JSON.stringify(rows));
+  }
+  {
+    // Across Brisbane's midnight with no 30-minute gap: yesterday's row was
+    // seen 5 minutes ago, and today has no row yet.
+    const today = brisbaneDay(serverNow());
+    const yesterday = brisbaneDay(serverNow() - DAY);
+    await admin
+      .from("activity_days")
+      .update({ day: yesterday, last_seen_at: iso(serverNow() - 5 * MINUTE) })
+      .eq("user_id", sam.id)
+      .eq("day", today);
+    await recordVisit(sam);
+    const rows = await daysOf(sam);
+    const todays = rows.find((row) => row.day === today);
+    const yesterdays = rows.find((row) => row.day === yesterday);
+    check(
+      "Carrying on past midnight makes the new day's row with 0 visits (still active that day)",
+      rows.length === 2 && todays?.visits === 0 && near(todays.last_seen_at, serverNow()) && yesterdays?.visits === 3,
+      JSON.stringify(rows),
+    );
+    await moveLastSeen(sam, serverNow() - 60 * MINUTE);
+    await recordVisit(sam);
+    const later = await daysOf(sam);
+    check(
+      "...and a new visit later that day counts on the new day's row",
+      later.find((row) => row.day === today)?.visits === 1 && later.find((row) => row.day === yesterday)?.visits === 3,
+      JSON.stringify(later),
+    );
+  }
+  {
+    const samBefore = JSON.stringify(await daysOf(sam));
+    const errors = [];
+    for (const [, person] of others) errors.push(await recordVisit(person));
+    const theirs = await Promise.all(others.map(([, person]) => daysOf(person)));
+    check(
+      "Others' visits go on their own rows, never on Sam's",
+      errors.every((error) => !error) && theirs.every((rows) => rows.length === 1 && rows[0].visits === 1) && JSON.stringify(await daysOf(sam)) === samBefore,
+      JSON.stringify(errors),
+    );
+  }
+
+  // --- Reading and writing activity_days directly --------------------------------
+  {
+    const read = async (client) => {
+      const { data, error } = await client.from("activity_days").select("user_id").eq("user_id", sam.id);
+      return error ? 0 : data.length;
+    };
+    check("Sam can't read even their own activity_days rows", (await daysOf(sam)).length > 0 && (await read(sam.client)) === 0);
+    for (const [who, person] of others) check(`...nor can ${who}`, (await read(person.client)) === 0);
+    check("...nor a logged-out visitor", (await read(loggedOut)) === 0);
+  }
+  {
+    const samBefore = JSON.stringify(await daysOf(sam));
+    const stranded = { day: "2020-01-01", visits: 5, last_seen_at: "2020-01-01T00:00:00Z" };
+    await sam.client.from("activity_days").insert({ ...stranded, user_id: sam.id });
+    for (const [, person] of others) await person.client.from("activity_days").insert({ ...stranded, user_id: sam.id });
+    await loggedOut.from("activity_days").insert({ ...stranded, user_id: sam.id });
+    check(
+      "Nobody can add activity_days rows directly, their own or anyone's",
+      JSON.parse(samBefore).length > 0 && JSON.stringify(await daysOf(sam)) === samBefore,
+      JSON.stringify(await daysOf(sam)),
+    );
+    await sam.client.from("activity_days").update({ visits: 99 }).eq("user_id", sam.id);
+    for (const [, person] of others) await person.client.from("activity_days").update({ visits: 99 }).eq("user_id", sam.id);
+    await stranger.client.from("activity_days").update({ visits: 99 }).eq("user_id", stranger.id);
+    check(
+      "...or change them",
+      JSON.stringify(await daysOf(sam)) === samBefore && (await daysOf(stranger))[0]?.visits === 1,
+    );
+    await sam.client.from("activity_days").delete().eq("user_id", sam.id);
+    for (const [, person] of others) await person.client.from("activity_days").delete().eq("user_id", sam.id);
+    await stranger.client.from("activity_days").delete().eq("user_id", stranger.id);
+    check("...or remove them", JSON.stringify(await daysOf(sam)) === samBefore && (await daysOf(stranger)).length === 1);
+  }
+
+  // --- Recording timings ------------------------------------------------------------
+  {
+    const { error } = await recordTimings(loggedOut, [timing()]);
+    check("Logged-out visitors can't record timings", Boolean(error), "it answered");
+  }
+  {
+    const sent = [
+      timing({ kind: "page-lcp", ms: 1834, detail: "feed" }),
+      timing({ kind: "preview-start", ms: 0, ok: false, detail: "deezer" }),
+      timing({ kind: "people-search", ms: 120_000 }),
+    ];
+    const { data, error } = await recordTimings(sam.client, sent);
+    const stored = (await timingsOf(sam)).map(({ kind, ms, ok, detail }) => ({ kind, ms, ok, detail }));
+    const sortKey = (row) => `${row.kind}${row.ms}`;
+    check(
+      "record_timings stores each event for the caller, and says how many",
+      !error && data === 3 && JSON.stringify(stored.sort((x, y) => sortKey(x).localeCompare(sortKey(y)))) === JSON.stringify([...sent].sort((x, y) => sortKey(x).localeCompare(sortKey(y)))),
+      error?.message ?? JSON.stringify({ data, stored }),
+    );
+    {
+      const rows = await timingsOf(sam);
+      check("...stamped with when", rows.length === 3 && rows.every((row) => near(row.recorded_at, serverNow())), JSON.stringify(rows.length));
+    }
+  }
+  {
+    const before = (await timingsOf(sam)).length;
+    const { data, error } = await recordTimings(sam.client, [{ ...timing(), user_id: stranger.id }]);
+    check(
+      "A timing is always the caller's, whatever the event says",
+      !error && data === 1 && (await timingsOf(sam)).length === before + 1 && (await timingsOf(stranger)).length === 0,
+      error?.message,
+    );
+  }
+  {
+    const kinds = [
+      "song-search", "people-search", "preview-start", "page-ttfb", "page-fcp", "page-lcp",
+      "song-search-server", "people-search-server", "deezer-preview-server",
+    ];
+    const { data, error } = await recordTimings(friend.client, kinds.map((kind) => timing({ kind })));
+    check("All nine kinds are accepted", !error && data === 9, error?.message ?? JSON.stringify(data));
+    const { data: twenty, error: twentyError } = await recordTimings(friend.client, Array.from({ length: 20 }, () => timing()));
+    check("20 events at once are accepted", !twentyError && twenty === 20, twentyError?.message ?? JSON.stringify(twenty));
+  }
+  {
+    const before = (await timingsOf(sam)).length;
+    const refused = [
+      ["no events", []],
+      ["21 events", Array.from({ length: 21 }, () => timing())],
+      ["an object instead of a list", timing()],
+      ["a list of things that aren't events", ["song-search"]],
+      ["an unknown kind", [timing(), timing({ kind: "page-cls" })]],
+      ["ms of -1", [timing(), timing({ ms: -1 })]],
+      ["ms of 120 001", [timing(), timing({ ms: 120_001 })]],
+      ["ms that isn't a whole number", [timing(), timing({ ms: 12.5 })]],
+      ["ms that's text", [timing(), timing({ ms: "500" })]],
+      ["a missing ok", [timing(), { kind: "song-search", ms: 1, detail: null }]],
+      ["an ok that isn't true or false", [timing(), timing({ ok: "true" })]],
+      ["an empty detail", [timing(), timing({ detail: "" })]],
+      ["a 33-character detail", [timing(), timing({ detail: "x".repeat(33) })]],
+      ["an upper-case detail", [timing(), timing({ detail: "Home" })]],
+      ["a detail with a space", [timing(), timing({ detail: "my page" })]],
+    ];
+    const answered = [];
+    for (const [label, events] of refused) {
+      const { error } = await recordTimings(sam.client, events);
+      if (!error) answered.push(label);
+    }
+    check("record_timings refuses a bad batch outright", answered.length === 0, `it took: ${answered.join(", ")}`);
+    check("...storing none of it, not even the good events", (await timingsOf(sam)).length === before, `${(await timingsOf(sam)).length} vs ${before}`);
+    const { data, error } = await recordTimings(sam.client, [timing({ detail: "x".repeat(32) }), timing({ detail: "page-2" })]);
+    check("A detail of up to 32 lower-case letters, digits and dashes is fine", !error && data === 2, error?.message);
+  }
+
+  // --- Reading and writing timings directly ----------------------------------------------
+  {
+    const read = async (client) => {
+      const { data, error } = await client.from("timings").select("id").eq("user_id", sam.id);
+      return error ? 0 : data.length;
+    };
+    check("Sam can't read even their own timings", (await timingsOf(sam)).length > 0 && (await read(sam.client)) === 0);
+    for (const [who, person] of others) check(`...nor can ${who}`, (await read(person.client)) === 0);
+    check("...nor a logged-out visitor", (await read(loggedOut)) === 0);
+  }
+  {
+    const before = JSON.stringify((await timingsOf(sam)).sort((x, y) => String(x.id).localeCompare(String(y.id))));
+    const snapshot = async () => JSON.stringify((await timingsOf(sam)).sort((x, y) => String(x.id).localeCompare(String(y.id))));
+    const row = { user_id: sam.id, kind: "song-search", ms: 1, ok: true, detail: null };
+    for (const client of [sam.client, friend.client, mate.client, stranger.client, loggedOut]) {
+      await client.from("timings").insert(row);
+    }
+    check("Nobody can add timings directly, their own or anyone's", JSON.parse(before).length > 0 && (await snapshot()) === before);
+    for (const client of [sam.client, friend.client, mate.client, stranger.client]) {
+      await client.from("timings").update({ ms: 99_999 }).eq("user_id", sam.id);
+    }
+    check("...or change them", (await snapshot()) === before);
+    for (const client of [sam.client, friend.client, mate.client, stranger.client]) {
+      await client.from("timings").delete().eq("user_id", sam.id);
+    }
+    check("...or remove them", (await snapshot()) === before);
+  }
+
+  // --- Throwing away old timings ---------------------------------------------------------
+  {
+    const old = { user_id: sam.id, kind: "page-ttfb", ms: 100, ok: true, detail: "purge-old", recorded_at: iso(serverNow() - 91 * DAY) };
+    const recent = { ...old, detail: "purge-recent", recorded_at: iso(serverNow() - 89 * DAY) };
+    const { error: setUpError } = await admin.from("timings").insert([old, recent]);
+    const oldDay = brisbaneDay(serverNow() - 100 * DAY);
+    const { error: dayError } = await admin
+      .from("activity_days")
+      .insert({ user_id: sam.id, day: oldDay, visits: 2, last_seen_at: iso(serverNow() - 100 * DAY) });
+    const hasDetail = async (detail) => (await timingsOf(sam)).some((row) => row.detail === detail);
+
+    const refusals = [];
+    for (const [who, client] of [["Sam", sam.client], ["an admin", gone.client], ["a stranger", stranger.client], ["a logged-out visitor", loggedOut]]) {
+      const { error } = await client.rpc("purge_old_timings");
+      if (!error) refusals.push(who);
+    }
+    check("Only the secret key can throw away old timings", !setUpError && refusals.length === 0, setUpError?.message ?? `it answered ${refusals.join(", ")}`);
+    check("...so the old timing is still there after their attempts", await hasDetail("purge-old"));
+
+    const { data, error } = await admin.rpc("purge_old_timings");
+    check("purge_old_timings says how many it threw away", !error && typeof data === "number" && data >= 1, error?.message ?? JSON.stringify(data));
+    check("...which include timings over 90 days old", !setUpError && !(await hasDetail("purge-old")));
+    check("...but not ones under 90 days old", await hasDetail("purge-recent"));
+    check(
+      "...and never activity_days, however old",
+      !dayError && (await dayRow(sam, oldDay))?.visits === 2,
+      dayError?.message,
+    );
+  }
+
+  // --- When an account is deleted --------------------------------------------------------
+  {
+    await recordVisit(gone);
+    await recordTimings(gone.client, [timing()]);
+    const before = [await countOf("admins", gone), await countOf("activity_days", gone), await countOf("timings", gone)];
+    await deletePerson(gone);
+    const after = [await countOf("admins", gone), await countOf("activity_days", gone), await countOf("timings", gone)];
+    check(
+      "Deleting an account deletes its admins, activity_days and timings rows",
+      before.every((count) => count === 1) && after.every((count) => count === 0),
+      JSON.stringify({ before, after }),
+    );
   }
 }
 
