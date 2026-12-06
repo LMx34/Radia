@@ -93,6 +93,7 @@ describe("link-preview services", () => {
     X: "Twitterbot/1.0",
     Mastodon: "http.rb/5.1.1 (Mastodon/4.2.1; +https://mastodon.social/)",
     Pinterest: "Pinterestbot/1.0 (+http://www.pinterest.com/bot.html)",
+    "Sogou's fetcher": "Sogou web spider/4.0(+http://www.sogou.com/docs/help/webmasters.htm#07)",
   };
   const people = {
     "Safari on an iPhone":
@@ -128,6 +129,8 @@ describe("link-preview services", () => {
     "KakaoTalk's built-in browser":
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.8.5",
     "No User-Agent at all": "",
+    "Sogou's phone browser":
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 SogouMSE,SogouMobileBrowser/5.29.2",
   };
 
   it("recognises the services that make preview cards", () => {
