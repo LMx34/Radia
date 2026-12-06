@@ -118,11 +118,11 @@ export function describeAgo(then: number, now: number, timeZone: string): string
 // The whole days left until `next`, for the line above the stereo's
 // countdown: "3 days", "1 day", or "today" once it's on the same date as
 // `next` in the given time zone. Less than a day away but on the day before
-// (Saturday evening, for a Sunday lunchtime reveal) is "0 days", since the
-// reveal isn't today. Seconds are rounded up, as the countdown's are.
+// (Saturday afternoon and evening, for a Sunday lunchtime reveal) is
+// "tomorrow". Seconds are rounded up, as the countdown's are.
 export function describeDaysLeft(now: number, next: number, timeZone: string): string {
   const days = Math.floor(Math.max(0, Math.ceil((next - now) / 1000)) / 86_400);
-  if (days === 0 && sameDate(now, next, timeZone)) return "today";
+  if (days === 0) return sameDate(now, next, timeZone) ? "today" : "tomorrow";
   return days === 1 ? "1 day" : `${days} days`;
 }
 

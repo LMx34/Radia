@@ -84,8 +84,8 @@ const daysLeft = (iso) => describeDaysLeft(t(iso), reveal, "Australia/Brisbane")
 expect("Days left: Thursday 9am", daysLeft("2026-12-02T23:00:00Z"), "3 days");
 expect("Days left: Friday 2pm (1 day 23 hours)", daysLeft("2026-12-04T04:00:00Z"), "1 day");
 expect("Days left: Saturday 1pm exactly (1 day)", daysLeft("2026-12-05T03:00:00Z"), "1 day");
-expect("Days left: Saturday 1:00:01pm (under a day, but the reveal is tomorrow)", daysLeft("2026-12-05T03:00:01Z"), "0 days");
-expect("Days left: Saturday 11:59pm", daysLeft("2026-12-05T13:59:00Z"), "0 days");
+expect("Days left: Saturday 1:00:01pm (under a day, but the reveal is tomorrow)", daysLeft("2026-12-05T03:00:01Z"), "tomorrow");
+expect("Days left: Saturday 11:59pm", daysLeft("2026-12-05T13:59:00Z"), "tomorrow");
 expect("Days left: Sunday midnight (reveal day)", daysLeft("2026-12-05T14:00:00Z"), "today");
 expect("Days left: Sunday 12:59:59pm", daysLeft("2026-12-06T02:59:59Z"), "today");
 expect("Days left: just after a reveal (6 days 23 hours)", daysLeft("2026-11-29T03:00:01Z"), "6 days");
@@ -94,8 +94,9 @@ expect("Days left: never below zero", daysLeft("2026-12-06T03:00:05Z"), "today")
 
 // The whole week before a reveal, in odd steps, with this computer set to
 // other time zones (the answer must only depend on Brisbane's clock): the
-// days line agrees with the whole days in the countdown's digits, and says
-// "today" only on the reveal day.
+// days line agrees with the whole days in the countdown's digits, says
+// "today" only on the reveal day, and "tomorrow" only when it's under a day
+// away on the day before.
 const brisbaneDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Brisbane" });
 const ownZone = process.env.TZ;
 for (const zone of ["Australia/Brisbane", "Pacific/Kiritimati", "America/New_York", "Europe/London"]) {
@@ -104,7 +105,8 @@ for (const zone of ["Australia/Brisbane", "Pacific/Kiritimati", "America/New_Yor
   let steps = 0;
   for (let at = reveal - 7 * 86_400_000 + 1; at <= reveal; at += 37 * 60_000 + 13_457) {
     const days = Math.floor(Math.max(0, Math.ceil((reveal - at) / 1000)) / 86_400);
-    const wanted = brisbaneDate.format(at) === "2026-12-06" ? "today" : days === 1 ? "1 day" : `${days} days`;
+    const date = brisbaneDate.format(at);
+    const wanted = date === "2026-12-06" ? "today" : days === 0 && date === "2026-12-05" ? "tomorrow" : days === 1 ? "1 day" : `${days} days`;
     const got = describeDaysLeft(at, reveal, "Australia/Brisbane");
     if (got !== wanted && wrong === "none") wrong = `${iso(at)}: ${got}, wanted ${wanted}`;
     steps += 1;
@@ -117,7 +119,7 @@ else process.env.TZ = ownZone;
 // Where the clocks change (London, forward an hour at 1am on Sunday 29 March
 // 2026), "today" still starts at midnight there.
 const london = t("2026-03-29T12:00:00Z"); // Sunday 1pm, summer time
-expect("Days left in London: Saturday 11:30pm", describeDaysLeft(t("2026-03-28T23:30:00Z"), london, "Europe/London"), "0 days");
+expect("Days left in London: Saturday 11:30pm", describeDaysLeft(t("2026-03-28T23:30:00Z"), london, "Europe/London"), "tomorrow");
 expect("Days left in London: Sunday 12:30am (reveal day)", describeDaysLeft(t("2026-03-29T00:30:00Z"), london, "Europe/London"), "today");
 
 console.log(failures === 0 ? "\nAll date checks passed." : `\n${failures} date check(s) failed.`);
