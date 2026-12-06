@@ -48,9 +48,9 @@ paths:
 Friends and group-mates can see who has picked a song for the upcoming reveal, but never which song. Strangers can't see it. The code is in `src/features/lock-ins/`, and the data comes only from the `group_lock_ins` and `friend_lock_ins` database functions (see the database rules).
 
 - **The group's page** has "7/12 locked in" at the top (members who've picked, out of everyone), with a slim bar in the group's colour.
-- **Its member list** has a softly glowing lilac ring around the photo of each member who's picked. Everyone else looks as usual.
+- **Its member list** has a softly glowing jade ring around the photo of each member who's picked. Everyone else looks as usual.
 - **People** has the same ring around each friend who's picked, in "Your friends".
-- **Home** has one line under the stereo, about your friends only (not group-mates who aren't friends), with the number or the key words in the rings' lilac (`src/features/lock-ins/friends-line.tsx`):
+- **Home** has one line under the stereo, about your friends only (not group-mates who aren't friends), with the number in the rings' jade (bolder and a little larger) and other key words in lilac (`src/features/lock-ins/friends-line.tsx`):
   - "3 of your friends have locked in their song of the week!" ("1 of your friends has…"), or "All 5 of your friends have…" when everyone has. It opens People.
   - None yet, and you haven't picked: "The airwaves are quiet… be the first of your friends to lock in!", which opens the song picker.
   - None yet, but you have: "You’re first on air! None of your friends have locked in yet."
