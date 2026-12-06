@@ -2,7 +2,7 @@
 // normal weeks, the exact moment of a reveal, New Year, and daylight saving.
 // Run it with: npm run test:time
 
-const { weeklyTimesAround, describeTime, describeAgo, describeShortDate, describeShortTime } = await import(
+const { weeklyTimesAround, describeTime, describeAgo, describeShortDate, describeShortTime, describeDaysLeft } = await import(
   new URL("../../../src/features/reveal/weekly-time.ts", import.meta.url).href
 );
 
@@ -76,6 +76,21 @@ expect("Comment time: minutes ago", ago(5 * 60_000), "5m");
 expect("Comment time: hours ago", ago(3 * 3_600_000), "3h");
 expect("Comment time: days ago", ago(2 * 86_400_000), "2d");
 expect("Comment time: over a week ago", ago(10 * 86_400_000), "19 Nov");
+
+// The days line above the stereo's countdown, for the reveal on Sunday
+// 6 December at 1pm Brisbane (03:00 UTC).
+const reveal = t("2026-12-06T03:00:00Z");
+const daysLeft = (iso) => describeDaysLeft(t(iso), reveal, "Australia/Brisbane");
+expect("Days left: Thursday 9am", daysLeft("2026-12-02T23:00:00Z"), "3 days");
+expect("Days left: Friday 2pm (1 day 23 hours)", daysLeft("2026-12-04T04:00:00Z"), "1 day");
+expect("Days left: Saturday 1pm exactly (1 day)", daysLeft("2026-12-05T03:00:00Z"), "1 day");
+expect("Days left: Saturday 1:00:01pm (under a day, but the reveal is tomorrow)", daysLeft("2026-12-05T03:00:01Z"), "0 days");
+expect("Days left: Saturday 11:59pm", daysLeft("2026-12-05T13:59:00Z"), "0 days");
+expect("Days left: Sunday midnight (reveal day)", daysLeft("2026-12-05T14:00:00Z"), "today");
+expect("Days left: Sunday 12:59:59pm", daysLeft("2026-12-06T02:59:59Z"), "today");
+expect("Days left: just after a reveal (6 days 23 hours)", daysLeft("2026-11-29T03:00:01Z"), "6 days");
+expect("Days left: a whole day less 1 ms rounds up to the second, as the countdown does", daysLeft("2026-12-05T03:00:00.001Z"), "1 day");
+expect("Days left: never below zero", daysLeft("2026-12-06T03:00:05Z"), "today");
 
 console.log(failures === 0 ? "\nAll date checks passed." : `\n${failures} date check(s) failed.`);
 process.exitCode = failures ? 1 : 0;

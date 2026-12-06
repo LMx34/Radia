@@ -24,13 +24,16 @@ paths:
 
 This is the landing page after login.
 
-- **The stereo.** A retro portable stereo in SVG, in the Mauve dusk design (`docs/design/stereo-mauve-dusk.svg`):
+- **The stereo.** A retro portable stereo in SVG, in the Mauve dusk design with the bigger countdown (`docs/design/stereo-option-d.svg`):
   - a black-plum body with rose-gold trim, a carry handle and rivets;
   - two knurled knobs with lilac pointers, a dial window showing MON–SUN (SUN in rose) and four rose-gold keys;
   - a big oval speaker with a smoked-glass display, with "COUNT" above and "DOWN" below the time;
   - "Radia" in script on the front.
   - No real brand names.
-- **The countdown.** Rose digits on the oval's display (days:hours:minutes:seconds), with faint "8:88:88:88" segments behind them, counting down to the next reveal.
+- **The countdown.** Two lines on the oval's display, counting down to the next reveal:
+  - the days on their own small line: "3 DAYS", "1 DAY", "TODAY" on reveal day, or "0 DAYS" when it's under a day away but still the day before (`describeDaysLeft` in `src/features/reveal/weekly-time.ts`);
+  - hours:minutes:seconds in large rose digits (about 29px on a phone), with faint "88:88:88" segments behind them.
+  - It's drawn in the drawing's own units (`src/features/stereo/countdown.tsx`), so it lines up with the reference.
 - **Animations.**
   - The lilac needle moves across the week (MON to SUN), and the knob pointers tick.
   - The "on air" light glows lilac once you've picked, and is dark until then.

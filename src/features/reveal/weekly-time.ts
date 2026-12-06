@@ -115,6 +115,23 @@ export function describeAgo(then: number, now: number, timeZone: string): string
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone }).format(then);
 }
 
+// The whole days left until `next`, for the line above the stereo's
+// countdown: "3 days", "1 day", or "today" once it's on the same date as
+// `next` in the given time zone. Less than a day away but on the day before
+// (Saturday evening, for a Sunday lunchtime reveal) is "0 days", since the
+// reveal isn't today. Seconds are rounded up, as the countdown's are.
+export function describeDaysLeft(now: number, next: number, timeZone: string): string {
+  const days = Math.floor(Math.max(0, Math.ceil((next - now) / 1000)) / 86_400);
+  if (days === 0 && sameDate(now, next, timeZone)) return "today";
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
+// Whether two moments fall on the same calendar date in `timeZone`.
+function sameDate(a: number, b: number, timeZone: string): boolean {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  return Math.floor(wallClock(a, timeZone) / DAY_MS) === Math.floor(wallClock(b, timeZone) / DAY_MS);
+}
+
 // A month and year for people, e.g. "November 2026".
 export function describeMonth(instant: number, timeZone: string): string {
   return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone }).format(

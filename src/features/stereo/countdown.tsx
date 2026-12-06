@@ -1,8 +1,11 @@
 "use client";
 
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { REVEAL_SCHEDULE } from "@/config";
 import { isCelebrating, useNow } from "@/features/reveal/clock";
+import { describeDaysLeft } from "@/features/reveal/weekly-time";
+import { OVAL, PANEL, PRINTING, ROSE } from "@/features/stereo/parts";
 
 const SECOND = 1000;
 
@@ -35,22 +38,22 @@ export function Countdown({
   }, [revealed, target, router]);
 
   if (isCelebrating(now, target, previous)) return <CelebrationFace />;
-  return <CountdownFace secondsLeft={secondsLeft} />;
+  return (
+    <CountdownFace secondsLeft={secondsLeft} days={describeDaysLeft(now, target, REVEAL_SCHEDULE.timeZone)} />
+  );
 }
 
-// The lettering on the oval's smoked-glass display: COUNT, the time left as
-// rose digits (days:hours:minutes:seconds) with faint "8:88:88:88" ghost
-// segments behind them, then DOWN. Without `secondsLeft` it shows dashes,
-// for while the page is loading. Each number slides in when it changes, the
-// colons blink, and in the last minute the digits glow brighter.
-// Sizes are in cqw (hundredths of the stereo's width), so it scales with it;
-// the digits are as wide as in the drawing (164 of its 640 units), inside
-// the display.
-export function CountdownFace({ secondsLeft }: { secondsLeft?: number }) {
+// The lettering on the oval's smoked-glass display, laid out as in
+// docs/design/stereo-option-d.svg: COUNT, then the days on their own small
+// line ("3 DAYS", "1 DAY" or "TODAY"), the hours, minutes and seconds in
+// large rose digits with faint "88:88:88" ghost segments behind them, then
+// DOWN. Without `secondsLeft` it shows dashes, for while the page is loading.
+// Each number slides in when it changes, the colons blink, and in the last
+// minute the digits glow brighter.
+export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; days?: string }) {
   const known = secondsLeft !== undefined;
   const total = secondsLeft ?? 0;
   const units = [
-    { label: "days", value: known ? String(Math.floor(total / 86400)) : "-" },
     { label: "hrs", value: known ? pad((total % 86400) / 3600) : "--" },
     { label: "mins", value: known ? pad((total % 3600) / 60) : "--" },
     { label: "secs", value: known ? pad(total % 60) : "--" },
@@ -59,55 +62,130 @@ export function CountdownFace({ secondsLeft }: { secondsLeft?: number }) {
   const lastMinute = known && total <= 60;
 
   return (
-    <span aria-hidden="true" className="flex size-full flex-col items-center justify-center select-none">
-      <StereoPrinting>COUNT</StereoPrinting>
-      <span className="relative my-[3.4cqw] font-mono text-[4.7cqw] leading-none text-rose">
-        <span className="absolute inset-0 opacity-[0.08]">8:88:88:88</span>
-        <span
-          className={`relative flex transition-[filter] duration-500 [text-shadow:0_0_0.2em_rgb(240_138_162/0.45)] ${
-            lastMinute ? "drop-shadow-[0_0_0.3em_rgba(240,138,162,0.8)]" : ""
-          }`}
-        >
-          {units.map((unit, index) => (
-            <Fragment key={unit.label}>
-              {index > 0 && (
-                <span
-                  className={`transition-opacity duration-300 motion-reduce:opacity-100 ${colonDim ? "opacity-30" : ""}`}
-                >
-                  :
-                </span>
-              )}
-              <span key={unit.value} className="tabular-nums motion-safe:animate-digit-in">
-                {unit.value}
-              </span>
-            </Fragment>
-          ))}
-        </span>
-      </span>
-      <StereoPrinting>DOWN</StereoPrinting>
-    </span>
+    <Display>
+      <Printing y={204}>COUNT</Printing>
+      <text
+        x={CENTRE.x}
+        y={236}
+        fontSize={17}
+        letterSpacing={2}
+        textAnchor="middle"
+        fill={ROSE}
+        className="font-mono"
+      >
+        {(known && days ? days : "- days").toUpperCase()}
+      </text>
+      <g
+        fontSize={DIGITS.size}
+        className={`font-mono transition-[filter] duration-500 ${
+          lastMinute ? "drop-shadow-[0_0_0.3em_rgba(240,138,162,0.8)]" : ""
+        }`}
+      >
+        <Digits text="88:88:88" cell={0} fill={ROSE} opacity={0.08} />
+        {units.map((unit, index) => (
+          <Fragment key={unit.label}>
+            {index > 0 && (
+              <g className={`transition-opacity duration-300 motion-reduce:opacity-100 ${colonDim ? "opacity-30" : ""}`}>
+                <GlowingDigits text=":" cell={index * 3 - 1} />
+              </g>
+            )}
+            <g key={unit.value} className="motion-safe:animate-digit-in">
+              <GlowingDigits text={unit.value} cell={index * 3} />
+            </g>
+          </Fragment>
+        ))}
+      </g>
+      <Printing y={322}>DOWN</Printing>
+    </Display>
   );
 }
 
 // The oval at the moment of the reveal.
 function CelebrationFace() {
   return (
-    <span aria-hidden="true" className="flex size-full flex-col items-center justify-center select-none">
-      <StereoPrinting>THE PICKS</StereoPrinting>
-      <span className="my-[2.6cqw] font-mono text-[6cqw] leading-none text-rose drop-shadow-[0_0_0.3em_rgba(240,138,162,0.6)] motion-safe:animate-celebrate">
-        ARE IN!
-      </span>
-      <StereoPrinting>♪ ♫ ♪</StereoPrinting>
-    </span>
+    <Display>
+      <Printing y={204}>THE PICKS</Printing>
+      <g
+        fontSize={48}
+        className="drop-shadow-[0_0_0.3em_rgba(240,138,162,0.6)] [transform-box:fill-box] [transform-origin:center] motion-safe:animate-celebrate"
+      >
+        <text x={CENTRE.x} y={287} textAnchor="middle" fill={ROSE} className="font-mono">
+          ARE IN!
+        </text>
+      </g>
+      <Printing y={322}>♪ ♫ ♪</Printing>
+    </Display>
+  );
+}
+
+// The display is drawn in the front panel's units, so the numbers match
+// docs/design/stereo-option-d.svg: the box is the oval's rose-gold rim, and
+// the smoked glass (118 by 76) sits around its centre.
+const CENTRE = { x: OVAL.cx - PANEL.x, y: OVAL.cy - PANEL.y };
+const VIEW_BOX = `${CENTRE.x - OVAL.rx} ${CENTRE.y - OVAL.ry} ${OVAL.rx * 2} ${OVAL.ry * 2}`;
+// The big digits: eight characters ("04:17:52"), each squeezed into a 25.5
+// unit cell, so 204 units across and 58 tall.
+const DIGITS = { x: 150, y: 292, size: 58, cell: 25.5 };
+
+function Display({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox={VIEW_BOX} className="block size-full select-none" aria-hidden="true" focusable="false">
+      {children}
+    </svg>
+  );
+}
+
+// Big digits starting at the given cell (0 to 7), in the group's font size.
+function Digits({
+  text,
+  cell,
+  ...paint
+}: {
+  text: string;
+  cell: number;
+  fill: string;
+  opacity?: number;
+  stroke?: string;
+  strokeWidth?: number;
+  strokeOpacity?: number;
+}) {
+  return (
+    <text
+      x={DIGITS.x + cell * DIGITS.cell}
+      y={DIGITS.y}
+      textLength={text.length * DIGITS.cell}
+      lengthAdjust="spacingAndGlyphs"
+      {...paint}
+    >
+      {text}
+    </text>
+  );
+}
+
+// Rose digits with a soft glow around them.
+function GlowingDigits({ text, cell }: { text: string; cell: number }) {
+  return (
+    <>
+      <Digits text={text} cell={cell} fill="none" stroke={ROSE} strokeWidth={4} strokeOpacity={0.2} />
+      <Digits text={text} cell={cell} fill={ROSE} />
+    </>
   );
 }
 
 // Small capitals printed on the stereo, like COUNT and DOWN.
-function StereoPrinting({ children }: { children: string }) {
+function Printing({ y, children }: { y: number; children: string }) {
   return (
-    <span className="pl-[0.78cqw] font-stereo text-[1.72cqw] leading-none tracking-[0.78cqw] text-[#e8dfe9]">
+    <text
+      x={CENTRE.x}
+      y={y}
+      fontSize={9}
+      letterSpacing={5}
+      textAnchor="middle"
+      fill={PRINTING}
+      className="font-stereo"
+    >
       {children}
-    </span>
+    </text>
   );
 }
 

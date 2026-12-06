@@ -1,12 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StereoMotion } from "@/features/stereo/motion";
-import { LILAC, METAL, OVAL, ROSE, StereoParts, VIEW } from "@/features/stereo/parts";
+import { LILAC, METAL, OVAL, PANEL, PRINTING, ROSE, StereoParts, VIEW } from "@/features/stereo/parts";
 
-// The stereo on the Home page, in the Mauve dusk design
-// (docs/design/stereo-mauve-dusk.svg): front-on, a black-plum body with
-// rose-gold trim, two knurled knobs, a dial window showing the week, and the
-// oval speaker with a smoked-glass display. The still drawing is one SVG;
+// The stereo on the Home page, in the Mauve dusk design with the bigger
+// countdown (docs/design/stereo-option-d.svg): front-on, a black-plum body
+// with rose-gold trim, two knurled knobs, a dial window showing the week, and
+// the oval speaker with a smoked-glass display. The still drawing is one SVG;
 // the parts that move (needle, knob pointers, "on air" light, speaker pulse)
 // are drawn over it by StereoParts. The countdown (passed in as children)
 // sits over the oval, which is also the link to the song picker. With
@@ -63,7 +63,6 @@ export function Stereo({
   );
 }
 
-const PRINTING = "#e8dfe9"; // the lettering on the stereo
 const SHADOW = "#0a090c";
 const SEAM = "#4a3f4f";
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
@@ -128,7 +127,7 @@ function StereoDrawing() {
       <circle cx="12" cy="250" r="10" fill="url(#radia-stereo-metal)" stroke={SHADOW} strokeWidth="1.5" />
       <circle cx="628" cy="250" r="10" fill="url(#radia-stereo-metal)" stroke={SHADOW} strokeWidth="1.5" />
 
-      <g transform="translate(20 130)">
+      <g transform={`translate(${PANEL.x} ${PANEL.y})`}>
         {/* The top panel: knobs, the dial window and the keys */}
         <rect x="16" y="14" width="568" height="122" rx="12" fill="url(#radia-stereo-metal)" />
         <rect x="19" y="17" width="562" height="116" rx="10" fill="url(#radia-stereo-panel)" />
@@ -163,37 +162,38 @@ function StereoDrawing() {
         <rect x="10" y="143" width="580" height="4" rx="2" fill="url(#radia-stereo-metal)" />
 
         {/* The rose-gold sweep beside the speaker */}
-        <path d="M108 186Q66 258 108 330Q86 258 108 186Z" fill={METAL} />
+        <path d="M98 192Q58 258 98 324Q78 258 98 192Z" fill={METAL} />
 
-        {/* The oval speaker: rose-gold rim, grille, and the smoked-glass
-            display the countdown sits on */}
-        <ellipse cx="238" cy="258" rx="120" ry="89" fill="url(#radia-stereo-metal)" />
-        <ellipse cx="238" cy="258" rx="113" ry="82" fill="url(#radia-stereo-mesh)" />
-        <ellipse cx="238" cy="258" rx="113" ry="82" fill="none" stroke="#000" strokeWidth="2" />
-        <ellipse cx="238" cy="258" rx="92" ry="63" fill={SHADOW} stroke={SEAM} strokeWidth="1.2" />
-        <path d="M162 228Q238 190 314 228Q238 210 162 238Z" fill="#fff" opacity="0.05" />
+        {/* The oval speaker: a soft shadow, the rose-gold rim, the grille, and
+            the smoked-glass display the countdown sits on (118 by 76) */}
+        <ellipse cx="254" cy="262" rx="144" ry="100" fill="#000" opacity="0.5" />
+        <ellipse cx="252" cy="258" rx="142" ry="98" fill="url(#radia-stereo-metal)" />
+        <ellipse cx="252" cy="258" rx="135" ry="91" fill="url(#radia-stereo-mesh)" />
+        <ellipse cx="252" cy="258" rx="135" ry="91" fill="none" stroke="#000" strokeWidth="2" />
+        <ellipse cx="252" cy="258" rx="118" ry="76" fill={SHADOW} stroke={SEAM} strokeWidth="1.2" />
+        <path d="M155.24 220Q252 178.2 348.76 220Q252 198.72 155.24 230.64Z" fill="#fff" opacity="0.05" />
 
         {/* Sparkles */}
         <g fill={METAL}>
-          <path d="M86 164L87.2 168.8L92 170L87.2 171.2L86 176L84.8 171.2L80 170L84.8 168.8Z" />
-          <path d="M390 346L391.2 350.8L396 352L391.2 353.2L390 358L388.8 353.2L384 352L388.8 350.8Z" />
+          <path d="M84 160L85.2 164.8L90 166L85.2 167.2L84 172L82.8 167.2L78 166L82.8 164.8Z" />
+          <path d="M410 346L411.2 350.8L416 352L411.2 353.2L410 358L408.8 353.2L404 352L408.8 350.8Z" />
         </g>
 
         {/* The name, in script, and the model number */}
         <text
-          x="478"
-          y="296"
-          fontSize="78"
+          x="500"
+          y="284"
+          fontSize="50"
           textAnchor="middle"
           fill="#e4cdd6"
-          transform="rotate(-9 478 296)"
+          transform="rotate(-9 500 284)"
           className="font-script"
         >
           Radia
         </text>
         <text
-          x="478"
-          y="340"
+          x="500"
+          y="318"
           fontSize="9"
           letterSpacing="3"
           textAnchor="middle"
