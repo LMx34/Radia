@@ -9,6 +9,7 @@ import { Avatar } from "@/components/avatar";
 import { BackLink } from "@/features/navigation/back-link";
 import { CAPS_LABEL, SECONDARY_BUTTON } from "@/components/buttons";
 import { REVEAL_SCHEDULE } from "@/config";
+import { describeShortDate } from "@/features/reveal/weekly-time";
 import { Card } from "@/components/card";
 import { FriendButtons } from "@/features/people/friend-buttons";
 import { GroupTags } from "@/features/people/group-tag";
@@ -220,7 +221,7 @@ async function Profile({ id }: { id: string }) {
                   aria-hidden="true"
                   className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-text backdrop-blur-sm"
                 >
-                  {shortDate(pick.reveal_at)}
+                  {describeShortDate(Date.parse(pick.reveal_at), REVEAL_SCHEDULE.timeZone)}
                 </span>
                 <span className="sr-only">
                   {pick.track_name} by {pick.artist_name}
@@ -248,13 +249,4 @@ function ProfileSkeleton() {
       </div>
     </div>
   );
-}
-
-// "29 Nov": the day a pick was revealed, in the reveal's time zone.
-function shortDate(revealAt: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: REVEAL_SCHEDULE.timeZone,
-    day: "numeric",
-    month: "short",
-  }).format(Date.parse(revealAt));
 }

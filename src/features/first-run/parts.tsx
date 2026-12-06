@@ -55,7 +55,7 @@ export function Actions({ children, onNotNow }: { children?: ReactNode; onNotNow
           type="button"
           onClick={onNotNow}
           data-setup-not-now
-          className="mx-auto rounded-full px-4 py-2 text-sm font-medium text-text-muted underline-offset-4 transition hover:text-lilac-hover hover:underline"
+          className="mx-auto min-h-11 rounded-full px-4 text-sm font-medium text-text-muted underline-offset-4 transition hover:text-lilac-hover hover:underline"
         >
           Not now
         </button>

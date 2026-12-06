@@ -247,13 +247,13 @@ export function ConfirmButton({
 
 const CONFIRM_STYLES = {
   outline:
-    "rounded-full border border-line-strong px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/10",
+    "min-h-11 rounded-full border border-line-strong px-4 text-sm font-medium text-text transition hover:bg-surface-raised",
   danger:
-    "w-full rounded-full border border-rose-300/40 py-3 font-semibold text-rose-tint-text transition hover:bg-rose-300/10",
+    "min-h-12 w-full rounded-full border border-rose-tint-line font-semibold text-rose-tint-text transition hover:bg-rose-tint",
   small:
-    "rounded-full px-3 py-1.5 text-sm font-semibold text-text-muted transition hover:bg-rose-300/10 hover:text-rose-tint-text",
+    "min-h-11 rounded-full px-3 text-sm font-semibold text-text-muted transition hover:bg-rose-tint hover:text-rose-tint-text",
   friends:
-    "inline-flex items-center gap-1.5 rounded-full bg-lilac/15 px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/25 active:scale-95",
+    "inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line-strong bg-lilac-tint px-4 text-sm font-medium text-lilac-tint-text transition hover:bg-surface-raised active:scale-95",
 };
 
 function TickIcon() {

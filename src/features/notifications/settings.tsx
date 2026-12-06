@@ -118,7 +118,7 @@ export function NotificationSettings({
               type="button"
               onClick={sendTest}
               disabled={busy}
-              className="rounded-full bg-lilac px-4 py-2 text-sm font-semibold text-on-lilac transition hover:bg-lilac-hover disabled:opacity-60"
+              className="min-h-11 rounded-full bg-lilac px-4 text-sm font-semibold text-on-lilac transition hover:bg-lilac-hover disabled:opacity-60"
             >
               Send a test
             </button>
@@ -126,7 +126,7 @@ export function NotificationSettings({
               type="button"
               onClick={turnOff}
               disabled={busy}
-              className="rounded-full border border-line-strong px-4 py-2 text-sm font-semibold text-lilac transition hover:bg-lilac/10 disabled:opacity-60"
+              className="min-h-11 rounded-full border border-line-strong px-4 text-sm font-medium text-text transition hover:bg-surface-raised disabled:opacity-60"
             >
               Turn off on this device
             </button>

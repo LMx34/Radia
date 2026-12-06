@@ -115,7 +115,7 @@ export function PeopleSearch() {
             type="button"
             onClick={() => changeQuery("")}
             aria-label="Clear search"
-            className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-xl text-text-muted transition hover:bg-lilac/10 hover:text-text"
+            className="absolute top-1/2 right-0.5 grid size-11 -translate-y-1/2 place-items-center rounded-full text-xl text-text-muted transition hover:bg-lilac/10 hover:text-text"
           >
             ×
           </button>

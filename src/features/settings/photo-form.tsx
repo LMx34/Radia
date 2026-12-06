@@ -58,7 +58,7 @@ export function PhotoForm({ name, photo }: { name: string; photo: string | null 
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-full border border-line-strong py-2.5 font-semibold text-lilac transition hover:bg-lilac/10 disabled:opacity-60"
+                className="w-full rounded-full border border-line-strong py-2.5 font-medium text-text transition hover:bg-surface-raised disabled:opacity-60"
               >
                 Remove
               </button>
