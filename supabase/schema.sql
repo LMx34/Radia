@@ -88,6 +88,168 @@ $$;
 ALTER FUNCTION "public"."add_friend"("p_code" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "active_users" integer, "visits" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  first_day date := p_from;
+begin
+  perform private.require_admin();
+  if p_to is null then
+    raise exception 'An end date is needed' using errcode = '22023';
+  end if;
+  if first_day is null then
+    select coalesce(least(min(activity_days.day), p_to), p_to) into first_day from public.activity_days;
+  end if;
+  if p_to < first_day or p_to - first_day > 3660 then
+    raise exception 'The range must run forwards, over at most 3660 days' using errcode = '22023';
+  end if;
+
+  return query
+    select dates.day::date,
+           count(activity_days.user_id)::integer,
+           coalesce(sum(activity_days.visits), 0)::integer
+      from generate_series(first_day, p_to, interval '1 day') as dates (day)
+      left join public.activity_days on activity_days.day = dates.day::date
+      group by dates.day
+      order by dates.day;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") IS 'Admins only: active users and visits per Brisbane date, zeros for empty days.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) RETURNS TABLE("eligible" integer, "picked" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  return query
+    select count(*)::integer,
+           (count(*) filter (where exists (
+             select 1 from public.picks
+              where picks.user_id = profiles.id and picks.reveal_at = p_reveal_at
+           )))::integer
+      from public.profiles
+      where profiles.created_at <= least(p_reveal_at, now());
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) IS 'Admins only: accounts eligible for a reveal and how many picked. Counts only, never who or what.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) RETURNS TABLE("kind" "text", "samples" integer, "failures" integer, "p50" integer, "p90" integer, "p95" integer, "p99" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  return query
+    select timings.kind,
+           (count(*) filter (where timings.ok))::integer,
+           (count(*) filter (where not timings.ok))::integer,
+           round(percentile_cont(0.50) within group (order by timings.ms) filter (where timings.ok))::integer,
+           round(percentile_cont(0.90) within group (order by timings.ms) filter (where timings.ok))::integer,
+           round(percentile_cont(0.95) within group (order by timings.ms) filter (where timings.ok))::integer,
+           round(percentile_cont(0.99) within group (order by timings.ms) filter (where timings.ok))::integer
+      from public.timings
+      where timings.recorded_at >= p_since
+      group by timings.kind
+      order by timings.kind;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) IS 'Admins only: per timing kind since a time, successful samples, failures and rounded p50/p90/p95/p99.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_user_totals"() RETURNS TABLE("total_users" integer, "new_users_7d" integer, "new_users_30d" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  return query
+    select count(*)::integer,
+           (count(*) filter (where profiles.created_at >= now() - interval '7 days'))::integer,
+           (count(*) filter (where profiles.created_at >= now() - interval '30 days'))::integer
+      from public.profiles;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_user_totals"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_user_totals"() IS 'Admins only: every account, and those created in the last 7 and 30 days.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  today date := (now() at time zone 'Australia/Brisbane')::date;
+begin
+  perform private.require_admin();
+  return query
+    select profiles.id,
+           profiles.display_name,
+           coalesce(users.raw_app_meta_data ->> 'provider', 'email'),
+           profiles.created_at,
+           activity.last_seen_at,
+           coalesce(activity.visits_7d, 0)::integer,
+           coalesce(activity.visits_30d, 0)::integer,
+           (select count(*) from public.friendships where friendships.user_id = profiles.id)::integer,
+           (select count(*) from public.group_members where group_members.user_id = profiles.id)::integer,
+           -- Revealed weeks only, so this never shows who's picked for the next one.
+           (select count(*) from public.picks as pick
+             where pick.user_id = profiles.id and pick.reveal_at <= now())::integer,
+           (select count(*) from public.likes as liked where liked.user_id = profiles.id)::integer,
+           (select count(*) from public.comments as written where written.user_id = profiles.id)::integer
+      from public.profiles
+      left join auth.users on users.id = profiles.id
+      left join lateral (
+        select max(activity_days.last_seen_at) as last_seen_at,
+               sum(activity_days.visits) filter (where activity_days.day > today - 7) as visits_7d,
+               sum(activity_days.visits) filter (where activity_days.day > today - 30) as visits_30d
+          from public.activity_days
+          where activity_days.user_id = profiles.id
+      ) as activity on true
+      order by profiles.created_at desc, profiles.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_users"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates and counts. Never email addresses or songs.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."cancel_friend_request"("p_person_id" "uuid") RETURNS "text"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -617,6 +779,15 @@ begin
   if p_events is null or jsonb_typeof(p_events) <> 'array'
      or jsonb_array_length(p_events) not between 1 and 20 then
     raise exception 'Timings come as a list of 1 to 20 events' using errcode = '22023';
+  end if;
+
+  -- One batch at a time per person, so the cap can't be dodged by sending
+  -- several at once.
+  perform pg_advisory_xact_lock(hashtextextended('record_timings:' || me::text, 0));
+  if (select count(*) from public.timings
+        where timings.user_id = me and timings.recorded_at > now() - interval '1 hour')
+     + jsonb_array_length(p_events) > 200 then
+    raise exception 'Too many timings in the last hour' using errcode = '54000';
   end if;
 
   for event in select value from jsonb_array_elements(p_events) loop
@@ -1752,6 +1923,31 @@ GRANT ALL ON FUNCTION "public"."accept_friend_request"("p_person_id" "uuid") TO 
 
 REVOKE ALL ON FUNCTION "public"."add_friend"("p_code" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."add_friend"("p_code" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_user_totals"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_user_totals"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_users"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_users"() TO "authenticated";
 
 
 
