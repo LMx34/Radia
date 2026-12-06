@@ -373,6 +373,16 @@ isOneToOne: false
               "eligible": number,"picked": number
             }[]
                            },
+"admin_timing_breakdown":
+{ Args: { "p_kind": string,"p_since": string }; Returns: {
+              "detail": string,"failures": number,"p50": number,"p90": number,"p95": number,"p99": number,"samples": number
+            }[]
+                           },
+"admin_timing_daily":
+{ Args: { "p_from": string,"p_kind": string,"p_to": string }; Returns: {
+              "day": string,"failures": number,"p50": number,"p90": number,"p95": number,"p99": number,"samples": number
+            }[]
+                           },
 "admin_timing_summary":
 { Args: { "p_since": string }; Returns: {
               "failures": number,"kind": string,"p50": number,"p90": number,"p95": number,"p99": number,"samples": number
