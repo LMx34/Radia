@@ -23,10 +23,13 @@ export const STEREO: StereoSizes = {
   screenWidth: 320,
 
   // The oval speaker, by its middle. Its rose-gold rim is also the area you
-  // tap to pick a song.
+  // tap to pick a song. Whole width and height: 284 across is 142 each side
+  // of the middle (the drawing's "142 by 98").
   oval: { x: 252, y: 258, width: 284, height: 196 },
 
-  // The dark glass the countdown sits on, around the oval's middle.
+  // The dark glass the countdown sits on, around the oval's middle. Whole
+  // width and height too: 236 across is 118 each side (the drawing's
+  // "118 by 76").
   glass: { width: 236, height: 152 },
 
   // The countdown, from top to bottom (each y from the oval's middle).
