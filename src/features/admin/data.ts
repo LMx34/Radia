@@ -3,6 +3,7 @@ import { LATENCY_TARGETS_MS, REVEAL_SCHEDULE } from "@/config";
 import { getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
 import { overallRating, rateLatency, type LatencyRating } from "./latency";
+import type { PerformancePeriod } from "./performance";
 import type { AdminUserRow } from "./users-table";
 
 // The admin centre's data. Every call goes through the logged-in person's
@@ -133,4 +134,12 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     lastWeek: { eligible: lastWeek.data?.[0]?.eligible ?? 0, picked: lastWeek.data?.[0]?.picked ?? 0, revealAt: previous },
     latency: { overall: overallRating(actions.map((action) => action.rating)), actions },
   };
+}
+
+// --- Performance -------------------------------------------------------------------
+
+// Stub for /feature admin-centre-performance: replaced by the implementation.
+export async function loadPerformance(period: PerformancePeriod): Promise<unknown> {
+  void period;
+  return undefined;
 }
