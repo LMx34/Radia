@@ -56,7 +56,8 @@ export function describeTime(instant: number, timeZone: string): string {
 }
 
 // A short date, in the given time zone: "29 Nov" (months always three
-// letters, so September is "Sep", not "Sept"). For past picks on profiles.
+// letters, so September is "Sep", not "Sept"). Part of the Feed's label, and
+// for short dates such as past picks on profiles.
 export function describeShortDate(instant: number, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short" }).formatToParts(instant);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
