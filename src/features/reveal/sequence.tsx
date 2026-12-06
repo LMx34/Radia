@@ -108,13 +108,13 @@ function SealedCover() {
       className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 rounded-t-[18px] transition-opacity duration-500 group-data-[state=shown]/reveal:opacity-0 motion-reduce:transition-none"
     >
       <svg viewBox="0 0 100 100" className="size-24 drop-shadow-xl motion-safe:animate-spin-slow">
-        <circle cx="50" cy="50" r="48" fill="#0a090c" />
+        <circle cx="50" cy="50" r="48" fill="var(--color-bg)" />
         {[40, 33, 26].map((r) => (
-          <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="#d0c0ee" strokeOpacity="0.18" strokeWidth="1" />
+          <circle key={r} cx="50" cy="50" r={r} fill="none" stroke="var(--color-lilac)" strokeOpacity="0.18" strokeWidth="1" />
         ))}
-        <circle cx="50" cy="50" r="16" fill="#d0c0ee" />
-        <path d="M50 37a13 13 0 0 1 11 6" fill="none" stroke="#1f1530" strokeWidth="2.5" strokeLinecap="round" />
-        <circle cx="50" cy="50" r="3" fill="#0a090c" />
+        <circle cx="50" cy="50" r="16" fill="var(--color-lilac)" />
+        <path d="M50 37a13 13 0 0 1 11 6" fill="none" stroke="var(--color-on-lilac)" strokeWidth="2.5" strokeLinecap="round" />
+        <circle cx="50" cy="50" r="3" fill="var(--color-bg)" />
       </svg>
       <p className="rounded-full bg-bg/75 px-4 py-1.5 text-[11px] font-semibold tracking-[1px] text-lilac uppercase">
         Revealing…

@@ -342,7 +342,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
           type="button"
           aria-label="Delete comment"
           onClick={() => comments.remove(comment)}
-          className="self-start rounded-full p-1.5 text-text-muted transition hover:bg-surface-raised hover:text-rose"
+          className="-my-2.5 -mr-2.5 grid size-11 shrink-0 place-items-center self-start rounded-full text-text-muted transition hover:bg-surface-raised hover:text-rose"
         >
           <svg
             viewBox="0 0 24 24"

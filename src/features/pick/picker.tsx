@@ -179,7 +179,7 @@ export function SongPicker({
             type="button"
             onClick={() => changeQuery("")}
             aria-label="Clear search"
-            className="absolute top-1/2 right-1 grid size-10 -translate-y-1/2 place-items-center rounded-full text-xl text-text-muted transition hover:bg-surface-raised hover:text-text"
+            className="absolute top-1/2 right-0.5 grid size-11 -translate-y-1/2 place-items-center rounded-full text-xl text-text-muted transition hover:bg-surface-raised hover:text-text"
           >
             ×
           </button>
@@ -242,8 +242,7 @@ function ConfirmPick({
       {/* The chosen song, as a selected row with a lilac tick. */}
       <div className="mt-3 flex items-center gap-3 rounded-[14px] border border-line-strong bg-surface-raised p-2">
         <Cover src={track.coverSmallUrl} size={48} alt={`Album cover for ${track.album}`} className="size-12 rounded-lg" />
-        <h2 className="sr-only">{track.title}</h2>
-        <SongLines track={track} />
+        <SongLines track={track} heading />
         <svg
           viewBox="0 0 24 24"
           aria-hidden="true"
@@ -308,11 +307,13 @@ function ConfirmPick({
   );
 }
 
-// A song's title, then "Artist · Album" (as in the search results).
-function SongLines({ track }: { track: SongSummary }) {
+// A song's title, then "Artist · Album" (as in the search results). On the
+// confirm step the title is the heading.
+function SongLines({ track, heading = false }: { track: SongSummary; heading?: boolean }) {
+  const Title = heading ? "h2" : "span";
   return (
     <span className="min-w-0">
-      <span className="block truncate font-semibold">{track.title}</span>
+      <Title className="block truncate font-semibold">{track.title}</Title>
       <span className="block truncate text-sm text-text-muted">
         {track.artists}
         {track.album && ` · ${track.album}`}
