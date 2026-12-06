@@ -79,8 +79,12 @@ function holdInPlace({ postId, offset }: FeedPlace): Hold {
   let frame = 0;
   let holding = true;
   const align = (): boolean => {
-    const post = document.querySelector(`article[data-post="${CSS.escape(postId)}"]`);
-    if (!post || post.getClientRects().length === 0 || post.closest("[hidden]")) return false;
+    // The first copy on screen: a post page you've visited keeps its own
+    // copy of the post in the background, hidden.
+    const post = [...document.querySelectorAll(`article[data-post="${CSS.escape(postId)}"]`)].find(
+      (copy) => copy.getClientRects().length > 0 && !copy.closest("[hidden]"),
+    );
+    if (!post) return false;
     const shift = post.getBoundingClientRect().top - offset;
     if (Math.abs(shift) > 1) window.scrollTo(0, window.scrollY + shift);
     return true;
