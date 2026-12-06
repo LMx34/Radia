@@ -264,7 +264,7 @@ async function run() {
       .from("profiles")
       .update({ display_name: "Renamed A" })
       .eq("id", a.id)
-      .select();
+      .select("id, display_name, avatar_url, created_at");
     check("People can change their own name", !error && data.length === 1, error?.message);
   }
   {
@@ -820,7 +820,7 @@ async function run() {
       .from("profiles")
       .update({ avatar_url: aPath })
       .eq("id", a.id)
-      .select();
+      .select("id, display_name, avatar_url, created_at");
     check("People can set their own photo", !error && data.length === 1, error?.message);
   }
   // Since Stage 5, search results and friend requests show profile photos.
@@ -2020,6 +2020,12 @@ async function preferences({ sam: holder, friend, groupMate: mate, stranger }) {
   {
     const { data: own, error } = await holder.client.from("profiles").select(otherColumns).eq("id", holder.id);
     check("The owner can still select the other columns of their own profile", !error && own.length === 1, error?.message);
+  }
+  {
+    // The column is hidden, so asking for every column at once is refused,
+    // the owner included.
+    const { data, error } = await holder.client.from("profiles").select("*").eq("id", holder.id);
+    check("Selecting every column of profiles is refused, even for the owner", Boolean(error), JSON.stringify(data));
   }
   {
     const read = await loggedOut.rpc("my_preferences");
