@@ -363,6 +363,31 @@ isOneToOne: false
               "status": string,"target_id": string,"target_name": string
             }[]
                            },
+"admin_daily_activity":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "active_users": number,"day": string,"visits": number
+            }[]
+                           },
+"admin_pick_rate":
+{ Args: { "p_reveal_at": string }; Returns: {
+              "eligible": number,"picked": number
+            }[]
+                           },
+"admin_timing_summary":
+{ Args: { "p_since": string }; Returns: {
+              "failures": number,"kind": string,"p50": number,"p90": number,"p95": number,"p99": number,"samples": number
+            }[]
+                           },
+"admin_user_totals":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "new_users_30d": number,"new_users_7d": number,"total_users": number
+            }[]
+                           },
+"admin_users":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"sign_up_method": string,"user_id": string,"visits_30d": number,"visits_7d": number
+            }[]
+                           },
 "cancel_friend_request":
 { Args: { "p_person_id": string }; Returns: string
                            },
