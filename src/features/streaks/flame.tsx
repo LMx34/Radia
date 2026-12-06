@@ -15,8 +15,8 @@ export function StreakFlame({ weeks, size = "sm" }: { weeks: number | null | und
       <svg viewBox="0 0 24 28" aria-hidden="true" className="absolute inset-0 size-full drop-shadow-[0_0_6px_rgba(240,138,162,0.45)]">
         <defs>
           <linearGradient id="radia-streak-flame" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#f5bccb" />
-            <stop offset="1" stopColor="#f08aa2" />
+            <stop offset="0" stopColor="var(--color-rose-tint-text)" />
+            <stop offset="1" stopColor="var(--color-rose)" />
           </linearGradient>
         </defs>
         <path

@@ -150,7 +150,7 @@ const SPARKS = [0, 1, 2, 3, 4, 5].map((index) => {
   return {
     x: Math.round(Math.cos(angle) * 78),
     y: Math.round(Math.sin(angle) * 70),
-    colour: index % 2 ? "#d0c0ee" : "#f08aa2",
+    colour: index % 2 ? "var(--color-lilac)" : "var(--color-rose)",
   };
 });
 

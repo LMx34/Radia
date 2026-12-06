@@ -11,6 +11,7 @@ import { RefreshAt } from "@/features/reveal/refresh-at";
 import { RevealSequence } from "@/features/reveal/sequence";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
+import { describeShortTime } from "@/features/reveal/weekly-time";
 import { REVEAL_SCHEDULE } from "@/config";
 import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { getStreaks } from "@/features/streaks/streaks";
@@ -129,7 +130,9 @@ async function Feed({ play }: { play: Promise<boolean> }) {
       <RefreshAt time={next} />
       <header className="mb-4">
         <p className={CAPS_LABEL}>
-          <time dateTime={new Date(previous).toISOString()}>Revealed {shortRevealTime(previous)}</time>
+          <time dateTime={new Date(previous).toISOString()}>
+            Revealed {describeShortTime(previous, REVEAL_SCHEDULE.timeZone)}
+          </time>
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-[-0.3px]">This week’s picks</h1>
         <p className="mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
@@ -168,22 +171,6 @@ function EmptyFeed({ firstReveal, nextReveal }: { firstReveal: boolean; nextReve
       </Card>
     </>
   );
-}
-
-// "Sun 30 Nov · 1:00 PM", in the reveal's time zone (for the label above
-// the posts).
-function shortRevealTime(instant: number): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: REVEAL_SCHEDULE.timeZone,
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).formatToParts(instant);
-  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((one) => one.type === type)?.value ?? "";
-  return `${part("weekday")} ${part("day")} ${part("month")} · ${part("hour")}:${part("minute")} ${part("dayPeriod")}`;
 }
 
 // Shown for a moment while the Feed loads, in the shape of the posts.

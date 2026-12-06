@@ -193,7 +193,7 @@ function Cover({ post, first }: { post: Post; first: boolean }) {
       {post.previewSources && post.previewSources.length > 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-semibold tracking-[1px] text-text backdrop-blur-sm"
+          className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-black/75 px-2 py-0.5 text-[10px] font-semibold tracking-[1px] text-text backdrop-blur-sm"
         >
           0:30 PREVIEW
         </span>
@@ -217,7 +217,7 @@ function SpotifyPill({ href, song }: { href: string; song: string }) {
       target="_blank"
       rel="noopener noreferrer"
       data-action="spotify"
-      className="ml-auto inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-strong pr-3 pl-1.5 text-[0.8125rem] font-medium text-text transition hover:border-focus hover:bg-surface-raised active:scale-95"
+      className="ml-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong pr-3 pl-1.5 text-[0.8125rem] font-medium text-text transition hover:border-focus hover:bg-surface-raised active:scale-95"
     >
       <SpotifyLogo className="size-5" />
       Open in Spotify
