@@ -22,7 +22,7 @@ This is the agreed visual redesign of Radia (December 2026). It changes how the 
 The mockups were drawn from an older description of the app, so some screens have moved on since. Where they differ, **keep the app's current layout and features, and apply the new style to them.** In particular:
 
 - **Feed posts** stay compact, with likes, and comments in the slide-up sheet. Restyle them; don't switch to the mockups' large covers.
-- **"Locked in"**: the rings on friends and group members, the group page's "7/12 locked in" bar and Home's "3 of your friends have locked in…" line all stay. The green ring doesn't belong in this palette: use **lilac** (`#d0c0ee`) for the ring instead, unless Lewis prefers rose.
+- **"Locked in"**: the rings on friends and group members, the group page's "7/12 locked in" bar and Home's "3 of your friends have locked in…" line all stay. They use their own colour, **jade** (`#5FD3A0`, see "Accents"), Lewis's choice on 6 December 2026: the ring around friends on People and members on group pages, and the number in Home's line (a little bolder and larger than the words around it). The group page's bar keeps the group's own colour.
 - **Screens the mockups don't show** (Login and Sign-up, Group page, Settings, the first-run setup window, the confirm sheet, the comment sheet, the QR sheet, notifications and empty states) get the same treatment: the colours, fonts and components below.
 - **Update the "Visual style" section of `CLAUDE.md`** to describe this design (not "Current status", which Lewis's Claude Code updates after merging).
 
@@ -64,7 +64,10 @@ Put these in one place (CSS variables in the Tailwind 4 theme) and use the names
   - `rose` `#f08aa2`
   - `rose-tint` background `#3a2530` with text `#f5bccb`, border `#57374a`
 
-Keep the two roles separate, or they start competing. Group colours stay automatic, but choose them from soft tones that sit with this palette (the mockups use lilac tint and rose tint for two groups).
+- **Jade means "locked in", and nothing else**: the ring around a friend or group member who's picked for the upcoming reveal, and the number in Home's "3 of your friends have locked in…" line.
+  - `jade` `#5FD3A0`
+
+Keep the roles separate, or they start competing. Group colours stay automatic, but choose them from soft tones that sit with this palette (the mockups use lilac tint and rose tint for two groups).
 
 ## Fonts
 

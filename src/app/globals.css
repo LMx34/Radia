@@ -31,6 +31,10 @@
   --color-lilac-tint: #2c2538; /* tags, the active tab, secondary chips */
   --color-lilac-tint-text: #e0d5f4;
 
+  /* Jade: "locked in", and nothing else (Home's count of friends who've
+     locked in, and the ring around friends and group members who have) */
+  --color-jade: #5fd3a0;
+
   /* Rose: people and urgency */
   --color-rose: #f08aa2;
   --color-rose-tint: #3a2530;
