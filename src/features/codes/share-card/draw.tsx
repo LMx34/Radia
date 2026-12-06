@@ -101,34 +101,37 @@ export async function drawShareCard({
   );
 }
 
-// next/og can't mix colours within one run of text, so each word is laid out
-// on its own and they wrap like a sentence; the name's words are rose. The
-// size comes down for a long heading, or a long word that would otherwise
-// run into the stereo.
+// next/og can't mix colours within one run of text, so with a name each word
+// is laid out on its own and they wrap like a sentence; the name's words are
+// rose. Only spaces separate words, so "Mary-Jane" stays whole. Without a
+// name it's one run of text. The size comes down for a long heading, or a
+// long word that would otherwise run into the stereo. (next/og measures words
+// without kerning but draws them with it, so a word starting "Yo" or "We"
+// gets a little extra room after it.)
 function Heading({ parts }: { parts: HeadingPart[] }) {
   const words = parts.flatMap((part) =>
     part.text
-      .split(/(?<=-)|\s+/)
+      .split(/\s+/)
       .filter(Boolean)
       .map((word) => ({ word, name: part.name === true })),
   );
   const length = parts.reduce((sum, part) => sum + part.text.length, 0);
   const longest = Math.max(1, ...words.map(({ word }) => word.length));
   const size = Math.min(length > 34 ? 50 : 60, Math.floor(COLUMN / (longest * 0.7)));
+  const style = {
+    display: "flex",
+    flexWrap: "wrap",
+    columnGap: Math.round(size * 0.26),
+    fontSize: size,
+    fontWeight: 600,
+    lineHeight: 1.12,
+    letterSpacing: -0.5,
+    color: COLOURS.text,
+    overflow: "hidden",
+  } as const;
+  if (!words.some(({ name }) => name)) return <div style={style}>{words.map(({ word }) => word).join(" ")}</div>;
   return (
-    <div
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        columnGap: Math.round(size * 0.26),
-        fontSize: size,
-        fontWeight: 600,
-        lineHeight: 1.12,
-        letterSpacing: -0.5,
-        color: COLOURS.text,
-        overflow: "hidden",
-      }}
-    >
+    <div style={style}>
       {words.map(({ word, name }, index) => (
         <span key={index} style={name ? { color: COLOURS.rose } : undefined}>
           {word}

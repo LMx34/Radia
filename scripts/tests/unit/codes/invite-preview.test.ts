@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { SHARE_DESCRIPTION, inviteHeading, inviteTitle } from "@/features/codes/invite-preview";
 import { LINK_PREVIEW_BOTS } from "@/features/codes/link-preview-bots";
+import { inAppBrowserOf } from "@/features/first-run/device";
 
 describe("an invite link's card", () => {
   it("names the friend who invited you", () => {
@@ -65,5 +66,31 @@ describe("link-preview services", () => {
 
   it("never mistakes a person for one, even in an app's built-in browser", () => {
     for (const [name, agent] of Object.entries(people)) expect(LINK_PREVIEW_BOTS.test(agent), name).toBe(false);
+  });
+
+  // The same built-in browsers the first-run setup recognises
+  // (scripts/tests/logic/device.mjs), so the two lists can't drift apart.
+  it("never counts a browser the first-run setup knows as an app's built-in one", () => {
+    const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+    const android =
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A.240805.005; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/127.0.6533.103 Mobile Safari/537.36";
+    const inApp = [
+      `${iphone} Mobile/22F76 Instagram 385.0.0.33.94 (iPhone15,3; iOS 18_5; en_GB; en-GB; scale=3.00; 1290x2796; 754398254; IABMV/1)`,
+      `${iphone} Mobile/22F76 [FBAN/FBIOS;FBAV/519.0.0.40.103;FBDV/iPhone15,3;FBMD/iPhone;FBSN/iOS;FBSV/18.5;FBLC/en_GB]`,
+      `${iphone} Mobile/22F76 [FBAN/MessengerForiOS;FBAV/509.0.0.40.105;FBDV/iPhone15,3;FBMD/iPhone;FBSN/iOS]`,
+      `${iphone} Mobile/15E148 musical_ly_34.1.0 JsSdk/2.0 NetType/WIFI Channel/App Store ByteLocale/en Region/GB WKWebView/1 BytedanceWebview/d8a21c6`,
+      `${iphone} Mobile/15E148 Snapchat/13.20.0.43 (like Safari/8618.1.15.10.15, panda)`,
+      `${iphone} Mobile/15E148 Safari Line/14.5.0`,
+      `${iphone} Mobile/15E148 MicroMessenger/8.0.47(0x18002f2c) NetType/WIFI Language/en`,
+      `${iphone} GSA/312.0.623963498 Mobile/15E148 Safari/604.1`,
+      `${android} Instagram 343.0.0.33.101 Android (34/14; 420dpi; 1080x2205; Google/google; Pixel 8; shiba; shiba; en_GB; 627400398)`,
+      `${android} [FB_IAB/FB4A;FBAV/478.0.0.41.86;]`,
+      `${android} [FB_IAB/Orca-Android;FBAV/475.0.0.50.104;]`,
+      `${android} WhatsApp/2.24.16.78`,
+    ];
+    for (const agent of inApp) {
+      expect(inAppBrowserOf(agent), agent).not.toBeNull();
+      expect(LINK_PREVIEW_BOTS.test(agent), agent).toBe(false);
+    }
   });
 });
