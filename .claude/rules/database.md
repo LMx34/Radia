@@ -47,6 +47,10 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 - **`push_subscriptions`.** One row per device. Only the real notification services (Apple's, Google's, Mozilla's and Microsoft's) are accepted.
 - **`notification_settings`.** One row per user. No row means everything is on.
 - **`sent_notifications`.** The weekly notifications already sent (`kind`, `reveal_at`), so each goes out once.
+- **`admins`.** The accounts that may open the admin centre. Managed only with the secret key (the Table Editor), like `app_settings`. `is_admin()` answers for the caller (false when logged out).
+- **`activity_days`.** One row per person per Brisbane date: `visits` and `last_seen_at`. Written only by `record_visit()` (from `POST /api/activity`): less than 30 minutes since last seen continues a visit, otherwise it's a new one, and activity past midnight makes the new day's row with 0 visits. Kept for good.
+- **`timings`.** How long searches, previews and page loads took (`kind`, `ms`, `ok`, `detail`; the kinds are in `src/features/analytics/timings.ts`). Written only by `record_timings(p_events)` (1 to 20 events, all or nothing, always for the caller). `purge_old_timings()` (secret key and Cron only) deletes them after 90 days, nightly.
+- Nobody reads `admins`, `activity_days` or `timings` through the API, their own rows included: only the admin centre's admin-only functions do. New tables need `grant all … to service_role` (the test project doesn't grant it by default).
 - **Storage.** Profile photos are in the private `avatars` bucket.
 - **Database functions** make changes wherever the rules need it: sign-up connections, friend requests and groups.
 
