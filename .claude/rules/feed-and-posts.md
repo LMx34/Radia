@@ -21,7 +21,7 @@ paths:
 - **Each post is compact,** so the next one peeks in on a phone. It has:
   1. the name and avatar at the top, with small coloured tags for the groups you share;
   2. the album cover, about two-thirds of the width, with its colours glowing softly behind it and a button to play the 30-second preview;
-  3. the song title and artist;
+  3. the song title and artist, with a small "E" badge (muted lilac, `src/components/explicit-badge.tsx`) beside the title when Spotify marks the song explicit;
   4. an action row: a heart, comments, and a small "Open in Spotify" pill with Spotify's logo;
   5. "Liked by Sam and 3 others", with up to three small faces;
   6. the caption, after the person's name in bold, with no quotation marks, in white and a little larger than the comments;

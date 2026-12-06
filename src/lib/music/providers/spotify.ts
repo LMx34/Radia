@@ -35,6 +35,7 @@ type SpotifyTrackResponse = {
   external_urls: { spotify: string };
   duration_ms?: number;
   external_ids?: { isrc?: string };
+  explicit?: boolean;
 };
 
 export class SpotifyError extends Error {
@@ -186,6 +187,7 @@ function toCatalogueSong(response: SpotifyTrackResponse): CatalogueSong {
     isrc: track.isrc,
     cover: track.albumArtUrl ? { large: track.albumArtUrl, small: track.albumArtSmallUrl ?? track.albumArtUrl } : null,
     spotifyUrl: track.spotifyUrl,
+    explicit: typeof response.explicit === "boolean" ? response.explicit : null,
   };
 }
 

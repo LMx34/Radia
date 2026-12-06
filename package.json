@@ -17,6 +17,7 @@
     "test:previews": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/logic/song-previews.mjs",
     "music:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/maintenance/backfill-music.mjs",
     "test:colours": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/logic/album-colours.mjs",
+    "explicit:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/maintenance/backfill-explicit.mjs",
     "colours:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/maintenance/backfill-colours.mjs",
     "db:schema": "node scripts/maintenance/dump-schema.mjs",
     "notifications:setup": "node scripts/setup/notifications.mjs",
