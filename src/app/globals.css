@@ -31,20 +31,15 @@
   --color-lilac-tint: #2c2538; /* tags, the active tab, secondary chips */
   --color-lilac-tint-text: #e0d5f4;
 
+  /* Jade: "locked in", and nothing else (Home's count of friends who've
+     locked in, and the ring around friends and group members who have) */
+  --color-jade: #5fd3a0;
+
   /* Rose: people and urgency */
   --color-rose: #f08aa2;
   --color-rose-tint: #3a2530;
   --color-rose-tint-text: #f5bccb;
   --color-rose-tint-line: #57374a;
-
-  /* The older names, kept pointing at the new colours while each screen
-     moves over to the names above. */
-  --color-night: var(--color-bg);
-  --color-plum: var(--color-surface);
-  --color-grape: var(--color-surface-raised);
-  --color-lilac-soft: var(--color-lilac-hover);
-  --color-mist: var(--color-text-muted);
-  --color-signal: var(--color-rose);
 }
 
 /* The "dusk sky" behind Home and profiles, and the soft lilac glow behind

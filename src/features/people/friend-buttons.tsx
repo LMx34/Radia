@@ -26,7 +26,7 @@ export function FriendButtons({
   const [state, dispatch, pending] = useActionState<FriendButtonState, FormData>(changeFriendRequest, {
     relation,
   });
-  const sizing = size === "large" ? "px-5 py-2.5" : "px-3 py-1.5";
+  const sizing = size === "large" ? "min-h-12 px-5" : "min-h-11 px-4";
   const [asking, setAsking] = useState(false);
 
   function step(which: string, label: ReactNode, style: keyof typeof STYLES, question?: string) {
@@ -100,7 +100,7 @@ export function FriendButtons({
           <>
             Decline<span className="sr-only"> {name}’s friend request</span>
           </>,
-          "quiet",
+          "outline",
         )}
       </>
     );
@@ -119,7 +119,7 @@ export function FriendButtons({
     <div className={`flex shrink-0 flex-col gap-1 ${align === "start" ? "items-start" : "items-end"}`}>
       <div className="flex items-center gap-1.5">{buttons}</div>
       {state.error && (
-        <p aria-live="polite" className={`text-xs font-medium text-rose-300 ${align === "start" ? "" : "text-right"}`}>
+        <p aria-live="polite" className={`text-xs font-medium text-rose-tint-text ${align === "start" ? "" : "text-right"}`}>
           {state.error}
         </p>
       )}
@@ -128,9 +128,8 @@ export function FriendButtons({
 }
 
 const STYLES = {
-  primary: "bg-lilac text-night hover:bg-lilac-soft",
-  outline: "border border-lilac/40 text-lilac hover:bg-lilac/10",
-  quiet: "text-mist hover:bg-lilac/10 hover:text-lilac-soft",
+  primary: "bg-lilac text-on-lilac hover:bg-lilac-hover",
+  outline: "border border-line-strong text-text hover:border-focus hover:bg-surface-raised",
 };
 
 const iconProps = {

@@ -64,7 +64,7 @@ export function BackLink({
   return (
     <Suspense
       fallback={
-        <Link href={fallback} data-back-link className="text-sm font-semibold text-lilac hover:underline">
+        <Link href={fallback} data-back-link className="inline-flex min-h-11 items-center text-sm font-semibold text-lilac hover:underline">
           ← Back
         </Link>
       }
@@ -92,7 +92,7 @@ function SmartBackLink({ fallback, fallbackLabel }: { fallback: string; fallback
           router.back();
         }
       }}
-      className="text-sm font-semibold text-lilac hover:underline"
+      className="inline-flex min-h-11 items-center text-sm font-semibold text-lilac hover:underline"
     >
       ← {canGoBack ? "Back" : fallbackLabel}
     </Link>

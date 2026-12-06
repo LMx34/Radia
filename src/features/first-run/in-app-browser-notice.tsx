@@ -1,5 +1,6 @@
 "use client";
 
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
 import { useState, useSyncExternalStore } from "react";
 import { CopyIcon } from "@/features/first-run/art";
 import { inAppBrowserOf, platformOf, type Platform } from "@/features/first-run/device";
@@ -53,16 +54,16 @@ export function InAppBrowserNotice() {
     <section
       aria-labelledby="in-app-browser-heading"
       data-in-app-browser={app.name}
-      className="mb-5 rounded-3xl border border-signal/40 bg-plum/90 p-5 shadow-xl shadow-black/30"
+      className="mb-5 rounded-[18px] border border-rose-tint-line bg-surface p-5 shadow-xl shadow-black/30"
     >
       <h2 id="in-app-browser-heading" className="text-lg font-semibold text-balance">
         Open this in {browser}
       </h2>
-      <p className="mt-1 text-sm text-balance text-lilac-soft">
+      <p className="mt-1 text-sm text-balance text-text-2">
         You’re in {describeInAppBrowser(app.name)}, which can’t add Radia to your Home Screen or send you
         notifications.
       </p>
-      <p className="mt-2 text-sm text-balance text-mist">
+      <p className="mt-2 text-sm text-balance text-text-muted">
         <OpenInBrowserHint platform={app.platform} /> Or copy the link and paste it into {browser}.
       </p>
       <CopyLinkButton className="mt-4" />
@@ -104,19 +105,15 @@ export function CopyLinkButton({ className = "", primary = false }: { className?
         type="button"
         onClick={(event) => void copy(event.currentTarget)}
         data-copy-link
-        className={`flex w-full items-center justify-center gap-2 rounded-full py-3 font-semibold transition ${
-          primary
-            ? "bg-lilac text-night hover:bg-lilac-soft"
-            : "border border-lilac/40 text-lilac hover:bg-lilac/10"
-        }`}
+        className={`w-full gap-2 ${primary ? PRIMARY_BUTTON : SECONDARY_BUTTON}`}
       >
         <CopyIcon />
         <span aria-live="polite">{copied === "yes" ? "Link copied" : "Copy link"}</span>
       </button>
       {copied === "failed" && (
-        <p className="mt-3 text-sm text-mist">
+        <p className="mt-3 text-sm text-text-muted">
           Couldn’t copy it here. Press and hold this link to copy it:{" "}
-          <span className="font-medium break-all text-lilac-soft select-all">{link}</span>
+          <span className="font-medium break-all text-text-2 select-all">{link}</span>
         </p>
       )}
     </div>

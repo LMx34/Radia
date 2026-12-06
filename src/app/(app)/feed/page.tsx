@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { CAPS_LABEL, PRIMARY_BUTTON } from "@/components/buttons";
 import { Card } from "@/components/card";
 import { FirstFriends } from "@/features/first-friends/card";
 import { PostCard, type Post } from "@/features/posts/card";
@@ -10,6 +11,8 @@ import { RefreshAt } from "@/features/reveal/refresh-at";
 import { RevealSequence } from "@/features/reveal/sequence";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
+import { describeShortTime } from "@/features/reveal/weekly-time";
+import { REVEAL_SCHEDULE } from "@/config";
 import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { getStreaks } from "@/features/streaks/streaks";
 import { createClient } from "@/lib/supabase/server";
@@ -63,7 +66,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     console.error("Loading the Feed failed:", error.code, error.message);
     return (
       <Card>
-        <p className="text-rose-300">We couldn’t load the Feed. Please refresh the page.</p>
+        <p className="text-rose-tint-text">We couldn’t load the Feed. Please refresh the page.</p>
       </Card>
     );
   }
@@ -126,18 +129,20 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     <>
       <RefreshAt time={next} />
       <header className="mb-4">
-        <h1 className="text-2xl font-semibold">This week’s picks</h1>
-        <p className="mt-1 text-sm text-balance text-mist">
-          Revealed {describeRevealTime(previous)} ·{" "}
-          {posts.length === 1 ? "1 pick" : `${posts.length} picks`}
+        <p className={CAPS_LABEL}>
+          <time dateTime={new Date(previous).toISOString()}>
+            Revealed {describeShortTime(previous, REVEAL_SCHEDULE.timeZone)}
+          </time>
         </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-[-0.3px]">This week’s picks</h1>
+        <p className="mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
       </header>
       <RevealSequence revealAt={previous} play={await play}>
         {posts.map((post, index) => (
           <PostCard key={post.id} post={post} first={index === 0} />
         ))}
       </RevealSequence>
-      <p className="mt-8 text-center text-sm text-balance text-mist">
+      <p className="mt-8 text-center text-sm text-balance text-text-muted">
         You’re all caught up. Next reveal: {describeRevealTime(next)}.{" "}
         <Link href="/pick" className="font-semibold text-lilac hover:underline">
           Pick your song
@@ -150,20 +155,17 @@ async function Feed({ play }: { play: Promise<boolean> }) {
 function EmptyFeed({ firstReveal, nextReveal }: { firstReveal: boolean; nextReveal: string }) {
   return (
     <>
-      <h1 className="mb-5 text-2xl font-semibold">Feed</h1>
+      <h1 className="mb-5 text-2xl font-semibold tracking-[-0.3px]">Feed</h1>
       <Card>
-        <p className="text-lg font-semibold">
+        <p className="text-[17px] font-semibold">
           {firstReveal ? "Nothing to see… yet" : "No picks this week"}
         </p>
-        <p className="mt-2 text-mist">
+        <p className="mt-2 text-text-muted">
           {firstReveal
             ? `Your friends’ and groups’ songs appear here together at the next reveal: ${nextReveal}.`
             : `None of your friends or groups picked a song for the last reveal. The next one is ${nextReveal}.`}
         </p>
-        <Link
-          href="/pick"
-          className="mt-5 block rounded-full bg-lilac py-3 text-center font-semibold text-night transition hover:bg-lilac-soft"
-        >
+        <Link href="/pick" className={`mt-5 ${PRIMARY_BUTTON}`}>
           Pick your song
         </Link>
       </Card>
@@ -176,21 +178,21 @@ function FeedSkeleton() {
   return (
     <div className="flex flex-col gap-5 motion-safe:animate-pulse">
       <p className="sr-only">Loading the Feed…</p>
-      <div aria-hidden="true" className="h-8 w-48 rounded-full bg-grape/40" />
+      <div aria-hidden="true" className="h-8 w-48 rounded-full bg-surface" />
       {[0, 1].map((key) => (
         <div
           key={key}
           aria-hidden="true"
-          className="overflow-hidden rounded-3xl border border-lilac/10 bg-plum/50 pb-4"
+          className="overflow-hidden border-b border-divider pb-4"
         >
           <div className="flex items-center gap-2.5 px-3.5 pt-3 pb-2.5">
-            <div className="size-8 rounded-full bg-grape/60" />
-            <div className="h-4 w-28 rounded-full bg-grape/60" />
+            <div className="size-8 rounded-full bg-surface-raised" />
+            <div className="h-4 w-28 rounded-full bg-surface-raised" />
           </div>
-          <div className="mx-auto aspect-square w-[68%] rounded-2xl bg-grape/40" />
-          <div className="mx-auto mt-3 h-5 w-40 rounded-full bg-grape/60" />
-          <div className="mx-auto mt-2 h-4 w-24 rounded-full bg-grape/40" />
-          <div className="mx-3.5 mt-4 h-4 w-3/4 rounded-full bg-grape/40" />
+          <div className="mx-auto aspect-square w-[68%] rounded-2xl bg-surface" />
+          <div className="mx-auto mt-3 h-5 w-40 rounded-full bg-surface-raised" />
+          <div className="mx-auto mt-2 h-4 w-24 rounded-full bg-surface" />
+          <div className="mx-3.5 mt-4 h-4 w-3/4 rounded-full bg-surface" />
         </div>
       ))}
     </div>

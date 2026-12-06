@@ -7,7 +7,8 @@ import { lockInLine } from "./wording";
 // On Home, under the stereo: how many of your friends have locked in their
 // song for the upcoming reveal (never which songs), or, if none have yet, a
 // nudge to be the first. It opens People, where each friend who's picked
-// has a lilac ring (or the song picker, when the nudge is for you). Nothing
+// has a jade ring (or the song picker, when the nudge is for you). The
+// number is in jade, a little bolder and larger. Nothing
 // shows for someone with no friends, or if anything goes wrong.
 export async function FriendsLockedIn() {
   const [lockIns, { pick }] = await Promise.all([getFriendLockIns(), getMyUpcomingPick()]);
@@ -32,13 +33,13 @@ export async function FriendsLockedIn() {
   } else if (line.kind === "all") {
     message = (
       <>
-        <Lit>All {count}</Lit> of your friends have locked in their song of the week!
+        <Lit>All</Lit> <Count>{count}</Count> of your friends have locked in their song of the week!
       </>
     );
   } else {
     message = (
       <>
-        <Lit>{count}</Lit> of your friends {count === 1 ? "has" : "have"} locked in their song of the
+        <Count>{count}</Count> of your friends {count === 1 ? "has" : "have"} locked in their song of the
         week!
       </>
     );
@@ -55,7 +56,13 @@ export async function FriendsLockedIn() {
   );
 }
 
-// The same lilac as the rings around friends who've picked, kept on one line.
+// Key words, in lilac, kept on one line.
 function Lit({ children }: { children: ReactNode }) {
   return <span className="font-semibold whitespace-nowrap text-lilac">{children}</span>;
+}
+
+// The number of friends locked in: jade (the "locked in" colour, as on the
+// rings), a little bolder and larger than the words around it.
+function Count({ children }: { children: ReactNode }) {
+  return <span className="text-base font-bold whitespace-nowrap text-jade tabular-nums">{children}</span>;
 }

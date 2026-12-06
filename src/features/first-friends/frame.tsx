@@ -24,14 +24,14 @@ export function FirstFriendsFrame({ children, className = "" }: { children: Reac
     <section
       aria-label="Add your first friends"
       data-first-friends
-      className={`relative rounded-3xl border border-lilac/25 bg-plum/90 p-5 shadow-xl shadow-black/30 motion-safe:animate-rise-in ${className}`}
+      className={`relative rounded-[18px] border border-line bg-surface p-5 shadow-xl shadow-black/30 motion-safe:animate-rise-in ${className}`}
     >
       <button
         type="button"
         onClick={hide}
         aria-label="Hide this"
         data-first-friends-hide
-        className="absolute top-2.5 right-2.5 grid size-9 place-items-center rounded-full text-mist transition hover:bg-lilac/10 hover:text-white active:scale-90"
+        className="absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-full text-text-muted transition hover:bg-lilac/10 hover:text-text active:scale-90"
       >
         <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
           <path d="M6 6l12 12M18 6L6 18" />

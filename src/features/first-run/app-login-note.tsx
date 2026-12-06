@@ -11,7 +11,7 @@ export function AppLoginNote() {
   const app = useSyncExternalStore(noChanges, isRunningAsApp, () => false);
   if (!app) return null;
   return (
-    <p data-app-login-note className="mb-5 rounded-2xl bg-lilac/10 px-4 py-3 text-balance text-lilac-soft">
+    <p data-app-login-note className="mb-5 rounded-2xl bg-lilac/10 px-4 py-3 text-balance text-text-2">
       Welcome to the Radia app! Log in once more to finish setting up.
     </p>
   );

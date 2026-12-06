@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CAPS_LABEL } from "@/components/buttons";
 import { notFound, redirect } from "next/navigation";
 import { leaveGroup, newGroupCode, removeGroupMember } from "@/features/people/actions";
 import { Avatar } from "@/components/avatar";
@@ -69,15 +70,15 @@ async function Group({ id }: { id: string }) {
 
   return (
     <>
-      <Link href="/people" className="text-sm font-semibold text-lilac hover:underline">
+      <Link href="/people" className="inline-flex min-h-11 items-center text-sm font-semibold text-lilac hover:underline">
         ← People
       </Link>
       <header className="mt-3 mb-5">
-        <h1 className="flex items-center gap-3 text-2xl font-semibold">
+        <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-[-0.3px]">
           <GroupDot colour={group.colour} className="size-4" />
           <span className="min-w-0 break-words">{group.name}</span>
         </h1>
-        <p className="mt-1 text-sm text-mist">
+        <p className="mt-1 text-sm text-text-muted">
           {members.length === 1 ? "1 member" : `${members.length} members`}
           {isCreator ? " · You created this group" : creator ? ` · Created by ${creator.display_name}` : ""}
         </p>
@@ -120,8 +121,8 @@ async function Group({ id }: { id: string }) {
       </CodeSheetButton>
 
       <section className="mt-6">
-        <h2 className="mb-3 text-sm font-semibold tracking-wider text-mist uppercase">Members</h2>
-        <ul className="flex flex-col gap-2">
+        <h2 className={`mb-3 ${CAPS_LABEL}`}>Members</h2>
+        <ul className="flex flex-col divide-y divide-divider overflow-hidden rounded-[18px] border border-line bg-surface">
           {members.map((member) => {
             const isYou = member.id === user.id;
             const isLockedIn = Boolean(lockedIn?.has(member.id));
@@ -129,11 +130,11 @@ async function Group({ id }: { id: string }) {
               <li
                 key={member.id}
                 data-member={member.id}
-                className="flex items-center gap-2 rounded-2xl border border-lilac/15 bg-plum/70 p-3"
+                className="flex min-h-[52px] items-center gap-2 px-3.5 py-2.5"
               >
                 <Link
                   href={`/people/${member.id}`}
-                  className="flex min-w-0 flex-1 items-center gap-3 hover:text-lilac-soft"
+                  className="flex min-w-0 flex-1 items-center gap-3 hover:text-lilac-hover"
                 >
                   <LockedInRing lockedIn={isLockedIn}>
                     <Avatar name={member.display_name} photo={member.avatar_url} />
@@ -143,12 +144,12 @@ async function Group({ id }: { id: string }) {
                     {isLockedIn && <span className="sr-only"> (locked in)</span>}
                   </span>
                   {isYou && (
-                    <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
+                    <span className="shrink-0 rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
                       You
                     </span>
                   )}
                   {member.id === group.created_by && (
-                    <span className="shrink-0 text-xs text-mist">Creator</span>
+                    <span className="shrink-0 text-xs text-text-muted">Creator</span>
                   )}
                 </Link>
                 {isCreator && !isYou && (
@@ -192,12 +193,12 @@ function GroupSkeleton() {
   return (
     <div className="flex flex-col gap-5 motion-safe:animate-pulse">
       <p className="sr-only">Loading the group…</p>
-      <div aria-hidden="true" className="h-8 w-48 rounded-full bg-grape/50" />
-      <div aria-hidden="true" className="h-48 rounded-3xl bg-plum/50" />
+      <div aria-hidden="true" className="h-8 w-48 rounded-full bg-surface-raised" />
+      <div aria-hidden="true" className="h-48 rounded-[18px] bg-surface" />
       {[0, 1, 2].map((key) => (
-        <div key={key} aria-hidden="true" className="flex items-center gap-3 rounded-2xl bg-plum/50 p-3">
-          <div className="size-10 rounded-full bg-grape/60" />
-          <div className="h-4 w-32 rounded-full bg-grape/60" />
+        <div key={key} aria-hidden="true" className="flex items-center gap-3 rounded-[14px] bg-surface p-3">
+          <div className="size-10 rounded-full bg-surface-raised" />
+          <div className="h-4 w-32 rounded-full bg-surface-raised" />
         </div>
       ))}
     </div>

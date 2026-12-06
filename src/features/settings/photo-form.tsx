@@ -37,12 +37,12 @@ export function PhotoForm({ name, photo }: { name: string; photo: string | null 
 
   return (
     <div>
-      <p className="text-sm font-medium text-lilac-soft">Profile photo</p>
+      <p className="text-sm font-medium text-text-2">Profile photo</p>
       <div className="mt-3 flex items-center gap-5">
         <Avatar name={name} photo={photo} size="lg" />
         <div className="flex flex-1 flex-col gap-2">
           <label
-            className={`cursor-pointer rounded-full bg-lilac py-2.5 text-center font-semibold text-night transition focus-within:ring-2 focus-within:ring-lilac/60 hover:bg-lilac-soft ${busy ? "pointer-events-none opacity-60" : ""}`}
+            className={`cursor-pointer rounded-full bg-lilac py-2.5 text-center font-semibold text-on-lilac transition focus-within:ring-2 focus-within:ring-lilac/60 hover:bg-lilac-hover ${busy ? "pointer-events-none opacity-60" : ""}`}
           >
             {busy ? "Uploading…" : photo ? "Change photo" : "Choose a photo"}
             <input
@@ -58,7 +58,7 @@ export function PhotoForm({ name, photo }: { name: string; photo: string | null 
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-full border border-lilac/40 py-2.5 font-semibold text-lilac transition hover:bg-lilac/10 disabled:opacity-60"
+                className="w-full rounded-full border border-line-strong py-2.5 font-medium text-text transition hover:bg-surface-raised disabled:opacity-60"
               >
                 Remove
               </button>
@@ -68,9 +68,9 @@ export function PhotoForm({ name, photo }: { name: string; photo: string | null 
       </div>
       <p aria-live="polite" className="mt-2 min-h-5 text-sm font-medium">
         {error ? (
-          <span className="text-rose-300">{error}</span>
+          <span className="text-rose-tint-text">{error}</span>
         ) : state.saved && photo && !busy ? (
-          <span className="text-emerald-300">Photo saved.</span>
+          <span className="text-lilac">Photo saved.</span>
         ) : null}
       </p>
     </div>

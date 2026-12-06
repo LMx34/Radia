@@ -26,7 +26,7 @@ function Login({ next }: { next?: string }) {
     <>
       <Card>
         {next ? (
-          <p className="mb-5 rounded-2xl bg-lilac/10 px-4 py-3 text-balance text-lilac-soft">
+          <p className="mb-5 rounded-2xl bg-lilac/10 px-4 py-3 text-balance text-text-2">
             Log in, and you’ll go straight back to your invite.
           </p>
         ) : (
@@ -35,7 +35,7 @@ function Login({ next }: { next?: string }) {
         <h2 className="mb-5 text-2xl font-semibold">Log in</h2>
         <LoginForm next={next} />
       </Card>
-      <p className="mt-6 text-center text-mist">
+      <p className="mt-6 text-center text-text-muted">
         New here?{" "}
         <Link
           href={code ? `/signup?code=${code}` : "/signup"}

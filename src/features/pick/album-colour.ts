@@ -102,20 +102,21 @@ export function mainColour(pixels: ArrayLike<number>, channels = 3): string {
   return toHex([best.r / best.weight, best.g / best.weight, best.b / best.weight]);
 }
 
-// The colours drawn on a post: white, the softer "mist" and the lilac names.
+// The colours drawn on a post: the main text, the muted text and the lilac
+// names (Mauve dusk's text, text-muted and lilac).
 const TEXT_COLOURS: Rgb[] = [
-  [255, 255, 255],
-  [0xb3, 0xa1, 0xd6],
-  [0xc7, 0xa8, 0xff],
+  [0xf5, 0xef, 0xf5],
+  [0xaa, 0x9e, 0xac],
+  [0xd0, 0xc0, 0xee],
 ];
-const PLUM: Rgb = [0x24, 0x10, 0x41]; // Radia's card colour
+const PLUM: Rgb = [0x1c, 0x17, 0x1e]; // Radia's surface colour (near-black plum)
 const PLUM_SHARE = 0.3; // how much plum goes into every tint
 const MAX_LUMINANCE = 0.04; // dark enough for all the text above
 const MIN_CONTRAST = 4.5;
 
 // The tint for a post whose cover has this main colour: the same hue,
-// darkened and softened, and blended with Radia's plum so it stays in the
-// purple style. Null (the normal background) for no colour, a grey one, or
+// darkened and softened, and blended with Radia's near-black plum so it
+// stays in the Mauve dusk style. Null (the normal background) for no colour, a grey one, or
 // one the text wouldn't be easy to read on.
 export function postTint(colour: string | null | undefined): string | null {
   const rgb = colour ? fromHex(colour) : null;

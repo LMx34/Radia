@@ -18,7 +18,7 @@ export function CodeLanding({ code }: { code: Promise<string> }) {
   return (
     <>
       <InAppBrowserNotice />
-      <Suspense fallback={<div className="h-72 rounded-3xl bg-plum/50 motion-safe:animate-pulse" />}>
+      <Suspense fallback={<div className="h-72 rounded-[18px] bg-surface motion-safe:animate-pulse" />}>
         {code.then((typed) => (
           <Landing typed={typed} />
         ))}
@@ -73,7 +73,7 @@ async function Landing({ typed }: { typed: string }) {
         <div className="flex flex-col items-center text-center">
           <Avatar name={name} size="lg" />
           <h1 className="mt-4 text-2xl font-semibold text-balance">Add {name} as a friend?</h1>
-          <p className="mt-2 text-balance text-mist">
+          <p className="mt-2 text-balance text-text-muted">
             You’ll see each other’s songs every Sunday, and nobody has to accept anything.
           </p>
         </div>
@@ -111,7 +111,7 @@ async function Landing({ typed }: { typed: string }) {
           </svg>
         </span>
         <h1 className="mt-4 text-2xl font-semibold text-balance">Join {name}?</h1>
-        <p className="mt-2 text-balance text-mist">
+        <p className="mt-2 text-balance text-text-muted">
           {members}. You’ll see everyone’s songs every Sunday.
         </p>
       </div>
@@ -132,10 +132,10 @@ function Message({
   return (
     <Card>
       <h1 className="text-2xl font-semibold text-balance">{title}</h1>
-      {text && <p className="mt-2 text-balance text-mist">{text}</p>}
+      {text && <p className="mt-2 text-balance text-text-muted">{text}</p>}
       <Link
         href={link.href}
-        className="mt-6 block rounded-full bg-lilac py-3 text-center font-semibold text-night transition hover:bg-lilac-soft"
+        className="mt-6 block rounded-full bg-lilac py-3 text-center font-semibold text-on-lilac transition hover:bg-lilac-hover"
       >
         {link.label}
       </Link>

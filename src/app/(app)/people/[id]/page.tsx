@@ -7,6 +7,9 @@ import { removeFriend } from "@/features/people/actions";
 import { logOut } from "@/features/auth/actions";
 import { Avatar } from "@/components/avatar";
 import { BackLink } from "@/features/navigation/back-link";
+import { CAPS_LABEL, SECONDARY_BUTTON } from "@/components/buttons";
+import { REVEAL_SCHEDULE } from "@/config";
+import { describeShortDate } from "@/features/reveal/weekly-time";
 import { Card } from "@/components/card";
 import { FriendButtons } from "@/features/people/friend-buttons";
 import { GroupTags } from "@/features/people/group-tag";
@@ -63,7 +66,7 @@ async function Profile({ id }: { id: string }) {
       // Revealed picks only (even on your own profile; your upcoming pick is on Home).
       supabase
         .from("picks")
-        .select("id, track_name, artist_name, album_art_url")
+        .select("id, reveal_at, track_name, artist_name, album_art_url")
         .eq("user_id", id)
         .lte("reveal_at", new Date(now).toISOString())
         .order("reveal_at", { ascending: false }),
@@ -102,18 +105,22 @@ async function Profile({ id }: { id: string }) {
 
   return (
     <>
+      {/* The "dusk sky" behind the profile. */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 bg-sky" />
       <section className="flex flex-col items-center pt-2 text-center">
-        <Avatar name={profile.display_name} photo={profile.avatar_url} size="lg" />
-        <h1 className="mt-4 flex items-center gap-2 text-2xl font-semibold">
+        <span className="rounded-full border-2 border-lilac p-1">
+          <Avatar name={profile.display_name} photo={profile.avatar_url} size="lg" />
+        </span>
+        <h1 className="mt-4 flex items-center gap-2 text-2xl font-semibold tracking-[-0.3px]">
           {profile.display_name}
           <StreakFlame weeks={(await streaks).get(id)} size="md" />
           {isYou && (
-            <span className="rounded-full bg-lilac/15 px-2 py-0.5 text-xs font-semibold text-lilac">
+            <span className="rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
               You
             </span>
           )}
         </h1>
-        <p className="mt-1 text-sm text-mist">
+        <p className="mt-1 text-sm text-text-muted">
           Joined {describeMonthOf(Date.parse(profile.created_at))} ·{" "}
           {count === 1 ? "1 pick" : `${count} picks`}
         </p>
@@ -144,7 +151,7 @@ async function Profile({ id }: { id: string }) {
         {!isYou && !isFriend && (
           <div className="mt-4 flex flex-col items-center gap-2">
             {relation === "received" && (
-              <p className="text-sm text-lilac-soft">{profile.display_name} wants to be friends.</p>
+              <p className="text-sm text-text-2">{profile.display_name} wants to be friends.</p>
             )}
             <FriendButtons
               key={relation}
@@ -159,14 +166,14 @@ async function Profile({ id }: { id: string }) {
           <div className="mt-5 flex w-full gap-3">
             <Link
               href="/settings"
-              className="flex-1 rounded-full border border-lilac/40 py-2.5 text-center font-semibold text-lilac transition hover:bg-lilac/10"
+              className={`flex-1 ${SECONDARY_BUTTON}`}
             >
               Settings
             </Link>
             <form action={logOut} className="flex-1">
               <button
                 type="submit"
-                className="w-full rounded-full border border-lilac/40 py-2.5 font-semibold text-lilac transition hover:bg-lilac/10"
+                className={`w-full ${SECONDARY_BUTTON}`}
               >
                 Log out
               </button>
@@ -175,12 +182,12 @@ async function Profile({ id }: { id: string }) {
         )}
       </section>
 
-      <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wider text-mist uppercase">
+      <h2 className={`mt-8 mb-3 ${CAPS_LABEL}`}>
         {isYou ? "Your picks" : "Picks"}
       </h2>
       {count === 0 ? (
         <Card>
-          <p className="text-mist">
+          <p className="text-text-muted">
             {isYou
               ? "Your picks will appear here after each reveal."
               : `${profile.display_name} hasn’t had a pick revealed yet.`}
@@ -192,7 +199,7 @@ async function Profile({ id }: { id: string }) {
             <li key={pick.id}>
               <Link
                 href={`/posts/${pick.id}`}
-                className="block overflow-hidden rounded-xl bg-grape transition hover:opacity-85"
+                className="relative block overflow-hidden rounded-[10px] bg-surface-raised transition hover:opacity-85"
               >
                 {pick.album_art_url ? (
                   <Image
@@ -209,6 +216,13 @@ async function Profile({ id }: { id: string }) {
                 ) : (
                   <div className="aspect-square w-full" />
                 )}
+                {/* When it was revealed, e.g. "29 Nov". */}
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-text backdrop-blur-sm"
+                >
+                  {describeShortDate(Date.parse(pick.reveal_at), REVEAL_SCHEDULE.timeZone)}
+                </span>
                 <span className="sr-only">
                   {pick.track_name} by {pick.artist_name}
                 </span>
@@ -225,12 +239,12 @@ function ProfileSkeleton() {
   return (
     <div className="flex flex-col items-center pt-2 motion-safe:animate-pulse">
       <p className="sr-only">Loading the profile…</p>
-      <div aria-hidden="true" className="size-24 rounded-full bg-grape/60" />
-      <div aria-hidden="true" className="mt-4 h-7 w-40 rounded-full bg-grape/60" />
-      <div aria-hidden="true" className="mt-2 h-4 w-48 rounded-full bg-grape/40" />
+      <div aria-hidden="true" className="size-24 rounded-full bg-surface-raised" />
+      <div aria-hidden="true" className="mt-4 h-7 w-40 rounded-full bg-surface-raised" />
+      <div aria-hidden="true" className="mt-2 h-4 w-48 rounded-full bg-surface-raised" />
       <div aria-hidden="true" className="mt-10 grid w-full grid-cols-3 gap-1.5">
         {[0, 1, 2].map((key) => (
-          <div key={key} className="aspect-square rounded-xl bg-grape/40" />
+          <div key={key} className="aspect-square rounded-xl bg-surface-raised" />
         ))}
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { SECONDARY_BUTTON } from "@/components/buttons";
 import type { ReactNode } from "react";
 
 // The pieces every first-run setup screen is made of, so they all look alike.
@@ -13,13 +14,13 @@ export function StepTitle({ children }: { children: ReactNode }) {
 }
 
 export function StepLead({ children }: { children: ReactNode }) {
-  return <p className="mt-2 text-center text-balance text-lilac-soft">{children}</p>;
+  return <p className="mt-2 text-center text-balance text-text-2">{children}</p>;
 }
 
 // A short note that matters, in a box: "You'll log in once more…".
 export function Callout({ children }: { children: ReactNode }) {
   return (
-    <p className="mt-4 rounded-2xl border border-lilac/20 bg-lilac/10 px-4 py-3 text-sm text-balance text-lilac-soft">
+    <p className="mt-4 rounded-2xl border border-line bg-lilac/10 px-4 py-3 text-sm text-balance text-text-2">
       {children}
     </p>
   );
@@ -32,8 +33,8 @@ export function Instructions({ children }: { children: ReactNode }) {
 // One numbered instruction, with a picture of the button to look for.
 export function Instruction({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   return (
-    <li className="flex items-start gap-3 rounded-2xl bg-plum/70 p-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-grape text-lilac-soft">{icon}</span>
+    <li className="flex items-start gap-3 rounded-2xl bg-surface p-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-raised text-text-2">{icon}</span>
       <span className="min-w-0 flex-1 pt-0.5 text-[15px] leading-snug">{children}</span>
     </li>
   );
@@ -41,7 +42,7 @@ export function Instruction({ icon, children }: { icon: ReactNode; children: Rea
 
 // Smaller text under an instruction.
 export function Hint({ children }: { children: ReactNode }) {
-  return <span className="mt-1 block text-sm text-mist">{children}</span>;
+  return <span className="mt-1 block text-sm text-text-muted">{children}</span>;
 }
 
 // The buttons at the bottom of a screen, with "Not now" last (left out once
@@ -86,7 +87,7 @@ function TextButton({ children, onClick, ...data }: { children: ReactNode; onCli
       type="button"
       onClick={onClick}
       {...data}
-      className="rounded-full px-4 py-2 text-sm font-medium text-mist underline-offset-4 transition hover:text-lilac-soft hover:underline"
+      className="min-h-11 rounded-full px-4 text-sm font-medium text-text-muted underline-offset-4 transition hover:text-lilac-hover hover:underline"
     >
       {children}
     </button>
@@ -107,7 +108,7 @@ export function PrimaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex w-full items-center justify-center gap-2 rounded-full bg-lilac py-3 font-semibold text-night transition hover:bg-lilac-soft disabled:opacity-60"
+      className="flex w-full items-center justify-center gap-2 rounded-full bg-lilac py-3 font-semibold text-on-lilac transition hover:bg-lilac-hover disabled:opacity-60"
     >
       {children}
     </button>
@@ -119,7 +120,7 @@ export function SecondaryButton({ children, onClick }: { children: ReactNode; on
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-full border border-lilac/40 py-3 font-semibold text-lilac transition hover:bg-lilac/10"
+      className={`w-full ${SECONDARY_BUTTON}`}
     >
       {children}
     </button>
@@ -130,7 +131,7 @@ export function SecondaryButton({ children, onClick }: { children: ReactNode; on
 // readers.
 export function StatusNote({ children }: { children: ReactNode }) {
   return (
-    <p aria-live="polite" className="min-h-5 text-center text-sm font-medium text-lilac-soft">
+    <p aria-live="polite" className="min-h-5 text-center text-sm font-medium text-text-2">
       {children}
     </p>
   );
