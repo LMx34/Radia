@@ -1,13 +1,19 @@
-// The stereo on Home: its sizes and fonts, all in one place. Change a number,
-// save, and Home updates. Everything else (the tap area, the speaker grille,
-// its shadow, the crescent, the on-air light, the sparkles, and keeping the
-// countdown centred) is worked out from these further down, so it follows.
+// The stereo on Home: the size of its oval speaker and of everything written
+// on it, and their fonts, all in one place. Change a number, save, and Home
+// updates. The rest is worked out from these further down, so it follows:
+// the tap area, the speaker grille and its shadow, the crescent, the on-air
+// light and the sparkles move with the oval; the countdown moves with it and
+// stays centred; and the digits keep their shape when they change size.
 //
 // Units: the drawing's own (docs/design/stereo-option-d.svg). The stereo is
-// 640 units wide and shows 320px wide on a phone, so 2 units = 1px.
-// Positions are measured on the front panel (600 wide) from its top-left
-// corner: x across to the right and y down. A text's y is where the bottom
-// of its letters sits.
+// 640 units wide and shows 320px wide on a phone, so 2 units = 1px. Widths
+// and heights here are the whole width and height (the drawing itself gives
+// half of them, such as the oval's rx 142 and ry 98).
+//
+// Positions are on the front panel (600 wide), from its top-left corner: x
+// across to the right and y down. The countdown's lines are measured from
+// the oval's middle instead (minus means above it), so they move with the
+// oval. A text's y is where the bottom of its letters sits.
 //
 // Fonts: "mono" (Share Tech Mono), "stereo" (Barlow Condensed), "script"
 // (Damion) or "sans" (Outfit, the app's everyday font).
@@ -23,35 +29,44 @@ export const STEREO: StereoSizes = {
   // The dark glass the countdown sits on, around the oval's middle.
   glass: { width: 236, height: 152 },
 
-  // The big hours:minutes:seconds. Each of the eight characters ("04:17:52")
-  // gets `spacing` units across (about 0.44 of the size looks right). They
-  // stay centred in the oval.
-  digits: { size: 58, spacing: 25.5, y: 292, font: "mono" },
+  // The countdown, from top to bottom (each y from the oval's middle).
+  // COUNT and DOWN (and "THE PICKS" and "♪ ♫ ♪" at the reveal):
+  labels: { size: 9, letterSpacing: 5, countY: -54, downY: 64, font: "stereo" },
+  // The days line ("6 DAYS"):
+  days: { size: 17, letterSpacing: 2, y: -22, font: "mono" },
+  // The big hours:minutes:seconds. `stretch` makes them wider (1.2) or
+  // narrower (0.8) than their normal shape. They nearly fill the glass
+  // already, so make the glass wider if you make them bigger.
+  digits: { size: 58, stretch: 1, y: 34, font: "mono" },
+  // "ARE IN!" at the moment of the reveal:
+  celebration: { size: 48, y: 29, font: "mono" },
 
-  // The small days line ("6 DAYS") above them.
-  days: { size: 17, letterSpacing: 2, y: 236, font: "mono" },
-
-  // COUNT above and DOWN below (and "THE PICKS" and "♪ ♫ ♪" at the reveal).
-  labels: { size: 9, letterSpacing: 5, countY: 204, downY: 322, font: "stereo" },
-
-  // "ARE IN!" at the moment of the reveal.
-  celebration: { size: 48, y: 287, font: "mono" },
-
-  // "Radia" on the right, by its middle and tilted, with RD-07 underneath.
+  // "Radia" on the right, by its middle and tilted, and RD-07 under it.
   name: { size: 50, x: 500, y: 284, tilt: -9, font: "script" },
+  model: { size: 9, letterSpacing: 3, below: 34, font: "stereo" },
+
+  // The days of the week in the dial window (MON to SUN).
+  dial: { size: 11, letterSpacing: 1.5, font: "stereo" },
+
+  // "ON AIR" over the light, once you've picked.
+  onAir: { size: 9, letterSpacing: 1.5, font: "stereo" },
 };
 
 // ─── Worked out from the numbers above: nothing below needs changing ───────
 
+type Lettering = { size: number; letterSpacing: number; font: Font };
 type StereoSizes = {
   screenWidth: number;
   oval: { x: number; y: number; width: number; height: number };
   glass: { width: number; height: number };
-  digits: { size: number; spacing: number; y: number; font: Font };
-  days: { size: number; letterSpacing: number; y: number; font: Font };
-  labels: { size: number; letterSpacing: number; countY: number; downY: number; font: Font };
+  labels: Lettering & { countY: number; downY: number };
+  days: Lettering & { y: number };
+  digits: { size: number; stretch: number; y: number; font: Font };
   celebration: { size: number; y: number; font: Font };
   name: { size: number; x: number; y: number; tilt: number; font: Font };
+  model: Lettering & { below: number };
+  dial: Lettering;
+  onAir: Lettering;
 };
 
 // Each font's class, written out in full so Tailwind finds them.
@@ -114,5 +129,18 @@ export const SPARKLES = [sparkle(tip - 14, cy - 92), sparkle(round(cx + rx + 16)
 // units, like the other moving parts).
 export const ON_AIR = { cx: round(PANEL.x + cx - rx + 14), cy: round(PANEL.y + cy - ry + 14) };
 
-// Where the big digits start, so the eight of them are centred on the oval.
-export const DIGITS_X = round(cx - 4 * STEREO.digits.spacing);
+// The countdown's lines, in the front panel's units.
+export const LINES = {
+  count: cy + STEREO.labels.countY,
+  days: cy + STEREO.days.y,
+  digits: cy + STEREO.digits.y,
+  celebration: cy + STEREO.celebration.y,
+  down: cy + STEREO.labels.downY,
+};
+
+// The big digits: the width each of the eight characters ("04:17:52") gets,
+// in their normal shape from the reference drawing (25.5 across for a size
+// of 58) times `stretch`, and where they start so they're centred on the
+// oval.
+const cell = round(STEREO.digits.size * (25.5 / 58) * STEREO.digits.stretch);
+export const DIGITS = { x: round(cx - 4 * cell), cell };

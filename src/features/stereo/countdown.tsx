@@ -6,7 +6,7 @@ import { REVEAL_SCHEDULE } from "@/config";
 import { isCelebrating, useNow } from "@/features/reveal/clock";
 import { describeDaysLeft } from "@/features/reveal/weekly-time";
 import { PRINTING, ROSE } from "@/features/stereo/parts";
-import { DIGITS_X, SPEAKER, STEREO, fontClass } from "@/features/stereo/sizes";
+import { DIGITS, LINES, SPEAKER, STEREO, fontClass } from "@/features/stereo/sizes";
 
 const SECOND = 1000;
 
@@ -66,10 +66,10 @@ export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; day
   return (
     <Display>
       <GlowFilter id={glow} size={STEREO.digits.size} opacity={0.8} />
-      <Printing y={STEREO.labels.countY}>COUNT</Printing>
+      <Printing y={LINES.count}>COUNT</Printing>
       <text
         x={CENTRE.x}
-        y={STEREO.days.y}
+        y={LINES.days}
         fontSize={STEREO.days.size}
         letterSpacing={STEREO.days.letterSpacing}
         textAnchor="middle"
@@ -95,7 +95,7 @@ export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; day
           ))}
         </g>
       </g>
-      <Printing y={STEREO.labels.downY}>DOWN</Printing>
+      <Printing y={LINES.down}>DOWN</Printing>
     </Display>
   );
 }
@@ -103,17 +103,17 @@ export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; day
 // The oval at the moment of the reveal.
 function CelebrationFace() {
   const glow = useGlowId();
-  const { size, y, font } = STEREO.celebration;
+  const { size, font } = STEREO.celebration;
   return (
     <Display>
       <GlowFilter id={glow} size={size} opacity={0.6} />
-      <Printing y={STEREO.labels.countY}>THE PICKS</Printing>
+      <Printing y={LINES.count}>THE PICKS</Printing>
       <g fontSize={size} className="[transform-box:fill-box] [transform-origin:center] motion-safe:animate-celebrate">
-        <text x={CENTRE.x} y={y} textAnchor="middle" fill={ROSE} filter={`url(#${glow})`} className={fontClass(font)}>
+        <text x={CENTRE.x} y={LINES.celebration} textAnchor="middle" fill={ROSE} filter={`url(#${glow})`} className={fontClass(font)}>
           ARE IN!
         </text>
       </g>
-      <Printing y={STEREO.labels.downY}>♪ ♫ ♪</Printing>
+      <Printing y={LINES.down}>♪ ♫ ♪</Printing>
     </Display>
   );
 }
@@ -150,9 +150,9 @@ function Digits({
 }) {
   return (
     <text
-      x={DIGITS_X + cell * STEREO.digits.spacing}
-      y={STEREO.digits.y}
-      textLength={text.length * STEREO.digits.spacing}
+      x={DIGITS.x + cell * DIGITS.cell}
+      y={LINES.digits}
+      textLength={text.length * DIGITS.cell}
       lengthAdjust="spacingAndGlyphs"
       {...paint}
     >

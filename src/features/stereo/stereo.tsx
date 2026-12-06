@@ -150,11 +150,11 @@ function StereoDrawing() {
         {/* The dial window: the week, from MON to SUN (the reveal, in rose) */}
         <rect x="114" y="27" width="372" height="62" rx="6" fill={SHADOW} stroke={SEAM} />
         <g
-          className="font-stereo"
-          fontSize="11"
+          className={fontClass(STEREO.dial.font)}
+          fontSize={STEREO.dial.size}
           fill={PRINTING}
           textAnchor="middle"
-          letterSpacing="1.5"
+          letterSpacing={STEREO.dial.letterSpacing}
         >
           {DAYS.map((day, index) => (
             <text key={day} x={index === 6 ? 466 : 156 + index * 52} y="50" fill={day === "SUN" ? ROSE : undefined}>
@@ -207,12 +207,12 @@ function StereoDrawing() {
         </text>
         <text
           x={STEREO.name.x}
-          y={STEREO.name.y + 34}
-          fontSize="9"
-          letterSpacing="3"
+          y={STEREO.name.y + STEREO.model.below}
+          fontSize={STEREO.model.size}
+          letterSpacing={STEREO.model.letterSpacing}
           textAnchor="middle"
           fill={LILAC}
-          className="font-stereo"
+          className={fontClass(STEREO.model.font)}
         >
           RD-07
         </text>

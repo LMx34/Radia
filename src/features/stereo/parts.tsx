@@ -7,7 +7,7 @@
 // Without `live` they rest where the drawing always had them (while the page
 // loads, for example). Sizes and positions come from sizes.ts.
 
-import { ON_AIR, OVAL, VIEW } from "@/features/stereo/sizes";
+import { ON_AIR, OVAL, STEREO, VIEW, fontClass } from "@/features/stereo/sizes";
 
 export const LILAC = "#d0c0ee";
 export const ROSE = "#f08aa2";
@@ -91,11 +91,11 @@ export function StereoParts({ live }: { live?: StereoLive }) {
         <text
           x={ON_AIR.cx}
           y={ON_AIR.cy - 12}
-          fontSize="9"
-          letterSpacing="1.5"
+          fontSize={STEREO.onAir.size}
+          letterSpacing={STEREO.onAir.letterSpacing}
           textAnchor="middle"
           fill={LILAC}
-          className="font-stereo"
+          className={fontClass(STEREO.onAir.font)}
         >
           ON AIR
         </text>

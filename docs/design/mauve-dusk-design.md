@@ -100,7 +100,7 @@ Outfit sizes: page titles 24px/600 (letter-spacing −0.3px); Home heading 22px/
 
 Replace the current stereo illustration with the new one in `stereo-mauve-dusk.svg`: front-on, a black-plum body with rose-gold metal trim, a rose-gold handle and rivets, two knurled knobs with lilac pointers, a dial window showing MON–SUN (SUN in rose), four rose-gold keys, the oval speaker grille with a smoked-glass display, rose countdown digits with faint "88:88:88" ghost segments behind them, and "Radia" in Damion on the right.
 
-**Option D** (`stereo-option-d.svg`, 6 December 2026) made the countdown readable on a phone. The oval is bigger (centre 252,258 in the panel's units; 142 by 98, with the glass 118 by 76), and the crescent and on-air light moved left to make room. The countdown is two lines inside the glass: the days on their own small line, then hours:minutes:seconds in digits about 58 units tall (about 29px on a phone). COUNT and DOWN are slightly smaller (9 units), and "Radia" is about 50 units, with RD-07 below it.
+**Option D** (`stereo-option-d.svg`, 6 December 2026) made the countdown readable on a phone. The oval is bigger (centre 252,258 in the panel's units; 142 by 98 from the centre, so 284 by 196 across, with the glass 118 by 76 from the centre, so 236 by 152 across), and the crescent and on-air light moved left to make room. The countdown is two lines inside the glass: the days on their own small line, then hours:minutes:seconds in digits about 58 units tall (about 29px on a phone). COUNT and DOWN are slightly smaller (9 units), and "Radia" is about 50 units, with RD-07 below it.
 
 Turn the SVG into a component and wire up the dynamic parts:
 
