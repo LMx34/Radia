@@ -5,23 +5,20 @@
 //   - the "on air" light, which glows lilac once you've picked your song;
 //   - a ring that pulses out from the speaker every second.
 // Without `live` they rest where the drawing always had them (while the page
-// loads, for example).
+// loads, for example). Sizes and positions come from sizes.ts.
 
-export const VIEW = { width: 640, height: 560 };
-// The speaker's rose-gold rim (the smoked-glass display sits inside it,
-// 92 by 63 units around the same centre).
-export const OVAL = { cx: 258, cy: 388, rx: 120, ry: 89 };
+import { ON_AIR, OVAL, STEREO, VIEW, fontClass } from "@/features/stereo/sizes";
 
 export const LILAC = "#d0c0ee";
 export const ROSE = "#f08aa2";
 export const METAL = "#ad918e"; // rose gold
+export const PRINTING = "#e8dfe9"; // the lettering on the stereo
 const UNLIT = "#2a2630";
 
 // The weekday scale the needle travels along (0 just after a reveal, 1 at
 // the next one).
 const SCALE = { from: 158, to: 502, top: 161, bottom: 215 };
 const KNOBS = { left: { cx: 86, cy: 205, rest: -40 }, right: { cx: 554, cy: 205, rest: 55 } };
-const ON_AIR = { cx: 156, cy: 310 };
 
 export type StereoLive = {
   weekDone: number; // 0 just after a reveal, 1 at the next one
@@ -94,11 +91,11 @@ export function StereoParts({ live }: { live?: StereoLive }) {
         <text
           x={ON_AIR.cx}
           y={ON_AIR.cy - 12}
-          fontSize="9"
-          letterSpacing="1.5"
+          fontSize={STEREO.onAir.size}
+          letterSpacing={STEREO.onAir.letterSpacing}
           textAnchor="middle"
           fill={LILAC}
-          className="font-stereo"
+          className={fontClass(STEREO.onAir.font)}
         >
           ON AIR
         </text>

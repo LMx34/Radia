@@ -126,7 +126,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 
 **Visual style.**
 
-"Mauve dusk" (December 2026). The full spec is `docs/design/mauve-dusk-design.md`, and the stereo drawing is `docs/design/stereo-mauve-dusk.svg`.
+"Mauve dusk" (December 2026). The full spec is `docs/design/mauve-dusk-design.md`, and the stereo drawing is `docs/design/stereo-option-d.svg` (the bigger countdown, December 2026).
 
 - **Colours** are tokens in `src/app/globals.css` (`bg`, `surface`, `line`, `text-muted`, `lilac`, `rose`…). Use the names, never raw hex, outside the stereo drawing.
   - Near-black plum backgrounds, with a "dusk sky" gradient (`bg-sky`) behind Home and profiles.

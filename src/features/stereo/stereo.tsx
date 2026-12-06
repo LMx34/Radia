@@ -1,17 +1,30 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ReactNode, SVGProps } from "react";
 import { StereoMotion } from "@/features/stereo/motion";
-import { LILAC, METAL, OVAL, ROSE, StereoParts, VIEW } from "@/features/stereo/parts";
+import { LILAC, METAL, PRINTING, ROSE, StereoParts } from "@/features/stereo/parts";
+import {
+  CRESCENT,
+  FRAME_SIZE,
+  GLASS_SHINE,
+  OVAL,
+  PANEL,
+  SPARKLES,
+  SPEAKER,
+  STEREO,
+  VIEW,
+  fontClass,
+} from "@/features/stereo/sizes";
 
-// The stereo on the Home page, in the Mauve dusk design
-// (docs/design/stereo-mauve-dusk.svg): front-on, a black-plum body with
-// rose-gold trim, two knurled knobs, a dial window showing the week, and the
-// oval speaker with a smoked-glass display. The still drawing is one SVG;
+// The stereo on the Home page, in the Mauve dusk design with the bigger
+// countdown (docs/design/stereo-option-d.svg): front-on, a black-plum body
+// with rose-gold trim, two knurled knobs, a dial window showing the week, and
+// the oval speaker with a smoked-glass display. The still drawing is one SVG;
 // the parts that move (needle, knob pointers, "on air" light, speaker pulse)
 // are drawn over it by StereoParts. The countdown (passed in as children)
 // sits over the oval, which is also the link to the song picker. With
 // `live`, everything moves with the clock (see StereoMotion); without it,
-// the parts rest in place (while the page loads).
+// the parts rest in place (while the page loads). The sizes of the oval, the
+// glass and the lettering are in sizes.ts.
 
 const percent = (value: number, of: number) => `${(value / of) * 100}%`;
 
@@ -23,7 +36,7 @@ export const OVAL_BOX = {
   height: percent(OVAL.ry * 2, VIEW.height),
 };
 
-const FRAME = "@container relative mx-auto aspect-[640/560] w-full max-w-[20rem]";
+const FRAME = "relative mx-auto aspect-[640/560] w-full";
 
 export function Stereo({
   label,
@@ -50,20 +63,19 @@ export function Stereo({
 
   if (live) {
     return (
-      <StereoMotion {...live} className={FRAME} ovalBox={OVAL_BOX}>
+      <StereoMotion {...live} className={FRAME} style={FRAME_SIZE} ovalBox={OVAL_BOX}>
         {content}
       </StereoMotion>
     );
   }
   return (
-    <div className={FRAME}>
+    <div className={FRAME} style={FRAME_SIZE}>
       {content}
       <StereoParts />
     </div>
   );
 }
 
-const PRINTING = "#e8dfe9"; // the lettering on the stereo
 const SHADOW = "#0a090c";
 const SEAM = "#4a3f4f";
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
@@ -128,7 +140,7 @@ function StereoDrawing() {
       <circle cx="12" cy="250" r="10" fill="url(#radia-stereo-metal)" stroke={SHADOW} strokeWidth="1.5" />
       <circle cx="628" cy="250" r="10" fill="url(#radia-stereo-metal)" stroke={SHADOW} strokeWidth="1.5" />
 
-      <g transform="translate(20 130)">
+      <g transform={`translate(${PANEL.x} ${PANEL.y})`}>
         {/* The top panel: knobs, the dial window and the keys */}
         <rect x="16" y="14" width="568" height="122" rx="12" fill="url(#radia-stereo-metal)" />
         <rect x="19" y="17" width="562" height="116" rx="10" fill="url(#radia-stereo-panel)" />
@@ -138,11 +150,11 @@ function StereoDrawing() {
         {/* The dial window: the week, from MON to SUN (the reveal, in rose) */}
         <rect x="114" y="27" width="372" height="62" rx="6" fill={SHADOW} stroke={SEAM} />
         <g
-          className="font-stereo"
-          fontSize="11"
+          className={fontClass(STEREO.dial.font)}
+          fontSize={STEREO.dial.size}
           fill={PRINTING}
           textAnchor="middle"
-          letterSpacing="1.5"
+          letterSpacing={STEREO.dial.letterSpacing}
         >
           {DAYS.map((day, index) => (
             <text key={day} x={index === 6 ? 466 : 156 + index * 52} y="50" fill={day === "SUN" ? ROSE : undefined}>
@@ -163,42 +175,44 @@ function StereoDrawing() {
         <rect x="10" y="143" width="580" height="4" rx="2" fill="url(#radia-stereo-metal)" />
 
         {/* The rose-gold sweep beside the speaker */}
-        <path d="M108 186Q66 258 108 330Q86 258 108 186Z" fill={METAL} />
+        <path d={CRESCENT} fill={METAL} />
 
-        {/* The oval speaker: rose-gold rim, grille, and the smoked-glass
-            display the countdown sits on */}
-        <ellipse cx="238" cy="258" rx="120" ry="89" fill="url(#radia-stereo-metal)" />
-        <ellipse cx="238" cy="258" rx="113" ry="82" fill="url(#radia-stereo-mesh)" />
-        <ellipse cx="238" cy="258" rx="113" ry="82" fill="none" stroke="#000" strokeWidth="2" />
-        <ellipse cx="238" cy="258" rx="92" ry="63" fill={SHADOW} stroke={SEAM} strokeWidth="1.2" />
-        <path d="M162 228Q238 190 314 228Q238 210 162 238Z" fill="#fff" opacity="0.05" />
+        {/* The oval speaker: a soft shadow, the rose-gold rim, the grille, and
+            the smoked-glass display the countdown sits on */}
+        <ellipse {...SPEAKER.shadow} fill="#000" opacity="0.5" />
+        <Speaker {...SPEAKER.rim} fill="url(#radia-stereo-metal)" />
+        <Speaker {...SPEAKER.grille} fill="url(#radia-stereo-mesh)" />
+        <Speaker {...SPEAKER.grille} fill="none" stroke="#000" strokeWidth="2" />
+        <Speaker {...SPEAKER.glass} fill={SHADOW} stroke={SEAM} strokeWidth="1.2" />
+        <path d={GLASS_SHINE} fill="#fff" opacity="0.05" />
 
         {/* Sparkles */}
         <g fill={METAL}>
-          <path d="M86 164L87.2 168.8L92 170L87.2 171.2L86 176L84.8 171.2L80 170L84.8 168.8Z" />
-          <path d="M390 346L391.2 350.8L396 352L391.2 353.2L390 358L388.8 353.2L384 352L388.8 350.8Z" />
+          {SPARKLES.map((d) => (
+            <path key={d} d={d} />
+          ))}
         </g>
 
         {/* The name, in script, and the model number */}
         <text
-          x="478"
-          y="296"
-          fontSize="78"
+          x={STEREO.name.x}
+          y={STEREO.name.y}
+          fontSize={STEREO.name.size}
           textAnchor="middle"
           fill="#e4cdd6"
-          transform="rotate(-9 478 296)"
-          className="font-script"
+          transform={`rotate(${STEREO.name.tilt} ${STEREO.name.x} ${STEREO.name.y})`}
+          className={fontClass(STEREO.name.font)}
         >
           Radia
         </text>
         <text
-          x="478"
-          y="340"
-          fontSize="9"
-          letterSpacing="3"
+          x={STEREO.name.x}
+          y={STEREO.name.y + STEREO.model.below}
+          fontSize={STEREO.model.size}
+          letterSpacing={STEREO.model.letterSpacing}
           textAnchor="middle"
           fill={LILAC}
-          className="font-stereo"
+          className={fontClass(STEREO.model.font)}
         >
           RD-07
         </text>
@@ -207,6 +221,11 @@ function StereoDrawing() {
       </g>
     </svg>
   );
+}
+
+// An ellipse around the speaker's middle.
+function Speaker(props: SVGProps<SVGEllipseElement>) {
+  return <ellipse cx={SPEAKER.centre.x} cy={SPEAKER.centre.y} {...props} />;
 }
 
 // A knurled knob (its pointer is drawn by StereoParts, so it can turn).

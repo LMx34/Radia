@@ -2,7 +2,7 @@
 // normal weeks, the exact moment of a reveal, New Year, and daylight saving.
 // Run it with: npm run test:time
 
-const { weeklyTimesAround, describeTime, describeAgo, describeShortDate, describeShortTime } = await import(
+const { weeklyTimesAround, describeTime, describeAgo, describeShortDate, describeShortTime, describeDaysLeft } = await import(
   new URL("../../../src/features/reveal/weekly-time.ts", import.meta.url).href
 );
 
@@ -76,6 +76,49 @@ expect("Comment time: minutes ago", ago(5 * 60_000), "5m");
 expect("Comment time: hours ago", ago(3 * 3_600_000), "3h");
 expect("Comment time: days ago", ago(2 * 86_400_000), "2d");
 expect("Comment time: over a week ago", ago(10 * 86_400_000), "19 Nov");
+
+// The days line above the stereo's countdown, for the reveal on Sunday
+// 6 December at 1pm Brisbane (03:00 UTC).
+const reveal = t("2026-12-06T03:00:00Z");
+const daysLeft = (iso) => describeDaysLeft(t(iso), reveal, "Australia/Brisbane");
+expect("Days left: Thursday 9am", daysLeft("2026-12-02T23:00:00Z"), "3 days");
+expect("Days left: Friday 2pm (1 day 23 hours)", daysLeft("2026-12-04T04:00:00Z"), "1 day");
+expect("Days left: Saturday 1pm exactly (1 day)", daysLeft("2026-12-05T03:00:00Z"), "1 day");
+expect("Days left: Saturday 1:00:01pm (under a day, but the reveal is tomorrow)", daysLeft("2026-12-05T03:00:01Z"), "0 days");
+expect("Days left: Saturday 11:59pm", daysLeft("2026-12-05T13:59:00Z"), "0 days");
+expect("Days left: Sunday midnight (reveal day)", daysLeft("2026-12-05T14:00:00Z"), "today");
+expect("Days left: Sunday 12:59:59pm", daysLeft("2026-12-06T02:59:59Z"), "today");
+expect("Days left: just after a reveal (6 days 23 hours)", daysLeft("2026-11-29T03:00:01Z"), "6 days");
+expect("Days left: a whole day less 1 ms rounds up to the second, as the countdown does", daysLeft("2026-12-05T03:00:00.001Z"), "1 day");
+expect("Days left: never below zero", daysLeft("2026-12-06T03:00:05Z"), "today");
+
+// The whole week before a reveal, in odd steps, with this computer set to
+// other time zones (the answer must only depend on Brisbane's clock): the
+// days line agrees with the whole days in the countdown's digits, and says
+// "today" only on the reveal day.
+const brisbaneDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Brisbane" });
+const ownZone = process.env.TZ;
+for (const zone of ["Australia/Brisbane", "Pacific/Kiritimati", "America/New_York", "Europe/London"]) {
+  process.env.TZ = zone;
+  let wrong = "none";
+  let steps = 0;
+  for (let at = reveal - 7 * 86_400_000 + 1; at <= reveal; at += 37 * 60_000 + 13_457) {
+    const days = Math.floor(Math.max(0, Math.ceil((reveal - at) / 1000)) / 86_400);
+    const wanted = brisbaneDate.format(at) === "2026-12-06" ? "today" : days === 1 ? "1 day" : `${days} days`;
+    const got = describeDaysLeft(at, reveal, "Australia/Brisbane");
+    if (got !== wanted && wrong === "none") wrong = `${iso(at)}: ${got}, wanted ${wanted}`;
+    steps += 1;
+  }
+  expect(`Days left: the week in ${steps} steps, with this computer in ${zone}`, wrong, "none");
+}
+if (ownZone === undefined) delete process.env.TZ;
+else process.env.TZ = ownZone;
+
+// Where the clocks change (London, forward an hour at 1am on Sunday 29 March
+// 2026), "today" still starts at midnight there.
+const london = t("2026-03-29T12:00:00Z"); // Sunday 1pm, summer time
+expect("Days left in London: Saturday 11:30pm", describeDaysLeft(t("2026-03-28T23:30:00Z"), london, "Europe/London"), "0 days");
+expect("Days left in London: Sunday 12:30am (reveal day)", describeDaysLeft(t("2026-03-29T00:30:00Z"), london, "Europe/London"), "today");
 
 console.log(failures === 0 ? "\nAll date checks passed." : `\n${failures} date check(s) failed.`);
 process.exitCode = failures ? 1 : 0;

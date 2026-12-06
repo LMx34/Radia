@@ -2,7 +2,7 @@
 
 This is the agreed visual redesign of Radia (December 2026). It changes how the app looks, not what it does. Lewis approved it on a design canvas; this file is the written spec for building it. The canvas itself is at https://claude.ai/artifact/5cu2T9zG9qMymERgNJCjb6 (Lewis can open it; ask him for screenshots of any screen if something here is unclear).
 
-`stereo-mauve-dusk.svg` (next to this file) is the reference drawing of the new stereo.
+`stereo-option-d.svg` (next to this file) is the reference drawing of the stereo. It's the original Mauve dusk stereo (`stereo-mauve-dusk.svg`) with a bigger countdown ("option D", 6 December 2026), in the same coordinates, so the two can be compared directly.
 
 ## Ground rules
 
@@ -75,7 +75,7 @@ Load all through `next/font/google`.
 
 | Use | Font | Details |
 |---|---|---|
-| The "Radia" wordmark | **Damion** | Header 34px; on the stereo about 78px, rotated −9°; reveal headline 56px |
+| The "Radia" wordmark | **Damion** | Header 34px; on the stereo about 50px, rotated −9°; reveal headline 56px |
 | Everything else in the interface | **Outfit** 400 / 500 / 600 | See sizes below |
 | Printing on the stereo (MON–SUN, COUNT, DOWN, RD-07) | Barlow Condensed 600 | Only inside the stereo drawing |
 | Countdown digits | Share Tech Mono | Only on the stereo |
@@ -98,11 +98,13 @@ Outfit sizes: page titles 24px/600 (letter-spacing −0.3px); Home heading 22px/
 
 ## The stereo
 
-Replace the current stereo illustration with the new one in `stereo-mauve-dusk.svg`: front-on, a black-plum body with rose-gold metal trim, a rose-gold handle and rivets, two knurled knobs with lilac pointers, a dial window showing MON–SUN (SUN in rose), four rose-gold keys, the oval speaker grille with a smoked-glass display, rose countdown digits with faint "8:88:88:88" ghost segments behind them, and "Radia" in Damion on the right.
+Replace the current stereo illustration with the new one in `stereo-mauve-dusk.svg`: front-on, a black-plum body with rose-gold metal trim, a rose-gold handle and rivets, two knurled knobs with lilac pointers, a dial window showing MON–SUN (SUN in rose), four rose-gold keys, the oval speaker grille with a smoked-glass display, rose countdown digits with faint "88:88:88" ghost segments behind them, and "Radia" in Damion on the right.
+
+**Option D** (`stereo-option-d.svg`, 6 December 2026) made the countdown readable on a phone. The oval is bigger (centre 252,258 in the panel's units; 142 by 98 from the centre, so 284 by 196 across, with the glass 118 by 76 from the centre, so 236 by 152 across), and the crescent and on-air light moved left to make room. The countdown is two lines inside the glass: the days on their own small line, then hours:minutes:seconds in digits about 58 units tall (about 29px on a phone). COUNT and DOWN are slightly smaller (9 units), and "Radia" is about 50 units, with RD-07 below it.
 
 Turn the SVG into a component and wire up the dynamic parts:
 
-- **Countdown digits**: live days:hours:minutes:seconds to the next reveal (currently drawn as `3:04:17:52`).
+- **Countdown**: the days left on their own line ("3 DAYS", "1 DAY", "TODAY" on reveal day, or "0 DAYS" on the evening before, when it's under a day away but not yet the day), then live hours:minutes:seconds to the next reveal (drawn as `3 DAYS` and `04:17:52`).
 - **Dial needle**: the two vertical lines in the dial window. Their x position is `138 + fraction × 344` in the panel's coordinates, where `fraction` is how far through the week we are (0 just after a reveal, 1 at the reveal).
 - **On-air light**: the small circle left of the oval. Lilac with a soft halo when the user has picked; dark (`#2a2630`) when not.
 - **Keep everything the current stereo does**: the needle moving across the week, the dial pointers ticking, the on-air light, the shake in the last 10 seconds, the celebration at zero, and tapping the centre oval to open the song picker.
@@ -130,7 +132,7 @@ Title "People". Friend requests as rose-bordered cards with "Accept" (lilac) and
 
 ### The reveal (three moments)
 1. **Last 10 seconds** (on Home): the background warms to rose (`linear-gradient(180deg, #2a1a24 0%, #171217 45%, #121015 100%)`) with a rose glow behind the stereo; the stereo shakes; the streak chip becomes "Reveal in 7"; the pick card reads "LOCKED IN" with a rose border and a lock icon; heading "Here it comes…".
-2. **Zero, "The picks are in!"**: a lilac flash bursts from behind the stereo (`radial-gradient(circle at 50% 27%, #d0c0ee 0%, #8a76a8 17%, #3a2d44 40%, #121015 70%)`), confetti in lilac, rose, dusty pink and white, digits at 0:00:00:00, "The picks are in!" in Damion 56px, "N friends picked a song this week" (real count), a row of overlapping avatars, a full-width lilac "See this week’s picks" button and a quiet "Later" link.
+2. **Zero, "The picks are in!"**: a lilac flash bursts from behind the stereo (`radial-gradient(circle at 50% 27%, #d0c0ee 0%, #8a76a8 17%, #3a2d44 40%, #121015 70%)`), confetti in lilac, rose, dusty pink and white, digits at 00:00:00, "The picks are in!" in Damion 56px, "N friends picked a song this week" (real count), a row of overlapping avatars, a full-width lilac "See this week’s picks" button and a quiet "Later" link.
 3. **Unveiling the Feed**: a sticky header with "REVEALING · 2 OF 6" and a 6-segment lilac progress bar, plus a "Show all" button. Revealed posts look normal; the next one is sealed: a striped card (`repeating-linear-gradient(135deg, #1c171e 0 14px, #211a23 14px 28px)`) with a soft lilac shimmer, a vinyl icon, "Alex’s pick" and "Keep scrolling to reveal". Each card opens as it scrolls into view, with a burst after the last one (as the app does today).
 
 With reduce-motion on: no shake, flash or confetti animation; use simple fades.

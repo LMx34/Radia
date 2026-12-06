@@ -1,8 +1,12 @@
 "use client";
 
-import { Fragment, useEffect } from "react";
+import { Fragment, useEffect, useId, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { REVEAL_SCHEDULE } from "@/config";
 import { isCelebrating, useNow } from "@/features/reveal/clock";
+import { describeDaysLeft } from "@/features/reveal/weekly-time";
+import { PRINTING, ROSE } from "@/features/stereo/parts";
+import { DIGITS, LINES, SPEAKER, STEREO, fontClass } from "@/features/stereo/sizes";
 
 const SECOND = 1000;
 
@@ -35,79 +39,178 @@ export function Countdown({
   }, [revealed, target, router]);
 
   if (isCelebrating(now, target, previous)) return <CelebrationFace />;
-  return <CountdownFace secondsLeft={secondsLeft} />;
+  return (
+    <CountdownFace secondsLeft={secondsLeft} days={describeDaysLeft(now, target, REVEAL_SCHEDULE.timeZone)} />
+  );
 }
 
-// The lettering on the oval's smoked-glass display: COUNT, the time left as
-// rose digits (days:hours:minutes:seconds) with faint "8:88:88:88" ghost
-// segments behind them, then DOWN. Without `secondsLeft` it shows dashes,
-// for while the page is loading. Each number slides in when it changes, the
-// colons blink, and in the last minute the digits glow brighter.
-// Sizes are in cqw (hundredths of the stereo's width), so it scales with it;
-// the digits are as wide as in the drawing (164 of its 640 units), inside
-// the display.
-export function CountdownFace({ secondsLeft }: { secondsLeft?: number }) {
+// The lettering on the oval's smoked-glass display, laid out as in
+// docs/design/stereo-option-d.svg: COUNT, then the days on their own small
+// line ("3 DAYS", "1 DAY" or "TODAY"), the hours, minutes and seconds in
+// large rose digits with faint "88:88:88" ghost segments behind them, then
+// DOWN. Without `secondsLeft` it shows dashes, for while the page is loading.
+// Each number slides in when it changes, the colons blink, and in the last
+// minute the digits glow brighter.
+export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; days?: string }) {
   const known = secondsLeft !== undefined;
   const total = secondsLeft ?? 0;
   const units = [
-    { label: "days", value: known ? String(Math.floor(total / 86400)) : "-" },
     { label: "hrs", value: known ? pad((total % 86400) / 3600) : "--" },
     { label: "mins", value: known ? pad((total % 3600) / 60) : "--" },
     { label: "secs", value: known ? pad(total % 60) : "--" },
   ];
   const colonDim = known && total % 2 === 1;
   const lastMinute = known && total <= 60;
+  const glow = useGlowId();
 
   return (
-    <span aria-hidden="true" className="flex size-full flex-col items-center justify-center select-none">
-      <StereoPrinting>COUNT</StereoPrinting>
-      <span className="relative my-[3.4cqw] font-mono text-[4.7cqw] leading-none text-rose">
-        <span className="absolute inset-0 opacity-[0.08]">8:88:88:88</span>
-        <span
-          className={`relative flex transition-[filter] duration-500 [text-shadow:0_0_0.2em_rgb(240_138_162/0.45)] ${
-            lastMinute ? "drop-shadow-[0_0_0.3em_rgba(240,138,162,0.8)]" : ""
-          }`}
-        >
+    <Display>
+      <GlowFilter id={glow} size={STEREO.digits.size} opacity={0.8} />
+      <Printing y={LINES.count}>COUNT</Printing>
+      <text
+        x={CENTRE.x}
+        y={LINES.days}
+        fontSize={STEREO.days.size}
+        letterSpacing={STEREO.days.letterSpacing}
+        textAnchor="middle"
+        fill={ROSE}
+        className={fontClass(STEREO.days.font)}
+      >
+        {(known && days ? days : "- days").toUpperCase()}
+      </text>
+      <g fontSize={STEREO.digits.size} className={fontClass(STEREO.digits.font)}>
+        <Digits text="88:88:88" cell={0} fill={ROSE} opacity={0.08} />
+        <g filter={lastMinute ? `url(#${glow})` : undefined}>
           {units.map((unit, index) => (
             <Fragment key={unit.label}>
               {index > 0 && (
-                <span
-                  className={`transition-opacity duration-300 motion-reduce:opacity-100 ${colonDim ? "opacity-30" : ""}`}
-                >
-                  :
-                </span>
+                <g className={`transition-opacity duration-300 motion-reduce:opacity-100 ${colonDim ? "opacity-30" : ""}`}>
+                  <GlowingDigits text=":" cell={index * 3 - 1} />
+                </g>
               )}
-              <span key={unit.value} className="tabular-nums motion-safe:animate-digit-in">
-                {unit.value}
-              </span>
+              <g key={unit.value} className="motion-safe:animate-digit-in">
+                <GlowingDigits text={unit.value} cell={index * 3} />
+              </g>
             </Fragment>
           ))}
-        </span>
-      </span>
-      <StereoPrinting>DOWN</StereoPrinting>
-    </span>
+        </g>
+      </g>
+      <Printing y={LINES.down}>DOWN</Printing>
+    </Display>
   );
 }
 
 // The oval at the moment of the reveal.
 function CelebrationFace() {
+  const glow = useGlowId();
+  const { size, font } = STEREO.celebration;
   return (
-    <span aria-hidden="true" className="flex size-full flex-col items-center justify-center select-none">
-      <StereoPrinting>THE PICKS</StereoPrinting>
-      <span className="my-[2.6cqw] font-mono text-[6cqw] leading-none text-rose drop-shadow-[0_0_0.3em_rgba(240,138,162,0.6)] motion-safe:animate-celebrate">
-        ARE IN!
-      </span>
-      <StereoPrinting>♪ ♫ ♪</StereoPrinting>
-    </span>
+    <Display>
+      <GlowFilter id={glow} size={size} opacity={0.6} />
+      <Printing y={LINES.count}>THE PICKS</Printing>
+      <g fontSize={size} className="[transform-box:fill-box] [transform-origin:center] motion-safe:animate-celebrate">
+        <text x={CENTRE.x} y={LINES.celebration} textAnchor="middle" fill={ROSE} filter={`url(#${glow})`} className={fontClass(font)}>
+          ARE IN!
+        </text>
+      </g>
+      <Printing y={LINES.down}>♪ ♫ ♪</Printing>
+    </Display>
+  );
+}
+
+// The display is drawn in the front panel's units, so the numbers match
+// docs/design/stereo-option-d.svg: the box is the oval's rose-gold rim, and
+// the smoked glass sits around its middle. The sizes are in sizes.ts.
+const CENTRE = SPEAKER.centre;
+const { rx, ry } = SPEAKER.rim;
+const VIEW_BOX = `${CENTRE.x - rx} ${CENTRE.y - ry} ${rx * 2} ${ry * 2}`;
+
+function Display({ children }: { children: ReactNode }) {
+  return (
+    <svg viewBox={VIEW_BOX} className="block size-full select-none" aria-hidden="true" focusable="false">
+      {children}
+    </svg>
+  );
+}
+
+// Big digits starting at the given cell (0 to 7), in the group's font size.
+// Each character is squeezed into its own cell, so they line up in any font.
+function Digits({
+  text,
+  cell,
+  ...paint
+}: {
+  text: string;
+  cell: number;
+  fill: string;
+  opacity?: number;
+  stroke?: string;
+  strokeWidth?: number;
+  strokeOpacity?: number;
+}) {
+  return (
+    <text
+      x={DIGITS.x + cell * DIGITS.cell}
+      y={LINES.digits}
+      textLength={text.length * DIGITS.cell}
+      lengthAdjust="spacingAndGlyphs"
+      {...paint}
+    >
+      {text}
+    </text>
+  );
+}
+
+// A unique id for a glow filter. React's own ids can contain characters
+// (such as "«" or ":") that aren't safe inside url(#…), so only letters,
+// digits, "-" and "_" are kept.
+function useGlowId(): string {
+  return `radia-glow-${useId().replace(/[^\w-]/g, "")}`;
+}
+
+// A rose glow around whatever uses it, as wide as 0.3 of the text's size.
+// An SVG filter rather than CSS drop-shadow, which iPhone Safari doesn't
+// draw on the parts inside an SVG.
+function GlowFilter({ id, size, opacity }: { id: string; size: number; opacity: number }) {
+  return (
+    <defs>
+      <filter id={id} x="-30%" y="-100%" width="160%" height="300%">
+        <feGaussianBlur in="SourceAlpha" stdDeviation={(size * 0.3) / 2} result="blur" />
+        <feFlood floodColor={ROSE} floodOpacity={opacity} />
+        <feComposite in2="blur" operator="in" result="glow" />
+        <feMerge>
+          <feMergeNode in="glow" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+  );
+}
+
+// Rose digits with a soft glow around them.
+function GlowingDigits({ text, cell }: { text: string; cell: number }) {
+  return (
+    <>
+      <Digits text={text} cell={cell} fill="none" stroke={ROSE} strokeWidth={4} strokeOpacity={0.2} />
+      <Digits text={text} cell={cell} fill={ROSE} />
+    </>
   );
 }
 
 // Small capitals printed on the stereo, like COUNT and DOWN.
-function StereoPrinting({ children }: { children: string }) {
+function Printing({ y, children }: { y: number; children: string }) {
   return (
-    <span className="pl-[0.78cqw] font-stereo text-[1.72cqw] leading-none tracking-[0.78cqw] text-[#e8dfe9]">
+    <text
+      x={CENTRE.x}
+      y={y}
+      fontSize={STEREO.labels.size}
+      letterSpacing={STEREO.labels.letterSpacing}
+      textAnchor="middle"
+      fill={PRINTING}
+      className={fontClass(STEREO.labels.font)}
+    >
       {children}
-    </span>
+    </text>
   );
 }
 
