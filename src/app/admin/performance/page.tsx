@@ -118,7 +118,7 @@ function FiguresTable({ children }: { children: ReactNode }) {
         <thead className="text-text-muted">
           <tr>
             <th scope="col" className="px-1 py-1.5 font-medium"><span className="sr-only">Measure</span></th>
-            {["p50", "p90", "p95", "p99", "Target", "Successful", "Failed"].map((heading) => (
+            {["p50", "p90", "p95", "p99", "Target", "Successful", "Failure rate"].map((heading) => (
               <th key={heading} scope="col" className="px-1 py-1.5 text-right font-medium">{heading}</th>
             ))}
           </tr>
@@ -160,7 +160,7 @@ function Breakdown({ title, rows, kind }: { title: string; rows: ({ detail: stri
           <thead className="text-text-muted">
             <tr>
               <th scope="col" className="px-1 py-1.5 font-medium">{kind === "preview-start" ? "Provider" : "Page"}</th>
-              {["Successful", "p50", "p95", "Failed"].map((heading) => (
+              {["Successful", "p50", "p95", "Failure rate"].map((heading) => (
                 <th key={heading} scope="col" className="px-1 py-1.5 text-right font-medium">{heading}</th>
               ))}
             </tr>
