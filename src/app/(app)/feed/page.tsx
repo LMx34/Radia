@@ -9,6 +9,7 @@ import { PostCard, type Post } from "@/features/posts/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/features/reveal/refresh-at";
 import { RevealSequence } from "@/features/reveal/sequence";
+import { FeedPlaceKeeper } from "@/features/navigation/feed-place-keeper";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { describeShortTime } from "@/features/reveal/weekly-time";
@@ -137,6 +138,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
         <h1 className="mt-1 text-2xl font-semibold tracking-[-0.3px]">This week’s picks</h1>
         <p className="mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
       </header>
+      <FeedPlaceKeeper revealAt={previous} fromRevealLink={await play} />
       <RevealSequence revealAt={previous} play={await play}>
         {posts.map((post, index) => (
           <PostCard key={post.id} post={post} first={index === 0} />

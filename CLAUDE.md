@@ -112,6 +112,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - The latest revealed week, as compact, Instagram-style posts.
    - Likes, and comments in a slide-up sheet.
    - A reveal animation on the first visit after a reveal.
+   - Coming back from a post, a profile or Home returns to the same post.
 5. **Post.** One pick on its own page, with its likes and comments.
 6. **People.**
    - Friend requests, name search, and your code (its QR code and link open in a sheet).

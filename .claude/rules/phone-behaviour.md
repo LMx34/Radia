@@ -11,6 +11,23 @@ paths:
 
 # Making it feel like an app on a phone
 
+## Your place on the Feed
+
+Within Radia, going from the Feed to a post, its comments, a profile or Home, then back, returns you to the same post.
+
+- **Which post, not how far down.** It notes the post at the top of the screen and how far its top was from the top of the screen, because album covers load at different speeds and move the page about.
+  - The note is in sessionStorage (`radia:feed-place`), so it lasts while Radia is open and is gone once it's been fully closed.
+  - The code is in `src/features/navigation/feed-place.ts` (the rules) and `feed-place-keeper.tsx` (on the Feed).
+- **Coming back** puts that post back where it was, once it has appeared (it waits up to 8 seconds), and holds it there for 2.5 seconds while the page settles, unless you scroll or tap first. A deleted post is skipped and you stay where you are.
+- **It starts at the top:**
+  - after a new reveal (the note is for an older one);
+  - when you arrive from the reveal notification or Home's banner (`/feed?reveal=1`), but not when you come Back to that address;
+  - after Radia has been fully closed.
+- **Back or a link.** `src/features/navigation/coming-back.ts` tells them apart: the browser's `popstate` (or a page loaded by Back) counts as Back for 10 seconds, and tapping any link clears it.
+- **Hidden pages.** Next keeps recent pages in the background, hidden, so the Feed's setup runs each time it's shown again. Leaving the Feed stops a playing preview (`src/features/pick/preview-button.tsx`).
+- **The reveal never replays** on coming back (see "The reveal" in `.claude/rules/feed-and-posts.md`).
+- **Separately,** the 30-minute "pick up where you left off" below covers iOS closing the Home Screen app in the background.
+
 ## Picking up where you left off
 
 This happens in the Home Screen app only. A browser tab keeps its own place.

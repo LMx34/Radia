@@ -7,6 +7,7 @@ paths:
   - "src/features/streaks/**"
   - "src/components/bottom-sheet.tsx"
   - "src/features/reveal/sequence.tsx"
+  - "src/features/reveal/progress.ts"
   - "src/features/reveal/burst.tsx"
   - "src/features/pick/preview-button.tsx"
   - "src/components/avatar.tsx"
@@ -62,7 +63,8 @@ paths:
 ## The reveal
 
 - **Playing it.** The first visit after a reveal plays it: each post unveils in turn as you scroll, with a burst at the end.
-- **Replaying.** "Replay the reveal" plays it again.
+- **Carrying on.** How many posts you've unveiled is noted on the device (localStorage `radia:reveal-progress`, for the latest reveal only, in `src/features/reveal/progress.ts`). Coming back to the Feed, or opening the reveal link again, carries on from there, so posts already unveiled stay unveiled.
+- **Replaying.** "Replay the reveal" plays it again from the start.
 
 ## Post page
 

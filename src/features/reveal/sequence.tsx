@@ -3,6 +3,7 @@
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
 import { Burst } from "@/features/reveal/burst";
 import { markRevealSeen, usePrefersReducedMotion } from "@/features/reveal/clock";
+import { saveRevealProgress, useRevealProgress } from "@/features/reveal/progress";
 
 // A pause before each post unveils, so they arrive one at a time.
 const PAUSE_MS = 650;
@@ -12,6 +13,8 @@ const PAUSE_MS = 650;
 // comes into view, with a burst of confetti once the last one is shown.
 // "Replay the reveal" runs it again. Opening the Feed marks this week's
 // reveal as watched on this device, so Home stops showing "The picks are in!".
+// Coming back to it carries on where you'd got to on this device (see
+// progress.ts): posts already unveiled stay unveiled, and nothing replays.
 export function RevealSequence({
   revealAt,
   play,
@@ -23,7 +26,11 @@ export function RevealSequence({
 }) {
   const posts = Children.toArray(children);
   const reduced = usePrefersReducedMotion();
-  const [shown, setShown] = useState(play ? 0 : posts.length);
+  // Posts unveiled on this visit, and before it on this device: those stay
+  // unveiled. The burst only follows the last post unveiling on this visit.
+  const [unveiled, setUnveiled] = useState(play ? 0 : posts.length);
+  const already = useRevealProgress(revealAt, play);
+  const shown = Math.max(unveiled, already);
   const [round, setRound] = useState(0); // goes up with each replay
   const cards = useRef<(HTMLDivElement | null)[]>([]);
 
@@ -38,7 +45,10 @@ export function RevealSequence({
       ([entry]) => {
         clearTimeout(timer);
         if (entry.isIntersecting || entry.boundingClientRect.bottom < 0) {
-          timer = setTimeout(() => setShown((count) => Math.max(count, shown + 1)), PAUSE_MS);
+          timer = setTimeout(() => {
+            setUnveiled((count) => Math.max(count, shown + 1));
+            if (play) saveRevealProgress(revealAt, shown + 1);
+          }, PAUSE_MS);
         }
       },
       { threshold: 0.35 },
@@ -48,7 +58,7 @@ export function RevealSequence({
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [shown, posts.length, round]);
+  }, [shown, posts.length, round, play, revealAt]);
 
   const animating = play && !reduced;
   const finished = shown >= posts.length;
@@ -59,8 +69,9 @@ export function RevealSequence({
         <button
           type="button"
           onClick={() => {
-            setShown(0);
+            setUnveiled(0);
             setRound((count) => count + 1);
+            saveRevealProgress(revealAt, 0);
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
           disabled={!finished}
@@ -95,7 +106,7 @@ export function RevealSequence({
           );
         })}
       </div>
-      {animating && finished && posts.length > 0 && <Burst key={round} className="fixed inset-0 z-30" />}
+      {animating && unveiled >= posts.length && posts.length > 0 && <Burst key={round} className="fixed inset-0 z-30" />}
     </>
   );
 }
