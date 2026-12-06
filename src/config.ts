@@ -17,3 +17,14 @@ export const REMINDER_HOURS_BEFORE_REVEAL = 3;
 // Notification services (Apple's, Google's…) are told this address belongs
 // to whoever sends Radia's notifications.
 export const NOTIFICATIONS_CONTACT = "https://radia-omega.vercel.app";
+
+// Stub for /feature admin-centre-overview-users: replaced by the implementation.
+export const LATENCY_TARGETS_MS = {
+  "song-search": 0,
+  "people-search": 0,
+  "preview-start": 0,
+  "page-lcp": 0,
+} as const;
+
+// Stub for /feature admin-centre-overview-users: replaced by the implementation.
+export const MIN_LATENCY_SAMPLES = 0;
