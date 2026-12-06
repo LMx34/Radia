@@ -2,6 +2,8 @@
 
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { getPushPublicKey } from "@/features/notifications/actions";
+import { loadPreferences } from "@/features/first-run/actions";
+import { shouldAskForNotifications } from "@/features/first-run/preferences";
 import { HomeScreenStep, type HomeScreenStepDetails } from "@/features/first-run/home-screen-step";
 import { NotificationsStep, type NotificationsStepDetails } from "@/features/first-run/notifications-step";
 import { REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
@@ -96,6 +98,9 @@ async function chooseStep(): Promise<Step | null> {
   if (!app && inAppBrowserOf(userAgent, touch)) return null;
   const state = await findDeviceState();
   if (state !== "off" && state !== "blocked" && !(showAgain && state === "on")) return null;
+  // The account may already have answered ("done" or "declined", on any
+  // device). Preferences that can't be loaded come back as {}: ask as usual.
+  if (!showAgain && !shouldAskForNotifications(await loadPreferences())) return null;
   const publicKey = await getPushPublicKey();
   if (!publicKey) return null;
 

@@ -1,17 +1,34 @@
-// Stub for /feature notification-preferences: replaced by the implementation.
+// The account's preferences (profiles.preferences), as the app reads them.
+// The database holds a JSON object that only its owner can read or change.
+// It's read defensively: anything missing, unexpected or unreadable counts as
+// "not decided", so the first-run setup falls back to asking. New keys can be
+// added without a migration, and keys this version doesn't know are kept.
+// No imports: test scripts load this file directly.
 
 export type NotificationsSetupChoice = "done" | "declined";
 
 export type Preferences = { notificationsSetup?: NotificationsSetupChoice; [key: string]: unknown };
 
-// Stub for /feature notification-preferences: replaced by the implementation.
-export function readPreferences(raw: unknown): Preferences {
-  void raw;
-  return undefined as unknown as Preferences;
+export function isNotificationsSetupChoice(value: unknown): value is NotificationsSetupChoice {
+  return value === "done" || value === "declined";
 }
 
-// Stub for /feature notification-preferences: replaced by the implementation.
+// Whatever the database gave back, as Preferences. Never throws.
+export function readPreferences(raw: unknown): Preferences {
+  try {
+    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+    const preferences: Preferences = {};
+    for (const [key, value] of Object.entries(raw)) {
+      if (key === "notificationsSetup" && !isNotificationsSetupChoice(value)) continue;
+      preferences[key] = value;
+    }
+    return preferences;
+  } catch {
+    return {};
+  }
+}
+
+// The notifications step asks until the account has said "done" or "declined".
 export function shouldAskForNotifications(prefs: Preferences): boolean {
-  void prefs;
-  return undefined as unknown as boolean;
+  return !isNotificationsSetupChoice(prefs?.notificationsSetup);
 }
