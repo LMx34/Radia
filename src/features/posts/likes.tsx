@@ -150,7 +150,7 @@ const SPARKS = [0, 1, 2, 3, 4, 5].map((index) => {
   return {
     x: Math.round(Math.cos(angle) * 78),
     y: Math.round(Math.sin(angle) * 70),
-    colour: index % 2 ? "#c7a8ff" : "#ff3347",
+    colour: index % 2 ? "var(--color-lilac)" : "var(--color-rose)",
   };
 });
 
@@ -164,7 +164,7 @@ function HeartBurst({ burstKey, onDone }: { burstKey: number; onDone: (key: numb
     <span aria-hidden="true" data-heart-burst className="pointer-events-none absolute inset-0 grid place-items-center">
       <svg
         viewBox="0 0 24 24"
-        className="size-24 text-white drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)] motion-safe:animate-heart-burst motion-reduce:animate-heart-fade"
+        className="size-24 text-text drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)] motion-safe:animate-heart-burst motion-reduce:animate-heart-fade"
       >
         <path d={HEART} fill="currentColor" />
       </svg>
@@ -195,13 +195,13 @@ export function LikeButton() {
       aria-pressed={liked}
       aria-label={`Like ${author}’s pick`}
       onClick={() => setLiked(!liked)}
-      className="grid size-10 place-items-center rounded-full transition active:scale-90"
+      className="grid size-11 place-items-center rounded-full transition active:scale-90"
     >
       <svg
         key={liked ? `on-${pops}` : "off"}
         viewBox="0 0 24 24"
         aria-hidden="true"
-        className={`size-6 ${liked ? `text-signal ${pops > 0 ? "motion-safe:animate-heart-pop" : ""}` : "text-white hover:text-lilac-soft"}`}
+        className={`size-6 ${liked ? `text-rose ${pops > 0 ? "motion-safe:animate-heart-pop" : ""}` : "text-text hover:text-lilac-hover"}`}
       >
         <path
           d={HEART}
@@ -232,7 +232,7 @@ export function LikedBy() {
   return (
     <>
       {failed && (
-        <p role="status" className="mt-0.5 text-xs text-rose-300">
+        <p role="status" className="mt-0.5 text-xs text-rose-tint-text">
           Couldn’t save that. Please try again.
         </p>
       )}
@@ -241,11 +241,11 @@ export function LikedBy() {
           type="button"
           data-liked-by
           onClick={() => setOpen(true)}
-          className="mt-0.5 flex max-w-full items-center gap-2 rounded-full text-left text-sm hover:text-lilac-soft"
+          className="mt-0.5 flex max-w-full items-center gap-2 rounded-full text-left text-sm text-text-2 hover:text-text"
         >
           <span className="flex shrink-0 -space-x-1.5">
             {faces.map((person) => (
-              <span key={person.id} className="rounded-full ring-2 ring-plum">
+              <span key={person.id} className="rounded-full ring-2 ring-bg">
                 <Avatar name={person.name ?? "?"} photo={person.photo} size="xs" />
               </span>
             ))}
@@ -270,7 +270,7 @@ export function LikedBy() {
                   <Avatar name={person.name ?? "?"} photo={person.photo} size="md" />
                   <span className="min-w-0 truncate font-semibold">{person.name ?? "Someone"}</span>
                   {person.id === you.id && (
-                    <span className="shrink-0 rounded-full bg-lilac/15 px-2 py-0.5 text-[0.6875rem] font-semibold text-lilac">
+                    <span className="shrink-0 rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
                       You
                     </span>
                   )}
@@ -279,12 +279,12 @@ export function LikedBy() {
               return (
                 <li key={person.id}>
                   {person.name === null ? (
-                    <div className="flex items-center gap-3 px-2 py-2 text-mist">{row}</div>
+                    <div className="flex items-center gap-3 px-2 py-2 text-text-muted">{row}</div>
                   ) : (
                     <Link
                       href={`/people/${person.id}`}
                       onClick={() => setOpen(false)}
-                      className="flex items-center gap-3 rounded-2xl px-2 py-2 transition hover:bg-lilac/10 active:bg-lilac/15"
+                      className="flex items-center gap-3 rounded-[14px] px-2 py-2 transition hover:bg-surface-raised active:bg-lilac-tint"
                     >
                       {row}
                     </Link>

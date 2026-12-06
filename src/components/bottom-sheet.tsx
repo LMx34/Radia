@@ -164,7 +164,7 @@ export function BottomSheet({
           onCloseRef.current();
         }
       }}
-      className="group/sheet fixed inset-x-0 top-[var(--sheet-top,0px)] m-0 h-[var(--sheet-height,100dvh)] max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-white backdrop:bg-transparent"
+      className="group/sheet fixed inset-x-0 top-[var(--sheet-top,0px)] m-0 h-[var(--sheet-height,100dvh)] max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-text backdrop:bg-transparent"
     >
       {/* The dimmed page behind: tapping it closes the sheet. */}
       <div
@@ -175,7 +175,7 @@ export function BottomSheet({
       />
       <div
         data-sheet-panel
-        className={`absolute inset-x-0 bottom-0 mx-auto flex w-full max-w-md flex-col rounded-t-3xl border-t border-lilac/15 bg-plum pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-black/60 group-data-[keyboard]/sheet:pb-0 motion-reduce:transition-none ${tall ? "h-[min(75svh,calc(100%-1.5rem))]" : "max-h-[min(85svh,calc(100%-1.5rem))]"} ${drag === null ? "transition-transform duration-300 ease-out" : ""}`}
+        className={`absolute inset-x-0 bottom-0 mx-auto flex w-full max-w-md flex-col rounded-t-[24px] border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-black/60 group-data-[keyboard]/sheet:pb-0 motion-reduce:transition-none ${tall ? "h-[min(75svh,calc(100%-1.5rem))]" : "max-h-[min(85svh,calc(100%-1.5rem))]"} ${drag === null ? "transition-transform duration-300 ease-out" : ""}`}
         style={{ transform: `translateY(${offset})` }}
       >
         <div
@@ -185,7 +185,7 @@ export function BottomSheet({
           onPointerCancel={endDrag}
           className="relative shrink-0 cursor-grab touch-none px-12 pt-2.5 pb-2.5 select-none active:cursor-grabbing"
         >
-          <div aria-hidden="true" className="mx-auto h-1.5 w-10 rounded-full bg-lilac/30" />
+          <div aria-hidden="true" className="mx-auto h-1.5 w-10 rounded-full bg-line-strong" />
           <h2 id={titleId} tabIndex={-1} className="mt-2 text-center font-semibold outline-none">
             {title}
           </h2>
@@ -194,7 +194,7 @@ export function BottomSheet({
             onClick={close}
             aria-label="Close"
             data-sheet-close
-            className="absolute top-2 right-2 grid size-10 place-items-center rounded-full text-mist transition hover:bg-lilac/10 hover:text-white active:scale-90"
+            className="absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-full text-text-muted transition hover:bg-surface-raised hover:text-text active:scale-90"
           >
             <svg
               viewBox="0 0 24 24"
@@ -212,11 +212,11 @@ export function BottomSheet({
         <CloseSheet value={close}>
           <div
             data-sheet-body
-            className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-lilac/10 px-4 pt-2 pb-4"
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-divider px-4 pt-2 pb-4"
           >
             {children}
           </div>
-          {footer && <div className="shrink-0 border-t border-lilac/10 px-3 py-2.5">{footer}</div>}
+          {footer && <div className="shrink-0 border-t border-divider bg-nav px-3 py-2.5">{footer}</div>}
         </CloseSheet>
       </div>
     </dialog>

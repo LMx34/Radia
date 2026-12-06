@@ -42,21 +42,21 @@ export async function FirstFriends({ className }: { className?: string }) {
   return (
     <FirstFriendsFrame className={className}>
       <h2 className="pr-8 text-lg font-semibold">Add your first friends</h2>
-      <p className="mt-1 text-sm text-balance text-mist">
+      <p className="mt-1 text-sm text-balance text-text-muted">
         Radia’s better with friends: you’ll see each other’s songs at every Sunday reveal.
       </p>
 
       {myCode && link && (
-        <div className="mt-4 flex items-center gap-4 rounded-2xl border border-lilac/15 bg-night/40 p-3">
+        <div className="mt-4 flex items-center gap-4 rounded-2xl border border-line bg-bg p-3">
           <div className="shrink-0 rounded-2xl bg-white p-1.5 shadow-lg shadow-black/30">
             <QrCode value={link} label={`QR code for ${formatCode(myCode)}`} className="size-24" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-semibold tracking-wide text-mist uppercase">Your code</p>
-            <p className="font-mono text-lg tracking-wider text-white" data-code={myCode}>
+            <p className="text-xs font-semibold tracking-wide text-text-muted uppercase">Your code</p>
+            <p className="font-mono text-lg tracking-wider text-text" data-code={myCode}>
               {formatCode(myCode)}
             </p>
-            <p className="text-xs text-balance text-mist">Friends scan it, or open your link, to add you.</p>
+            <p className="text-xs text-balance text-text-muted">Friends scan it, or open your link, to add you.</p>
             <div className="mt-2">
               <ShareLinkButton
                 url={link}

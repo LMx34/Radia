@@ -12,12 +12,12 @@ export const metadata: Metadata = { title: "Pick a song" };
 export default function PickPage() {
   return (
     <>
-      <h1 className="text-2xl font-semibold">Pick your song</h1>
+      <h1 className="text-2xl font-semibold tracking-[-0.3px]">Pick your song</h1>
       <Suspense
         fallback={
           <>
             <p className="mt-1 h-5" />
-            <div className="mt-12 h-12 rounded-full bg-grape/40" />
+            <div className="mt-12 h-12 rounded-[14px] bg-surface" />
           </>
         }
       >

@@ -55,6 +55,32 @@ export function describeTime(instant: number, timeZone: string): string {
   return `${part("weekday")} ${part("day")} ${part("month")}, ${clock}`;
 }
 
+// A short date, in the given time zone: "29 Nov" (months always three
+// letters, so September is "Sep", not "Sept"). Part of the Feed's label, and
+// for short dates such as past picks on profiles.
+export function describeShortDate(instant: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "short" }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((piece) => piece.type === type)?.value ?? "";
+  return `${part("day")} ${part("month").slice(0, 3)}`;
+}
+
+// A short moment, in the given time zone: "Sun 29 Nov · 1:00 pm". For the
+// Feed's label (shown in capitals).
+export function describeShortTime(instant: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: "h12",
+  }).formatToParts(instant);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((piece) => piece.type === type)?.value ?? "";
+  const period = part("dayPeriod").toLowerCase().replace(/[^a-z]/g, "");
+  return `${part("weekday")} ${describeShortDate(instant, timeZone)} · ${part("hour")}:${part("minute")} ${period}`;
+}
+
 // Just the time of day, in the given time zone: "1pm" or "3:45pm".
 export function describeClock(instant: number, timeZone: string): string {
   const parts = new Intl.DateTimeFormat("en-GB", {

@@ -53,7 +53,7 @@ check("Four bytes a pixel (with see-through) work too", mainColour([210, 30, 40,
 }
 
 console.log("\nThe post's tint");
-const TEXT = { white: [255, 255, 255], mist: [0xb3, 0xa1, 0xd6], lilac: [0xc7, 0xa8, 0xff] };
+const TEXT = { text: [0xf5, 0xef, 0xf5], muted: [0xaa, 0x9e, 0xac], lilac: [0xd0, 0xc0, 0xee] };
 check("No colour, no tint", postTint(null) === null && postTint(undefined) === null && postTint("") === null);
 check("A broken colour, no tint", postTint("not a colour") === null && postTint("#ABCDEF") === null);
 check("Grey, black and white covers keep the normal background", ["#808080", "#000000", "#ffffff", "#5a5a5e"].every((c) => postTint(c) === null));

@@ -26,21 +26,21 @@ export function CodeSheetButton({
         type="button"
         data-code-button
         onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-3 rounded-2xl border border-lilac/15 bg-plum/70 p-3 text-left transition hover:border-lilac/30 hover:bg-plum active:scale-[0.99]"
+        className="flex w-full items-center gap-3 rounded-[18px] border border-line bg-gradient-to-br from-avatar to-surface p-3.5 text-left transition hover:border-line-strong active:scale-[0.99]"
       >
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-grape text-lilac">
+        <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-lilac-tint text-lilac-tint-text">
           <QrIcon />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{label}</span>
-          <span className="block font-mono text-sm tracking-wider text-mist" data-code={code}>
+          <span className="block font-mono text-base tracking-[2px] text-text-2" data-code={code}>
             {shownCode}
           </span>
         </span>
         <svg
           viewBox="0 0 24 24"
           aria-hidden="true"
-          className="size-5 shrink-0 text-mist"
+          className="size-5 shrink-0 text-text-muted"
           fill="none"
           stroke="currentColor"
           strokeWidth="2"

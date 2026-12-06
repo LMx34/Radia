@@ -36,15 +36,6 @@
   --color-rose-tint: #3a2530;
   --color-rose-tint-text: #f5bccb;
   --color-rose-tint-line: #57374a;
-
-  /* The older names, kept pointing at the new colours while each screen
-     moves over to the names above. */
-  --color-night: var(--color-bg);
-  --color-plum: var(--color-surface);
-  --color-grape: var(--color-surface-raised);
-  --color-lilac-soft: var(--color-lilac-hover);
-  --color-mist: var(--color-text-muted);
-  --color-signal: var(--color-rose);
 }
 
 /* The "dusk sky" behind Home and profiles, and the soft lilac glow behind

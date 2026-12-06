@@ -138,7 +138,7 @@ export function AppIcon({ size = 44 }: { size?: number }) {
 export function HomeScreenArt() {
   const blank = <span className="size-11 rounded-[22%] bg-lilac/10 ring-1 ring-lilac/10" />;
   return (
-    <div aria-hidden="true" className="mx-auto w-56 rounded-[2rem] border border-lilac/25 bg-plum/70 p-4 shadow-xl shadow-black/40">
+    <div aria-hidden="true" className="mx-auto w-56 rounded-[2rem] border border-line bg-surface p-4 shadow-xl shadow-black/40">
       <div className="grid grid-cols-4 justify-items-center gap-x-2 gap-y-3">
         {blank}
         {blank}
@@ -146,10 +146,10 @@ export function HomeScreenArt() {
         {blank}
         {blank}
         <span className="flex flex-col items-center gap-1">
-          <span className="rounded-[22%] ring-2 ring-lilac/70 ring-offset-2 ring-offset-plum">
+          <span className="rounded-[22%] ring-2 ring-lilac/70 ring-offset-2 ring-offset-surface">
             <AppIcon size={44} />
           </span>
-          <span className="text-[10px] font-medium text-white">Radia</span>
+          <span className="text-[10px] font-medium text-text">Radia</span>
         </span>
         {blank}
         {blank}
@@ -163,15 +163,15 @@ export function NotificationArt() {
   return (
     <div
       aria-hidden="true"
-      className="mx-auto flex w-full max-w-80 items-start gap-3 rounded-3xl border border-lilac/20 bg-white/10 p-3.5 text-left shadow-xl shadow-black/40 backdrop-blur"
+      className="mx-auto flex w-full max-w-80 items-start gap-3 rounded-[18px] border border-line bg-white/10 p-3.5 text-left shadow-xl shadow-black/40 backdrop-blur"
     >
       <AppIcon size={38} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
-          <span className="text-sm font-semibold text-white">Radia</span>
-          <span className="text-xs text-mist">now</span>
+          <span className="text-sm font-semibold text-text">Radia</span>
+          <span className="text-xs text-text-muted">now</span>
         </span>
-        <span className="mt-0.5 block text-sm leading-snug text-lilac-soft">
+        <span className="mt-0.5 block text-sm leading-snug text-text-2">
           They’re out! Come and see what songs your friends have been loving this week
         </span>
       </span>

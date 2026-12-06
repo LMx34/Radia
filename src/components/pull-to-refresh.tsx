@@ -126,7 +126,7 @@ export function PullToRefresh() {
         }}
       >
         <div
-          className={`grid size-11 place-items-center rounded-full bg-plum shadow-lg shadow-black/50 ring-1 transition-[box-shadow] ${ready || refreshing ? "ring-lilac/60" : "ring-lilac/20"}`}
+          className={`grid size-11 place-items-center rounded-full bg-surface shadow-lg shadow-black/50 ring-1 transition-[box-shadow] ${ready || refreshing ? "ring-lilac/60" : "ring-lilac/20"}`}
         >
           <div
             className={refreshing ? "motion-safe:animate-spin motion-reduce:animate-pulse" : ""}

@@ -4,7 +4,8 @@ import { useActionState, useEffect, useRef, useState, type KeyboardEvent } from 
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { savePick, type PickFormState } from "@/features/pick/actions";
-import { FormError, SubmitButton } from "@/components/form-parts";
+import { CAPS_LABEL } from "@/components/buttons";
+import { FormError, INPUT_CLASS, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
 import { captionLength, MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/features/pick/rules";
 import type { SongSummary } from "@/lib/music/service";
@@ -127,33 +128,33 @@ export function SongPicker({
 
   return (
     <div>
-      <p className="mt-1 text-sm text-balance text-mist">For the reveal on {revealLabel}.</p>
+      <p className="mt-1 text-sm text-balance text-text-muted">For the reveal on {revealLabel}.</p>
 
       {currentPick && (
-        <section className="mt-5 rounded-3xl border border-lilac/20 bg-plum/80 p-4">
-          <p className="text-xs font-semibold tracking-wider text-mist uppercase">Your pick so far</p>
+        <section className="mt-5 rounded-[18px] border border-line bg-surface p-3.5">
+          <p className={CAPS_LABEL}>Your pick so far</p>
           <div className="mt-3 flex items-center gap-3">
-            <Cover src={currentPick.track.coverSmallUrl} size={56} className="size-14 rounded-xl" />
+            <Cover src={currentPick.track.coverSmallUrl} size={56} className="size-14 rounded-[10px]" />
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold">{currentPick.track.title}</p>
-              <p className="truncate text-sm text-mist">{currentPick.track.artists}</p>
+              <p className="truncate text-sm text-text-muted">{currentPick.track.artists}</p>
             </div>
             <button
               type="button"
               onClick={() => choose(currentPick.track)}
-              className="shrink-0 rounded-full border border-lilac/40 px-3 py-1.5 text-sm font-semibold text-lilac transition hover:bg-lilac/10"
+              className="min-h-11 shrink-0 rounded-full border border-line-strong px-3.5 text-sm font-medium text-text transition hover:border-focus hover:bg-surface-raised"
             >
               {currentPick.caption ? "Edit caption" : "Add caption"}
             </button>
           </div>
           {currentPick.caption && (
-            <p className="mt-3 text-sm break-words text-lilac-soft">“{currentPick.caption}”</p>
+            <p className="mt-3 text-sm break-words text-text-2">“{currentPick.caption}”</p>
           )}
         </section>
       )}
 
-      <label htmlFor="song-search" className="mt-6 block text-sm font-medium text-lilac-soft">
-        {currentPick ? "Or choose a different song" : "Find your song"}
+      <label htmlFor="song-search" className={`mt-6 block ${CAPS_LABEL}`}>
+        {currentPick ? "Or choose a different song" : "Search Spotify"}
       </label>
       <div className="relative mt-2">
         <SearchIcon />
@@ -171,21 +172,21 @@ export function SongPicker({
           autoCapitalize="none"
           spellCheck={false}
           enterKeyHint="search"
-          className="w-full rounded-full border border-lilac/25 bg-grape/60 py-3 pr-12 pl-11 text-base text-white outline-none transition placeholder:text-mist/70 focus:border-lilac focus:ring-2 focus:ring-lilac/40 [&::-webkit-search-cancel-button]:hidden"
+          className={`${INPUT_CLASS} pr-12 pl-11 [&::-webkit-search-cancel-button]:hidden`}
         />
         {query && (
           <button
             type="button"
             onClick={() => changeQuery("")}
             aria-label="Clear search"
-            className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-xl text-mist transition hover:bg-lilac/10 hover:text-white"
+            className="absolute top-1/2 right-0.5 grid size-11 -translate-y-1/2 place-items-center rounded-full text-xl text-text-muted transition hover:bg-surface-raised hover:text-text"
           >
             ×
           </button>
         )}
       </div>
 
-      <p aria-live="polite" className="mt-3 min-h-5 px-1 text-sm text-mist">
+      <p aria-live="polite" className="mt-3 min-h-5 px-1 text-sm text-text-muted">
         {status}
         {upToDate && tracks.length > 0 && (
           <span className="sr-only">
@@ -201,13 +202,10 @@ export function SongPicker({
               <button
                 type="button"
                 onClick={() => choose(track)}
-                className="flex w-full items-center gap-3 rounded-2xl p-2 text-left transition hover:bg-grape/50 active:bg-grape/80"
+                className="flex min-h-16 w-full items-center gap-3 rounded-[14px] border border-transparent p-2 text-left transition hover:bg-surface active:border-line-strong active:bg-surface-raised"
               >
                 <Cover src={track.coverSmallUrl} size={48} className="size-12 rounded-lg" />
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold">{track.title}</span>
-                  <span className="block truncate text-sm text-mist">{track.artists}</span>
-                </span>
+                <SongLines track={track} />
               </button>
             </li>
           ))}
@@ -236,35 +234,46 @@ function ConfirmPick({
       <button
         type="button"
         onClick={() => window.history.back()}
-        className="text-sm font-semibold text-lilac hover:underline"
+        className="min-h-11 text-sm font-semibold text-lilac hover:underline"
       >
         ← Back to search
       </button>
 
-      <div className="mt-5 flex flex-col items-center text-center">
-        <Cover
-          src={track.coverSmallUrl}
-          size={240}
-          alt={`Album cover for ${track.album}`}
-          className="size-60 rounded-3xl shadow-2xl shadow-black/40"
-        />
-        <h2 className="mt-5 text-2xl font-semibold text-balance">{track.title}</h2>
-        <p className="mt-1 text-mist">{track.artists}</p>
-        <p className="text-sm text-mist/70">{track.album}</p>
-        <a
-          href={`https://open.spotify.com/track/${encodeURIComponent(track.id)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 text-sm font-semibold text-lilac hover:underline"
+      {/* The chosen song, as a selected row with a lilac tick. */}
+      <div className="mt-3 flex items-center gap-3 rounded-[14px] border border-line-strong bg-surface-raised p-2">
+        <Cover src={track.coverSmallUrl} size={48} alt={`Album cover for ${track.album}`} className="size-12 rounded-lg" />
+        <SongLines track={track} heading />
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className="ml-auto size-6 shrink-0 text-lilac"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         >
-          Listen on Spotify ↗
-        </a>
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
       </div>
+      <a
+        href={`https://open.spotify.com/track/${encodeURIComponent(track.id)}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-1 inline-flex min-h-11 items-center px-1 text-sm font-semibold text-lilac hover:underline"
+      >
+        Listen on Spotify ↗
+      </a>
 
-      <form action={formAction} className="mt-6 flex flex-col gap-2">
+      {/* The caption and Save, on a panel styled like a bottom sheet. */}
+      <form
+        action={formAction}
+        className="-mx-4 mt-4 flex flex-col gap-2 rounded-t-[24px] border-t border-line bg-surface px-4 pt-2.5 pb-6"
+      >
+        <span aria-hidden="true" className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line-strong" />
         <input type="hidden" name="trackId" value={track.id} />
-        <label htmlFor="caption" className="text-sm font-medium text-lilac-soft">
-          Caption <span className="font-normal text-mist">(optional)</span>
+        <label htmlFor="caption" className="text-sm font-medium text-text-2">
+          Caption <span className="font-normal text-text-muted">(optional)</span>
         </label>
         <textarea
           id="caption"
@@ -276,25 +285,41 @@ function ConfirmPick({
           onFocus={() => keepAboveKeyboard(saveRef.current)}
           placeholder="Why this song?"
           aria-describedby="caption-count"
-          className="resize-none rounded-2xl border border-lilac/25 bg-grape/60 px-4 py-3 text-base text-white outline-none transition placeholder:text-mist/70 focus:border-lilac focus:ring-2 focus:ring-lilac/40"
+          className="resize-none rounded-[14px] border border-line-strong bg-surface px-4 py-3 text-base text-text outline-none transition placeholder:text-text-muted focus:border-focus focus:ring-2 focus:ring-lilac/20"
         />
         {/* Counted the way the server and database count (an emoji is one),
             so the browser's own maxLength, which counts emoji as two, isn't used. */}
         <p
           id="caption-count"
-          className={`text-right text-xs ${captionLength(caption) > MAX_CAPTION_LENGTH ? "font-semibold text-rose-300" : "text-mist"}`}
+          className={`text-right text-xs ${captionLength(caption) > MAX_CAPTION_LENGTH ? "font-semibold text-rose-tint-text" : "text-text-muted"}`}
         >
-          {captionLength(caption)}/{MAX_CAPTION_LENGTH}
+          {captionLength(caption)} / {MAX_CAPTION_LENGTH}
         </p>
         <FormError message={state.error} />
         <div ref={saveRef} className="flex flex-col">
           <SubmitButton pending={pending}>Save pick</SubmitButton>
         </div>
-        <p className="mt-2 text-center text-xs text-balance text-mist">
+        <p className="mt-2 text-center text-xs text-balance text-text-muted">
           It’s revealed on {revealLabel}. You can change it until then.
         </p>
       </form>
     </div>
+  );
+}
+
+// A song's title, then "Artist · Album" (as in the search results). On the
+// confirm step the title is the heading.
+function SongLines({ track, heading = false }: { track: SongSummary; heading?: boolean }) {
+  const Title = heading ? "h2" : "span";
+  const Wrapper = heading ? "div" : "span"; // a span inside the result buttons
+  return (
+    <Wrapper className="min-w-0">
+      <Title className="block truncate font-semibold">{track.title}</Title>
+      <span className="block truncate text-sm text-text-muted">
+        {track.artists}
+        {track.album && ` · ${track.album}`}
+      </span>
+    </Wrapper>
   );
 }
 
@@ -311,7 +336,7 @@ function Cover({
   alt?: string;
   className: string;
 }) {
-  if (!src) return <span aria-hidden="true" className={`block shrink-0 bg-grape ${className}`} />;
+  if (!src) return <span aria-hidden="true" className={`block shrink-0 bg-surface-raised ${className}`} />;
   return (
     <Image
       src={src}
@@ -319,7 +344,7 @@ function Cover({
       width={size}
       height={size}
       unoptimized
-      className={`shrink-0 bg-grape object-cover ${className}`}
+      className={`shrink-0 bg-surface-raised object-cover ${className}`}
     />
   );
 }
@@ -329,7 +354,7 @@ function SearchIcon() {
     <svg
       viewBox="0 0 24 24"
       aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-mist"
+      className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-text-muted"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"

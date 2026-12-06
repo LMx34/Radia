@@ -8,7 +8,7 @@ const SIZES = {
   sm: { className: "size-8 text-sm", pixels: 32 },
   header: { className: "size-9 text-sm", pixels: 36 },
   md: { className: "size-10 text-base", pixels: 40 },
-  lg: { className: "size-24 text-4xl", pixels: 96 },
+  lg: { className: "size-21 text-3xl", pixels: 84 },
 };
 
 export function Avatar({

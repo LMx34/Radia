@@ -16,10 +16,10 @@ export function LockInProgress({
   return (
     <div data-lock-ins={`${lockedIn}/${members}`} className="mt-4">
       <p className="text-sm">
-        <span className="font-semibold text-white tabular-nums">
+        <span className="font-semibold text-text tabular-nums">
           {lockedIn}/{members}
         </span>{" "}
-        <span className="text-mist">locked in</span>
+        <span className="text-text-muted">locked in</span>
       </p>
       <div
         role="progressbar"

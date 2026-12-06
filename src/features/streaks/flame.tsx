@@ -1,7 +1,7 @@
 // Shown from a streak of 2 weeks upwards.
 export const MIN_STREAK_SHOWN = 2;
 
-// A small pink flame with someone's streak inside: how many revealed weeks
+// A small rose flame with someone's streak inside: how many revealed weeks
 // in a row they've picked a song. Nothing below 2.
 export function StreakFlame({ weeks, size = "sm" }: { weeks: number | null | undefined; size?: "sm" | "md" }) {
   if (!weeks || weeks < MIN_STREAK_SHOWN) return null;
@@ -12,11 +12,11 @@ export function StreakFlame({ weeks, size = "sm" }: { weeks: number | null | und
       title={label}
       className={`relative inline-grid shrink-0 place-items-center ${size === "md" ? "h-8 w-7" : "h-6 w-5"}`}
     >
-      <svg viewBox="0 0 24 28" aria-hidden="true" className="absolute inset-0 size-full drop-shadow-[0_0_6px_rgba(255,77,166,0.45)]">
+      <svg viewBox="0 0 24 28" aria-hidden="true" className="absolute inset-0 size-full drop-shadow-[0_0_6px_rgba(240,138,162,0.45)]">
         <defs>
           <linearGradient id="radia-streak-flame" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ff8ccf" />
-            <stop offset="1" stopColor="#ff3d9a" />
+            <stop offset="0" stopColor="var(--color-rose-tint-text)" />
+            <stop offset="1" stopColor="var(--color-rose)" />
           </linearGradient>
         </defs>
         <path
@@ -26,7 +26,7 @@ export function StreakFlame({ weeks, size = "sm" }: { weeks: number | null | und
       </svg>
       <span
         aria-hidden="true"
-        className={`relative mt-[0.35em] font-bold leading-none text-white tabular-nums ${size === "md" ? "text-[0.8125rem]" : "text-[0.6875rem]"}`}
+        className={`relative mt-[0.35em] font-bold leading-none text-on-lilac tabular-nums ${size === "md" ? "text-[0.8125rem]" : "text-[0.6875rem]"}`}
       >
         {weeks}
       </span>

@@ -1,3 +1,4 @@
+import { SECONDARY_BUTTON } from "@/components/buttons";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -27,7 +28,7 @@ export default function SettingsPage() {
       <BackLink fallback="/" fallbackLabel="Home" />
       <h1 className="mt-2 mb-5 text-2xl font-semibold">Settings</h1>
       <Suspense
-        fallback={<div className="h-56 rounded-3xl bg-plum/50 motion-safe:animate-pulse" />}
+        fallback={<div className="h-56 rounded-[18px] bg-surface motion-safe:animate-pulse" />}
       >
         <Settings />
       </Suspense>
@@ -80,25 +81,25 @@ async function Settings() {
       </Card>
       <Card>
         <h2 className="text-lg font-semibold">Set up this device</h2>
-        <p className="mt-1 text-sm text-balance text-mist">
+        <p className="mt-1 text-sm text-balance text-text-muted">
           Adding Radia to your Home Screen and turning on notifications, step by step.
         </p>
         {/* Opens Home with the first-run setup, even on a device that's done it. */}
         <Link
           href="/?setup=1"
           data-show-setup
-          className="mt-4 block rounded-full border border-lilac/40 py-2.5 text-center font-semibold text-lilac transition hover:bg-lilac/10"
+          className={`mt-4 ${SECONDARY_BUTTON}`}
         >
           Show the setup again
         </Link>
       </Card>
       <Card>
-        <p className="text-sm text-mist">Logged in as</p>
+        <p className="text-sm text-text-muted">Logged in as</p>
         <p className="font-semibold break-all">{user.email}</p>
         <form action={logOut} className="mt-5">
           <button
             type="submit"
-            className="w-full rounded-full border border-lilac/40 py-3 font-semibold text-lilac transition hover:bg-lilac/10"
+            className={`w-full ${SECONDARY_BUTTON}`}
           >
             Log out
           </button>
