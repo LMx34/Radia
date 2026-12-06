@@ -71,7 +71,7 @@ describe("the countdown, by Brisbane time", () => {
 
   it.each([
     ["Thursday 9am", "2026-12-02T23:00:00Z", "3 DAYS", "04:00:00"],
-    ["Saturday 2pm (under a day, but the reveal is tomorrow)", "2026-12-05T04:00:00Z", "0 DAYS", "23:00:00"],
+    ["Saturday 2pm (under a day, but the reveal is tomorrow)", "2026-12-05T04:00:00Z", "TOMORROW", "23:00:00"],
     ["Sunday 12:59:50pm", "2026-12-06T02:59:50Z", "TODAY", "00:00:10"],
     ["10 seconds after the last reveal (never 7 DAYS)", new Date(PREVIOUS + 10_000).toISOString(), "6 DAYS", "23:59:50"],
   ])("%s: %s… → %s %s", async (_label, now, days, digits) => {

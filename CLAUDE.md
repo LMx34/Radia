@@ -210,7 +210,14 @@ Updated after each merge by whoever merged (on a new branch).
   2. Picking and the Feed: **live since 6 December, 10:33am** (#34).
   3. People and the rest: **live since 6 December, 10:33am** (#35).
   - The jade "locked in" colour (`#5FD3A0`, Lewis's choice): **live since 6 December, 11:06am** (#36). It's used only for the rings on friends and group members who've picked, and the number in Home's friends line.
+  - The stereo's bigger countdown, "option D" (`docs/design/stereo-option-d.svg`): **live since 6 December, 6:30pm** (#39).
+    - It has the days on their own line, then big `hh:mm:ss` digits, about 29px on a phone.
+    - On Saturday afternoon and evening the days line says "TOMORROW" (Lewis's choice): **live since 6 December, 8:13pm** (#41). It was "0 DAYS" before.
+    - Every stereo size and font is in `src/features/stereo/sizes.ts`, for tuning by hand. `scripts/tests/unit/stereo/` keeps passing after a tune.
   4. The reveal (the last 10 seconds, the zero moment, unveiling the Feed): not started.
+- **Account preferences** (Ben): **live since 6 December, 12:29pm** (#38).
+  - The notifications step of the first-run setup remembers its answer on your account, in `profiles.preferences`.
+  - Never select every column of `profiles` (see `.claude/rules/database.md`).
 - **Not built:** the streak chip in Home's header from the spec (Home doesn't show streaks yet).
 - **The test database got `picks.music` on 6 December (about 10:15am).** The `20261202200000_pick_music.sql` migration from #31 had reached the live database but not the test one, so until then dev and Vercel previews couldn't load or save picks. `npm run music:backfill` then filled in `music` for the test project's older picks.
 - **`.browser-shots/`** is no longer in `.gitignore` or the lint ignores (since #18). An old copy left in a working folder makes `npm run lint` crawl it for minutes, so delete or move it.

@@ -104,7 +104,7 @@ Replace the current stereo illustration with the new one in `stereo-mauve-dusk.s
 
 Turn the SVG into a component and wire up the dynamic parts:
 
-- **Countdown**: the days left on their own line ("3 DAYS", "1 DAY", "TODAY" on reveal day, or "0 DAYS" on the evening before, when it's under a day away but not yet the day), then live hours:minutes:seconds to the next reveal (drawn as `3 DAYS` and `04:17:52`).
+- **Countdown**: the days left on their own line ("3 DAYS", "1 DAY", "TODAY" on reveal day, or "TOMORROW" on the afternoon and evening before, when it's under a day away but not yet the day), then live hours:minutes:seconds to the next reveal (drawn as `3 DAYS` and `04:17:52`).
 - **Dial needle**: the two vertical lines in the dial window. Their x position is `138 + fraction × 344` in the panel's coordinates, where `fraction` is how far through the week we are (0 just after a reveal, 1 at the reveal).
 - **On-air light**: the small circle left of the oval. Lilac with a soft halo when the user has picked; dark (`#2a2630`) when not.
 - **Keep everything the current stereo does**: the needle moving across the week, the dial pointers ticking, the on-air light, the shake in the last 10 seconds, the celebration at zero, and tapping the centre oval to open the song picker.
