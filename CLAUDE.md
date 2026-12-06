@@ -206,8 +206,9 @@ Updated after each merge by whoever merged (on a new branch).
 
 - **The Mauve dusk redesign** (`docs/design/mauve-dusk-design.md`), planned as four pull requests:
   1. Foundations, Home and the stereo: **live since 6 December 2026, 9:45am** (#32). New colours, fonts, bottom bar, header, cards, buttons, the new stereo and Home; every other screen already uses the new colours.
-  2. Picking and the Feed: pull request open, not merged.
-  3. People and the rest: pull request open, not merged.
+  2. Picking and the Feed: **live since 6 December, 10:33am** (#34).
+  3. People and the rest: **live since 6 December, 10:33am** (#35).
+  - The jade "locked in" colour (`#5FD3A0`, Lewis's choice): **live since 6 December, 11:06am** (#36). It's used only for the rings on friends and group members who've picked, and the number in Home's friends line.
   4. The reveal (the last 10 seconds, the zero moment, unveiling the Feed): not started.
 - **Not built:** the streak chip in Home's header from the spec (Home doesn't show streaks yet).
 - **The test database got `picks.music` on 6 December (about 10:15am).** The `20261202200000_pick_music.sql` migration from #31 had reached the live database but not the test one, so until then dev and Vercel previews couldn't load or save picks. `npm run music:backfill` then filled in `music` for the test project's older picks.
