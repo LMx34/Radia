@@ -11,9 +11,9 @@ import { postInView } from "@/features/navigation/post-in-view";
 const WAIT_MS = 8000;
 const SETTLE_MS = 2500;
 
-// On the Feed: notes which post you're on as you scroll, and puts you back on
-// it when you return to the Feed (see feed-place.ts for when it starts at the
-// top instead). Radia keeps recent pages in the background, hidden, so this
+// On the Feed: notes which post you're on as you scroll (and as you tap), and
+// puts you back on it when you return to the Feed (see feed-place.ts for when
+// it starts at the top instead). Radia keeps recent pages in the background, hidden, so this
 // runs each time the Feed is shown again, not just the first time.
 export function FeedPlaceKeeper({ revealAt, fromRevealLink }: { revealAt: number; fromRevealLink: boolean }) {
   useLayoutEffect(() => {
@@ -42,13 +42,22 @@ export function FeedPlaceKeeper({ revealAt, fromRevealLink }: { revealAt: number
       clearTimeout(timer);
       timer = setTimeout(note, 150);
     };
+    // A tap or a key may be about to leave the Feed, so note the place now,
+    // while the Feed is the only page on screen. Not as you leave: by then
+    // the next page can be on screen above the Feed, moving its posts down.
+    const noteNow = () => {
+      clearTimeout(timer);
+      note();
+    };
     window.addEventListener("scroll", noteSoon, { passive: true });
+    window.addEventListener("pointerdown", noteNow, { capture: true, passive: true });
+    window.addEventListener("keydown", noteNow, { capture: true });
     return () => {
-      // Runs as you leave, while the Feed is still on screen.
       hold?.stop();
       clearTimeout(timer);
       window.removeEventListener("scroll", noteSoon);
-      note();
+      window.removeEventListener("pointerdown", noteNow, { capture: true });
+      window.removeEventListener("keydown", noteNow, { capture: true });
     };
   }, [revealAt, fromRevealLink]);
 

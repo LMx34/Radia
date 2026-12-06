@@ -139,7 +139,9 @@ async function Feed({ play }: { play: Promise<boolean> }) {
         <p className="mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
       </header>
       <FeedPlaceKeeper revealAt={previous} fromRevealLink={await play} />
-      <RevealSequence revealAt={previous} play={await play}>
+      {/* A fresh start when switching between /feed and /feed?reveal=1
+          (Radia keeps one Feed page for both). */}
+      <RevealSequence key={String(await play)} revealAt={previous} play={await play}>
         {posts.map((post, index) => (
           <PostCard key={post.id} post={post} first={index === 0} />
         ))}

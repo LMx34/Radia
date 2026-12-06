@@ -17,6 +17,7 @@ Within Radia, going from the Feed to a post, its comments, a profile or Home, th
 
 - **Which post, not how far down.** It notes the post at the top of the screen and how far its top was from the top of the screen, because album covers load at different speeds and move the page about.
   - The note is in sessionStorage (`radia:feed-place`), so it lasts while Radia is open and is gone once it's been fully closed.
+  - It's noted as you scroll and the moment you tap or press a key, never as the Feed is hidden: by then the next page can be on screen above it, moving its posts down (iPhones don't correct for that).
   - The code is in `src/features/navigation/feed-place.ts` (the rules) and `feed-place-keeper.tsx` (on the Feed).
 - **Coming back** puts that post back where it was, once it has appeared (it waits up to 8 seconds), and holds it there for 2.5 seconds while the page settles, unless you scroll or tap first. A deleted post is skipped and you stay where you are.
 - **It starts at the top:**
