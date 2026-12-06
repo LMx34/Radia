@@ -23,7 +23,7 @@ export const OVAL_BOX = {
   height: percent(OVAL.ry * 2, VIEW.height),
 };
 
-const FRAME = "@container relative mx-auto aspect-[640/560] w-full max-w-[20rem]";
+const FRAME = "relative mx-auto aspect-[640/560] w-full max-w-[20rem]";
 
 export function Stereo({
   label,

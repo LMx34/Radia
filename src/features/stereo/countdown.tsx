@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, type ReactNode } from "react";
+import { Fragment, useEffect, useId, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { REVEAL_SCHEDULE } from "@/config";
 import { isCelebrating, useNow } from "@/features/reveal/clock";
@@ -60,9 +60,11 @@ export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; day
   ];
   const colonDim = known && total % 2 === 1;
   const lastMinute = known && total <= 60;
+  const glow = useGlowId();
 
   return (
     <Display>
+      <GlowFilter id={glow} size={DIGITS.size} opacity={0.8} />
       <Printing y={204}>COUNT</Printing>
       <text
         x={CENTRE.x}
@@ -75,25 +77,22 @@ export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; day
       >
         {(known && days ? days : "- days").toUpperCase()}
       </text>
-      <g
-        fontSize={DIGITS.size}
-        className={`font-mono transition-[filter] duration-500 ${
-          lastMinute ? "drop-shadow-[0_0_0.3em_rgba(240,138,162,0.8)]" : ""
-        }`}
-      >
+      <g fontSize={DIGITS.size} className="font-mono">
         <Digits text="88:88:88" cell={0} fill={ROSE} opacity={0.08} />
-        {units.map((unit, index) => (
-          <Fragment key={unit.label}>
-            {index > 0 && (
-              <g className={`transition-opacity duration-300 motion-reduce:opacity-100 ${colonDim ? "opacity-30" : ""}`}>
-                <GlowingDigits text=":" cell={index * 3 - 1} />
+        <g filter={lastMinute ? `url(#${glow})` : undefined}>
+          {units.map((unit, index) => (
+            <Fragment key={unit.label}>
+              {index > 0 && (
+                <g className={`transition-opacity duration-300 motion-reduce:opacity-100 ${colonDim ? "opacity-30" : ""}`}>
+                  <GlowingDigits text=":" cell={index * 3 - 1} />
+                </g>
+              )}
+              <g key={unit.value} className="motion-safe:animate-digit-in">
+                <GlowingDigits text={unit.value} cell={index * 3} />
               </g>
-            )}
-            <g key={unit.value} className="motion-safe:animate-digit-in">
-              <GlowingDigits text={unit.value} cell={index * 3} />
-            </g>
-          </Fragment>
-        ))}
+            </Fragment>
+          ))}
+        </g>
       </g>
       <Printing y={322}>DOWN</Printing>
     </Display>
@@ -102,14 +101,13 @@ export function CountdownFace({ secondsLeft, days }: { secondsLeft?: number; day
 
 // The oval at the moment of the reveal.
 function CelebrationFace() {
+  const glow = useGlowId();
   return (
     <Display>
+      <GlowFilter id={glow} size={48} opacity={0.6} />
       <Printing y={204}>THE PICKS</Printing>
-      <g
-        fontSize={48}
-        className="drop-shadow-[0_0_0.3em_rgba(240,138,162,0.6)] [transform-box:fill-box] [transform-origin:center] motion-safe:animate-celebrate"
-      >
-        <text x={CENTRE.x} y={287} textAnchor="middle" fill={ROSE} className="font-mono">
+      <g fontSize={48} className="[transform-box:fill-box] [transform-origin:center] motion-safe:animate-celebrate">
+        <text x={CENTRE.x} y={287} textAnchor="middle" fill={ROSE} filter={`url(#${glow})`} className="font-mono">
           ARE IN!
         </text>
       </g>
@@ -159,6 +157,32 @@ function Digits({
     >
       {text}
     </text>
+  );
+}
+
+// A unique id for a glow filter. React's own ids can contain characters
+// (such as "«" or ":") that aren't safe inside url(#…), so only letters,
+// digits, "-" and "_" are kept.
+function useGlowId(): string {
+  return `radia-glow-${useId().replace(/[^\w-]/g, "")}`;
+}
+
+// A rose glow around whatever uses it, as wide as 0.3 of the text's size.
+// An SVG filter rather than CSS drop-shadow, which iPhone Safari doesn't
+// draw on the parts inside an SVG.
+function GlowFilter({ id, size, opacity }: { id: string; size: number; opacity: number }) {
+  return (
+    <defs>
+      <filter id={id} x="-30%" y="-100%" width="160%" height="300%">
+        <feGaussianBlur in="SourceAlpha" stdDeviation={(size * 0.3) / 2} result="blur" />
+        <feFlood floodColor={ROSE} floodOpacity={opacity} />
+        <feComposite in2="blur" operator="in" result="glow" />
+        <feMerge>
+          <feMergeNode in="glow" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
   );
 }
 
