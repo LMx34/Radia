@@ -101,7 +101,10 @@ begin
     raise exception 'An end date is needed' using errcode = '22023';
   end if;
   if first_day is null then
-    select coalesce(least(min(activity_days.day), p_to), p_to) into first_day from public.activity_days;
+    -- The earliest recorded day, but at most 999 days back, so the answer
+    -- fits the Data API's 1 000 rows and always includes the newest days.
+    select greatest(coalesce(least(min(activity_days.day), p_to), p_to), p_to - 999)
+      into first_day from public.activity_days;
   end if;
   if p_to < first_day or p_to - first_day > 3660 then
     raise exception 'The range must run forwards, over at most 3660 days' using errcode = '22023';
@@ -152,6 +155,76 @@ COMMENT ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) RETURNS TABLE("detail" "text", "samples" integer, "failures" integer, "p50" integer, "p90" integer, "p95" integer, "p99" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  perform private.require_timing_kind(p_kind);
+
+  return query
+    select t.detail,
+           (count(*) filter (where t.ok))::integer,
+           (count(*) filter (where not t.ok))::integer,
+           round((percentile_cont(0.50) within group (order by t.ms) filter (where t.ok))::numeric)::integer,
+           round((percentile_cont(0.90) within group (order by t.ms) filter (where t.ok))::numeric)::integer,
+           round((percentile_cont(0.95) within group (order by t.ms) filter (where t.ok))::numeric)::integer,
+           round((percentile_cont(0.99) within group (order by t.ms) filter (where t.ok))::numeric)::integer
+      from public.timings as t
+      where t.kind = p_kind and t.recorded_at >= p_since
+      group by t.detail
+      order by 2 desc, t.detail asc nulls last;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) IS 'Admins only: one kind''s timings since a time, per detail (page or provider; null is its own row).';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "samples" integer, "failures" integer, "p50" integer, "p90" integer, "p95" integer, "p99" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  perform private.require_timing_kind(p_kind);
+  if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 365 then
+    raise exception 'The range must run forwards, over at most 366 days' using errcode = '22023';
+  end if;
+
+  return query
+    select dates.day::date,
+           (count(t.id) filter (where t.ok))::integer,
+           (count(t.id) filter (where not t.ok))::integer,
+           round((percentile_cont(0.50) within group (order by t.ms) filter (where t.ok))::numeric)::integer,
+           round((percentile_cont(0.90) within group (order by t.ms) filter (where t.ok))::numeric)::integer,
+           round((percentile_cont(0.95) within group (order by t.ms) filter (where t.ok))::numeric)::integer,
+           round((percentile_cont(0.99) within group (order by t.ms) filter (where t.ok))::numeric)::integer
+      from generate_series(p_from, p_to, interval '1 day') as dates (day)
+      left join public.timings as t
+        on t.kind = p_kind
+       and t.recorded_at >= (dates.day::date::timestamp at time zone 'Australia/Brisbane')
+       and t.recorded_at < ((dates.day::date + 1)::timestamp at time zone 'Australia/Brisbane')
+      group by dates.day
+      order by dates.day;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_from" "date", "p_to" "date") IS 'Admins only: one kind''s timings per Brisbane date (samples, failures, rounded p50/p90/p95/p99), empty days included.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) RETURNS TABLE("kind" "text", "samples" integer, "failures" integer, "p50" integer, "p90" integer, "p95" integer, "p99" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -163,10 +236,10 @@ begin
     select timings.kind,
            (count(*) filter (where timings.ok))::integer,
            (count(*) filter (where not timings.ok))::integer,
-           round(percentile_cont(0.50) within group (order by timings.ms) filter (where timings.ok))::integer,
-           round(percentile_cont(0.90) within group (order by timings.ms) filter (where timings.ok))::integer,
-           round(percentile_cont(0.95) within group (order by timings.ms) filter (where timings.ok))::integer,
-           round(percentile_cont(0.99) within group (order by timings.ms) filter (where timings.ok))::integer
+           round((percentile_cont(0.50) within group (order by timings.ms) filter (where timings.ok))::numeric)::integer,
+           round((percentile_cont(0.90) within group (order by timings.ms) filter (where timings.ok))::numeric)::integer,
+           round((percentile_cont(0.95) within group (order by timings.ms) filter (where timings.ok))::numeric)::integer,
+           round((percentile_cont(0.99) within group (order by timings.ms) filter (where timings.ok))::numeric)::integer
       from public.timings
       where timings.recorded_at >= p_since
       group by timings.kind
@@ -1933,6 +2006,16 @@ GRANT ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "d
 
 REVOKE ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_from" "date", "p_to" "date") TO "authenticated";
 
 
 

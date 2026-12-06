@@ -1,5 +1,4 @@
 import { Suspense, type ReactNode } from "react";
-import Link from "next/link";
 import { CAPS_LABEL } from "@/components/buttons";
 import { Card } from "@/components/card";
 import { requireAdmin } from "@/features/admin/access";
@@ -7,6 +6,8 @@ import { ActivityChart } from "@/features/admin/activity-chart";
 import { loadOverview, parseActivityRange, type ActivityRange, type Overview } from "@/features/admin/data";
 import { RatingBadge, LATENCY_ACTION_NAMES } from "@/features/admin/rating";
 import { pickPercent } from "@/features/admin/overview";
+import { PeriodLinks } from "@/features/admin/period-links";
+import { describeMs } from "@/features/admin/trend-chart";
 import { describeRevealTime } from "@/features/reveal/times";
 
 // The admin centre's Overview: users, daily activity, who has picked this
@@ -68,7 +69,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       <div className="md:col-span-2">
         <Tile
           label="Daily active users"
-          action={<RangePicker current={range} />}
+          action={<PeriodLinks path="/admin" param="range" choices={RANGES} current={range} />}
         >
           <p className="mb-3 text-sm text-text-muted">
             <span className="text-2xl font-semibold text-text tabular-nums">{latest}</span> today ·{" "}
@@ -97,10 +98,10 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
                 {latency.actions.map((action) => (
                   <tr key={action.kind} className="border-t border-divider">
                     <th scope="row" className="px-1 py-2 font-medium">{LATENCY_ACTION_NAMES[action.kind]}</th>
-                    <td className="px-1 py-2 text-right">{milliseconds(action.p90)}</td>
-                    <td className="px-1 py-2 text-right">{milliseconds(action.p95)}</td>
-                    <td className="px-1 py-2 text-right">{milliseconds(action.p99)}</td>
-                    <td className="px-1 py-2 text-right text-text-muted">{milliseconds(action.targetMs)}</td>
+                    <td className="px-1 py-2 text-right">{describeMs(action.p90)}</td>
+                    <td className="px-1 py-2 text-right">{describeMs(action.p95)}</td>
+                    <td className="px-1 py-2 text-right">{describeMs(action.p99)}</td>
+                    <td className="px-1 py-2 text-right text-text-muted">{describeMs(action.targetMs)}</td>
                     <td className="px-1 py-2 text-right text-text-muted">
                       {action.samples}
                       {action.failures > 0 && <span className="block text-xs">{action.failures} failed</span>}
@@ -142,28 +143,3 @@ const RANGES: { value: ActivityRange; label: string }[] = [
   { value: "90", label: "90 days" },
   { value: "all", label: "All" },
 ];
-
-function RangePicker({ current }: { current: ActivityRange }) {
-  return (
-    <nav aria-label="Period" className="flex gap-1">
-      {RANGES.map(({ value, label }) => (
-        <Link
-          key={value}
-          href={value === "30" ? "/admin" : `/admin?range=${value}`}
-          aria-current={value === current ? "true" : undefined}
-          scroll={false}
-          className={`flex min-h-11 items-center rounded-full px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${
-            value === current ? "bg-lilac-tint text-lilac" : "text-text-muted hover:text-text"
-          }`}
-        >
-          {label}
-        </Link>
-      ))}
-    </nav>
-  );
-}
-
-function milliseconds(value: number | null): string {
-  if (value === null) return "–";
-  return value >= 1000 ? `${(value / 1000).toFixed(value >= 10_000 ? 0 : 1)}s` : `${value}ms`;
-}
