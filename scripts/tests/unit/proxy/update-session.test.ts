@@ -270,7 +270,9 @@ describe("link previews of invite links", () => {
       for (const path of [
         "/invite-preview/add/K7MP3QXR",
         "/invite-preview/join/K7MP3QXR",
-        "/invite-preview/add/K7MP3QXR/opengraph-image-1x2y3z",
+        "/invite-preview/add/K7MP3QXR/card/1a2b3c",
+        "/invite-preview/join/K7MP3QXR/card/1a2b3c",
+        "/invite-preview/card",
         "/opengraph-image",
         "/opengraph-image-1x2y3z",
       ]) {
@@ -287,6 +289,11 @@ describe("link previews of invite links", () => {
       "/invite-preview",
       "/invite-preview/other/K7MP3QXR",
       "/invite-preview/add/K7MP3QXR/extra",
+      "/invite-preview/add/K7MP3QXR/card",
+      "/invite-preview/add/K7MP3QXR/card/1a2b3c/extra",
+      "/invite-preview/add/K7MP3QXR/card/ABC",
+      "/invite-preview/add/K7MP3QXR/opengraph-image-1x2y3z",
+      "/invite-preview/card/extra",
       "/invite-previews/add/K7MP3QXR",
       "/feed/opengraph-image",
       "/opengraph-image/extra",

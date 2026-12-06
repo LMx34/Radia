@@ -17,9 +17,10 @@ const INVITE_LINK = /^\/(add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
 
 // For link previews, open to everyone, logged in or not: an invite link's
 // preview page (src/app/(auth)/invite-preview) and the preview cards'
-// pictures (its opengraph-image, and the site's own).
+// pictures (its card/VERSION, the general invitation's card, and the site's
+// own opengraph-image).
 const OPEN_PATHS =
-  /^\/(?:invite-preview\/(?:add|join)\/[A-Za-z0-9-]{1,20}(?:\/opengraph-image[\w-]*)?|opengraph-image[\w-]*)\/?$/;
+  /^\/(?:invite-preview\/(?:card|(?:add|join)\/[A-Za-z0-9-]{1,20}(?:\/card\/[a-z0-9]{1,16})?)|opengraph-image[\w-]*)\/?$/;
 
 // Called by src/proxy.ts on every request. It refreshes the login cookie,
 // sends logged-out visitors to /login (or, from an invite link, to sign-up,

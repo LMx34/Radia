@@ -22,3 +22,25 @@ export function inviteTitle(invite: InvitePreview): string {
     .map((part) => part.text)
     .join("");
 }
+
+// The general invitation picture, shared by every code that doesn't match
+// anyone, so a made-up code never has a picture of its own drawn.
+export const GENERAL_CARD = "/invite-preview/card";
+
+// A short fingerprint of the name a card shows (FNV-1a, in base 36). It ends
+// the picture's address, so a changed name, or a replaced code, always gets a
+// new address and no chat app or Vercel server can show a picture kept from
+// before. Not a secret: the picture checks it against the code.
+export function cardVersion(invite: NonNullable<InvitePreview>): string {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(`${invite.kind}:${invite.name}`)) {
+    hash = Math.imul(hash ^ byte, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+// Where an invite link's preview card gets its picture.
+export function inviteCardPath(kind: "add" | "join", code: string, invite: InvitePreview): string {
+  if (!invite) return GENERAL_CARD;
+  return `/invite-preview/${kind}/${encodeURIComponent(code)}/card/${cardVersion(invite)}`;
+}

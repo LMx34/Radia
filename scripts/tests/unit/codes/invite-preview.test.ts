@@ -2,7 +2,14 @@
 // and which visitors are link-preview services rather than people
 // (src/features/codes/link-preview-bots.ts).
 import { describe, expect, it } from "vitest";
-import { SHARE_DESCRIPTION, inviteHeading, inviteTitle } from "@/features/codes/invite-preview";
+import {
+  GENERAL_CARD,
+  SHARE_DESCRIPTION,
+  cardVersion,
+  inviteCardPath,
+  inviteHeading,
+  inviteTitle,
+} from "@/features/codes/invite-preview";
 import { LINK_PREVIEW_BOTS } from "@/features/codes/link-preview-bots";
 import { inAppBrowserOf } from "@/features/first-run/device";
 
@@ -29,6 +36,35 @@ describe("an invite link's card", () => {
 
   it("describes Radia the same way on every card", () => {
     expect(SHARE_DESCRIPTION).toBe("Pick a song every week. See your friends’ picks on Sunday at 1pm.");
+  });
+});
+
+describe("an invite card's picture address", () => {
+  const sam = { kind: "person", name: "Sam" } as const;
+
+  it("is the code's own picture, ending with a fingerprint of the name", () => {
+    expect(inviteCardPath("add", "K7MP3QXR", sam)).toBe(`/invite-preview/add/K7MP3QXR/card/${cardVersion(sam)}`);
+    expect(inviteCardPath("join", "K7MP3QXR", { kind: "group", name: "Sunday Club" })).toMatch(
+      /^\/invite-preview\/join\/K7MP3QXR\/card\/[a-z0-9]{1,16}$/,
+    );
+  });
+
+  it("changes when the name changes, so no chat app or server shows a picture kept from before", () => {
+    expect(cardVersion({ kind: "person", name: "Sam" })).not.toBe(cardVersion({ kind: "person", name: "Samantha" }));
+    expect(cardVersion({ kind: "person", name: "Sam" })).not.toBe(cardVersion({ kind: "person", name: "sam" }));
+    expect(cardVersion({ kind: "person", name: "Sunday Club" })).not.toBe(cardVersion({ kind: "group", name: "Sunday Club" }));
+    expect(cardVersion({ kind: "group", name: "Zoë’s 🎶" })).not.toBe(cardVersion({ kind: "group", name: "Zoe’s 🎶" }));
+  });
+
+  it("stays the same for the same name, so it can be kept", () => {
+    expect(cardVersion({ kind: "person", name: "Sam" })).toBe(cardVersion({ kind: "person", name: "Sam" }));
+    expect(cardVersion({ kind: "group", name: "Zoë’s 🎶" })).toMatch(/^[a-z0-9]{1,16}$/);
+  });
+
+  it("is one shared general picture when the code doesn't match anyone", () => {
+    expect(GENERAL_CARD).toBe("/invite-preview/card");
+    expect(inviteCardPath("add", "ZZZZ2222", null)).toBe(GENERAL_CARD);
+    expect(inviteCardPath("join", "ZZZZ3333", null)).toBe(GENERAL_CARD);
   });
 });
 
