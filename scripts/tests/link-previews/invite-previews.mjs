@@ -2,12 +2,13 @@
 // see them: logged-out requests to /add/CODE and /join/CODE as link-preview
 // services and as people's browsers. Covers the card's words and picture,
 // the sign-up redirect people still get, odd names, unknown and replaced
-// codes, and the main site's plain card. (From the code-reviewer's check of
-// the invite link previews, December 2026.)
+// codes, that a card gives away nothing but the name, renames, and the main
+// site's plain card. (From the code-reviewer's checks of the invite link
+// previews, December 2026.)
 //
-// It makes temporary test accounts and a group on the TEST project, named
-// like test:db's so the next test:db removes any an interrupted run leaves
-// behind, and deletes them afterwards. It prints names, never codes.
+// It makes temporary test accounts, groups and a pick on the TEST project,
+// named like test:db's so the next test:db removes any an interrupted run
+// leaves behind, and deletes them afterwards. It prints names, never codes.
 //
 // Run it against the local dev server, or a branch's Vercel preview (which
 // also checks that Vercel keeps the pictures). Never the live site.
@@ -72,6 +73,7 @@ const SERVICES = {
   Discord: "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
   Teams: "Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5 skype-url-preview@microsoft.com",
   Snapchat: "Mozilla/5.0 (compatible; Snap URL Preview Service; bot; snapchat; https://developers.snap.com/robots)",
+  Signal: "WhatsApp/2",
 };
 
 const PEOPLE = {
@@ -122,9 +124,13 @@ function metas(html) {
 
 const pathOf = (url) => (url ? new URL(url).pathname : "none");
 
-async function get(path, agent, { follow = false } = {}) {
-  const response = await fetch(`${BASE}${path}`, { headers: { "user-agent": agent }, redirect: follow ? "follow" : "manual" });
-  return { response, html: response.status === 200 ? await response.text() : "" };
+async function get(path, agent, { follow = false, method = "GET", headers = {} } = {}) {
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers: { "user-agent": agent, ...headers },
+    redirect: follow ? "follow" : "manual",
+  });
+  return { response, html: response.status === 200 && method !== "HEAD" ? await response.text() : "" };
 }
 
 function pngSize(buffer) {
@@ -165,6 +171,16 @@ async function makePerson(label, name) {
   const { data: codeRow } = await admin.from("personal_codes").select("code").eq("user_id", data.user.id).single();
   knownCodes.push(codeRow.code);
   return { id: data.user.id, email, password, code: codeRow.code, name };
+}
+
+// A logged-in client for a test account, for what only its owner can do.
+async function logIn(person) {
+  const client = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+    auth: { ...noSession, storageKey: `${EMAIL_PREFIX}${person.id}` },
+  });
+  const { error } = await client.auth.signInWithPassword({ email: person.email, password: person.password });
+  if (error) throw new Error(`Couldn't log in as a test account: ${error.message}`);
+  return client;
 }
 
 // The card a preview service gets for an invite link.
@@ -211,11 +227,7 @@ async function main() {
   const pairs = await makePerson("pairs", "Tom Wendy Yates"); // letter pairs the font tucks together
 
   // A group made by Mary herself (create_group needs a login).
-  const client = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
-    auth: { ...noSession, storageKey: `radia-db-test-links-${runId}` },
-  });
-  const { error: loginError } = await client.auth.signInWithPassword({ email: mary.email, password: mary.password });
-  if (loginError) throw new Error(`Couldn't log in as the test account: ${loginError.message}`);
+  const client = await logIn(mary);
   const groupName = `DB test ${runId} Sun & <Club>`; // test:db removes leftover groups starting "DB test"
   const { data: groupId, error: groupError } = await client.rpc("create_group", { p_name: groupName });
   if (groupError) throw new Error(`Couldn't make the test group: ${groupError.message}`);
@@ -412,6 +424,112 @@ async function main() {
     const newCard = await checkCard("/join with the new code", `/join/${newCode}`, `Join ${groupName} on Radia`);
     check("The new code has a picture of its own", pathOf(newCard?.ogImage).startsWith(`/invite-preview/join/${newCode}/card/`), pathOf(newCard?.ogImage));
   }
+
+  await checkOnlyTheName();
+}
+
+// A card gives away only the name, even for someone with a friend, a
+// private group and a song waiting for the reveal. Then the other ways a
+// preview service may ask, and a rename. (From the code-reviewer's checks,
+// December 2026.)
+async function checkOnlyTheName() {
+  console.log("\nOnly the name, for someone with a friend, a group and an upcoming pick");
+  const ava = await makePerson("ava", `Ava ${runId}`);
+  const bobby = await makePerson("bobby", `Bobby Secretfriend ${runId}`);
+  const avaClient = await logIn(ava);
+  const bobbyClient = await logIn(bobby);
+  const { error: friendError } = await bobbyClient.rpc("add_friend", { p_code: ava.code });
+  if (friendError) throw new Error(`Couldn't make Bobby Ava's friend: ${friendError.message}`);
+  const groupName = `DB test ${runId} private`;
+  const { data: groupId, error: groupError } = await avaClient.rpc("create_group", { p_name: groupName });
+  if (groupError) throw new Error(`Couldn't make Ava's group: ${groupError.message}`);
+  createdGroupIds.push(groupId);
+  const { data: groupRow } = await admin.from("groups").select("invite_code").eq("id", groupId).single();
+  const groupCode = groupRow.invite_code;
+  knownCodes.push(groupCode);
+  const { error: joinError } = await bobbyClient.rpc("join_group", { p_code: groupCode });
+  if (joinError) throw new Error(`Couldn't add Bobby to Ava's group: ${joinError.message}`);
+  const secretSong = `Secret song ${runId}`;
+  const secretCaption = `Secret caption ${runId}`;
+  const { error: pickError } = await avaClient.from("picks").insert({
+    reveal_at: new Date(Date.now() + 6 * 86_400_000).toISOString(),
+    spotify_track_id: "TestTrack0000000000001",
+    track_name: secretSong,
+    artist_name: "Test artist",
+    album_name: "Test album",
+    album_art_url: "https://i.scdn.co/image/test",
+    spotify_url: "https://open.spotify.com/track/TestTrack0000000000001",
+    caption: secretCaption,
+  });
+  if (pickError) throw new Error(`Couldn't save Ava's pick: ${pickError.message}`);
+
+  const avaTitle = `${ava.name} invited you to Radia`;
+  const avaCard = await checkCard("/add, Ava (WhatsApp)", `/add/${ava.code}`, avaTitle, SERVICES["WhatsApp (Android)"]);
+  const { html: avaPage } = await get(`/add/${ava.code}`, SERVICES["WhatsApp (Android)"]);
+  for (const [what, text] of [
+    ["her account's id", ava.id],
+    ["her email", ava.email],
+    ["her friend's name", bobby.name],
+    ["her friend's id", bobby.id],
+    ["her upcoming song", secretSong],
+    ["her caption", secretCaption],
+    ["her group's name", groupName],
+  ]) {
+    check(`Ava's card doesn't contain ${what}`, avaPage !== "" && !avaPage.includes(text));
+  }
+  check("Ava's card page's Sign up button keeps the code", avaPage.includes(`href="/signup?code=${ava.code}"`), "no sign-up link with the code");
+  const head = avaPage.split("</head>")[0];
+  const count = (pattern) => (head.match(pattern) ?? []).length;
+  check(
+    "Ava's card has exactly one picture for each kind of preview",
+    count(/<meta[^>]*property="og:image"/g) === 1 && count(/<meta[^>]*name="twitter:image"/g) === 1,
+    `${count(/<meta[^>]*property="og:image"/g)} og:image, ${count(/<meta[^>]*name="twitter:image"/g)} twitter:image`,
+  );
+
+  await checkCard("/join, Ava's group (iMessage)", `/join/${groupCode}`, `Join ${groupName} on Radia`);
+  const { html: groupPage } = await get(`/join/${groupCode}`, SERVICES.iMessage);
+  for (const [what, text] of [
+    ["its creator's name", ava.name],
+    ["a member's name", bobby.name],
+    ["its id", groupId],
+  ]) {
+    check(`The group's card doesn't contain ${what}`, groupPage !== "" && !groupPage.includes(text));
+  }
+
+  console.log("\nOther ways a preview service may ask");
+  {
+    const { response } = await get(`/add/${ava.code}`, SERVICES["WhatsApp (Android)"], { method: "HEAD" });
+    check("HEAD, as WhatsApp: the card page, not sign-up", response.status === 200, `got ${response.status} ${response.headers.get("location") ?? ""}`);
+  }
+  {
+    const { response, html } = await get(`/add/${ava.code}/`, SERVICES["WhatsApp (Android)"], { follow: true });
+    check("With a slash on the end: still the card", response.status === 200 && metas(html).ogTitle === avaTitle, `got ${response.status} ${pathOf(response.url)}`);
+  }
+  {
+    const { response, html } = await get(`/add/${ava.code}`, SERVICES["WhatsApp (Android)"], {
+      headers: { cookie: "sb-xyz-auth-token=base64-eyJub3QiOiJyZWFsIn0" },
+    });
+    check(
+      "With a made-up login cookie: still the card",
+      response.status === 200 && metas(html).ogTitle === avaTitle,
+      `got ${response.status} ${response.headers.get("location") ?? ""}`,
+    );
+  }
+
+  console.log("\nA renamed person");
+  const before = avaCard?.ogImage ? await fetchPicture(avaCard.ogImage) : null;
+  const renamed = `Ava Renamed ${runId}`;
+  const { error: renameError } = await avaClient.from("profiles").update({ display_name: renamed }).eq("id", ava.id);
+  check("Ava renames herself", !renameError, renameError?.message);
+  const afterCard = metas((await get(`/add/${ava.code}`, SERVICES["WhatsApp (Android)"])).html);
+  check("The card's title has the new name", afterCard.ogTitle === `${renamed} invited you to Radia`, `got ${JSON.stringify(afterCard.ogTitle)}`);
+  check("The picture's address changes with the name", Boolean(afterCard.ogImage) && afterCard.ogImage !== avaCard?.ogImage);
+  const after = afterCard.ogImage ? await fetchPicture(afterCard.ogImage) : null;
+  check(
+    "The new picture is a different one",
+    before?.status === 200 && after?.status === 200 && !after.buffer.equals(before.buffer),
+    `got ${before?.status} and ${after?.status}`,
+  );
 }
 
 try {
@@ -421,6 +539,7 @@ try {
   console.error(`\nStopped: ${hideCodes(error.message)}`);
 } finally {
   for (const id of createdGroupIds) await admin.from("groups").delete().eq("id", id);
+  for (const id of createdUserIds) await admin.from("picks").delete().eq("user_id", id);
   for (const id of createdUserIds) await admin.auth.admin.deleteUser(id);
   const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
   const left = (data?.users ?? []).filter((user) => user.email?.startsWith(EMAIL_PREFIX)).length;

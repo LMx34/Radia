@@ -1,7 +1,8 @@
 // What an invite link's preview card says (src/features/codes/invite-preview.ts),
 // and which visitors are link-preview services rather than people
 // (src/features/codes/link-preview-bots.ts).
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
 import {
   GENERAL_CARD,
   SHARE_DESCRIPTION,
@@ -42,6 +43,34 @@ describe("an invite link's card", () => {
   it("describes Radia the same way on every card", () => {
     expect(SHARE_DESCRIPTION).toBe("Pick a song every week. See your friends’ picks on Sunday at 1pm.");
   });
+
+  it("keeps a name at the longest the database allows (30 characters) whole", () => {
+    const thirty = "W".repeat(30);
+    expect(inviteTitle({ kind: "person", name: thirty })).toBe(`${thirty} invited you to Radia`);
+    expect(inviteTitle({ kind: "group", name: thirty })).toBe(`Join ${thirty} on Radia`);
+  });
+});
+
+// The day and time come from REVEAL_SCHEDULE, so the wording must follow it,
+// midday and midnight included. (From the code-reviewer's checks.)
+describe("the description's reveal time", () => {
+  afterEach(() => {
+    vi.doUnmock("@/config");
+    vi.resetModules();
+  });
+  for (const [time, words] of [
+    ["12:00", "Sunday at 12pm"],
+    ["00:30", "Sunday at 12:30am"],
+    ["09:05", "Sunday at 9:05am"],
+    ["23:45", "Sunday at 11:45pm"],
+  ] as const) {
+    it(`says "${words}" for ${time}`, async () => {
+      vi.resetModules();
+      vi.doMock("@/config", () => ({ REVEAL_SCHEDULE: { day: "Sunday", time, timeZone: "Australia/Brisbane" } }));
+      const fresh = await import("@/features/codes/invite-preview");
+      expect(fresh.SHARE_DESCRIPTION).toBe(`Pick a song every week. See your friends’ picks on ${words}.`);
+    });
+  }
 });
 
 describe("an invite card's picture address", () => {
@@ -65,6 +94,12 @@ describe("an invite card's picture address", () => {
     expect(cardVersion({ kind: "person", name: "Sam" })).not.toBe(cardVersion({ kind: "person", name: "sam" }));
     expect(cardVersion({ kind: "person", name: "Sunday Club" })).not.toBe(cardVersion({ kind: "group", name: "Sunday Club" }));
     expect(cardVersion({ kind: "group", name: "Zoë’s 🎶" })).not.toBe(cardVersion({ kind: "group", name: "Zoe’s 🎶" }));
+  });
+
+  it("is always short, in lower-case letters and digits, as the proxy expects", () => {
+    for (const name of ["", "W".repeat(30), "Zoë’s 🎶", "a".repeat(1000), "\u0000"]) {
+      expect(cardVersion({ kind: "group", name })).toMatch(/^[a-z0-9]{1,16}$/);
+    }
   });
 
   it("stays the same for the same name, so it can be kept", () => {
@@ -137,10 +172,46 @@ describe("link-preview services", () => {
     "No User-Agent at all": "",
     "Sogou's phone browser":
       "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36 SogouMSE,SogouMobileBrowser/5.29.2",
+    // From the code-reviewer's checks (December 2026).
+    "Edge on Windows":
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.70",
+    "Opera on Android":
+      "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36 OPR/86.0.0.0",
+    "Firefox on Android": "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0",
+    "Huawei Browser":
+      "Mozilla/5.0 (Linux; Android 10; HMA-L29; HMSCore 6.13.0.302) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.5735.196 HuaweiBrowser/15.0.4.312 Mobile Safari/537.36",
+    "Xiaomi's browser":
+      "Mozilla/5.0 (Linux; U; Android 13; en-gb; 2201117TG Build/TKQ1.221114.001) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/112.0.5615.136 Mobile Safari/537.36 XiaoMi/MiuiBrowser/14.4.0-g",
+    "UC Browser":
+      "Mozilla/5.0 (Linux; U; Android 11; en-US; SM-A125F Build/RP1A.200720.012) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/100.0.4896.58 UCBrowser/13.4.0.1306 Mobile Safari/537.36",
+    "Yandex Browser":
+      "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 YaBrowser/24.1.1.110.00 SA/3 Mobile Safari/537.36",
+    "The Google app on an iPhone":
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) GSA/343.0.695551749 Mobile/15E148 Safari/604.1",
+    "Threads' built-in browser":
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Barcelona 357.0.0.25.101 (iPhone15,2; iOS 18_1; en_GB)",
   };
 
   it("recognises the services that make preview cards", () => {
     for (const [name, agent] of Object.entries(services)) expect(LINK_PREVIEW_BOTS.test(agent), name).toBe(true);
+  });
+
+  // Next's own list may grow when Next is upgraded; this says so, so the new
+  // entries can be added. WhatsApp and Sogou are narrowed on purpose (see
+  // link-preview-bots.ts). (From the code-reviewer's checks.)
+  it("keeps every entry of Next.js's own list", () => {
+    const ours = LINK_PREVIEW_BOTS.source.split("|");
+    const missing = HTML_LIMITED_BOT_UA_RE.source
+      .split("|")
+      .filter((entry) => !ours.includes(entry) && entry !== "WhatsApp" && entry !== "sogou");
+    expect(missing).toEqual([]);
+  });
+
+  it("matches the same way when Next.js reads it again ignoring case", () => {
+    const asNextUsesIt = new RegExp(LINK_PREVIEW_BOTS.source, "i");
+    for (const agent of [...Object.values(services), ...Object.values(people), "whatsapp/2.24.1.0 A", "FACEBOOKEXTERNALHIT/1.1"]) {
+      expect(asNextUsesIt.test(agent), agent).toBe(LINK_PREVIEW_BOTS.test(agent));
+    }
   });
 
   it("never mistakes a person for one, even in an app's built-in browser", () => {
