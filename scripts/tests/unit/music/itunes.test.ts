@@ -123,6 +123,7 @@ describe("the iTunes source", () => {
     isrc: "USIR20400274",
     cover: null,
     spotifyUrl: "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp",
+    explicit: false,
   };
 
   it("gives the iTunes preview and the Apple Music link", async () => {

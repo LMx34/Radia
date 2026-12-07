@@ -22,10 +22,19 @@ export type CatalogueSong = {
   isrc: string | null;
   cover: { large: string; small: string } | null;
   spotifyUrl: string;
+  explicit: boolean | null; // null when the catalogue doesn't say
 };
 
-// A search result, as the picker shows it.
-export type SongSummary = { id: string; title: string; artists: string; album: string; coverSmallUrl: string | null };
+// A search result, as the picker shows it. `explicit` is true only when the
+// catalogue says so.
+export type SongSummary = {
+  id: string;
+  title: string;
+  artists: string;
+  album: string;
+  coverSmallUrl: string | null;
+  explicit: boolean;
+};
 
 export interface Catalogue {
   search(query: string): Promise<CatalogueSong[]>;
@@ -77,6 +86,7 @@ export class MusicService {
       artists: song.artists.join(", "),
       album: song.album,
       coverSmallUrl: song.cover?.small ?? null,
+      explicit: song.explicit === true,
     }));
   }
 
@@ -111,6 +121,7 @@ export class MusicService {
         cover: isValid.cover(song.cover) ? song.cover : null,
         links: { spotify: song.spotifyUrl, ...extras.links },
         previews: extras.previews,
+        explicit: song.explicit,
       });
     } catch (error) {
       if (error instanceof MusicDataError) {

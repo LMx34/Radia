@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { savePick, type PickFormState } from "@/features/pick/actions";
 import { CAPS_LABEL } from "@/components/buttons";
+import { ExplicitBadge } from "@/components/explicit-badge";
 import { FormError, INPUT_CLASS, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
 import { captionLength, MAX_CAPTION_LENGTH, MIN_SEARCH_LENGTH } from "@/features/pick/rules";
@@ -149,7 +150,10 @@ export function SongPicker({
           <div className="mt-3 flex items-center gap-3">
             <Cover src={currentPick.track.coverSmallUrl} size={56} className="size-14 rounded-[10px]" />
             <div className="min-w-0 flex-1">
-              <p className="truncate font-semibold">{currentPick.track.title}</p>
+              <p className="flex min-w-0 items-center gap-1.5 font-semibold">
+                <span className="truncate">{currentPick.track.title}</span>
+                {currentPick.track.explicit && <ExplicitBadge />}
+              </p>
               <p className="truncate text-sm text-text-muted">{currentPick.track.artists}</p>
             </div>
             <button
@@ -320,14 +324,18 @@ function ConfirmPick({
   );
 }
 
-// A song's title, then "Artist · Album" (as in the search results). On the
-// confirm step the title is the heading.
+// A song's title (with the "E" badge if it's explicit, as clean and explicit
+// versions otherwise look the same), then "Artist · Album" (as in the search
+// results). On the confirm step the title is the heading.
 function SongLines({ track, heading = false }: { track: SongSummary; heading?: boolean }) {
   const Title = heading ? "h2" : "span";
   const Wrapper = heading ? "div" : "span"; // a span inside the result buttons
   return (
     <Wrapper className="min-w-0">
-      <Title className="block truncate font-semibold">{track.title}</Title>
+      <Title className="flex min-w-0 items-center gap-1.5 font-semibold">
+        <span className="truncate">{track.title}</span>
+        {track.explicit && <ExplicitBadge />}
+      </Title>
       <span className="block truncate text-sm text-text-muted">
         {track.artists}
         {track.album && ` · ${track.album}`}

@@ -1,6 +1,7 @@
 // A song's stored details (src/lib/music/schema.ts): reading and checking the
-// versioned JSON kept in picks.music, building it from Spotify's answer or
-// from a pick's older columns, and the order to try its previews in.
+// versioned JSON kept in picks.music (version 2 added whether the song is
+// explicit), building it from Spotify's answer or from a pick's older columns,
+// and the order to try its previews in.
 import { describe, expect, it } from "vitest";
 import {
   MusicDataError,
@@ -13,7 +14,7 @@ import {
 const ITUNES = "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/brightside.m4a";
 
 const valid = (): SongDetailsData => ({
-  v: 1,
+  v: 2,
   spotifyId: "3n3Ppam7vgaVa1iaRUc9Lp",
   title: "Mr. Brightside",
   artists: ["The Killers"],
@@ -27,6 +28,7 @@ const valid = (): SongDetailsData => ({
     deezer: "https://www.deezer.com/track/3135556",
   },
   previews: { itunes: ITUNES, deezerId: "3135556" },
+  explicit: false,
 });
 
 // Without the version, as SongDetails.create takes it.
@@ -54,7 +56,7 @@ function expectAccepted(change: Change) {
 }
 
 describe("SongDetails.parse", () => {
-  it("accepts a valid version-1 object, and its getters give back the same values", () => {
+  it("accepts a valid version-2 object, and its getters give back the same values", () => {
     const details = SongDetails.parse(valid());
     expect({
       spotifyId: details?.spotifyId,
@@ -66,6 +68,7 @@ describe("SongDetails.parse", () => {
       cover: details?.cover,
       links: details?.links,
       previews: details?.previews,
+      explicit: details?.explicit,
     }).toEqual(withoutVersion());
   });
 
@@ -103,7 +106,7 @@ describe("SongDetails.parse", () => {
   });
 
   it("gives null for a version it doesn't know (such as a future one)", () => {
-    for (const v of [0, 2, "1", null]) {
+    for (const v of [0, 3, "2", null]) {
       expectRefused((data) => ({ ...data, v }));
     }
   });
@@ -221,8 +224,8 @@ describe("SongDetails.parse", () => {
 });
 
 describe("SongDetails.create", () => {
-  it("sets the version to the latest, which is 1", () => {
-    expect(SONG_DETAILS_VERSION).toBe(1);
+  it("sets the version to the latest, which is 2", () => {
+    expect(SONG_DETAILS_VERSION).toBe(2);
     expect(SongDetails.create(withoutVersion()).toJSON()).toEqual(valid());
   });
 
@@ -234,6 +237,47 @@ describe("SongDetails.create", () => {
     expect(() =>
       SongDetails.create({ ...withoutVersion(), previews: { itunes: null, deezerId: "abc" } }),
     ).toThrow(MusicDataError);
+  });
+});
+
+describe("whether the song is explicit (version 2)", () => {
+  // The valid object as version 1 stored it, before `explicit` existed.
+  const versionOne = () => {
+    const { explicit: _explicit, ...rest } = valid();
+    void _explicit;
+    return { ...rest, v: 1 };
+  };
+
+  it("accepts true, false, or null when it isn't known", () => {
+    for (const explicit of [true, false, null]) expectAccepted((data) => ({ ...data, explicit }));
+    expect(SongDetails.parse({ ...valid(), explicit: true })?.explicit).toBe(true);
+    expect(SongDetails.parse({ ...valid(), explicit: false })?.explicit).toBe(false);
+  });
+
+  it("refuses anything else, and a version-2 object without it", () => {
+    for (const explicit of ["yes", "true", 1, 0, {}]) expectRefused((data) => ({ ...data, explicit }));
+    expectRefused((data) => {
+      const { explicit: _explicit, ...rest } = data;
+      void _explicit;
+      return rest;
+    });
+  });
+
+  it("still reads version 1 (picks saved before it), as not known, and gives it back as version 2", () => {
+    const details = SongDetails.parse(versionOne());
+    expect(details?.explicit).toBeNull();
+    expect(details?.toJSON()).toEqual({ ...valid(), explicit: null });
+    expect(SongDetails.parse(details?.toJSON())?.toJSON()).toEqual({ ...valid(), explicit: null });
+  });
+
+  it("checks version 1's fields as before", () => {
+    expect(SongDetails.parse({ ...versionOne(), artists: [] })).toBeNull();
+    expect(SongDetails.parse({ ...versionOne(), links: { ...valid().links, spotify: "https://example.com/x" } })).toBeNull();
+  });
+
+  it("is kept when a song is created", () => {
+    expect(SongDetails.create({ ...withoutVersion(), explicit: true }).explicit).toBe(true);
+    expect(SongDetails.create({ ...withoutVersion(), explicit: null }).toJSON().explicit).toBeNull();
   });
 });
 
@@ -250,7 +294,7 @@ describe("SongDetails.fromLegacyColumns", () => {
 
   it("builds the song from a pick's older columns", () => {
     expect(SongDetails.fromLegacyColumns(row)?.toJSON()).toEqual({
-      v: 1,
+      v: 2,
       spotifyId: "1xznGGDReH1oQq0xzbwXa3",
       title: "One Kiss (with Dua Lipa)",
       artists: ["Calvin Harris", "Dua Lipa"],
@@ -260,6 +304,7 @@ describe("SongDetails.fromLegacyColumns", () => {
       cover: { large: "https://i.scdn.co/image/one-kiss", small: "https://i.scdn.co/image/one-kiss" },
       links: { spotify: "https://open.spotify.com/track/1xznGGDReH1oQq0xzbwXa3", appleMusic: null, deezer: null },
       previews: { itunes: ITUNES, deezerId: null },
+      explicit: null,
     });
   });
 
@@ -334,7 +379,7 @@ describe("previewSourcesForPick", () => {
 
   it("falls back to preview_url when the stored details are corrupted or from a future version", () => {
     expect(previewSourcesForPick({ music: { ...valid(), artists: [] }, preview_url: OLD })).toEqual([OLD]);
-    expect(previewSourcesForPick({ music: { ...valid(), v: 2 }, preview_url: OLD })).toEqual([OLD]);
+    expect(previewSourcesForPick({ music: { ...valid(), v: 3 }, preview_url: OLD })).toEqual([OLD]);
     expect(previewSourcesForPick({ music: "garbage", preview_url: OLD })).toEqual([OLD]);
   });
 });
