@@ -5,12 +5,12 @@
 //
 // Temporary accounts start "radia-db-test-browser-", so the next test:db
 // removes any an interrupted run leaves behind; they're deleted afterwards
-// anyway. Set RADIA_BROWSER to the browser's path if it isn't found.
+// anyway. Set RADIA_BROWSER to the browser's program file if it isn't found.
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
@@ -22,27 +22,60 @@ const EMAIL_PREFIX = "radia-db-test-browser-";
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const BROWSERS = [
-  process.env.RADIA_BROWSER,
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
   "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe"),
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  join(homedir(), "Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
   "/usr/bin/google-chrome",
   "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
   "/usr/bin/microsoft-edge",
 ];
 
+const isProgramFile = (path) => {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
 function findBrowser() {
-  const found = BROWSERS.find((path) => path && existsSync(path));
-  if (!found) throw new Error("No Chrome or Edge found. Set RADIA_BROWSER to its path.");
+  const chosen = process.env.RADIA_BROWSER;
+  if (chosen) {
+    if (!isProgramFile(chosen)) {
+      throw new Error(
+        `RADIA_BROWSER is set to ${chosen}, which isn't a program file. Set it to Chrome's or Edge's program ` +
+          "(on a Mac, the file inside the app: …/Google Chrome.app/Contents/MacOS/Google Chrome).",
+      );
+    }
+    return chosen;
+  }
+  const found = BROWSERS.find((path) => path && isProgramFile(path));
+  if (!found) throw new Error("No Chrome or Edge found. Set RADIA_BROWSER to its program file.");
   return found;
 }
 
+// Stops early, before any test accounts are made, if nothing is answering.
+async function checkDevServer() {
+  try {
+    await fetch(`${BASE}/login`, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
+  } catch {
+    throw new Error(`Nothing is answering at ${BASE}. Start npm run dev (on the weekly schedule) first.`);
+  }
+}
+
 // Runs the scenario with a logged-in browser tab, then closes the browser and
-// deletes the temporary accounts, even if the scenario fails.
+// deletes the temporary accounts, even if the scenario fails. The browser
+// and the dev server are checked first, so a problem with either never
+// leaves accounts behind.
 export async function withBrowser({ outDir = join(tmpdir(), "radia-browser-checks") } = {}, scenario) {
   const env = testSettings(); // stops if the test settings are missing or point at the live project
+  const browserPath = findBrowser();
+  await checkDevServer();
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
   const admin = createClient(url, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   mkdirSync(outDir, { recursive: true });
@@ -60,6 +93,23 @@ export async function withBrowser({ outDir = join(tmpdir(), "radia-browser-check
   }
 
   try {
+    // The browser starts before any accounts are made. If it can't start,
+    // spawn either throws or reports an "error" event; both end the run here
+    // (an unhandled event would skip the clean-up below).
+    const cantStart = (error) => new Error(`Couldn't start the browser at ${browserPath}: ${error.message}`);
+    try {
+      browserProcess = spawn(browserPath, [
+        "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profileDir}`, "--no-first-run",
+        "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--autoplay-policy=no-user-gesture-required", "about:blank",
+      ], { stdio: "ignore" });
+    } catch (error) {
+      throw cantStart(error);
+    }
+    const failedToStart = new Promise((_, reject) => {
+      browserProcess.once("error", (error) => reject(cantStart(error)));
+    });
+    const browser = await Promise.race([connect(), failedToStart]);
+
     const viewer = await person("Test Viewer");
     const jar = new Map();
     const ssr = createServerClient(url, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
@@ -71,11 +121,6 @@ export async function withBrowser({ outDir = join(tmpdir(), "radia-browser-check
     const { error: loginError } = await ssr.auth.signInWithPassword({ email: viewer.email, password: viewer.password });
     if (loginError) throw new Error(`Couldn't log in as the test account: ${loginError.message}`);
 
-    browserProcess = spawn(findBrowser(), [
-      "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profileDir}`, "--no-first-run",
-      "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--autoplay-policy=no-user-gesture-required", "about:blank",
-    ], { stdio: "ignore" });
-    const browser = await connect();
     const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
     const send = (method, params) => browser.send(method, params, sessionId);

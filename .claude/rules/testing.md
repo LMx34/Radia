@@ -39,7 +39,7 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
 
 - **`npm run test:device`** checks how devices and browsers are told apart (`src/features/first-run/device.ts`).
 - **The rest:** `npm run test:notifications`, `npm run test:time` and `npm run test:previews`.
-- **`npm run test:feed-position`** checks that the Feed remembers your place, in a headless browser with scroll anchoring off (as on an iPhone): Back, "← Back", Home and back, the reveal starting at the top and never replaying, and more. It needs `npm run dev` on the weekly schedule, and makes temporary test accounts with picks. It finds Chrome or Edge by itself; otherwise set `RADIA_BROWSER` to its path. Run it when a change touches the Feed, the reveal or moving between pages.
+- **`npm run test:feed-position`** checks that the Feed remembers your place, in a headless browser with scroll anchoring off (as on an iPhone): Back, "← Back", Home and back, the reveal starting at the top and never replaying, and more. It needs `npm run dev` on the weekly schedule, and makes temporary test accounts with picks. It finds Chrome or Edge by itself; otherwise set `RADIA_BROWSER` to its program file. Run it when a change touches the Feed, the reveal or moving between pages.
 
 ## In CI
 

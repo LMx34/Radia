@@ -139,7 +139,10 @@ await withBrowser({}, async (k) => {
   await sleep(1200);
   await tapNav("/feed");
   await waitPath("/feed");
-  await sleep(300);
+  // The posts can stream in after the address changes (the Feed shows a
+  // skeleton first). Once one is on screen, the Feed holds its place for
+  // 2.5 seconds, so the growth below lands while it's holding.
+  await waitFor(`[...document.querySelectorAll('article[data-post]')].some(a => a.getClientRects().length)`);
   await evaluate(`(() => { const d = document.createElement('div'); d.id = 'test-grow'; d.style.height = '420px'; const first = [...document.querySelectorAll('article[data-post]')].find(a => a.getClientRects().length); first.prepend(d); return true; })()`);
   await sleep(1500);
   v = await inView();
@@ -354,6 +357,10 @@ await withBrowser({}, async (k) => {
   check(`S10 Back after a full load elsewhere (${navType}): same post`, v?.id === Q && near(v?.top, 90), JSON.stringify(v));
 
   check("No page exceptions or console errors overall", k.problems.length === 0, k.problems.join(" | ").slice(0, 600));
+}).catch((error) => {
+  // A problem outside the checks themselves: no browser, no dev server…
+  console.error(`\nStopped: ${error.message}`);
+  failures += 1;
 });
 
 console.log(failures ? `\n${failures} failed` : "\nAll passed");
