@@ -297,6 +297,12 @@ async function main() {
     wrong.status === 307 && pathOf(wrong.location) === GENERAL_CARD,
     `got ${wrong.status} ${wrong.location}`,
   );
+  const withQuery = await fetchPicture(`${maryCard.ogImage}?x=${runId}`);
+  check(
+    "A picture address with a made-up query string goes to the plain address, without drawing",
+    withQuery.status === 307 && new URL(withQuery.location ?? "none:", BASE).href === maryCard.ogImage,
+    `got ${withQuery.status} ${withQuery.location}`,
+  );
 
   check("An unknown code's picture is the one shared general picture", pathOf(unknownCard?.ogImage) === GENERAL_CARD, pathOf(unknownCard?.ogImage));
   check("Every unknown code shares it", otherUnknownCard?.ogImage === unknownCard?.ogImage, pathOf(otherUnknownCard?.ogImage));

@@ -301,4 +301,24 @@ describe("link previews of invite links", () => {
       expect(await destination(path), path).toBe("/login");
     }
   });
+
+  // Vercel keeps each picture by its whole address, so a made-up query
+  // string would have it drawn afresh every time.
+  it("drops a query string from the invite cards' pictures, before anything's drawn", async () => {
+    for (const loggedIn of [false, true]) {
+      login.loggedIn = loggedIn;
+      for (const path of ["/invite-preview/card", "/invite-preview/join/K7MP3QXR/card/1a2b3c"]) {
+        expect(await destination(`${path}?x=1`), `${path} (logged ${loggedIn ? "in" : "out"})`).toBe(path);
+      }
+    }
+  });
+
+  it("keeps the query string on the preview pages, and on the site's picture (Next puts a version there)", async () => {
+    login.loggedIn = false;
+    for (const path of ["/invite-preview/add/K7MP3QXR?v=2", "/opengraph-image?3bfc5d9a6f3ef88a"]) {
+      const response = await updateSession(request(path));
+      expect(getRedirectUrl(response), path).toBeNull();
+      expect(response.status, path).toBe(200);
+    }
+  });
 });

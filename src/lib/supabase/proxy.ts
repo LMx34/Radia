@@ -22,6 +22,11 @@ const INVITE_LINK = /^\/(add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
 const OPEN_PATHS =
   /^\/(?:invite-preview\/(?:card|(?:add|join)\/[A-Za-z0-9-]{1,20}(?:\/card\/[a-z0-9]{1,16})?)|opengraph-image[\w-]*)\/?$/;
 
+// Just the invite cards' pictures. Vercel keeps each by its whole address,
+// so a made-up query string (?x=1) would have it drawn afresh; it's dropped
+// first. (Not the site's own picture: Next adds a version there, after a ?.)
+const INVITE_PICTURES = /^\/invite-preview\/(?:card|(?:add|join)\/[A-Za-z0-9-]{1,20}\/card\/[a-z0-9]{1,16})\/?$/;
+
 // Called by src/proxy.ts on every request. It refreshes the login cookie,
 // sends logged-out visitors to /login (or, from an invite link, to sign-up,
 // which keeps the code), sends logged-in people away from the log-in and
@@ -71,7 +76,12 @@ export async function updateSession(request: NextRequest) {
     (publicPath) => path === publicPath || path.startsWith(`${publicPath}/`),
   );
 
-  if (OPEN_PATHS.test(path)) return response;
+  if (OPEN_PATHS.test(path)) {
+    if (request.nextUrl.search && INVITE_PICTURES.test(path)) {
+      return keepLogin(NextResponse.redirect(urlFor(path, request)), response, authHeaders);
+    }
+    return response;
+  }
 
   if (!loggedIn && !isPublic && !TIMER_PATHS.includes(path)) {
     // A link-preview service gets the invite's preview page, at the same
