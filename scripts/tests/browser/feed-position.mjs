@@ -64,7 +64,6 @@ await withBrowser({}, async (k) => {
     await sleep(700); // let the 150 ms note fire
   };
   const note = async () => JSON.parse((await evaluate(`sessionStorage.getItem('radia:feed-place')`)) ?? "null");
-  const path = () => evaluate(`location.pathname + location.search`);
   const waitPath = (p) => waitFor(`location.pathname + location.search === ${JSON.stringify(p)}`);
   const hydrated = () => waitFor(`(() => { const a = document.querySelector('nav a[href="/feed"]'); return Boolean(a && Object.keys(a).some(k => k.startsWith('__reactProps'))); })()`, 60000);
   const tapNav = (href) => tap(`document.querySelector('nav[aria-label="Main"] a[href="${href}"]')`);
@@ -87,7 +86,10 @@ await withBrowser({}, async (k) => {
   check("Feed shows the 8 seeded posts", posts.length === 8, `got ${posts.length}`);
   const T = posts[3];
 
-  // S1 profile then browser Back.
+  // S1 profile then browser Back. Chrome and Edge put the scroll back by
+  // themselves on Back (iPhones don't), so S1, S1b and S7's Back only show
+  // that nothing moves you away; S2, S2c, S3 and S4 show the Feed keeping its
+  // place. Telling Back from a link is in unit/navigation/coming-back.test.ts.
   await scrollPostTo(T, 100);
   let n = await note();
   check("S1 note saved for the post at the top", n?.postId === T && near(n?.offset, 100) && n?.revealAt === previous, JSON.stringify(n));
