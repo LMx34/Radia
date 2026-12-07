@@ -110,7 +110,8 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
           detail={`For ${describeRevealTime(thisWeek.revealAt)}`}
           trend={{
             values: pickTrend,
-            label: `Share who picked for each of the last ${pickHistory.length} reveals, then this week so far`,
+            // Weeks nobody was eligible for are left out, so count what's shown.
+            label: `Share who picked, week by week: ${pickTrend.length} ${pickTrend.length === 1 ? "week" : "weeks"}${thisPercent !== null ? ", ending with this week so far" : ""}`,
           }}
         >
           <Meter percent={thisPercent ?? 0} label="Share of users who have picked this week" />
