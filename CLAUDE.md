@@ -224,6 +224,11 @@ Updated after each merge by whoever merged (on a new branch).
   - "Explicit" in song details (#43) and invite link previews: waiting for Lewis's check.
   - Comment notifications: not started. It needs a database change, agreed in the group chat first.
   - Pull to refresh on more screens: skipped (Lewis's choice).
+- **The admin centre's Power BI-style redesign** (Ben): **live since 7 December, 3:00pm** (#49).
+  - A dark slate theme for `/admin` only (the `admin-*` tokens in `globals.css`), with charts drawn in Recharts (`src/features/admin/charts.tsx`).
+  - The Overview has KPI cards, each with a sparkline and a like-for-like change. The playbacks card covers the last 7 complete days (Ben's choice). "Picked this week" is grey while the week is running.
+  - Performance has a scorecard, then a section of charts for each area, with the exact figures under "Show figures". Users has a wide, centred table where every column sorts.
+  - Later: a daily-signups database function, to replace reading join dates from `admin_users` before there are about 1,000 accounts.
 - **Not built:** the streak chip in Home's header from the spec (Home doesn't show streaks yet).
 - **The test database got `picks.music` on 6 December (about 10:15am).** The `20261202200000_pick_music.sql` migration from #31 had reached the live database but not the test one, so until then dev and Vercel previews couldn't load or save picks. `npm run music:backfill` then filled in `music` for the test project's older picks.
 - **`.browser-shots/`** is no longer in `.gitignore` or the lint ignores (since #18). An old copy left in a working folder makes `npm run lint` crawl it for minutes, so delete or move it.
