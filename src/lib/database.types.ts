@@ -261,6 +261,26 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"playback_days": {
+                  Row: {
+                    "day": string,"plays": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "day": string,"plays"?: number,"user_id": string
+                  }
+                  Update: {
+                    "day"?: string,"plays"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "playback_days_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"picks": {
                   Row: {
                     "album_art_url": string | null,"album_colour": string | null,"album_name": string,"artist_name": string,"caption": string | null,"created_at": string,"id": string,"music": Json | null,"preview_url": string | null,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at": string,"user_id": string
@@ -368,9 +388,19 @@ isOneToOne: false
               "active_users": number,"day": string,"visits": number
             }[]
                            },
+"admin_daily_playbacks":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "day": string,"plays": number
+            }[]
+                           },
 "admin_pick_rate":
 { Args: { "p_reveal_at": string }; Returns: {
               "eligible": number,"picked": number
+            }[]
+                           },
+"admin_playback_months":
+{ Args: { "p_today": string }; Returns: {
+              "last_month": number,"this_month": number
             }[]
                            },
 "admin_timing_breakdown":
@@ -395,7 +425,7 @@ isOneToOne: false
                            },
 "admin_users":
 { Args: Record<PropertyKey, never>; Returns: {
-              "comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"sign_up_method": string,"user_id": string,"visits_30d": number,"visits_7d": number
+              "comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"playbacks": number,"sign_up_method": string,"user_id": string,"visits_30d": number,"visits_7d": number
             }[]
                            },
 "cancel_friend_request":
@@ -464,6 +494,9 @@ isOneToOne: false
                            },
 "purge_old_timings":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"record_playback":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "record_timings":
 { Args: { "p_events": Json }; Returns: number

@@ -20,6 +20,7 @@ const COLUMNS: { key: UserSortColumn; label: string; numeric?: boolean }[] = [
   { key: "picks", label: "Picks", numeric: true },
   { key: "likes", label: "Likes", numeric: true },
   { key: "comments", label: "Comments", numeric: true },
+  { key: "playbacks", label: "Playbacks", numeric: true },
 ];
 
 const NO_FILTERS: UserFilters = { query: "", signUpMethod: "all", activity: "any", picks: "any" };
@@ -125,7 +126,7 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
         <p className="rounded-[18px] border border-line bg-surface p-5 text-text-muted">No one matches these filters.</p>
       ) : (
         <div className="overflow-x-auto rounded-[18px] border border-line bg-surface">
-          <table className="w-full min-w-[60rem] text-left text-sm tabular-nums">
+          <table className="w-full min-w-[65rem] text-left text-sm tabular-nums">
             <thead className="text-text-muted">
               <tr>
                 {COLUMNS.map(({ key, label, numeric }) => {
@@ -161,7 +162,7 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
                   <td className="px-3 py-2 whitespace-nowrap">
                     {user.lastSeenAt ? DATE_TIME.format(Date.parse(user.lastSeenAt)) : <span className="text-text-muted">Never</span>}
                   </td>
-                  {(["visits7d", "visits30d", "friends", "groups", "picks", "likes", "comments"] as const).map((key) => (
+                  {(["visits7d", "visits30d", "friends", "groups", "picks", "likes", "comments", "playbacks"] as const).map((key) => (
                     <td key={key} className="px-3 py-2 text-right">{user[key]}</td>
                   ))}
                 </tr>

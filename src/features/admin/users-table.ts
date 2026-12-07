@@ -15,6 +15,7 @@ export type AdminUserRow = {
   picks: number; // revealed weeks only
   likes: number; // given
   comments: number; // written
+  playbacks: number; // previews played, all time
 };
 
 export type UserSortColumn = Exclude<keyof AdminUserRow, "id">;

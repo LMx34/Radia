@@ -32,6 +32,7 @@ const DATABASE_ROWS = [
     picks: 2,
     likes: 7,
     comments: 1,
+    playbacks: 9,
   },
   {
     user_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -46,6 +47,7 @@ const DATABASE_ROWS = [
     picks: 0,
     likes: 0,
     comments: 0,
+    playbacks: 0,
   },
 ];
 
@@ -68,6 +70,7 @@ describe("loadAdminUsers", () => {
         picks: 2,
         likes: 7,
         comments: 1,
+        playbacks: 9,
       },
       {
         id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -82,6 +85,7 @@ describe("loadAdminUsers", () => {
         picks: 0,
         likes: 0,
         comments: 0,
+        playbacks: 0,
       },
     ]);
   });
