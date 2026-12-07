@@ -144,3 +144,16 @@ export async function logOut() {
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? "").trim();
 }
+
+// Stub for /feature google-login: replaced by the implementation.
+export async function continueWithGoogle(_formData: FormData): Promise<void> {
+  return undefined;
+}
+
+// Stub for /feature google-login: replaced by the implementation.
+export async function confirmName(
+  _previous: AuthFormState,
+  _formData: FormData,
+): Promise<AuthFormState> {
+  return {};
+}
