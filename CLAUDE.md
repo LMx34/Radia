@@ -94,7 +94,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`). `src/lib/db/` is a typed data layer (`getPick`, `listComments`, `callRpc`…): each function takes the client to use, so row-level security still applies, and throws `DbError` on errors.
 - **`src/config.ts`** holds the app's settings, and **`src/proxy.ts`** runs before every request (Next.js needs it there).
-- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`) and `tdd/` (the state of `/feature` and `/refactor` runs).
+- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`, `browser/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`) and `tdd/` (the state of `/feature` and `/refactor` runs).
 - New code goes in the feature it belongs to. Move something to `components/` or `lib/` only once two or more areas use it.
 - Some test scripts load `src` files directly in Node (`config.ts`, `reveal/weekly-time.ts`, `first-run/device.ts`, `lib/music/matching.ts`, `pick/album-colour.ts`). Those files must not import anything, and if you move one, update its path in `scripts/`.
 
@@ -240,6 +240,7 @@ npx next build
 npm run gate                         # every check above, as CI runs them (-- --fast, --no-build, --db)
 npm run test:db                      # database rules, with temporary accounts
 npm run test:device | test:notifications | test:time | test:previews
+npm run test:feed-position              # the Feed remembering your place, in a headless browser (needs npm run dev)
 ```
 
 If a change doesn't show up in `npm run dev`, stop the server, delete `.next/dev` and start it again.

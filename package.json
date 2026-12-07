@@ -21,6 +21,7 @@
     "db:schema": "node scripts/maintenance/dump-schema.mjs",
     "notifications:setup": "node scripts/setup/notifications.mjs",
     "test:notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/notifications/notifications.mjs",
+    "test:feed-position": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/browser/feed-position.mjs",
     "test": "node scripts/lib/vitest.mjs run",
     "test:watch": "node scripts/lib/vitest.mjs",
     "test:logic": "npm run test:time && npm run test:device && npm run test:previews && npm run test:colours",

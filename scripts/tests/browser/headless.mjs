@@ -1,0 +1,205 @@
+// A small kit for browser checks: a headless Chrome or Edge at phone size,
+// driven over its DevTools connection, logged in as a temporary test account
+// on the TEST project, against the local dev server (npm run dev). From the
+// code-reviewer's checks of the Feed position (December 2026).
+//
+// Temporary accounts start "radia-db-test-browser-", so the next test:db
+// removes any an interrupted run leaves behind; they're deleted afterwards
+// anyway. Set RADIA_BROWSER to the browser's path if it isn't found.
+
+import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
+import { testSettings } from "../../lib/env-files.mjs";
+
+export const BASE = "http://localhost:3000";
+const PORT = 9341;
+const EMAIL_PREFIX = "radia-db-test-browser-";
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const BROWSERS = [
+  process.env.RADIA_BROWSER,
+  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
+  "C:/Program Files/Google/Chrome/Application/chrome.exe",
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/microsoft-edge",
+];
+
+function findBrowser() {
+  const found = BROWSERS.find((path) => path && existsSync(path));
+  if (!found) throw new Error("No Chrome or Edge found. Set RADIA_BROWSER to its path.");
+  return found;
+}
+
+// Runs the scenario with a logged-in browser tab, then closes the browser and
+// deletes the temporary accounts, even if the scenario fails.
+export async function withBrowser({ outDir = join(tmpdir(), "radia-browser-checks") } = {}, scenario) {
+  const env = testSettings(); // stops if the test settings are missing or point at the live project
+  const url = env.NEXT_PUBLIC_SUPABASE_URL;
+  const admin = createClient(url, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  mkdirSync(outDir, { recursive: true });
+  const profileDir = join(tmpdir(), `radia-browser-profile-${randomBytes(3).toString("hex")}`);
+  const ids = [];
+  let browserProcess;
+
+  async function person(name) {
+    const email = `${EMAIL_PREFIX}${randomBytes(4).toString("hex")}@example.com`;
+    const password = randomBytes(24).toString("base64url");
+    const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { display_name: name } });
+    if (error) throw new Error(`Couldn't make the test account "${name}": ${error.message}`);
+    ids.push(data.user.id);
+    return { id: data.user.id, email, password };
+  }
+
+  try {
+    const viewer = await person("Test Viewer");
+    const jar = new Map();
+    const ssr = createServerClient(url, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+      cookies: {
+        getAll: () => [...jar.values()].map(({ name, value }) => ({ name, value })),
+        setAll: (cookies) => cookies.forEach((cookie) => jar.set(cookie.name, cookie)),
+      },
+    });
+    const { error: loginError } = await ssr.auth.signInWithPassword({ email: viewer.email, password: viewer.password });
+    if (loginError) throw new Error(`Couldn't log in as the test account: ${loginError.message}`);
+
+    browserProcess = spawn(findBrowser(), [
+      "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profileDir}`, "--no-first-run",
+      "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--autoplay-policy=no-user-gesture-required", "about:blank",
+    ], { stdio: "ignore" });
+    const browser = await connect();
+    const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
+    const send = (method, params) => browser.send(method, params, sessionId);
+    const problems = [];
+    browser.listen((message) => {
+      if (message.sessionId !== sessionId) return;
+      if (message.method === "Runtime.exceptionThrown") {
+        problems.push(`exception: ${message.params.exceptionDetails.exception?.description?.slice(0, 300) ?? message.params.exceptionDetails.text}`);
+      }
+      if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") {
+        problems.push(`console.error: ${message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ").slice(0, 300)}`);
+      }
+    });
+    await send("Page.enable");
+    await send("Runtime.enable");
+    await send("Network.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await send("Network.setCookies", {
+      cookies: [...jar.values()].filter((cookie) => cookie.value).map(({ name, value }) => ({ name, value, url: BASE, path: "/", sameSite: "Lax" })),
+    });
+    const evaluate = async (expression) => {
+      const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true });
+      if (exceptionDetails) throw new Error(`page script: ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
+      return result.value;
+    };
+    const kit = {
+      admin, viewer, person, send, evaluate, problems,
+      async goto(path) {
+        const loaded = browser.waitFor("Page.loadEventFired", sessionId, 90_000);
+        await send("Page.navigate", { url: BASE + path });
+        await loaded;
+      },
+      async waitFor(expression, timeoutMs = 20_000) {
+        const started = Date.now();
+        while (Date.now() - started < timeoutMs) {
+          if (await evaluate(expression).catch(() => false)) return true;
+          await sleep(150);
+        }
+        throw new Error(`timed out waiting for: ${expression}`);
+      },
+      // A real tap in the middle of an element, without scrolling to it.
+      async tap(selectorExpression) {
+        const box = await evaluate(`(() => { const e = ${selectorExpression}; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+        if (!box) throw new Error(`nothing to tap: ${selectorExpression}`);
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y });
+        for (const type of ["mousePressed", "mouseReleased"]) {
+          await send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 });
+        }
+      },
+      async key(key, code, keyCode) {
+        for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: keyCode });
+      },
+      async shot(name) {
+        const { data } = await send("Page.captureScreenshot", { format: "png" });
+        writeFileSync(join(outDir, `${name}.png`), Buffer.from(data, "base64"));
+      },
+    };
+    await scenario(kit);
+    await browser.send("Browser.close").catch(() => {});
+  } finally {
+    if (browserProcess && browserProcess.exitCode === null) browserProcess.kill();
+    let deleted = 0;
+    for (const id of ids) {
+      const { error } = await admin.auth.admin.deleteUser(id);
+      if (!error) deleted += 1;
+    }
+    console.log(`Removed ${deleted} of ${ids.length} temporary test accounts.`);
+    await sleep(1000);
+    try {
+      rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    } catch {
+      // The browser's leftover profile is in the system's temporary folder anyway.
+    }
+  }
+}
+
+async function connect() {
+  let info;
+  for (let attempt = 0; attempt < 80 && !info; attempt += 1) {
+    try {
+      info = await fetch(`http://127.0.0.1:${PORT}/json/version`).then((response) => response.json());
+    } catch {
+      await sleep(250);
+    }
+  }
+  if (!info) throw new Error("The browser didn't start.");
+  const socket = new WebSocket(info.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.onopen = resolve;
+    socket.onerror = reject;
+  });
+  let nextId = 1;
+  const pending = new Map();
+  const listeners = new Set();
+  socket.onmessage = (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      const { resolve, reject } = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) reject(new Error(message.error.message));
+      else resolve(message.result);
+    } else listeners.forEach((listener) => listener(message));
+  };
+  return {
+    send(method, params = {}, sessionId) {
+      const id = nextId++;
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+      return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+    },
+    listen(listener) {
+      listeners.add(listener);
+    },
+    waitFor(method, sessionId, timeout) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`timed out waiting for ${method}`)), timeout);
+        const listener = (message) => {
+          if (message.method === method && message.sessionId === sessionId) {
+            clearTimeout(timer);
+            listeners.delete(listener);
+            resolve(message.params);
+          }
+        };
+        listeners.add(listener);
+      });
+    },
+  };
+}

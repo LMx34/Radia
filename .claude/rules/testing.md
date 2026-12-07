@@ -14,6 +14,7 @@ All tests are in `scripts/tests/`, one folder per kind:
 - `database/rules.mjs`: `npm run test:db`.
 - `logic/`: small checks of single `src` files (`test:time`, `test:device`, `test:previews`, `test:colours`).
 - `notifications/notifications.mjs`: `npm run test:notifications`.
+- `browser/`: checks in a real browser (headless Chrome or Edge at phone size) against `npm run dev`, with `headless.mjs` as their kit (`npm run test:feed-position`).
 
 Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenance/` and `scripts/lib/`.
 
@@ -38,12 +39,13 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
 
 - **`npm run test:device`** checks how devices and browsers are told apart (`src/features/first-run/device.ts`).
 - **The rest:** `npm run test:notifications`, `npm run test:time` and `npm run test:previews`.
+- **`npm run test:feed-position`** checks that the Feed remembers your place, in a headless browser with scroll anchoring off (as on an iPhone): Back, "← Back", Home and back, the reveal starting at the top and never replaying, and more. It needs `npm run dev` on the weekly schedule, and makes temporary test accounts with picks. It finds Chrome or Edge by itself; otherwise set `RADIA_BROWSER` to its path. Run it when a change touches the Feed, the reveal or moving between pages.
 
 ## In CI
 
 - **On every pull request,** GitHub Actions runs four required checks: `quality` (lint and `npm run typecheck`), `test` (`npm test` and `npm run test:logic`) and `build` (`next build`) in `.github/workflows/ci.yml`, and `tdd-lock` (locked tests from a `/feature` or `/refactor` run haven't changed, checked with the base branch's copy of the checker) in `.github/workflows/tdd-lock.yml`. A fifth, `audit`, is for information only.
 - **Locally,** `npm run gate` runs the same checks in one go (see `.claude/rules/test-first.md` for `red-check` and `lock-check`).
-- **Not in CI:** `test:db` and `test:notifications`. They need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database or notifications.
+- **Not in CI:** `test:db`, `test:notifications` and `test:feed-position`. They need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications or the Feed.
 - **CI runs on Linux,** where file names are case-sensitive. An import whose case doesn't match the file passes on Windows but fails there (and on Vercel).
 
 ## Things to know
