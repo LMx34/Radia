@@ -71,6 +71,11 @@ Friends and group-mates can see who has picked a song for the upcoming reveal, b
 
 - **Fields.** Display name (up to 30 characters), email and password (at least 8). No code is needed.
 - **One account per email,** whatever the capitals.
-- **Server only.** Accounts are created only by the server. Supabase's public sign-up and email confirmation stay off, and no emails are sent (the free sender manages only 2 an hour).
+- **Server or Google only.** Email accounts are created only by the server (`signUp`, marked `app_metadata.created_by = "radia-server"`). Supabase's "Allow new users to sign up" is on for Google, and the `before_user_created` auth hook refuses every other new account. Email confirmation stays off, and no emails are sent (the free sender manages only 2 an hour).
+- **Google.** "Continue with Google" (`src/features/auth/google-button.tsx`) is on log-in and sign-up, hidden in apps' built-in browsers (Google refuses logins there). Supabase sends people back to `/auth/callback`:
+  - a new Google account is connected through its invite (`invite=CODE`), then confirms its name on `/welcome`; the proxy sends it there until `app_metadata.name_confirmed` is set;
+  - an email account linked to Google for the first time (Supabase links the same email automatically) has its password replaced with one nobody knows and its other logins signed out (`app_metadata.google_linked`), so it logs in only with Google;
+  - anything that fails goes to `/login?error=google`.
+  - Google-only accounts can't set a password.
 - **In the Home Screen app,** log-in says "Welcome to the Radia app! Log in once more to finish setting up."
 - **In an app's built-in browser,** login, sign-up and the invite pages say to open Radia in Safari (or Chrome on Android), with "Copy link".
