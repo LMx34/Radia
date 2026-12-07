@@ -1,6 +1,82 @@
-import type { NextRequest } from "next/server";
+import { randomBytes } from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
+import { needsNameConfirmation } from "@/features/auth/rules";
+import { cleanCode, isCode, isInvitePath } from "@/features/codes/codes";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
-// Stub for /feature google-login: replaced by the implementation.
-export async function GET(_request: NextRequest): Promise<Response> {
-  return new Response(null, { status: 200 });
+const GOOGLE_FAILED = "/login?error=google";
+
+// Where Supabase sends people back after Google's login (see
+// continueWithGoogle in src/features/auth/actions.ts). It swaps the code for
+// a login, then:
+// - a new Google account is connected through the invite it came with (if
+//   any) and goes to /welcome to confirm its name;
+// - an email account logging in with Google for the first time loses its
+//   password and every other login. Radia never checked email addresses,
+//   so this locks out anyone who registered someone else's address before
+//   its real owner linked Google;
+// - everyone else goes back to their invite link, or Home.
+export async function GET(request: NextRequest): Promise<Response> {
+  const query = request.nextUrl.searchParams;
+  const code = query.get("code");
+  const goTo = (path: string) => NextResponse.redirect(new URL(path, request.url));
+
+  if (query.has("error") || !code) {
+    if (query.has("error")) {
+      console.error("Google login came back with an error:", query.get("error"));
+    }
+    return goTo(GOOGLE_FAILED);
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  const user = data?.user;
+  if (error || !user) {
+    console.error("Finishing the Google login failed:", error?.code, error?.message);
+    return goTo(GOOGLE_FAILED);
+  }
+
+  const appMetadata = user.app_metadata ?? {};
+  const next = query.get("next") ?? "";
+  const afterwards = isInvitePath(next) ? next : "/";
+
+  if (needsNameConfirmation(appMetadata)) {
+    const invite = cleanCode(query.get("invite") ?? "");
+    if (isCode(invite)) {
+      const { error: connectError } = await createAdminClient().rpc("connect_new_account", {
+        p_user_id: user.id,
+        p_code: invite,
+      });
+      if (connectError) {
+        console.error("Connecting a new Google account failed:", connectError.code, connectError.message);
+      }
+    }
+    return goTo("/welcome");
+  }
+
+  const providers: unknown = appMetadata.providers;
+  const firstLink =
+    Array.isArray(providers) &&
+    providers.includes("email") &&
+    providers.includes("google") &&
+    appMetadata.google_linked !== true;
+  if (firstLink) {
+    const { error: linkError } = await createAdminClient().auth.admin.updateUserById(user.id, {
+      // Nobody is ever told this password, so from now on the account logs
+      // in only with Google.
+      password: randomBytes(32).toString("base64url"),
+      app_metadata: { google_linked: true },
+    });
+    if (linkError) {
+      // Never leave Google linked while the old password still works: this
+      // login ends too, and next time it tries again.
+      console.error("Removing a linked account's password failed:", linkError.code, linkError.message);
+      await supabase.auth.signOut({ scope: "local" });
+      return goTo(GOOGLE_FAILED);
+    }
+    await supabase.auth.signOut({ scope: "others" });
+  }
+
+  return goTo(afterwards);
 }

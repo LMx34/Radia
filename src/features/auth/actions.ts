@@ -1,9 +1,12 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/features/auth/current-user";
 import {
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
+  SERVER_SIGN_UP_MARK,
 } from "@/features/auth/rules";
 import { characterCount } from "@/lib/text-length";
 import { cleanCode, isCode, isInvitePath } from "@/features/codes/codes";
@@ -52,13 +55,17 @@ export async function signUp(
   // accounts can only be created here, after the checks above. The account
   // is created already confirmed, so no confirmation email is sent. The
   // database gives it a personal code and, while the owner switch is on,
-  // makes it the owner's friend.
+  // makes it the owner's friend. The mark in app_metadata (which only the
+  // server can set) is what the database's "before user created" hook
+  // looks for: Supabase's sign-up is switched on for Google, and the hook
+  // refuses every other new account.
   const admin = createAdminClient();
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
     user_metadata: { display_name: displayName },
+    app_metadata: { ...SERVER_SIGN_UP_MARK },
   });
   if (createError || !created.user) {
     if (createError?.code === "email_exists") {
@@ -145,15 +152,88 @@ function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? "").trim();
 }
 
-// Stub for /feature google-login: replaced by the implementation.
-export async function continueWithGoogle(_formData: FormData): Promise<void> {
-  return undefined;
+
+// "Continue with Google", on the log-in and sign-up pages. Supabase sends
+// the browser to Google, then back to /auth/callback, carrying the invite
+// they arrived with: `code` from sign-up (to connect a new account) or
+// `next` from log-in (an invite link to go back to). Anything else is
+// dropped.
+export async function continueWithGoogle(formData: FormData): Promise<void> {
+  const back = new URL("/auth/callback", await siteOrigin());
+  const inviteCode = cleanCode(field(formData, "code"));
+  if (isCode(inviteCode)) back.searchParams.set("invite", inviteCode);
+  const next = field(formData, "next");
+  if (isInvitePath(next)) back.searchParams.set("next", next);
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: back.toString(),
+      // Lets people with several Google accounts choose which one.
+      queryParams: { prompt: "select_account" },
+    },
+  });
+  if (error || !data?.url) {
+    console.error("Starting the Google login failed:", error?.code, error?.message);
+    redirect("/login?error=google");
+  }
+  redirect(data.url);
 }
 
-// Stub for /feature google-login: replaced by the implementation.
+// This site's own address (localhost, a preview or the live site), for
+// Supabase to send people back to. Supabase only goes back to addresses on
+// its allow list, so a forged header can't send anyone elsewhere.
+async function siteOrigin(): Promise<string> {
+  const requestHeaders = await headers();
+  const host = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
+  if (host) {
+    const protocol = requestHeaders.get("x-forwarded-proto") ?? "https";
+    return `${protocol}://${host}`;
+  }
+  return requestHeaders.get("origin") ?? "http://localhost:3000";
+}
+
+// /welcome: a new Google account confirms the name its friends will see,
+// once. Then the proxy stops sending them there.
 export async function confirmName(
   _previous: AuthFormState,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<AuthFormState> {
-  return {};
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const displayName = String(formData.get("displayName") ?? "").replace(/\s+/g, " ").trim();
+  const values = { displayName };
+  if (!displayName) {
+    return { error: "Please enter your name.", values };
+  }
+  if (characterCount(displayName) > MAX_DISPLAY_NAME_LENGTH) {
+    return {
+      error: `Please keep your name to ${MAX_DISPLAY_NAME_LENGTH} characters or fewer.`,
+      values,
+    };
+  }
+
+  const supabase = await createClient();
+  const { error: nameError } = await supabase
+    .from("profiles")
+    .update({ display_name: displayName })
+    .eq("id", user.id);
+  if (nameError) {
+    console.error("Confirming a name failed:", nameError.code, nameError.message);
+    return { error: "We couldn’t save your name. Please try again.", values };
+  }
+
+  // Only the server can change app_metadata. Refreshing the login puts the
+  // change in the login cookie, which is what the proxy reads.
+  const { error: markError } = await createAdminClient().auth.admin.updateUserById(user.id, {
+    app_metadata: { name_confirmed: true },
+  });
+  if (markError) {
+    console.error("Marking a name confirmed failed:", markError.code, markError.message);
+    return { error: "We couldn’t save your name. Please try again.", values };
+  }
+  await supabase.auth.refreshSession();
+  redirect("/");
 }
