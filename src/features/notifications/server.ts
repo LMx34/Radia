@@ -53,6 +53,11 @@ export const MESSAGES = {
     url: "/settings",
     tag: "test",
   }),
+  // Stub for /feature comment-notifications: replaced by the implementation.
+  comment: (name: string, text: string, pickId: string, commentId: string): PushMessage => {
+    void [name, text, pickId, commentId];
+    return { title: "", body: "", url: "", tag: "" };
+  },
 };
 
 type Keys = { publicKey: string; privateKey: string; cronSecret: string };
