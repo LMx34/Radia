@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isFreshPlay, recordPlayback } from "@/features/analytics/playbacks";
 import { recordTiming } from "@/features/analytics/timing-queue";
 
 // Only one preview plays at a time: starting one stops the others.
@@ -33,12 +34,16 @@ export function PreviewButton({
   const [progress, setProgress] = useState(0); // 0 to 1
   // The source that last worked (or is to be tried first).
   const sourceIndex = useRef(0);
+  // Whether this run-through has already counted as a playback, so pausing
+  // in the first instant (still at 0s) and playing again doesn't count twice.
+  const counted = useRef(false);
   const sourcesKey = sources.join(" ");
 
   // New sources (the page refreshed with a different song): start again from
   // the first.
   useEffect(() => {
     sourceIndex.current = 0;
+    counted.current = false;
     const audio = audioRef.current;
     if (audio && !audio.paused) audio.pause();
     audio?.removeAttribute("src");
@@ -61,6 +66,9 @@ export function PreviewButton({
     }
     if (playingNow && playingNow !== audio) playingNow.pause();
     playingNow = audio;
+    // For the admin centre: a play from the start counts once, whichever
+    // source ends up playing; resuming part-way through doesn't.
+    const fresh = audio.ended || (isFreshPlay(audio) && !counted.current);
     if (audio.ended) audio.currentTime = 0;
     setStatus("loading");
 
@@ -75,6 +83,10 @@ export function PreviewButton({
       try {
         await audio.play();
         sourceIndex.current = index;
+        if (fresh) {
+          counted.current = true;
+          recordPlayback();
+        }
         if (timed) recordTiming("preview-start", performance.now() - started, true, previewProvider(sources[index]));
         return;
       } catch (error) {

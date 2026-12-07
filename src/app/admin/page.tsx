@@ -2,16 +2,16 @@ import { Suspense, type ReactNode } from "react";
 import { CAPS_LABEL } from "@/components/buttons";
 import { Card } from "@/components/card";
 import { requireAdmin } from "@/features/admin/access";
-import { ActivityChart } from "@/features/admin/activity-chart";
+import { ActivityChart, PlaybackChart } from "@/features/admin/activity-chart";
 import { loadOverview, parseActivityRange, type ActivityRange, type Overview } from "@/features/admin/data";
 import { RatingBadge, LATENCY_ACTION_NAMES } from "@/features/admin/rating";
-import { pickPercent } from "@/features/admin/overview";
+import { monthChange, pickPercent } from "@/features/admin/overview";
 import { PeriodLinks } from "@/features/admin/period-links";
 import { describeMs } from "@/features/admin/trend-chart";
 import { describeRevealTime } from "@/features/reveal/times";
 
 // The admin centre's Overview: users, daily activity, who has picked this
-// week, and how fast Radia feels (admins only, checked here and in the layout).
+// week, preview playbacks, and how fast Radia feels (admins only, checked here and in the layout).
 export default function AdminOverviewPage({ searchParams }: PageProps<"/admin">) {
   return (
     <>
@@ -32,12 +32,16 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
   } catch {
     return <Card><p className="text-text-muted">Couldn’t load the overview. Please try again.</p></Card>;
   }
-  const { totals, activity, thisWeek, lastWeek, latency } = overview;
+  const { totals, activity, thisWeek, lastWeek, latency, playbacks } = overview;
 
   const latest = activity.at(-1)?.activeUsers ?? 0;
   const average = activity.length ? activity.reduce((sum, day) => sum + day.activeUsers, 0) / activity.length : 0;
   const thisPercent = pickPercent(thisWeek.picked, thisWeek.eligible);
   const lastPercent = pickPercent(lastWeek.picked, lastWeek.eligible);
+  const playsToday = playbacks.daily.at(-1)?.plays ?? 0;
+  const playsAverage = playbacks.daily.length
+    ? playbacks.daily.reduce((sum, day) => sum + day.plays, 0) / playbacks.daily.length
+    : 0;
 
   return (
     <div className="grid gap-4 md:grid-cols-2">
@@ -66,6 +70,14 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
         </p>
       </Tile>
 
+      <Tile label="Playbacks this month">
+        <p className="text-4xl font-semibold tabular-nums">{playbacks.thisMonth}</p>
+        <p className="mt-1 text-sm text-text-muted">
+          Previews played since the 1st. Last month: {playbacks.lastMonth} ·{" "}
+          {monthChange(playbacks.thisMonth, playbacks.lastMonth)}
+        </p>
+      </Tile>
+
       <div className="md:col-span-2">
         <Tile
           label="Daily active users"
@@ -76,6 +88,19 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
             {average.toFixed(1)} a day on average over this period
           </p>
           <ActivityChart days={activity} />
+        </Tile>
+      </div>
+
+      <div className="md:col-span-2">
+        <Tile
+          label="Playbacks"
+          action={<PeriodLinks path="/admin" param="range" choices={RANGES} current={range} />}
+        >
+          <p className="mb-3 text-sm text-text-muted">
+            <span className="text-2xl font-semibold text-text tabular-nums">{playsToday}</span> today ·{" "}
+            {playsAverage.toFixed(1)} a day on average over this period
+          </p>
+          <PlaybackChart days={playbacks.daily} />
         </Tile>
       </div>
 

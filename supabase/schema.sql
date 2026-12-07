@@ -129,6 +129,45 @@ COMMENT ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "dat
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "plays" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  first_day date := p_from;
+begin
+  perform private.require_admin();
+  if p_to is null then
+    raise exception 'An end date is needed' using errcode = '22023';
+  end if;
+  if first_day is null then
+    select greatest(coalesce(least(min(playback_days.day), p_to), p_to), p_to - 999)
+      into first_day
+      from public.playback_days;
+  end if;
+  if p_to < first_day or p_to - first_day > 3660 then
+    raise exception 'The range must run forwards, over at most 3660 days' using errcode = '22023';
+  end if;
+
+  return query
+    select dates.day::date,
+           coalesce(sum(playback_days.plays), 0)::integer
+      from generate_series(first_day, p_to, interval '1 day') as dates (day)
+      left join public.playback_days on playback_days.day = dates.day::date
+      group by dates.day
+      order by dates.day;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") IS 'Admins only: everyone''s preview plays per Brisbane date, zeros for empty days.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) RETURNS TABLE("eligible" integer, "picked" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -152,6 +191,38 @@ ALTER FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone
 
 
 COMMENT ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) IS 'Admins only: accounts eligible for a reveal and how many picked. Counts only, never who or what.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_playback_months"("p_today" "date") RETURNS TABLE("this_month" integer, "last_month" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  month_start date;
+  last_month_start date;
+begin
+  perform private.require_admin();
+  if p_today is null then
+    raise exception 'A date is needed' using errcode = '22023';
+  end if;
+  month_start := date_trunc('month', p_today)::date;
+  last_month_start := (month_start - interval '1 month')::date;
+
+  return query
+    select coalesce(sum(playback_days.plays) filter (where playback_days.day >= month_start), 0)::integer,
+           coalesce(sum(playback_days.plays) filter (where playback_days.day < month_start), 0)::integer
+      from public.playback_days
+      where playback_days.day >= last_month_start and playback_days.day <= p_today;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_playback_months"("p_today" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_playback_months"("p_today" "date") IS 'Admins only: everyone''s preview plays this calendar month so far (up to p_today) and in the whole of last month.';
 
 
 
@@ -278,7 +349,7 @@ COMMENT ON FUNCTION "public"."admin_user_totals"() IS 'Admins only: every accoun
 
 
 
-CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer)
+CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
@@ -301,7 +372,9 @@ begin
            (select count(*) from public.picks as pick
              where pick.user_id = profiles.id and pick.reveal_at <= now())::integer,
            (select count(*) from public.likes as liked where liked.user_id = profiles.id)::integer,
-           (select count(*) from public.comments as written where written.user_id = profiles.id)::integer
+           (select count(*) from public.comments as written where written.user_id = profiles.id)::integer,
+           (select coalesce(sum(played.plays), 0) from public.playback_days as played
+             where played.user_id = profiles.id)::integer
       from public.profiles
       left join auth.users on users.id = profiles.id
       left join lateral (
@@ -319,7 +392,7 @@ $$;
 ALTER FUNCTION "public"."admin_users"() OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates and counts. Never email addresses or songs.';
+COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates and counts (playbacks included). Never email addresses or songs.';
 
 
 
@@ -834,6 +907,34 @@ ALTER FUNCTION "public"."purge_old_timings"() OWNER TO "postgres";
 
 
 COMMENT ON FUNCTION "public"."purge_old_timings"() IS 'Deletes timings over 90 days old and returns how many. Secret key (and Cron) only. Never touches activity_days.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."record_playback"() RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  today date := (now() at time zone 'Australia/Brisbane')::date;
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+
+  insert into public.playback_days as days (user_id, day, plays)
+    values (me, today, 1)
+    on conflict (user_id, day) do update
+      set plays = days.plays + 1
+      where days.plays < 200;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."record_playback"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."record_playback"() IS 'Records that the caller started a preview: adds 1 to their playback_days row for today (Brisbane), at most 200 a day. Acts on the caller''s own row only.';
 
 
 
@@ -1493,6 +1594,21 @@ COMMENT ON COLUMN "public"."picks"."music" IS 'The song''s details as versioned 
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."playback_days" (
+    "user_id" "uuid" NOT NULL,
+    "day" "date" NOT NULL,
+    "plays" integer DEFAULT 0 NOT NULL,
+    CONSTRAINT "playback_days_plays_check" CHECK ((("plays" >= 0) AND ("plays" <= 200)))
+);
+
+
+ALTER TABLE "public"."playback_days" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."playback_days" IS 'One row per person per Brisbane date they played a preview: how many they started (at most 200 a day). Never which song. Written only by record_playback().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "id" "uuid" NOT NULL,
     "display_name" "text" NOT NULL,
@@ -1656,6 +1772,11 @@ ALTER TABLE ONLY "public"."picks"
 
 
 
+ALTER TABLE ONLY "public"."playback_days"
+    ADD CONSTRAINT "playback_days_pkey" PRIMARY KEY ("user_id", "day");
+
+
+
 ALTER TABLE ONLY "public"."profiles"
     ADD CONSTRAINT "profiles_pkey" PRIMARY KEY ("id");
 
@@ -1709,6 +1830,10 @@ CREATE INDEX "likes_user_id_idx" ON "public"."likes" USING "btree" ("user_id");
 
 
 CREATE INDEX "picks_reveal_at_idx" ON "public"."picks" USING "btree" ("reveal_at");
+
+
+
+CREATE INDEX "playback_days_day_idx" ON "public"."playback_days" USING "btree" ("day");
 
 
 
@@ -1830,6 +1955,11 @@ ALTER TABLE ONLY "public"."personal_codes"
 
 ALTER TABLE ONLY "public"."picks"
     ADD CONSTRAINT "picks_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."playback_days"
+    ADD CONSTRAINT "playback_days_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -1970,6 +2100,9 @@ ALTER TABLE "public"."personal_codes" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."picks" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."playback_days" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."profiles" ENABLE ROW LEVEL SECURITY;
 
 
@@ -2004,8 +2137,18 @@ GRANT ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "d
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") TO "authenticated";
 
 
 
@@ -2126,6 +2269,11 @@ GRANT ALL ON FUNCTION "public"."purge_old_timings"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."record_playback"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."record_playback"() TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."record_timings"("p_events" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."record_timings"("p_events" "jsonb") TO "authenticated";
 
@@ -2235,6 +2383,10 @@ GRANT SELECT ON TABLE "public"."personal_codes" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."picks" TO "service_role";
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."picks" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."playback_days" TO "service_role";
 
 
 

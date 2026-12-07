@@ -875,6 +875,7 @@ async function run() {
   await friendLockIns();
   await adminCentre(seeing);
   const figures = await adminFigures(seeing);
+  await playbacks(seeing, figures);
   await adminPerformance(seeing, figures);
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
@@ -2400,7 +2401,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     const rows = await usersList();
     const list = Array.isArray(rows) ? rows : [];
     const row = list.find((entry) => entry.user_id === alpha.id);
-    const columns = "comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,sign_up_method,user_id,visits_30d,visits_7d";
+    const columns = "comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,playbacks,sign_up_method,user_id,visits_30d,visits_7d";
     const expectedFriends = 1 + (ownerId && ownerId !== alpha.id ? 1 : 0);
     check(
       "admin_users() gives one row per profile, with exactly the agreed columns",
@@ -2860,6 +2861,8 @@ async function adminPerformance({ sam, friend, groupMate: mate, stranger }, { bo
       ["admin_users", undefined],
       ["admin_timing_summary", { p_since: iso(serverNow() - 7 * DAY) }],
       ...newCalls,
+      ["admin_daily_playbacks", { p_from: "2020-03-01", p_to: "2020-03-05" }],
+      ["admin_playback_months", { p_today: "2020-03-05" }],
     ];
     const answered = [];
     for (const [name, args] of calls) {
@@ -2870,6 +2873,323 @@ async function adminPerformance({ sam, friend, groupMate: mate, stranger }, { bo
       "An account removed from admins is refused (42501) by every admin_* function straight away",
       !removeError && answered.length === 0,
       removeError?.message ?? answered.join("; "),
+    );
+  }
+}
+
+// Playback tracking: playback_days (one row per person per Brisbane date,
+// with a play count), record_playback(), and the admin-only functions behind
+// the Overview's Playbacks chart and card (admin_daily_playbacks,
+// admin_playback_months) and the Users table's Playbacks column (admin_users).
+// Nobody reads or writes playback_days directly, their own rows included.
+// To keep logins down, no new account logs in: it reuses whoCanSeeWhat()'s
+// Sam, friend, group-mate and stranger, and adminFigures()'s Boss (an admin,
+// whose friend and group-mate are whoCanSeeWhat()'s) and Late (never played).
+// Two more accounts are made with the secret key and never log in: Gamma and
+// Delta (deleted part-way through), whose playbacks are filled in with the
+// secret key in December of a year chosen from this run's id (1950 to 1989)
+// and the January and February after, so nobody else's fall in those months.
+async function playbacks({ sam, friend, groupMate: mate, stranger }, { boss, late }) {
+  console.log("\nPlayback tracking");
+  const HOUR = 60 * 60 * 1000;
+  // A Brisbane calendar date (UTC+10, no daylight saving), e.g. "2026-12-06".
+  const brisbaneDay = (time) => new Date(time + 10 * HOUR).toISOString().slice(0, 10);
+  const Y = 1950 + (parseInt(runId, 16) % 40);
+  const N = Y + 1;
+  const others = [
+    ["a friend", friend],
+    ["a group-mate", mate],
+    ["a stranger", stranger],
+  ];
+
+  // What's really stored, read as the server (ignoring the rules).
+  const playsOn = async (person, day) => {
+    const { data } = await admin.from("playback_days").select("plays").eq("user_id", person.id).eq("day", day).maybeSingle();
+    return data?.plays ?? 0;
+  };
+  const rowsOf = async (person) => {
+    const { data } = await admin.from("playback_days").select("day, plays").eq("user_id", person.id).order("day");
+    return data ?? [];
+  };
+  const recordPlayback = (client) => client.rpc("record_playback");
+  const nothingUseful = (data) => data === null || data === undefined || data === "";
+
+  // An account made with the secret key that never logs in.
+  const createWithoutLogin = async (label) => {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { display_name: `Test ${label}` },
+    });
+    if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
+    createdUserIds.push(data.user.id);
+    return { id: data.user.id, label };
+  };
+
+  // --- Recording a playback ---------------------------------------------------------
+  {
+    const { error } = await recordPlayback(loggedOut);
+    check("Logged-out visitors can't record a playback", Boolean(error), "it answered");
+  }
+  {
+    const today = brisbaneDay(serverNow());
+    const before = await rowsOf(sam);
+    const { data, error } = await recordPlayback(sam.client);
+    const after = await rowsOf(sam);
+    check(
+      "A first playback makes today's row (Brisbane's date) with 1 play",
+      before.length === 0 && !error && after.length === 1 && after[0].day === today && after[0].plays === 1,
+      error?.message ?? JSON.stringify(after),
+    );
+    check("...and record_playback() returns nothing useful", !error && nothingUseful(data), JSON.stringify(data));
+  }
+  {
+    const today = brisbaneDay(serverNow());
+    const { error } = await recordPlayback(sam.client);
+    const rows = await rowsOf(sam);
+    check("Another playback the same day adds 1 to the same row", !error && rows.length === 1 && rows[0].plays === 2, JSON.stringify(rows));
+    const results = await Promise.all([recordPlayback(sam.client), recordPlayback(sam.client)]);
+    const plays = await playsOn(sam, today);
+    check(
+      "Two record_playback() calls at the same moment add 2",
+      results.every((result) => !result.error) && plays === 4,
+      JSON.stringify({ errors: results.map((result) => result.error?.message), plays }),
+    );
+  }
+  {
+    const today = brisbaneDay(serverNow());
+    const samBefore = JSON.stringify(await rowsOf(sam));
+    const errors = [];
+    for (const [, person] of others) errors.push((await recordPlayback(person.client)).error);
+    const theirs = await Promise.all(others.map(([, person]) => rowsOf(person)));
+    check(
+      "Friends', group-mates' and strangers' playbacks go on their own rows, never on Sam's",
+      errors.every((error) => !error) &&
+        theirs.every((rows) => rows.length === 1 && rows[0].day === today && rows[0].plays === 1) &&
+        JSON.stringify(await rowsOf(sam)) === samBefore,
+      JSON.stringify({ errors: errors.map((error) => error?.message), theirs }),
+    );
+  }
+  {
+    const strangerBefore = JSON.stringify(await rowsOf(stranger));
+    await sam.client.rpc("record_playback", { p_user_id: stranger.id });
+    await sam.client.rpc("record_playback", { user_id: stranger.id });
+    check(
+      "record_playback() takes no user id: Sam can't add to the stranger's count",
+      JSON.parse(strangerBefore).length === 1 && JSON.stringify(await rowsOf(stranger)) === strangerBefore,
+      JSON.stringify(await rowsOf(stranger)),
+    );
+  }
+
+  // --- The cap of 200 a day ---------------------------------------------------------------
+  {
+    const today = brisbaneDay(serverNow());
+    const { error: setError } = await admin.from("playback_days").update({ plays: 198 }).eq("user_id", sam.id).eq("day", today);
+    const first = await recordPlayback(sam.client);
+    const second = await recordPlayback(sam.client);
+    const atCap = await playsOn(sam, today);
+    check(
+      "Playbacks count up to 200 in a Brisbane day",
+      !setError && !first.error && !second.error && atCap === 200,
+      setError?.message ?? JSON.stringify({ plays: atCap }),
+    );
+    const beyond = [await recordPlayback(sam.client), await recordPlayback(sam.client)];
+    const both = await Promise.all([recordPlayback(sam.client), recordPlayback(sam.client)]);
+    const after = await playsOn(sam, today);
+    check(
+      "...and calls beyond 200 are accepted without an error but not counted, even two at once",
+      [...beyond, ...both].every((result) => !result.error && nothingUseful(result.data)) && after === 200,
+      JSON.stringify({ errors: [...beyond, ...both].map((result) => result.error?.code), plays: after }),
+    );
+  }
+
+  // --- Reading and writing playback_days directly -------------------------------------------
+  {
+    const read = async (client) => {
+      const { data, error } = await client.from("playback_days").select("user_id").eq("user_id", sam.id);
+      return error ? 0 : data.length;
+    };
+    check("Sam can't read even their own playback_days rows", (await rowsOf(sam)).length > 0 && (await read(sam.client)) === 0);
+    for (const [who, person] of others) check(`...nor can ${who}`, (await read(person.client)) === 0);
+    check("...nor an admin", (await read(boss.client)) === 0);
+    check("...nor a logged-out visitor", (await read(loggedOut)) === 0);
+  }
+  {
+    const samBefore = JSON.stringify(await rowsOf(sam));
+    const stranded = { day: "1940-01-01", plays: 5 };
+    await sam.client.from("playback_days").insert({ ...stranded, user_id: sam.id });
+    for (const [, person] of others) await person.client.from("playback_days").insert({ ...stranded, user_id: sam.id });
+    await loggedOut.from("playback_days").insert({ ...stranded, user_id: sam.id });
+    check(
+      "Nobody can add playback_days rows directly, their own or anyone's",
+      JSON.parse(samBefore).length > 0 && JSON.stringify(await rowsOf(sam)) === samBefore,
+      JSON.stringify(await rowsOf(sam)),
+    );
+    await sam.client.from("playback_days").update({ plays: 1 }).eq("user_id", sam.id);
+    for (const [, person] of others) await person.client.from("playback_days").update({ plays: 1 }).eq("user_id", sam.id);
+    await stranger.client.from("playback_days").update({ plays: 99 }).eq("user_id", stranger.id);
+    check(
+      "...or change them",
+      JSON.stringify(await rowsOf(sam)) === samBefore && (await rowsOf(stranger))[0]?.plays === 1,
+    );
+    await sam.client.from("playback_days").delete().eq("user_id", sam.id);
+    for (const [, person] of others) await person.client.from("playback_days").delete().eq("user_id", sam.id);
+    await stranger.client.from("playback_days").delete().eq("user_id", stranger.id);
+    check("...or remove them", JSON.stringify(await rowsOf(sam)) === samBefore && (await rowsOf(stranger)).length === 1);
+  }
+
+  // --- Refused for everyone but admins ------------------------------------------
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  const calls = [
+    ["admin_daily_playbacks", { p_from: `${Y}-12-01`, p_to: `${N}-01-02` }],
+    ["admin_playback_months", { p_today: `${N}-01-15` }],
+  ];
+  for (const [name, args] of calls) {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+    const { error } = await boss.client.rpc(name, args);
+    check(`...and ${name}() answers for an admin`, !error, error ? `${error.code} ${error.message}` : undefined);
+  }
+
+  // --- Setting up the figures ------------------------------------------------------------
+  const gamma = await createWithoutLogin("Gamma");
+  const delta = await createWithoutLogin("Delta");
+  {
+    const { error } = await admin.from("playback_days").insert([
+      { user_id: gamma.id, day: `${Y}-12-01`, plays: 4 },
+      { user_id: gamma.id, day: `${Y}-12-31`, plays: 3 },
+      { user_id: delta.id, day: `${Y}-12-31`, plays: 2 },
+      { user_id: gamma.id, day: `${N}-01-01`, plays: 5 },
+      { user_id: delta.id, day: `${N}-01-15`, plays: 1 },
+      { user_id: gamma.id, day: `${N}-01-31`, plays: 2 },
+      { user_id: gamma.id, day: `${N}-02-01`, plays: 7 },
+      { user_id: delta.id, day: `${N}-02-10`, plays: 2 },
+    ]);
+    check("(Setting up the playbacks with the secret key worked)", !error, error?.message);
+  }
+  const answer = async (name, args) => {
+    const { data, error } = await boss.client.rpc(name, args);
+    return error ? { error: error.code, message: error.message } : data;
+  };
+  const daily = (from, to) => answer("admin_daily_playbacks", { p_from: from, p_to: to });
+  const months = async (today) => {
+    const data = await answer("admin_playback_months", { p_today: today });
+    return Array.isArray(data) && data.length === 1 ? data[0] : data;
+  };
+
+  // --- admin_daily_playbacks ------------------------------------------------------------
+  {
+    const rows = await daily(`${Y}-12-30`, `${N}-01-02`);
+    check(
+      "admin_daily_playbacks() gives every day in order with its plays, and zeros for days with none",
+      isDeepStrictEqual(rows, [
+        { day: `${Y}-12-30`, plays: 0 },
+        { day: `${Y}-12-31`, plays: 5 },
+        { day: `${N}-01-01`, plays: 5 },
+        { day: `${N}-01-02`, plays: 0 },
+      ]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const rows = await daily(`${Y}-12-31`, `${Y}-12-31`);
+    check("...one row for a one-day range", isDeepStrictEqual(rows, [{ day: `${Y}-12-31`, plays: 5 }]), JSON.stringify(rows));
+  }
+  {
+    // Nobody else has playbacks before this run's December, so the first playback day is Gamma's 1 December.
+    const rows = await daily(null, `${N}-01-02`);
+    check(
+      "...with no start date, it starts from the first day with a playback",
+      Array.isArray(rows) && rows.length === 33 && isDeepStrictEqual(rows[0], { day: `${Y}-12-01`, plays: 4 }) &&
+        isDeepStrictEqual(rows[1], { day: `${Y}-12-02`, plays: 0 }) && isDeepStrictEqual(rows.at(-1), { day: `${N}-01-02`, plays: 0 }) &&
+        rows.reduce((sum, row) => sum + row.plays, 0) === 14,
+      Array.isArray(rows) ? JSON.stringify({ rows: rows.length, first: rows[0], last: rows.at(-1) }) : JSON.stringify(rows),
+    );
+  }
+  {
+    const rows = await daily(null, "1900-01-01");
+    check(
+      "...and from the end date when that's before the first playback day (a single zero day)",
+      isDeepStrictEqual(rows, [{ day: "1900-01-01", plays: 0 }]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const today = brisbaneDay(serverNow());
+    const rows = await daily(today, today);
+    const { data: stored } = await admin.from("playback_days").select("plays").eq("day", today);
+    const expected = (stored ?? []).reduce((sum, row) => sum + row.plays, 0);
+    check(
+      "...and today's row counts everyone's playbacks today (Sam's 200 among them)",
+      Array.isArray(rows) && rows.length === 1 && rows[0].day === today && rows[0].plays === expected && expected >= 203,
+      JSON.stringify({ rows, expected }),
+    );
+  }
+
+  // --- admin_playback_months --------------------------------------------------------------
+  {
+    const row = await months(`${N}-01-15`);
+    check(
+      "admin_playback_months() gives one row: this calendar month so far, and the whole of last month",
+      Boolean(row) && !row.error && Object.keys(row).sort().join() === "last_month,this_month" && row.this_month === 6 && row.last_month === 9,
+      JSON.stringify(row),
+    );
+  }
+  {
+    const cases = [
+      ["the first day of a month (and January, so last month is December of the year before)", `${N}-01-01`, { this_month: 5, last_month: 9 }],
+      ["the middle of a month, leaving out the rest of it", `${Y}-12-15`, { this_month: 4, last_month: 0 }],
+      ["the last day of a month, which counts that day", `${Y}-12-31`, { this_month: 9, last_month: 0 }],
+      ["February, with all of January (its last day included) as last month", `${N}-02-20`, { this_month: 9, last_month: 8 }],
+      ["a month with no playbacks after one with some", `${N}-03-05`, { this_month: 0, last_month: 9 }],
+      ["months with no playbacks at all", "1900-06-15", { this_month: 0, last_month: 0 }],
+    ];
+    for (const [label, today, expected] of cases) {
+      const row = await months(today);
+      check(`...right for ${label}`, isDeepStrictEqual(row, expected), JSON.stringify({ today, row }));
+    }
+  }
+
+  // --- admin_users -------------------------------------------------------------------------
+  {
+    const { data, error } = await boss.client.rpc("admin_users");
+    const list = Array.isArray(data) ? data : [];
+    const find = (person) => list.find((entry) => entry.user_id === person.id);
+    check(
+      "admin_users() has each person's playbacks, all time",
+      !error && find(gamma)?.playbacks === 21 && find(delta)?.playbacks === 5 && find(sam)?.playbacks === 200,
+      error?.message ?? JSON.stringify({ gamma: find(gamma)?.playbacks, delta: find(delta)?.playbacks, sam: find(sam)?.playbacks }),
+    );
+    check("...and 0 for someone who has never played a preview", find(late)?.playbacks === 0, JSON.stringify(find(late)?.playbacks));
+  }
+
+  // --- A deleted account's playbacks disappear --------------------------------------------------
+  {
+    const before = (await rowsOf(delta)).length;
+    await deletePerson(delta);
+    const after = (await rowsOf(delta)).length;
+    check("Deleting an account deletes its playback_days rows", before === 3 && after === 0, JSON.stringify({ before, after }));
+    const { data } = await boss.client.rpc("admin_users");
+    const list = Array.isArray(data) ? data : [];
+    const day = await daily(`${Y}-12-31`, `${Y}-12-31`);
+    const month = await months(`${N}-01-15`);
+    check(
+      "...and takes them out of admin_users(), the daily playbacks and the month totals",
+      list.length > 0 && !list.some((entry) => entry.user_id === delta.id) &&
+        isDeepStrictEqual(day, [{ day: `${Y}-12-31`, plays: 3 }]) &&
+        isDeepStrictEqual(month, { this_month: 5, last_month: 7 }),
+      JSON.stringify({ day, month }),
     );
   }
 }
