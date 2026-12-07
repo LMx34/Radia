@@ -3,9 +3,10 @@
 // on the TEST project, against the local dev server (npm run dev). From the
 // code-reviewer's checks of the Feed position (December 2026).
 //
-// Temporary accounts start "radia-db-test-browser-", so the next test:db
-// removes any an interrupted run leaves behind; they're deleted afterwards
-// anyway. Set RADIA_BROWSER to the browser's program file if it isn't found.
+// Temporary accounts start "radia-db-test-browser-". They're deleted
+// afterwards, and if a run is interrupted, test:db removes them once they're
+// over an hour old. Set RADIA_BROWSER to the browser's program file if it
+// isn't found.
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -76,12 +77,14 @@ export async function withBrowser({ outDir = join(tmpdir(), "radia-browser-check
   const env = testSettings(); // stops if the test settings are missing or point at the live project
   const browserPath = findBrowser();
   await checkDevServer();
+  await checkPortFree();
   const url = env.NEXT_PUBLIC_SUPABASE_URL;
   const admin = createClient(url, env.SUPABASE_SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
-  mkdirSync(outDir, { recursive: true });
   const profileDir = join(tmpdir(), `radia-browser-profile-${randomBytes(3).toString("hex")}`);
   const ids = [];
   let browserProcess;
+  let browser;
+  let finished = false;
 
   async function person(name) {
     const email = `${EMAIL_PREFIX}${randomBytes(4).toString("hex")}@example.com`;
@@ -100,7 +103,11 @@ export async function withBrowser({ outDir = join(tmpdir(), "radia-browser-check
     try {
       browserProcess = spawn(browserPath, [
         "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${profileDir}`, "--no-first-run",
-        "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--autoplay-policy=no-user-gesture-required", "about:blank",
+        "--no-default-browser-check", "--disable-extensions", "--hide-scrollbars", "--autoplay-policy=no-user-gesture-required",
+        // Edge on Windows otherwise starts a second copy of itself and exits,
+        // so the browser started here couldn't be stopped at the end.
+        "--edge-skip-compat-layer-relaunch",
+        "about:blank",
       ], { stdio: "ignore" });
     } catch (error) {
       throw cantStart(error);
@@ -108,7 +115,7 @@ export async function withBrowser({ outDir = join(tmpdir(), "radia-browser-check
     const failedToStart = new Promise((_, reject) => {
       browserProcess.once("error", (error) => reject(cantStart(error)));
     });
-    const browser = await Promise.race([connect(), failedToStart]);
+    browser = await Promise.race([connect(), failedToStart]);
 
     const viewer = await person("Test Viewer");
     const jar = new Map();
@@ -175,12 +182,19 @@ export async function withBrowser({ outDir = join(tmpdir(), "radia-browser-check
       },
       async shot(name) {
         const { data } = await send("Page.captureScreenshot", { format: "png" });
+        mkdirSync(outDir, { recursive: true });
         writeFileSync(join(outDir, `${name}.png`), Buffer.from(data, "base64"));
       },
     };
     await scenario(kit);
-    await browser.send("Browser.close").catch(() => {});
+    finished = true;
   } finally {
+    // Close the browser however the run ended (an open connection to it
+    // would also keep this script from finishing), then make sure it's gone.
+    if (browser) {
+      await Promise.race([browser.send("Browser.close").catch(() => {}), sleep(3000)]);
+      browser.close();
+    }
     if (browserProcess && browserProcess.exitCode === null) browserProcess.kill();
     let deleted = 0;
     for (const id of ids) {
@@ -194,6 +208,25 @@ export async function withBrowser({ outDir = join(tmpdir(), "radia-browser-check
     } catch {
       // The browser's leftover profile is in the system's temporary folder anyway.
     }
+    if (deleted < ids.length) {
+      const message = `${ids.length - deleted} temporary test account(s) couldn't be removed; test:db removes them once they're over an hour old.`;
+      // Counts as a failure, but never hides the error that stopped the run.
+      if (finished) throw new Error(message);
+      console.error(message);
+    }
+  }
+}
+
+// Stops early if something already answers on the browser's port: most
+// likely a browser left running by an earlier, interrupted run, which this
+// run would otherwise end up driving.
+async function checkPortFree() {
+  const answered = await fetch(`http://127.0.0.1:${PORT}/json/version`, { signal: AbortSignal.timeout(2000) }).then(
+    () => true,
+    () => false,
+  );
+  if (answered) {
+    throw new Error(`Something is already using port ${PORT}, probably a headless browser left from an earlier run. Close it, then try again.`);
   }
 }
 
@@ -232,6 +265,9 @@ async function connect() {
     },
     listen(listener) {
       listeners.add(listener);
+    },
+    close() {
+      socket.close();
     },
     waitFor(method, sessionId, timeout) {
       return new Promise((resolve, reject) => {

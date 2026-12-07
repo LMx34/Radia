@@ -76,11 +76,13 @@ describe("coming back", () => {
     expect(comingBack(HOME)).toBe(false);
   });
 
-  it("wears off after a while", async () => {
+  it("wears off after 10 seconds", async () => {
     const browser = pretendBrowser();
     const comingBack = await load();
     browser.back(FEED);
-    browser.wait(11_000);
+    browser.wait(9_999);
+    expect(comingBack(FEED)).toBe(true);
+    browser.wait(2);
     expect(comingBack(FEED)).toBe(false);
   });
 
