@@ -8,9 +8,13 @@ import { UsageTracker } from "@/features/analytics/usage-tracker";
 // src/features/admin/access.ts). Everything, the header included, is drawn
 // only once the check has passed, so anyone else sees just "not found".
 // Each page checks again, so none can be drawn without it.
+//
+// It's built for a desktop screen: a slate dashboard in the style of Power BI
+// (its own colours, the admin-* tokens in globals.css), using the full width
+// of the window up to a very wide screen.
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<div className="flex-1" />}>
+    <Suspense fallback={<div className="flex-1 bg-admin-canvas" />}>
       <AdminFrame>{children}</AdminFrame>
     </Suspense>
   );
@@ -19,21 +23,23 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 async function AdminFrame({ children }: { children: ReactNode }) {
   await requireAdmin();
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-10">
-      <header className="flex flex-wrap items-center justify-between gap-3 pb-4">
-        <div className="flex items-baseline gap-2">
-          <span className="font-script text-[34px] leading-normal text-wordmark">Radia</span>
-          <span className="text-sm font-semibold tracking-[1px] text-text-muted uppercase">Admin</span>
+    <div className="flex flex-1 flex-col bg-admin-canvas font-admin text-admin-text [color-scheme:dark]">
+      <header className="sticky top-0 z-30 border-b border-admin-border bg-admin-card/95 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-[1760px] flex-wrap items-center gap-x-8 gap-y-1 px-6">
+          <div className="flex items-baseline gap-2 py-2">
+            <span className="font-script text-[26px] leading-normal text-wordmark">Radia</span>
+            <span className="text-xs font-semibold tracking-[1.5px] text-admin-text-2 uppercase">Admin centre</span>
+          </div>
+          <AdminNav />
+          <Link
+            href="/"
+            className="ml-auto flex min-h-11 items-center rounded px-2 text-sm font-medium text-admin-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-admin-accent"
+          >
+            ← Back to Radia
+          </Link>
         </div>
-        <Link
-          href="/"
-          className="flex min-h-11 items-center rounded-full px-3 font-medium text-lilac focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
-        >
-          ← Back to Radia
-        </Link>
       </header>
-      <AdminNav />
-      <main className="mt-6 flex-1">{children}</main>
+      <main className="mx-auto w-full max-w-[1760px] flex-1 px-6 pt-6 pb-12">{children}</main>
       <UsageTracker />
     </div>
   );

@@ -42,6 +42,32 @@
   --color-rose-tint-line: #57374a;
 }
 
+/* The admin centre's own look (/admin only): a neutral slate dashboard in the
+   style of Power BI's dark mode, separate from Mauve dusk. The series colours
+   are the dataviz skill's dark categorical slots, validated together on
+   admin-card (every check passes, all pairs). Status colours mean good or bad
+   only, and always come with an icon and a word. */
+@theme {
+  --color-admin-canvas: #111419; /* the page */
+  --color-admin-card: #1b1f26; /* cards and chart surfaces */
+  --color-admin-raised: #242a33; /* hovered rows, the selected slicer */
+  --color-admin-border: #2a303a; /* card edges, gridlines */
+  --color-admin-axis: #454b55; /* chart baselines */
+  --color-admin-text: #e8eaed;
+  --color-admin-text-2: #9aa3af; /* labels, axes, hints (6.5:1 on a card) */
+  --color-admin-accent: #5ea6f5; /* links, the active tab, focus rings */
+  --color-admin-series-1: #338ced; /* blue */
+  --color-admin-series-2: #e76624; /* orange */
+  --color-admin-series-3: #00a888; /* aqua */
+  --color-admin-good: #0aac23;
+  --color-admin-warning: #fbb315;
+  --color-admin-critical: #dc3c3d;
+  --color-admin-up: #53c556; /* text: a change for the better */
+  --color-admin-down: #f47373; /* text: a change for the worse */
+  /* The system's own UI font, as in Power BI (Segoe UI on Windows). */
+  --font-admin: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
 /* The "dusk sky" behind Home and profiles, and the soft lilac glow behind
    the stereo. */
 @utility bg-sky {

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
-import { Card } from "@/components/card";
 import { requireAdmin } from "@/features/admin/access";
 import { loadAdminUsers } from "@/features/admin/data";
+import { EmptyPanel, LoadingBlock, PageHeader } from "@/features/admin/ui";
 import type { AdminUserRow } from "@/features/admin/users-table";
 import { UsersView } from "@/features/admin/users-view";
 
@@ -10,8 +10,8 @@ import { UsersView } from "@/features/admin/users-view";
 export default function AdminUsersPage() {
   return (
     <>
-      <h1 className="mb-4 text-2xl font-semibold">Users</h1>
-      <Suspense fallback={<div className="h-96 rounded-[18px] bg-surface motion-safe:animate-pulse" />}>
+      <PageHeader title="Users" subtitle="Every account. Click a column’s heading to sort by it, and again to reverse it. Times are Brisbane time." />
+      <Suspense fallback={<LoadingBlock />}>
         <UsersContent />
       </Suspense>
     </>
@@ -24,11 +24,7 @@ async function UsersContent() {
   try {
     users = await loadAdminUsers();
   } catch {
-    return (
-      <Card>
-        <p className="text-text-muted">Couldn’t load the users. Please try again.</p>
-      </Card>
-    );
+    return <EmptyPanel>Couldn’t load the users. Please try again.</EmptyPanel>;
   }
   return <UsersView users={users} />;
 }
