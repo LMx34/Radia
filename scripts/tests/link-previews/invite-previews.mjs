@@ -19,6 +19,7 @@
 import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { testSettings } from "../../lib/env-files.mjs";
 
@@ -183,6 +184,21 @@ async function logIn(person) {
   return client;
 }
 
+// A test account's login cookies, made the way the app logs in, for asking
+// for pages as that person.
+async function sessionCookie(person) {
+  const jar = new Map();
+  const client = createServerClient(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
+    cookies: {
+      getAll: () => [...jar].map(([name, value]) => ({ name, value })),
+      setAll: (cookies) => cookies.forEach(({ name, value }) => (value ? jar.set(name, value) : jar.delete(name))),
+    },
+  });
+  const { error } = await client.auth.signInWithPassword({ email: person.email, password: person.password });
+  if (error) throw new Error(`Couldn't log in as a test account: ${error.message}`);
+  return [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
+}
+
 // The card a preview service gets for an invite link.
 async function checkCard(label, path, expectedTitle, agent = SERVICES.iMessage) {
   const { response, html } = await get(path, agent);
@@ -280,6 +296,50 @@ async function main() {
   {
     const { response } = await get("/add/%3Cscript%3E", SERVICES.iMessage);
     check("/add/<script>: no server error", response.status < 500, `got ${response.status}`);
+  }
+
+  // The preview page and the redirect to sign-up share one address, so
+  // neither may be kept and handed to the other, whichever asks first.
+  console.log("\nPreview services and people asking for the same link");
+  {
+    const { response } = await get(`/add/${mary.code}`, SERVICES.iMessage);
+    const caching = response.headers.get("cache-control") ?? "";
+    check("The preview page is never kept for others (private, no-store)", /private/.test(caching) && /no-store/.test(caching), `cache-control ${caching}`);
+  }
+  for (const [path, first, then, expectCard] of [
+    [`/add/ZZZZ2232`, SERVICES.iMessage, PEOPLE["Safari on an iPhone"], false],
+    [`/join/ZZZZ2233`, PEOPLE["Safari on an iPhone"], SERVICES["WhatsApp (Android)"], true],
+  ]) {
+    await get(path, first);
+    const { response, html } = await get(path, then);
+    const location = response.headers.get("location") ?? "";
+    check(
+      expectCard
+        ? `${path.slice(0, 5)}: a preview service straight after a person still gets the card`
+        : `${path.slice(0, 4)}: a person straight after a preview service still goes to sign-up`,
+      expectCard
+        ? response.status === 200 && metas(html).ogTitle === GENERAL_TITLE && !/HIT/.test(response.headers.get("x-vercel-cache") ?? "")
+        : response.status === 307 && location.includes("/signup?code="),
+      `got ${response.status} ${location} x-vercel-cache ${response.headers.get("x-vercel-cache")}`,
+    );
+  }
+
+  // Logged in, an invite link is still the one-tap page, even for a browser
+  // that calls itself a preview service: only logged-out visitors get cards.
+  console.log("\nA logged-in person");
+  {
+    const cookie = await sessionCookie(mary);
+    for (const [who, agent] of [
+      ["Safari", PEOPLE["Safari on an iPhone"]],
+      ["a preview service's User-Agent", SERVICES.iMessage],
+    ]) {
+      const { response, html } = await get(`/add/${sunny.code}`, agent, { headers: { cookie } });
+      check(
+        `Logged in (${who}): the Add friend page, not the card`,
+        response.status === 200 && html.includes("Add friend") && html.includes(sunny.name) && metas(html).ogTitle !== `${sunny.name} invited you to Radia`,
+        `got ${response.status} ${response.headers.get("location") ?? ""}, title ${JSON.stringify(metas(html).ogTitle)}`,
+      );
+    }
   }
 
   console.log("\nThe pictures");

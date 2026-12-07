@@ -69,6 +69,13 @@ describe("an invite card's picture", () => {
     expect(draw).not.toHaveBeenCalled();
   });
 
+  it("sends a code it couldn't look up (a database error) to the general card, without drawing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fake().answer("rpc:check_code", { data: null, error: { code: "57014", message: "timeout" } });
+    expect(sentTo(await get("add", "K7MP3QXR", cardVersion(SAM)))).toBe(GENERAL_CARD);
+    expect(draw).not.toHaveBeenCalled();
+  });
+
   it("says 'not found' for anything but add or join", async () => {
     expect((await get("invite", "K7MP3QXR", cardVersion(SAM))).status).toBe(404);
     expect(fake().wasCalled("rpc:check_code")).toBe(false);

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ImageResponse } from "next/og";
 import { drawShareCard } from "@/features/codes/share-card/draw";
+import { charactersIn } from "@/features/codes/share-card/font-coverage";
 import { inviteHeading, type InvitePreview } from "@/features/codes/invite-preview";
 
 // Drawing is slow the first time (next/og starts up), so each test has longer.
@@ -104,5 +105,36 @@ describe("the preview cards' pictures", () => {
       expect(fetched.length).toBeGreaterThan(0);
     },
     SLOW,
+  );
+});
+
+// The promise above rests on font-coverage.ts reading the font's own list of
+// characters correctly: a character it wrongly said the font has would be
+// fetched from elsewhere. So every character it says the heading's font has
+// is drawn in a name, and nothing may be fetched, nor any name fall back to
+// the general heading. (From the code-reviewer's checks, December 2026.)
+describe("every character the heading's font is said to have", () => {
+  const listed = charactersIn(readFileSync(join(process.cwd(), "src/features/codes/share-card/Outfit-SemiBold.ttf")));
+  // Leaving out spaces (never drawn), control characters (names can't have
+  // them), lone accent marks, and emoji and their pieces (left out of names).
+  const LEFT_OUT =
+    /[\s\p{Cc}\p{M}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}‍︎️⃣\u{E0020}-\u{E007F}]/u;
+  const characters = [...listed].map((code) => String.fromCodePoint(code)).filter((character) => !LEFT_OUT.test(character));
+
+  it(
+    `draws all ${characters.length} of them in names, without fetching anything`,
+    async () => {
+      const general = (await draw(null)).buffer;
+      const fellBack: string[] = [];
+      for (let at = 0; at < characters.length; at += 20) {
+        const name = `A${characters.slice(at, at + 20).join("")}`;
+        const { buffer } = await draw({ kind: "group", name });
+        if (buffer.equals(general)) fellBack.push(name);
+      }
+      expect(characters.length).toBeGreaterThan(200);
+      expect(fetched).toEqual([]);
+      expect(fellBack).toEqual([]);
+    },
+    120_000,
   );
 });
