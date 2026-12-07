@@ -40,4 +40,3 @@
 
 - I use the live keys (`.env.local`) and the `--live` commands. Collaborators never do.
 - **Before merging a pull request with a migration:** make sure the checks pass on the test project first, and only then apply the migration to the live database, just before merging.
-- **After merging:** update "Current status" in `CLAUDE.md`.

@@ -7,6 +7,7 @@ paths:
   - "src/features/streaks/**"
   - "src/components/bottom-sheet.tsx"
   - "src/features/reveal/sequence.tsx"
+  - "src/features/reveal/progress.ts"
   - "src/features/reveal/burst.tsx"
   - "src/features/pick/preview-button.tsx"
   - "src/components/avatar.tsx"
@@ -62,7 +63,11 @@ paths:
 ## The reveal
 
 - **Playing it.** The first visit after a reveal plays it: each post unveils in turn as you scroll, with a burst at the end.
-- **Replaying.** "Replay the reveal" plays it again.
+- **Carrying on.** How many posts you've unveiled is noted on the device (localStorage `radia:reveal-progress`, for the latest reveal only, in `src/features/reveal/progress.ts`). Coming back to the Feed, or opening the reveal link again, carries on from there, so posts already unveiled stay unveiled.
+  - On a full page load they look sealed until the page has loaded (the server can't know this device's progress), then switch straight to unveiled, without unveiling again.
+  - Radia keeps one Feed page for `/feed` and `/feed?reveal=1`, so switching between them starts the sequence afresh (`key` in the Feed page), carrying on from this device's progress.
+  - The burst (`src/features/reveal/burst.tsx`) removes itself once it's over. Radia keeps pages you've left in the background, hidden, and the browser would otherwise play it again when you come back. The same goes for the burst on Home.
+- **Replaying.** "Replay the reveal" plays it again from the start.
 
 ## Post page
 
