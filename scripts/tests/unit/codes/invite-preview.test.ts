@@ -2,6 +2,10 @@
 // and which visitors are link-preview services rather than people
 // (src/features/codes/link-preview-bots.ts).
 import { afterEach, describe, expect, it, vi } from "vitest";
+// Next.js's own list of preview services, from inside Next.js. If an update
+// to Next.js moves this file ("Cannot find module …html-bots"), find where
+// HTML_LIMITED_BOT_UA_RE lives now (search node_modules/next/dist) and
+// change this line; then check link-preview-bots.ts still has every entry.
 import { HTML_LIMITED_BOT_UA_RE } from "next/dist/shared/lib/router/utils/html-bots";
 import {
   GENERAL_CARD,
