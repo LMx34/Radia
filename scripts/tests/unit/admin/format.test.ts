@@ -19,6 +19,9 @@ describe("describeCount", () => {
   it("is compact only from 10,000", () => {
     expect(describeCount(1284)).toBe("1,284");
     expect(describeCount(12_900)).toBe("12.9K");
+    expect(describeCount(250_000)).toBe("250K");
+    expect(describeCount(999_960)).toBe("1M");
+    expect(describeCount(3_420_000)).toBe("3.4M");
   });
 });
 

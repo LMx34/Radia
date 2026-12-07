@@ -19,11 +19,15 @@ export function describeDay(day: string, withWeekday = false): string {
   }).format(Date.parse(`${day}T00:00:00Z`));
 }
 
-// A count, compact once it's large: 940, 1,284, 12.9K.
+// A count, compact once it's large: 940, 1,284, 12.9K, 3.4M. Built by hand
+// rather than with Intl's compact notation, whose "k"/"K" differs between
+// Node versions.
+const WHOLE = new Intl.NumberFormat("en-GB");
+const ONE_DECIMAL = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 export function describeCount(value: number): string {
-  return value >= 10_000
-    ? new Intl.NumberFormat("en-GB", { notation: "compact", maximumFractionDigits: 1 }).format(value)
-    : new Intl.NumberFormat("en-GB").format(value);
+  if (value >= 999_950) return `${ONE_DECIMAL.format(value / 1_000_000)}M`;
+  if (value >= 10_000) return `${ONE_DECIMAL.format(value / 1_000)}K`;
+  return WHOLE.format(value);
 }
 
 // The chart series colours (the admin-series-* tokens in globals.css), in
