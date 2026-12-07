@@ -50,6 +50,7 @@ paths:
 - **The sheet** lists every comment oldest first, scrolled to the newest, with the box pinned at the bottom. With the iPhone keyboard up, it fits the space above the keyboard.
 - **Posting** keeps you in the sheet: the comment appears straight away, the box clears, and the post's inline comments update. If it fails, it disappears and the words go back in the box with a note.
 - **Deleting** (your own comments, or any on your own post) asks first, and works the same way.
+- **Notifying.** A saved comment sends the post's owner a notification (`postComment` in `src/features/posts/actions.ts`; see the notifications rules), never you about your own post.
 - **Length.** Comments are up to 500 characters.
 - **Loading.** The Feed loads each post's comments with it (a week's worth only), so the sheet opens instantly.
 

@@ -43,7 +43,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - **Groups** have their own invite code and `/join/CODE` link, and each gets its own colour. The creator can remove members and replace the code. A person can be in several groups.
   - **The owner account** (Lewis) is set in the one-row `app_settings` table. While its switch is on, every new account automatically becomes Lewis's friend.
 - **Social.** Posts have likes and comments. Both follow the visibility rule, except that a post's owner sees every like on it.
-- **Notifications.** Web Push notifications: the Sunday 10am reminder, the 1pm reveal, friend requests and accepted requests. Each kind has its own switch.
+- **Notifications.** Web Push notifications: the Sunday 10am reminder, the 1pm reveal, friend requests, accepted requests and comments on your song. Each kind has its own switch.
 - **Phone-first.** Designed for a phone screen about 390px wide, and installable on the Home Screen like an app, with a first-run setup on each device. It should still look fine on desktop.
 
 ## Privacy and security
@@ -226,7 +226,7 @@ These load automatically when you work on matching files. Read one directly if a
 | `.claude/rules/friends-and-groups.md` | Codes, requests, groups, the owner account, invite links, sign-up |
 | `.claude/rules/home-and-picker.md` | The stereo countdown, the song picker, the music service (Spotify, iTunes, Deezer) |
 | `.claude/rules/feed-and-posts.md` | The Feed, likes, comments, the slide-up sheet, the reveal |
-| `.claude/rules/notifications.md` | The four kinds, timing, Cron and Vault |
+| `.claude/rules/notifications.md` | The five kinds, timing, Cron and Vault |
 | `.claude/rules/first-run-setup.md` | The Home Screen and notifications setup on each device |
 | `.claude/rules/phone-behaviour.md` | Picking up where you left off, the keyboard, gestures |
 | `.claude/rules/test-first.md` | `/feature` and `/refactor`: the spec, the test lock, red-check and recovering a run |

@@ -1276,7 +1276,7 @@ begin
   if me is null then
     raise exception 'Please log in first.' using errcode = '42501';
   end if;
-  if p_kind is null or p_kind not in ('reminder', 'reveal', 'friend_request', 'request_accepted')
+  if p_kind is null or p_kind not in ('reminder', 'reveal', 'friend_request', 'request_accepted', 'comment')
     or p_on is null then
     raise exception 'There''s no such notification switch.' using errcode = '22023';
   end if;
@@ -1286,7 +1286,8 @@ begin
   set reminder = case when p_kind = 'reminder' then p_on else reminder end,
       reveal = case when p_kind = 'reveal' then p_on else reveal end,
       friend_request = case when p_kind = 'friend_request' then p_on else friend_request end,
-      request_accepted = case when p_kind = 'request_accepted' then p_on else request_accepted end
+      request_accepted = case when p_kind = 'request_accepted' then p_on else request_accepted end,
+      comment = case when p_kind = 'comment' then p_on else comment end
   where notification_settings.user_id = me;
 end;
 $$;
@@ -1516,7 +1517,8 @@ CREATE TABLE IF NOT EXISTS "public"."notification_settings" (
     "reveal" boolean DEFAULT true NOT NULL,
     "friend_request" boolean DEFAULT true NOT NULL,
     "request_accepted" boolean DEFAULT true NOT NULL,
-    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "comment" boolean DEFAULT true NOT NULL
 );
 
 

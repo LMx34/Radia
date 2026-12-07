@@ -2,7 +2,9 @@
 
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getCurrentUser } from "@/features/auth/current-user";
+import { MESSAGES, sendNotifications } from "@/features/notifications/server";
 import { isUuid } from "@/lib/ids";
 import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
 import { createClient } from "@/lib/supabase/server";
@@ -11,6 +13,8 @@ import { characterCount } from "@/lib/text-length";
 // Posts a comment on a pick, as you. The database only accepts it once the
 // pick has been revealed, and only on picks you can see. Says what went
 // wrong, if anything, so the comment box can show it (and keep your words).
+// The pick's owner is then sent a notification (never you, about your own
+// pick), once you've had your reply.
 export async function postComment(pickId: string, text: string): Promise<{ error?: string }> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
@@ -26,11 +30,26 @@ export async function postComment(pickId: string, text: string): Promise<{ error
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.from("comments").insert({ pick_id: pickId, user_id: user.id, body });
+  const { data: comment, error } = await supabase
+    .from("comments")
+    .insert({ pick_id: pickId, user_id: user.id, body })
+    .select("id")
+    .single();
   if (error) {
     if (error.code === "42501") return { error: "Comments open once this pick is revealed." };
     console.error("Adding a comment failed:", error.code, error.message);
     return { error: "We couldn’t post your comment. Please try again." };
+  }
+
+  // Whose pick it is, read with your own login (you can see it, or the
+  // comment wouldn't have been saved). If that fails, the comment still
+  // stands; only the notification is missed.
+  const { data: pick, error: pickError } = await supabase.from("picks").select("user_id").eq("id", pickId).single();
+  if (pickError) console.error("Finding whose pick was commented on failed:", pickError.code, pickError.message);
+  const owner = pick?.user_id;
+  if (owner && owner !== user.id && comment?.id) {
+    const message = MESSAGES.comment(user.displayName, body, pickId, comment.id);
+    after(() => sendNotifications([owner], "comment", message));
   }
 
   refresh();
