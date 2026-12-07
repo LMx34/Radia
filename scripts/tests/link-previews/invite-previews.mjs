@@ -355,6 +355,16 @@ async function main() {
       if (ON_VERCEL) {
         const again = await fetchPicture(card.ogImage);
         check("Vercel keeps the site's picture (served from its cache)", /HIT|STALE/.test(again.vercelCache ?? ""), `x-vercel-cache ${again.vercelCache}`);
+        // Made once, when the site is built, so a made-up ending (?x=1) can't
+        // have it drawn again.
+        const madeUp = new URL(card.ogImage);
+        madeUp.search = `?x=${runId}`;
+        const withQuery = await fetchPicture(madeUp.href);
+        check(
+          "The site's picture with a made-up query string is still served from Vercel's cache, not drawn again",
+          withQuery.status === 200 && /HIT|STALE|PRERENDER/.test(withQuery.vercelCache ?? ""),
+          `got ${withQuery.status}, x-vercel-cache ${withQuery.vercelCache}`,
+        );
       }
     }
   }

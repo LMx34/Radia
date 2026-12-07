@@ -32,29 +32,35 @@ const COLOURS = {
 // The heading's text column is about 560px wide.
 const COLUMN = 560;
 
-// The characters the heading's font has, read once.
-let headingCharacters: Set<number> | undefined;
+// Read once, as the code loads rather than while a picture is drawn. That
+// way the pictures that don't change (the site's own and the general
+// invitation) are drawn once, when the site is built, and served as plain
+// files, so a made-up ending on their address can't have them drawn again.
+const [outfit, outfitSemiBold, damion, stereo] = await Promise.all([
+  readFile(join(FILES, "Outfit-Regular.ttf")),
+  readFile(join(FILES, "Outfit-SemiBold.ttf")),
+  readFile(join(FILES, "Damion-Regular.ttf")),
+  readFile(join(FILES, "stereo.svg")),
+]);
+
+// The characters the heading's font has.
+const HEADING_CHARACTERS = charactersIn(outfitSemiBold);
 
 export async function drawShareCard({
-  heading: asked,
+  heading: typed,
   cacheControl,
 }: {
   heading?: HeadingPart[];
   cacheControl?: string;
 }): Promise<ImageResponse> {
-  const [outfit, outfitSemiBold, damion, stereo] = await Promise.all([
-    readFile(join(FILES, "Outfit-Regular.ttf")),
-    readFile(join(FILES, "Outfit-SemiBold.ttf")),
-    readFile(join(FILES, "Damion-Regular.ttf")),
-    readFile(join(FILES, "stereo.svg")),
-  ]);
+  // An accent typed as its own mark (e + ¨) is put together with its letter
+  // (ë), or next/og draws it after the letter instead of on it.
+  const asked = typed?.map((part) => ({ ...part, text: part.text.normalize("NFC") }));
   // A name with characters these fonts don't have (emoji, other alphabets)
   // gets the general heading, so next/og never fetches them from elsewhere
   // (see font-coverage.ts). The card's title still has the name, in the chat
   // app's own fonts.
-  headingCharacters ??= charactersIn(outfitSemiBold);
-  const characters = headingCharacters;
-  const heading = asked && !asked.every((part) => canDraw(part.text, characters)) ? inviteHeading(null) : asked;
+  const heading = asked && !asked.every((part) => canDraw(part.text, HEADING_CHARACTERS)) ? inviteHeading(null) : asked;
   return new ImageResponse(
     (
       <div
