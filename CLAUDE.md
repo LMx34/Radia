@@ -112,6 +112,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - The latest revealed week, as compact, Instagram-style posts.
    - Likes, and comments in a slide-up sheet.
    - A reveal animation on the first visit after a reveal.
+   - Coming back from a post, a profile or Home returns to the same post.
 5. **Post.** One pick on its own page, with its likes and comments.
 6. **People.**
    - Friend requests, name search, and your code (its QR code and link open in a sheet).
@@ -218,6 +219,11 @@ Updated after each merge by whoever merged (on a new branch).
 - **Account preferences** (Ben): **live since 6 December, 12:29pm** (#38).
   - The notifications step of the first-run setup remembers its answer on your account, in `profiles.preferences`.
   - Never select every column of `profiles` (see `.claude/rules/database.md`).
+- **Lewis's quality-of-life batch** (five items, 6 December):
+  - The Feed remembers your place: **live since 7 December, 7:20am** (#44). Coming back from a post, a profile or Home returns to the same post. The reveal never plays again, and its confetti plays once.
+  - "Explicit" in song details (#43) and invite link previews: waiting for Lewis's check.
+  - Comment notifications: not started. It needs a database change, agreed in the group chat first.
+  - Pull to refresh on more screens: skipped (Lewis's choice).
 - **Not built:** the streak chip in Home's header from the spec (Home doesn't show streaks yet).
 - **The test database got `picks.music` on 6 December (about 10:15am).** The `20261202200000_pick_music.sql` migration from #31 had reached the live database but not the test one, so until then dev and Vercel previews couldn't load or save picks. `npm run music:backfill` then filled in `music` for the test project's older picks.
 - **`.browser-shots/`** is no longer in `.gitignore` or the lint ignores (since #18). An old copy left in a working folder makes `npm run lint` crawl it for minutes, so delete or move it.

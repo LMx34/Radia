@@ -4,6 +4,9 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { isRunningAsApp } from "@/features/first-run/memory";
 import { PLACE_KEY, RESUMABLE_PATH, RESUME_COOKIE, RESUME_WITHIN_S, type Place } from "@/features/navigation/resume";
+import { postInView } from "@/features/navigation/post-in-view";
+// Listens for Back and Forward from the start, for the Feed (see coming-back.ts).
+import "@/features/navigation/coming-back";
 
 // In the Home Screen app: notes where you are as you move around, scroll
 // and leave, and when Radia has just opened on the page you were last on,
@@ -67,16 +70,6 @@ function notePlace() {
   } catch {
     // Not kept; Radia will just open on Home.
   }
-}
-
-// On the Feed: the post at the top of the screen (the first that reaches
-// past the top third of it), and where its top is.
-function postInView(): { id: string; offset: number } | null {
-  for (const post of document.querySelectorAll<HTMLElement>("article[data-post]")) {
-    const { top, bottom } = post.getBoundingClientRect();
-    if (bottom > window.innerHeight / 3) return { id: post.dataset.post ?? "", offset: Math.round(top) };
-  }
-  return null;
 }
 
 // Radia has just opened: if it's on the page you were last on (within 30
