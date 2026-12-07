@@ -203,6 +203,9 @@ async function main() {
   const mary = await makePerson("mary", "Mary-Jane O’Brien");
   const tags = await makePerson("tags", `<b>Tom & "Jerry"</b>`);
   const emoji = await makePerson("emoji", "Zoë 🎧 李小龙");
+  const sunnyEmoji = await makePerson("sunny-emoji", "Sunny 🎶 Day 🇬🇧"); // drawn as "Sunny Day"
+  const sunny = await makePerson("sunny", "Sunny Day");
+  const onlyEmoji = await makePerson("only-emoji", "🎶🎶");
   const long = await makePerson("long", "Bartholomewfitzgeraldsonvanxyz"); // 30 letters, one word
   const wide = await makePerson("wide", "WWWWWWWWWWWW"); // wide capitals, which must still fit
   const pairs = await makePerson("pairs", "Tom Wendy Yates"); // letter pairs the font tucks together
@@ -327,13 +330,33 @@ async function main() {
   const generalPicture = await checkPicture("the general invitation", unknownCard.ogImage, "general");
   check("The general picture isn't Mary's", !generalPicture.buffer.equals(maryPicture.buffer));
   if (emojiCard?.ogImage) {
-    // The card's fonts have no emoji or Chinese, so it draws the general
-    // heading rather than have next/og fetch them from elsewhere.
+    // The card's fonts have no Chinese, so it draws the general heading
+    // rather than have next/og fetch the characters from elsewhere.
     const emojiPicture = await fetchPicture(emojiCard.ogImage);
     check(
       "A name with characters the card's fonts don't have gets the general heading in its picture",
       emojiPicture.status === 200 && emojiPicture.buffer.equals(generalPicture.buffer),
       `got ${emojiPicture.status}, ${emojiPicture.bytes} bytes`,
+    );
+  }
+  {
+    // Emoji are left out of the picture's name, and the title keeps them.
+    const sunnyEmojiCard = await checkCard("/add, a name with emoji", `/add/${sunnyEmoji.code}`, "Sunny 🎶 Day 🇬🇧 invited you to Radia");
+    const sunnyCard = metas((await get(`/add/${sunny.code}`, SERVICES.iMessage)).html);
+    const onlyEmojiCard = await checkCard("/add, a name that's only emoji", `/add/${onlyEmoji.code}`, "🎶🎶 invited you to Radia");
+    const [withEmoji, without, onlyEmojiPicture] = await Promise.all(
+      [sunnyEmojiCard, sunnyCard, onlyEmojiCard].map((card) => (card?.ogImage ? fetchPicture(card.ogImage) : null)),
+    );
+    savePicture("name-with-emoji", withEmoji ?? {});
+    check(
+      "A name with emoji is drawn without them (the same picture as the name without emoji)",
+      withEmoji?.status === 200 && without?.status === 200 && withEmoji.buffer.equals(without.buffer),
+      `got ${withEmoji?.status} and ${without?.status}`,
+    );
+    check(
+      "A name that's only emoji gets the general heading in its picture",
+      onlyEmojiPicture?.status === 200 && onlyEmojiPicture.buffer.equals(generalPicture.buffer),
+      `got ${onlyEmojiPicture?.status}`,
     );
   }
   if (ON_VERCEL) {

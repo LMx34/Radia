@@ -54,13 +54,18 @@ export async function drawShareCard({
   cacheControl?: string;
 }): Promise<ImageResponse> {
   // An accent typed as its own mark (e + ¨) is put together with its letter
-  // (ë), or next/og draws it after the letter instead of on it.
-  const asked = typed?.map((part) => ({ ...part, text: part.text.normalize("NFC") }));
-  // A name with characters these fonts don't have (emoji, other alphabets)
-  // gets the general heading, so next/og never fetches them from elsewhere
-  // (see font-coverage.ts). The card's title still has the name, in the chat
-  // app's own fonts.
-  const heading = asked && !asked.every((part) => canDraw(part.text, HEADING_CHARACTERS)) ? inviteHeading(null) : asked;
+  // (ë), or next/og draws it after the letter instead of on it. Emoji are
+  // left out of the name ("Sunday Club 🎶" is drawn "Sunday Club").
+  const asked = typed?.map((part) => {
+    const text = part.text.normalize("NFC");
+    return part.name ? { ...part, text: withoutEmoji(text) } : { ...part, text };
+  });
+  // A name that's only emoji, or has characters these fonts don't have
+  // (other alphabets), gets the general heading, so next/og never fetches
+  // them from elsewhere (see font-coverage.ts). The card's title still has
+  // the whole name, in the chat app's own fonts.
+  const drawable = asked?.every((part) => (part.name ? part.text !== "" : true) && canDraw(part.text, HEADING_CHARACTERS));
+  const heading = asked && !drawable ? inviteHeading(null) : asked;
   return new ImageResponse(
     (
       <div
@@ -159,6 +164,21 @@ function Heading({ parts }: { parts: HeadingPart[] }) {
       ))}
     </div>
   );
+}
+
+// Emoji, and the pieces they're made of: keycaps (#️⃣), skin tones, the
+// joiner between joined emoji, flags and the marks that make a symbol an
+// emoji (❤️). A symbol the font has itself (©, ™) stays.
+const KEYCAP = /[0-9#*]️?⃣/gu;
+const EMOJI_PIECES = /[\p{Emoji_Modifier}\p{Regional_Indicator}‍︎️⃣\u{E0020}-\u{E007F}]/gu;
+
+function withoutEmoji(name: string): string {
+  return Array.from(name.replace(KEYCAP, ""))
+    .filter((character) => !/\p{Extended_Pictographic}/u.test(character) || HEADING_CHARACTERS.has(character.codePointAt(0) ?? 0))
+    .join("")
+    .replace(EMOJI_PIECES, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
