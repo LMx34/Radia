@@ -5,6 +5,7 @@ import { SongPicker, type CurrentPick } from "@/features/pick/picker";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
+import { isExplicitPick } from "@/lib/music/schema";
 
 export const metadata: Metadata = { title: "Pick a song" };
 
@@ -36,7 +37,7 @@ async function Picker() {
   const { data: pick } = await supabase
     .from("picks")
     .select(
-      "spotify_track_id, track_name, artist_name, album_name, album_art_url, caption",
+      "spotify_track_id, track_name, artist_name, album_name, album_art_url, music, caption",
     )
     .eq("user_id", user.id)
     .eq("reveal_at", new Date(next).toISOString())
@@ -50,6 +51,7 @@ async function Picker() {
       artists: pick.artist_name,
       album: pick.album_name,
       coverSmallUrl: pick.album_art_url,
+      explicit: isExplicitPick(pick),
     },
     caption: pick.caption ?? "",
   };

@@ -15,7 +15,7 @@ import { z } from "zod";
 // and every address must be https on a host we expect, so nothing stored here
 // can point the app (or someone's browser) somewhere else.
 
-export const SONG_DETAILS_VERSION = 1;
+export const SONG_DETAILS_VERSION = 2;
 
 // Where each kind of address may point.
 const HOSTS = {
@@ -64,14 +64,23 @@ const SongDetailsV1 = z.object({
   }),
 });
 
-// Every version that can be read. Add new versions here.
-const anyVersion = z.discriminatedUnion("v", [SongDetailsV1]);
+// Version 2 (December 2026) adds whether Spotify marks the song explicit, or
+// null when that isn't known (picks saved before it, until
+// `npm run explicit:backfill` fills it in).
+const SongDetailsV2 = SongDetailsV1.extend({
+  v: z.literal(2),
+  explicit: z.boolean().nullable(),
+});
 
-export type SongDetailsData = z.infer<typeof SongDetailsV1>;
+// Every version that can be read. Add new versions here.
+const anyVersion = z.discriminatedUnion("v", [SongDetailsV1, SongDetailsV2]);
+
+export type SongDetailsData = z.infer<typeof SongDetailsV2>;
 export type SongPreviews = SongDetailsData["previews"];
 
-// Brings any readable version up to the latest. Only version 1 exists so far.
+// Brings any readable version up to the latest.
 function upgrade(data: z.infer<typeof anyVersion>): SongDetailsData {
+  if (data.v === 1) return { ...data, v: 2, explicit: null };
   return data;
 }
 
@@ -116,7 +125,7 @@ export class SongDetails {
   // New details in the latest version. Throws a MusicDataError if they don't
   // pass the checks.
   static create(data: Omit<SongDetailsData, "v">): SongDetails {
-    const result = SongDetailsV1.safeParse({ ...data, v: SONG_DETAILS_VERSION });
+    const result = SongDetailsV2.safeParse({ ...data, v: SONG_DETAILS_VERSION });
     if (!result.success) {
       throw new MusicDataError(`Invalid song details: ${z.prettifyError(result.error)}`, { cause: result.error });
     }
@@ -134,7 +143,7 @@ export class SongDetails {
     spotify_url: string;
     preview_url: string | null;
   }): SongDetails | null {
-    const result = SongDetailsV1.safeParse({
+    const result = SongDetailsV2.safeParse({
       v: SONG_DETAILS_VERSION,
       spotifyId: row.spotify_track_id,
       title: row.track_name,
@@ -145,6 +154,7 @@ export class SongDetails {
       cover: row.album_art_url ? { large: row.album_art_url, small: row.album_art_url } : null,
       links: { spotify: row.spotify_url, appleMusic: null, deezer: null },
       previews: { itunes: row.preview_url, deezerId: null },
+      explicit: null,
     });
     return result.success ? new SongDetails(result.data) : null;
   }
@@ -180,6 +190,10 @@ export class SongDetails {
   get previews() {
     return { ...this.#data.previews };
   }
+  // Whether Spotify marks the song explicit, or null when it isn't known.
+  get explicit() {
+    return this.#data.explicit;
+  }
 
   // The addresses to play the preview from, in the order to try them: Apple's
   // first, then Deezer's through Radia's own route (Deezer's addresses expire,
@@ -199,6 +213,12 @@ export class SongDetails {
   toJSON(): SongDetailsData {
     return structuredClone(this.#data);
   }
+}
+
+// Whether to show a pick's "explicit" badge: only when its stored details
+// say so.
+export function isExplicitPick(row: { music: unknown }): boolean {
+  return SongDetails.parse(row.music)?.explicit === true;
 }
 
 // The previews to try for a pick: from its stored details if they can be

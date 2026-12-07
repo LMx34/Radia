@@ -107,7 +107,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - Invite links show who invited you, and shared in a chat app they show a preview card naming them.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
 2. **Home.** A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
-3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters).
+3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same.
 4. **Feed.**
    - The latest revealed week, as compact, Instagram-style posts.
    - Likes, and comments in a slide-up sheet.
@@ -156,7 +156,6 @@ Several people work on Radia: the co-owners (Lewis, Ben and Sidd) and collaborat
   - The author merges their own pull request once its GitHub checks are green and the steps under "Before opening a pull request" are done.
   - Claude may merge, but only after asking the person it's working with each time (`.claude/settings.json`).
   - A pull request with a database migration is merged by a co-owner (Lewis, Ben or Sidd) (see "Database changes").
-  - After merging, whoever merged updates "Current status" in `CLAUDE.md` on a new branch.
   - Never bypass the checks or deploy to Vercel directly.
   - Claude asks before a force push, a rebase or amending a commit (`.claude/settings.json`), on any branch.
 - **Database changes.**
@@ -176,7 +175,6 @@ Several people work on Radia: the co-owners (Lewis, Ben and Sidd) and collaborat
   - Keep them small and focused on one area.
   - Explain in plain language what changed and how to try it.
 - **Keeping up.** If `main` has moved on, update your branch from `main`, resolve any conflicts and run the gate again before merging.
-- **CLAUDE.md.** Don't edit "Current status" in feature branches. Describe the change in the pull request, and whoever merges updates the status afterwards.
 - **Commits.** Commit after each working step, with a clear message.
 
 ### Test-first workflow (optional)
@@ -201,32 +199,6 @@ Details are in `.claude/rules/test-first.md`.
 
 - **Experience varies.** Each person's experience and preferences are in their git-ignored `CLAUDE.local.md`; follow it. If there isn't one, ask how much explanation they want, and suggest copying `CLAUDE.local.example.md`.
 - **Ask first** before installing anything system-wide or creating accounts.
-
-## Current status
-
-Updated after each merge by whoever merged (on a new branch).
-
-- **The Mauve dusk redesign** (`docs/design/mauve-dusk-design.md`), planned as four pull requests:
-  1. Foundations, Home and the stereo: **live since 6 December 2026, 9:45am** (#32). New colours, fonts, bottom bar, header, cards, buttons, the new stereo and Home; every other screen already uses the new colours.
-  2. Picking and the Feed: **live since 6 December, 10:33am** (#34).
-  3. People and the rest: **live since 6 December, 10:33am** (#35).
-  - The jade "locked in" colour (`#5FD3A0`, Lewis's choice): **live since 6 December, 11:06am** (#36). It's used only for the rings on friends and group members who've picked, and the number in Home's friends line.
-  - The stereo's bigger countdown, "option D" (`docs/design/stereo-option-d.svg`): **live since 6 December, 6:30pm** (#39).
-    - It has the days on their own line, then big `hh:mm:ss` digits, about 29px on a phone.
-    - On Saturday afternoon and evening the days line says "TOMORROW" (Lewis's choice): **live since 6 December, 8:13pm** (#41). It was "0 DAYS" before.
-    - Every stereo size and font is in `src/features/stereo/sizes.ts`, for tuning by hand. `scripts/tests/unit/stereo/` keeps passing after a tune.
-  4. The reveal (the last 10 seconds, the zero moment, unveiling the Feed): not started.
-- **Account preferences** (Ben): **live since 6 December, 12:29pm** (#38).
-  - The notifications step of the first-run setup remembers its answer on your account, in `profiles.preferences`.
-  - Never select every column of `profiles` (see `.claude/rules/database.md`).
-- **Lewis's quality-of-life batch** (five items, 6 December):
-  - The Feed remembers your place: **live since 7 December, 7:20am** (#44). Coming back from a post, a profile or Home returns to the same post. The reveal never plays again, and its confetti plays once.
-  - "Explicit" in song details (#43) and invite link previews: waiting for Lewis's check.
-  - Comment notifications: not started. It needs a database change, agreed in the group chat first.
-  - Pull to refresh on more screens: skipped (Lewis's choice).
-- **Not built:** the streak chip in Home's header from the spec (Home doesn't show streaks yet).
-- **The test database got `picks.music` on 6 December (about 10:15am).** The `20261202200000_pick_music.sql` migration from #31 had reached the live database but not the test one, so until then dev and Vercel previews couldn't load or save picks. `npm run music:backfill` then filled in `music` for the test project's older picks.
-- **`.browser-shots/`** is no longer in `.gitignore` or the lint ignores (since #18). An old copy left in a working folder makes `npm run lint` crawl it for minutes, so delete or move it.
 
 ## Commands
 

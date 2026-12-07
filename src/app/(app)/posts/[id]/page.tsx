@@ -9,7 +9,7 @@ import { isUuid } from "@/lib/ids";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { createClient } from "@/lib/supabase/server";
-import { previewSourcesForPick } from "@/lib/music/schema";
+import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
 
 export const metadata: Metadata = { title: "Post" };
 
@@ -98,6 +98,7 @@ async function Post({ id }: { id: string }) {
             isYou: isYourPick,
             groups: sharedGroups.get(row.user_id),
             trackName: row.track_name,
+            explicit: isExplicitPick(row),
             artistName: row.artist_name,
             albumName: row.album_name,
             albumArtUrl: row.album_art_url,

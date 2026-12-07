@@ -59,7 +59,7 @@ flowchart LR
 4. **Run the `code-reviewer` agent** on the branch. Give it only what was asked, in the requester's words, plus the branch name and `main`. It judges the work independently: it plans its own tests from the task, reads the change, runs the gate and returns a verdict. Fix what it finds and run it again, or say in the pull request why a finding was left.
 5. **Push and open a pull request.** Explain in plain language what changed and how to try it. Mention the reviewer's verdict. Pushing creates a **Vercel preview**, a private copy of the site on the test database.
 6. **CI runs** on the pull request (see [CI](#ci-on-github)). Its checks must be green.
-7. **Merge.** Once the checks are green, you merge your own pull request. That deploys the live site. Afterwards, update "Current status" in `CLAUDE.md` (on a new branch, like any other change).
+7. **Merge.** Once the checks are green, you merge your own pull request. That deploys the live site.
 
 If `main` moves on while you're working, update your branch from `main`, sort out any conflicts and run the gate again before merging.
 
