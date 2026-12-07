@@ -58,7 +58,7 @@ Use `.review-tests/<branch-name>/` at the repo root, so imports such as `@supaba
 
 **Scalability.** Look for N+1 queries, unbounded selects (a Feed query must be limited to one week), missing indexes for new filters or joins, work in render that belongs on the server or in the database, rate limits on external APIs (iTunes allows about 20 calls a minute, Spotify 10 results a request), and the free-tier limits of Vercel and Supabase.
 
-**Maintainability.** Does it follow the existing patterns, and reuse helpers (`bottom-sheet`, `confirm-sheet`, `keyboard.ts`, `push-device.ts`) instead of duplicating them? Look for dead code, unclear names, missing regenerated `database.types.ts` after a migration, migrations that aren't safe for live data (they must never delete real accounts or picks), and changes that need a staged rollout (code that works with both the old and the new database first). Also check the CLAUDE.md "Current status" section was not rewritten, and that user-facing text uses British English.
+**Maintainability.** Does it follow the existing patterns, and reuse helpers (`bottom-sheet`, `confirm-sheet`, `keyboard.ts`, `push-device.ts`) instead of duplicating them? Look for dead code, unclear names, missing regenerated `database.types.ts` after a migration, migrations that aren't safe for live data (they must never delete real accounts or picks), and changes that need a staged rollout (code that works with both the old and the new database first). Also check that user-facing text uses British English.
 
 ### 5. Write and run your own tests
 
