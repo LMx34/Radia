@@ -5,10 +5,14 @@ export function pickPercent(picked: number, eligible: number): number | null {
   return Math.round((picked / eligible) * 100);
 }
 
-// This month's playbacks against last month's: "▲ 5", "▼ 7" or
-// "same as last month".
-export function monthChange(thisMonth: number, lastMonth: number): string {
-  const difference = thisMonth - lastMonth;
-  if (difference === 0) return "same as last month";
-  return difference > 0 ? `▲ ${difference}` : `▼ ${-difference}`;
+export type ChangeTone = "better" | "worse" | "neutral";
+
+// A KPI card's change against an earlier figure, where more is better:
+// "▲ 5" (better), "▼ 7" (worse) or "No change", with `unit` after the
+// number (e.g. " pts").
+export function describeChange(difference: number, unit = ""): { text: string; tone: ChangeTone } {
+  if (difference === 0) return { text: "No change", tone: "neutral" };
+  return difference > 0
+    ? { text: `▲ ${difference}${unit}`, tone: "better" }
+    : { text: `▼ ${-difference}${unit}`, tone: "worse" };
 }

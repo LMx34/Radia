@@ -9,11 +9,12 @@ const PAGES = [
   { href: "/admin/performance", label: "Performance" },
 ] as const;
 
-// The admin centre's three pages, with the current one in lilac.
+// The admin centre's three pages as tabs, the current one underlined in the
+// accent colour (like a Power BI report's page tabs).
 export function AdminNav() {
   const path = usePathname();
   return (
-    <nav aria-label="Admin centre" className="flex gap-1 overflow-x-auto">
+    <nav aria-label="Admin centre" className="flex self-stretch">
       {PAGES.map(({ href, label }) => {
         const current = path === href;
         return (
@@ -21,8 +22,10 @@ export function AdminNav() {
             key={href}
             href={href}
             aria-current={current ? "page" : undefined}
-            className={`flex min-h-11 items-center rounded-full px-4 font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${
-              current ? "bg-surface-raised text-lilac" : "text-text-muted hover:text-text"
+            className={`flex min-h-12 items-center border-b-2 px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-admin-accent ${
+              current
+                ? "border-admin-accent text-admin-text"
+                : "border-transparent text-admin-text-2 hover:bg-admin-raised hover:text-admin-text"
             }`}
           >
             {label}

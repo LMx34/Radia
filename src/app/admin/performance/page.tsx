@@ -1,25 +1,25 @@
 import { Suspense, type ReactNode } from "react";
-import { CAPS_LABEL } from "@/components/buttons";
-import { Card } from "@/components/card";
 import type { TimingKind } from "@/features/analytics/timings";
 import { requireAdmin } from "@/features/admin/access";
+import { HorizontalBarChart, LatencyTrendChart, type BarRow } from "@/features/admin/charts";
 import { loadPerformance, type AreaFigures, type Performance, type TimingFigures } from "@/features/admin/data";
+import { describeCount, describeDay, describeMs, SERIES } from "@/features/admin/format";
 import { PeriodLinks } from "@/features/admin/period-links";
 import { failureRate, parsePerformancePeriod, type PerformancePeriod } from "@/features/admin/performance";
 import { RatingBadge } from "@/features/admin/rating";
-import { describeMs, TrendChart } from "@/features/admin/trend-chart";
+import { LatencyScoreCard } from "@/features/admin/score-card";
+import { EmptyPanel, FiguresDisclosure, LoadingBlock, PageHeader, Panel, TABLE, TD, TH } from "@/features/admin/ui";
 
 // The admin centre's Performance page: how long song searches, previews,
 // friend searches and page loads take (admins only, checked here and in the
-// layout).
+// layout). A scorecard of the four areas, then a section for each with its
+// daily trend, its percentiles against the target, where the time goes and
+// its breakdown, and the exact figures folded away underneath.
 export default function AdminPerformancePage({ searchParams }: PageProps<"/admin/performance">) {
   return (
-    <>
-      <h1 className="mb-4 text-2xl font-semibold">Performance</h1>
-      <Suspense fallback={<div className="h-96 rounded-[18px] bg-surface motion-safe:animate-pulse" />}>
-        <PerformanceContent searchParams={searchParams} />
-      </Suspense>
-    </>
+    <Suspense fallback={<LoadingBlock />}>
+      <PerformanceContent searchParams={searchParams} />
+    </Suspense>
   );
 }
 
@@ -32,30 +32,55 @@ const PERIODS: { value: PerformancePeriod; label: string }[] = [
 async function PerformanceContent({ searchParams }: { searchParams: PageProps<"/admin/performance">["searchParams"] }) {
   await requireAdmin();
   const period = parsePerformancePeriod((await searchParams).period);
-  let performance: Performance;
+  let performance: Performance | null = null;
   try {
     performance = await loadPerformance(period);
   } catch {
-    return (
-      <Card>
-        <p className="text-text-muted">Couldn’t load the performance figures. Please try again.</p>
-      </Card>
-    );
+    // Shown below, under the page's heading.
   }
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-text-muted">
-          The last {period} days, {describeDate(performance.from)} to {describeDate(performance.to)} (Brisbane).
-        </p>
+      <PageHeader
+        title="Performance"
+        subtitle={
+          performance
+            ? `The last ${period} days, ${describeDay(performance.from)} to ${describeDay(performance.to)} (Brisbane). Times are what people wait for, measured on their devices.`
+            : undefined
+        }
+      >
         <PeriodLinks path="/admin/performance" param="period" choices={PERIODS} current={period} />
-      </div>
-      <div className="grid gap-4">
-        {performance.areas.map((figures) => (
-          <AreaSection key={figures.area.id} figures={figures} />
-        ))}
-      </div>
+      </PageHeader>
+
+      {!performance ? (
+        <EmptyPanel>Couldn’t load the performance figures. Please try again.</EmptyPanel>
+      ) : (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {performance.areas.map(({ area, key, targetMs, rating }) => (
+              <LatencyScoreCard
+                key={area.id}
+                title={area.title}
+                href={`#${area.id}`}
+                p95={key.p95}
+                targetMs={targetMs}
+                rating={rating}
+                samples={key.samples}
+                failures={key.failures}
+              />
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-admin-text-2">
+            Excellent: 99% within the target. Good: 95%. Okay: 90%. Bad: fewer. The bar is the p95, the tick the target.
+          </p>
+
+          <div className="mt-6 grid gap-4">
+            {performance.areas.map((figures) => (
+              <AreaSection key={figures.area.id} figures={figures} />
+            ))}
+          </div>
+        </>
+      )}
     </>
   );
 }
@@ -65,66 +90,150 @@ const KIND_LABELS: Partial<Record<TimingKind, string>> = {
   "page-fcp": "First paint",
 };
 
+const PROVIDERS: Record<string, string> = { itunes: "Apple", deezer: "Deezer" };
+
+const P50_P95 = [
+  { key: "p50", label: "p50 (typical)", color: SERIES.blue },
+  { key: "p95", label: "p95 (slow but common)", color: SERIES.orange },
+];
+
+// The tooltip's extra lines for a row: how many timings, and how many failed.
+function notesFor(figures: TimingFigures): BarRow["notes"] {
+  const rate = failureRate(figures.samples, figures.failures);
+  return [
+    { name: figures.samples === 1 ? "timing" : "timings", value: describeCount(figures.samples) },
+    ...(rate !== null ? [{ name: "failed", value: `${rate}%` }] : []),
+  ];
+}
+
 function AreaSection({ figures }: { figures: AreaFigures }) {
   const { area, targetMs, rating, key, server, extras, daily, breakdown } = figures;
   const anything = [key, server, ...extras.map((extra) => extra.figures)].some(
     (row) => row && row.samples + row.failures > 0,
   );
 
+  const keyLabel = area.kind === "page-lcp" ? "Largest paint" : "What people wait for";
+  const stages: { label: string; figures: TimingFigures; target?: number }[] = [
+    { label: keyLabel, figures: key, target: targetMs },
+    ...(server
+      ? [{ label: area.serverKind === "deezer-preview-server" ? "Server (Deezer only)" : "Server’s part", figures: server }]
+      : []),
+    ...extras.map((extra) => ({ label: KIND_LABELS[extra.kind] ?? extra.kind, figures: extra.figures })),
+  ];
+  const breakdownTitle = area.kind === "preview-start" ? "By provider" : "By page";
+  const breakdownLabel = (detail: string | null) =>
+    area.kind === "preview-start"
+      ? detail === null ? "No provider recorded" : (PROVIDERS[detail] ?? detail)
+      : (detail ?? "Not recorded");
+  const rate = failureRate(key.samples, key.failures);
+
   return (
-    <section aria-labelledby={`area-${area.id}`}>
-      <Card>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 id={`area-${area.id}`} className={CAPS_LABEL}>{area.title}</h2>
-          <RatingBadge rating={rating} />
-        </div>
-        {!anything ? (
-          <p className="text-text-muted">No timings in this period.</p>
-        ) : (
-          <>
-            <FiguresTable>
-              <FiguresRow
-                label={area.kind === "page-lcp" ? "Largest paint: what people wait for" : "What people wait for"}
-                figures={key}
+    <Panel
+      id={area.id}
+      title={area.title}
+      subtitle={`Target ${describeMs(targetMs)} · ${describeCount(key.samples)} timings${rate !== null ? ` · ${rate}% failed` : ""}`}
+      action={<RatingBadge rating={rating} />}
+    >
+      {!anything ? (
+        <p className="text-sm text-admin-text-2">No timings in this period.</p>
+      ) : (
+        <>
+          <div className="grid gap-6 lg:grid-cols-5">
+            <ChartBlock title="Daily trend" className="lg:col-span-3">
+              <LatencyTrendChart title={`${area.title}: daily p50 and p95`} days={daily} targetMs={targetMs} />
+            </ChartBlock>
+            <ChartBlock title="Percentiles against the target" className="lg:col-span-2">
+              <HorizontalBarChart
+                title={`${area.title}: percentiles`}
+                labelWidth={56}
+                series={[{ key: "time", label: "time", color: SERIES.blue }]}
                 targetMs={targetMs}
+                rows={(["p50", "p90", "p95", "p99"] as const).map((percentile) => ({
+                  name: percentile,
+                  values: { time: key[percentile] },
+                }))}
               />
-              {server && (
-                <FiguresRow
-                  label={area.serverKind === "deezer-preview-server" ? "Server’s part (Deezer only)" : "Server’s part"}
-                  figures={server}
-                />
+            </ChartBlock>
+          </div>
+
+          {(stages.length > 1 || (breakdown && breakdown.length > 0)) && (
+            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+              {stages.length > 1 && (
+                <ChartBlock title="Where the time goes">
+                  <HorizontalBarChart
+                    title={`${area.title}: where the time goes`}
+                    series={P50_P95}
+                    rows={stages.map((stage) => ({
+                      name: stage.label,
+                      values: { p50: stage.figures.p50, p95: stage.figures.p95 },
+                      notes: notesFor(stage.figures),
+                    }))}
+                    labelWidth={150}
+                  />
+                </ChartBlock>
               )}
-              {extras.map((extra) => (
-                <FiguresRow key={extra.kind} label={KIND_LABELS[extra.kind] ?? extra.kind} figures={extra.figures} />
-              ))}
-            </FiguresTable>
-            <div className="mt-4">
-              <TrendChart days={daily} targetMs={targetMs} title={area.title} />
+              {breakdown && breakdown.length > 0 && (
+                <ChartBlock title={breakdownTitle}>
+                  <HorizontalBarChart
+                    title={`${area.title}: ${breakdownTitle.toLowerCase()}`}
+                    series={P50_P95}
+                    rows={breakdown.map((row) => ({
+                      name: breakdownLabel(row.detail),
+                      values: { p50: row.p50, p95: row.p95 },
+                      notes: notesFor(row),
+                    }))}
+                    labelWidth={150}
+                  />
+                </ChartBlock>
+              )}
             </div>
+          )}
+
+          <FiguresDisclosure>
+            <table className={`${TABLE} min-w-[44rem]`}>
+              <thead>
+                <tr>
+                  {["Measure", "p50", "p90", "p95", "p99", "Target", "Successful", "Failure rate"].map((heading) => (
+                    <th key={heading} scope="col" className={TH}>{heading}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {stages.map((stage) => (
+                  <FiguresRow key={stage.label} label={stage.label} figures={stage.figures} targetMs={stage.target} />
+                ))}
+              </tbody>
+            </table>
             {breakdown && breakdown.length > 0 && (
-              <Breakdown title={area.kind === "preview-start" ? "By provider" : "By page"} rows={breakdown} kind={area.kind} />
+              <table className={`${TABLE} mt-4 min-w-[44rem]`}>
+                <thead>
+                  <tr>
+                    {[area.kind === "preview-start" ? "Provider" : "Page", "p50", "p90", "p95", "p99", "", "Successful", "Failure rate"].map(
+                      (heading, index) => (
+                        <th key={index} scope="col" className={TH}>{heading}</th>
+                      ),
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {breakdown.map((row) => (
+                    <FiguresRow key={row.detail ?? "none"} label={breakdownLabel(row.detail)} figures={row} />
+                  ))}
+                </tbody>
+              </table>
             )}
-          </>
-        )}
-      </Card>
-    </section>
+          </FiguresDisclosure>
+        </>
+      )}
+    </Panel>
   );
 }
 
-function FiguresTable({ children }: { children: ReactNode }) {
+function ChartBlock({ title, className = "", children }: { title: string; className?: string; children: ReactNode }) {
   return (
-    <div className="-mx-1 overflow-x-auto">
-      <table className="w-full min-w-[30rem] text-left text-sm tabular-nums">
-        <thead className="text-text-muted">
-          <tr>
-            <th scope="col" className="px-1 py-1.5 font-medium"><span className="sr-only">Measure</span></th>
-            {["p50", "p90", "p95", "p99", "Target", "Successful", "Failure rate"].map((heading) => (
-              <th key={heading} scope="col" className="px-1 py-1.5 text-right font-medium">{heading}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
+    <div className={className}>
+      <h3 className="mb-2 text-xs font-semibold tracking-wide text-admin-text-2 uppercase">{title}</h3>
+      {children}
     </div>
   );
 }
@@ -132,61 +241,15 @@ function FiguresTable({ children }: { children: ReactNode }) {
 function FiguresRow({ label, figures, targetMs }: { label: string; figures: TimingFigures; targetMs?: number }) {
   const rate = failureRate(figures.samples, figures.failures);
   return (
-    <tr className="border-t border-divider">
-      <th scope="row" className="px-1 py-1.5 font-medium">{label}</th>
-      <td className="px-1 py-1.5 text-right">{describeMs(figures.p50)}</td>
-      <td className="px-1 py-1.5 text-right">{describeMs(figures.p90)}</td>
-      <td className="px-1 py-1.5 text-right">{describeMs(figures.p95)}</td>
-      <td className="px-1 py-1.5 text-right">{describeMs(figures.p99)}</td>
-      <td className="px-1 py-1.5 text-right text-text-muted">{targetMs === undefined ? "" : describeMs(targetMs)}</td>
-      <td className="px-1 py-1.5 text-right text-text-muted">{figures.samples}</td>
-      <td className="px-1 py-1.5 text-right text-text-muted">{rate === null ? "–" : `${rate}%`}</td>
+    <tr className="hover:bg-admin-raised">
+      <th scope="row" className={`${TD} font-semibold`}>{label}</th>
+      <td className={TD}>{describeMs(figures.p50)}</td>
+      <td className={TD}>{describeMs(figures.p90)}</td>
+      <td className={TD}>{describeMs(figures.p95)}</td>
+      <td className={TD}>{describeMs(figures.p99)}</td>
+      <td className={`${TD} text-admin-text-2`}>{targetMs === undefined ? "" : describeMs(targetMs)}</td>
+      <td className={`${TD} text-admin-text-2`}>{describeCount(figures.samples)}</td>
+      <td className={`${TD} text-admin-text-2`}>{rate === null ? "–" : `${rate}%`}</td>
     </tr>
-  );
-}
-
-const PROVIDERS: Record<string, string> = { itunes: "Apple", deezer: "Deezer" };
-
-function Breakdown({ title, rows, kind }: { title: string; rows: ({ detail: string | null } & TimingFigures)[]; kind: TimingKind }) {
-  const label = (detail: string | null) =>
-    kind === "preview-start"
-      ? detail === null ? "No provider recorded" : (PROVIDERS[detail] ?? detail)
-      : (detail ?? "Not recorded");
-  return (
-    <div className="mt-4">
-      <h3 className="mb-1 text-sm font-semibold text-text-2">{title}</h3>
-      <div className="-mx-1 overflow-x-auto">
-        <table className="w-full min-w-[22rem] text-left text-sm tabular-nums">
-          <thead className="text-text-muted">
-            <tr>
-              <th scope="col" className="px-1 py-1.5 font-medium">{kind === "preview-start" ? "Provider" : "Page"}</th>
-              {["Successful", "p50", "p95", "Failure rate"].map((heading) => (
-                <th key={heading} scope="col" className="px-1 py-1.5 text-right font-medium">{heading}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const rate = failureRate(row.samples, row.failures);
-              return (
-                <tr key={row.detail ?? "none"} className="border-t border-divider">
-                  <th scope="row" className="px-1 py-1.5 font-medium">{label(row.detail)}</th>
-                  <td className="px-1 py-1.5 text-right text-text-muted">{row.samples}</td>
-                  <td className="px-1 py-1.5 text-right">{describeMs(row.p50)}</td>
-                  <td className="px-1 py-1.5 text-right">{describeMs(row.p95)}</td>
-                  <td className="px-1 py-1.5 text-right text-text-muted">{rate === null ? "–" : `${rate}%`}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function describeDate(day: string): string {
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(
-    Date.parse(`${day}T00:00:00Z`),
   );
 }
