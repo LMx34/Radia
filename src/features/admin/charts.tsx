@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
@@ -15,7 +17,7 @@ import {
   YAxis,
   type LabelProps,
 } from "recharts";
-import { describeCount, describeDay, describeMs, niceTop, SERIES } from "./format";
+import { describeCount, describeDay, describeMs, niceTicks, niceTop, SERIES } from "./format";
 
 // The admin centre's charts (Recharts), drawn to the dataviz skill's specs:
 // thin marks with rounded data ends, hairline gridlines, one y-axis, a
@@ -91,25 +93,29 @@ export function Legend({ items }: { items: LegendItem[] }) {
 // The same numbers as a table, for screen readers.
 function ScreenReaderTable({ caption, columns, rows }: { caption: string; columns: string[]; rows: (string | number)[][] }) {
   return (
-    <table className="sr-only">
-      <caption>{caption}</caption>
-      <thead>
-        <tr>
-          {columns.map((column) => (
-            <th key={column} scope="col">{column}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={String(row[0])}>
-            {row.map((cell, index) =>
-              index === 0 ? <th key={index} scope="row">{cell}</th> : <td key={index}>{cell}</td>,
-            )}
+    // In an sr-only box: a table ignores the 1px height sr-only gives it,
+    // so a long one would stretch the page.
+    <div className="sr-only">
+      <table>
+        <caption>{caption}</caption>
+        <thead>
+          <tr>
+            {columns.map((column) => (
+              <th key={column} scope="col">{column}</th>
+            ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={String(row[0])}>
+              {row.map((cell, index) =>
+                index === 0 ? <th key={index} scope="row">{cell}</th> : <td key={index}>{cell}</td>,
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -135,14 +141,14 @@ function numeric(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-// --- Daily columns (active users, playbacks) --------------------------------------
+// --- Daily trend (active users, playbacks) --------------------------------------
 
-export type DailyColumn = { day: string; value: number; details?: { name: string; value: number }[] };
+export type DailyPoint = { day: string; value: number; details?: { name: string; value: number }[] };
 
-// One column per Brisbane day, with the period's average as a dashed
-// reference line (named in the legend). The latest day and the highest day
-// carry their value.
-export function DailyColumnChart({
+// One point per Brisbane day as a 2px line over a faint wash, with the
+// period's average as a dashed reference line (named in the legend). The
+// latest day and the highest day carry their value, with a dot.
+export function DailyLineChart({
   title,
   valueName,
   days,
@@ -151,7 +157,7 @@ export function DailyColumnChart({
 }: {
   title: string;
   valueName: string;
-  days: DailyColumn[];
+  days: DailyPoint[];
   emptyText: string;
   height?: number;
 }) {
@@ -160,34 +166,37 @@ export function DailyColumnChart({
   const highest = values.indexOf(most);
   const last = days.length - 1;
   const average = days.length ? values.reduce((sum, value) => sum + value, 0) / days.length : 0;
+  const labelled = (index: number | undefined) => most > 0 && (index === last || index === highest);
 
-  const renderLabel = (props: LabelProps) => {
-    const { index, x, y, width, value } = props;
+  function PointLabel(props: LabelProps) {
+    const { index, x, y, value } = props;
     const number = numeric(value);
-    if (number === null || number === 0 || (index !== last && index !== highest)) return null;
+    if (number === null || !labelled(index)) return null;
+    // The latest point's label sits left of it, so it never runs off the edge.
+    const anchor = index === last && index !== 0 ? "end" : index === 0 ? "start" : "middle";
     return (
-      <text
-        x={Number(x) + Number(width) / 2}
-        y={Number(y) - 6}
-        textAnchor="middle"
-        fill={TEXT}
-        {...LABEL_FONT}
-      >
+      <text x={Number(x)} y={Number(y) - 10} textAnchor={anchor} fill={TEXT} {...LABEL_FONT}>
         {describeCount(number)}
       </text>
     );
-  };
+  }
+
+  function MarkedDot(props: { cx?: number; cy?: number; index?: number }) {
+    const { cx, cy, index } = props;
+    if (!labelled(index) || cx === undefined || cy === undefined) return <g key={index} />;
+    return <circle key={index} cx={cx} cy={cy} r={4} fill={SERIES.blue} stroke={CARD} strokeWidth={2} />;
+  }
 
   return (
     <figure>
       <Legend
         items={[
-          { label: valueName[0].toUpperCase() + valueName.slice(1), color: SERIES.blue, shape: "box" },
+          { label: valueName[0].toUpperCase() + valueName.slice(1), color: SERIES.blue, shape: "line" },
           { label: `Average (${average.toFixed(1)} a day)`, color: TEXT_2, shape: "dash" },
         ]}
       />
       <ChartFrame height={height} empty={most === 0} emptyText={emptyText}>
-        <BarChart data={days} margin={{ top: 22, right: 8, bottom: 0, left: -8 }} barCategoryGap="20%">
+        <AreaChart data={days} margin={{ top: 24, right: 12, bottom: 0, left: -8 }}>
           <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis
             dataKey="day"
@@ -198,12 +207,21 @@ export function DailyColumnChart({
             minTickGap={24}
             interval="preserveStartEnd"
           />
-          <YAxis allowDecimals={false} tick={TICK} axisLine={false} tickLine={false} width={44} tickFormatter={describeCount} />
+          <YAxis
+            allowDecimals={false}
+            domain={[0, niceTop(most * 1.1)]}
+            tickCount={5}
+            tick={TICK}
+            axisLine={false}
+            tickLine={false}
+            width={44}
+            tickFormatter={describeCount}
+          />
           <Tooltip
-            cursor={{ fill: "var(--color-admin-raised)" }}
+            cursor={{ stroke: AXIS, strokeWidth: 1 }}
             isAnimationActive={false}
             content={({ active, payload }) => {
-              const day = payload?.[0]?.payload as DailyColumn | undefined;
+              const day = payload?.[0]?.payload as DailyPoint | undefined;
               if (!active || !day) return null;
               return (
                 <TooltipBox
@@ -216,18 +234,22 @@ export function DailyColumnChart({
               );
             }}
           />
-          {most > 0 && (
-            <ReferenceLine
-              y={average}
-              stroke={TEXT_2}
-              strokeDasharray="4 4"
-              ifOverflow="extendDomain"
-            />
-          )}
-          <Bar dataKey="value" name={valueName} fill={SERIES.blue} radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
-            <LabelList dataKey="value" content={renderLabel} />
-          </Bar>
-        </BarChart>
+          {most > 0 && <ReferenceLine y={average} stroke={TEXT_2} strokeDasharray="4 4" />}
+          <Area
+            type="linear"
+            dataKey="value"
+            name={valueName}
+            stroke={SERIES.blue}
+            strokeWidth={2}
+            fill={SERIES.blue}
+            fillOpacity={0.12}
+            dot={MarkedDot}
+            activeDot={{ r: 4, stroke: CARD, strokeWidth: 2, fill: SERIES.blue }}
+            isAnimationActive={false}
+          >
+            <LabelList dataKey="value" content={PointLabel} />
+          </Area>
+        </AreaChart>
       </ChartFrame>
       <ScreenReaderTable
         caption={title}
@@ -310,7 +332,7 @@ export function LatencyTrendChart({
           />
           <YAxis
             domain={[0, niceTop(highest * 1.05)]}
-            tickCount={5}
+            ticks={niceTicks(highest * 1.05)}
             tick={TICK}
             axisLine={false}
             tickLine={false}
@@ -383,8 +405,10 @@ export function HorizontalBarChart({
   targetMs,
   format = describeMs,
   labelWidth = 140,
+  categoryName = "Measure",
 }: {
   title: string;
+  categoryName?: string; // the first column's heading in the screen-reader table
   rows: BarRow[];
   series: BarSeries[];
   targetMs?: number;
@@ -422,7 +446,7 @@ export function HorizontalBarChart({
           <XAxis
             type="number"
             domain={[0, niceTop(highest * 1.05)]}
-            tickCount={5}
+            ticks={niceTicks(highest * 1.05)}
             tick={TICK}
             axisLine={false}
             tickLine={false}
@@ -466,7 +490,7 @@ export function HorizontalBarChart({
       </ChartFrame>
       <ScreenReaderTable
         caption={title}
-        columns={["", ...series.map((one) => one.label)]}
+        columns={[categoryName, ...series.map((one) => one.label)]}
         rows={rows.map((row) => [row.name, ...series.map((one) => format(row.values[one.key] ?? null))])}
       />
     </figure>

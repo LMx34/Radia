@@ -42,3 +42,12 @@ export function niceTop(value: number): number {
   const magnitude = 10 ** Math.floor(Math.log10(value));
   return ([1, 2, 2.5, 4, 5, 10].find((multiple) => multiple * magnitude >= value) ?? 10) * magnitude;
 }
+
+// Evenly spaced ticks from 0 to `niceTop(value)`: quarters, or fifths when
+// the top is a 2.5 or a 5 (0, 1s, 2s, 3s, 4s, 5s rather than 1.25s steps).
+export function niceTicks(value: number): number[] {
+  const top = niceTop(value);
+  const lead = top / 10 ** Math.floor(Math.log10(top));
+  const parts = lead === 2.5 || lead === 5 ? 5 : 4;
+  return Array.from({ length: parts + 1 }, (_, index) => (top * index) / parts);
+}

@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireAdmin } from "@/features/admin/access";
-import { DailyColumnChart } from "@/features/admin/charts";
+import { DailyLineChart } from "@/features/admin/charts";
 import { loadOverview, parseActivityRange, type ActivityRange, type Overview } from "@/features/admin/data";
 import { describeCount } from "@/features/admin/format";
-import { describeChange, pickPercent } from "@/features/admin/overview";
+import { describeChange, pickPercent, sumWindow, type ChangeTone } from "@/features/admin/overview";
 import { PERFORMANCE_AREAS } from "@/features/admin/performance";
 import { PeriodLinks } from "@/features/admin/period-links";
 import { LATENCY_ACTION_NAMES, RatingBadge } from "@/features/admin/rating";
@@ -55,15 +55,24 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       </>
     );
   }
-  const { totals, activity, thisWeek, lastWeek, latency, playbacks } = overview;
+  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks } = overview;
 
+  // Complete days only: yesterday against the same weekday a week earlier,
+  // so a morning's partial count never shows as a drop.
   const activeUsers = activity.map((day) => day.activeUsers);
   const today = activeUsers.at(-1) ?? 0;
-  const weekAgo = activeUsers.length >= 8 ? activeUsers[activeUsers.length - 8] : null;
+  const yesterday = activeUsers.length >= 2 ? activeUsers[activeUsers.length - 2] : null;
+  const weekBefore = activeUsers.length >= 9 ? activeUsers[activeUsers.length - 9] : null;
   const averageActive = activeUsers.length ? activeUsers.reduce((sum, value) => sum + value, 0) / activeUsers.length : 0;
   const thisPercent = pickPercent(thisWeek.picked, thisWeek.eligible);
   const lastPercent = pickPercent(lastWeek.picked, lastWeek.eligible);
   const plays = playbacks.daily.map((day) => day.plays);
+  // The last 7 complete days against the 7 before them.
+  const playsLastWeek = sumWindow(plays, 1, 7);
+  const playsWeekBefore = sumWindow(plays, 8, 7);
+  const signUpTone: ChangeTone =
+    totals.newUsers7d > totals.newUsersPrevious7d ? "better" : totals.newUsers7d < totals.newUsersPrevious7d ? "worse" : "neutral";
+  const pickTrend = [...pickHistory.map((week) => week.percent), thisPercent].filter((value): value is number => value !== null);
   const playsTotal = plays.reduce((sum, value) => sum + value, 0);
 
   return (
@@ -74,12 +83,13 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
         <KpiCard
           label="Total users"
           value={describeCount(totals.totalUsers)}
-          change={
-            totals.newUsers7d > 0
-              ? { text: `▲ ${totals.newUsers7d}`, tone: "better", against: "new in the last 7 days" }
-              : { text: "None", tone: "neutral", against: "new in the last 7 days" }
-          }
+          change={{
+            text: `${totals.newUsers7d} new`,
+            tone: signUpTone,
+            against: `in the last 7 days, vs ${totals.newUsersPrevious7d} the 7 days before`,
+          }}
           detail={`${totals.newUsers30d} new in the last 30 days`}
+          trend={{ values: totals.running, label: `Accounts at the end of each day over ${RANGE_WORDS[range]}` }}
         />
 
         <KpiCard
@@ -88,31 +98,47 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
           unit={`${thisWeek.picked} of ${thisWeek.eligible}`}
           change={
             thisPercent !== null && lastPercent !== null
-              ? { ...describeChange(thisPercent - lastPercent, " pts"), against: `vs last week’s final ${lastPercent}%` }
+              ? {
+                  // Grey, not green or red: the week is still running, so
+                  // it's naturally behind last week's final figure.
+                  text: describeChange(thisPercent - lastPercent, " pts").text,
+                  tone: "neutral",
+                  against: `so far, vs last week’s final ${lastPercent}%`,
+                }
               : undefined
           }
-          detail={`So far, for ${describeRevealTime(thisWeek.revealAt)}`}
+          detail={`For ${describeRevealTime(thisWeek.revealAt)}`}
+          trend={{
+            values: pickTrend,
+            label: `Share who picked for each of the last ${pickHistory.length} reveals, then this week so far`,
+          }}
         >
           <Meter percent={thisPercent ?? 0} label="Share of users who have picked this week" />
         </KpiCard>
 
         <KpiCard
           label="Daily active users"
-          value={describeCount(today)}
-          unit="today"
-          change={weekAgo !== null ? { ...describeChange(today - weekAgo), against: "vs the same day last week" } : undefined}
-          detail={`${averageActive.toFixed(1)} a day on average over ${RANGE_WORDS[range]}`}
+          value={yesterday === null ? "–" : describeCount(yesterday)}
+          unit="yesterday"
+          change={
+            yesterday !== null && weekBefore !== null
+              ? { ...describeChange(yesterday - weekBefore), against: "vs the same day the week before" }
+              : undefined
+          }
+          detail={`${describeCount(today)} so far today · ${averageActive.toFixed(1)} a day over ${RANGE_WORDS[range]}`}
           trend={{ values: activeUsers, label: `Daily active users over ${RANGE_WORDS[range]}` }}
         />
 
         <KpiCard
-          label="Playbacks this month"
-          value={describeCount(playbacks.thisMonth)}
-          change={{
-            ...describeChange(playbacks.thisMonth - playbacks.lastMonth),
-            against: `vs all of last month (${describeCount(playbacks.lastMonth)})`,
-          }}
-          detail="Song previews played since the 1st"
+          label="Playbacks · last 7 days"
+          value={playsLastWeek === null ? "–" : describeCount(playsLastWeek)}
+          unit="to yesterday"
+          change={
+            playsLastWeek !== null && playsWeekBefore !== null
+              ? { ...describeChange(playsLastWeek - playsWeekBefore), against: `vs the 7 days before (${describeCount(playsWeekBefore)})` }
+              : undefined
+          }
+          detail={`${describeCount(playbacks.thisMonth)} this month · ${describeCount(playbacks.lastMonth)} in all of last month`}
           trend={{ values: plays, label: `Playbacks per day over ${RANGE_WORDS[range]}` }}
         />
       </div>
@@ -122,7 +148,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
           title="Daily active users"
           subtitle="People who opened Radia each day"
         >
-          <DailyColumnChart
+          <DailyLineChart
             title="Daily active users"
             valueName="active users"
             emptyText="No visits recorded yet"
@@ -137,7 +163,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
           title="Playbacks per day"
           subtitle={`Song previews played · ${describeCount(playsTotal)} over ${RANGE_WORDS[range]}`}
         >
-          <DailyColumnChart
+          <DailyLineChart
             title="Playbacks per day"
             valueName="playbacks"
             emptyText="No playbacks recorded yet"

@@ -176,6 +176,7 @@ function AreaSection({ figures }: { figures: AreaFigures }) {
                 <ChartBlock title={breakdownTitle}>
                   <HorizontalBarChart
                     title={`${area.title}: ${breakdownTitle.toLowerCase()}`}
+                    categoryName={area.kind === "preview-start" ? "Provider" : "Page"}
                     series={P50_P95}
                     rows={breakdown.map((row) => ({
                       name: breakdownLabel(row.detail),
@@ -208,16 +209,16 @@ function AreaSection({ figures }: { figures: AreaFigures }) {
               <table className={`${TABLE} mt-4 min-w-[44rem]`}>
                 <thead>
                   <tr>
-                    {[area.kind === "preview-start" ? "Provider" : "Page", "p50", "p90", "p95", "p99", "", "Successful", "Failure rate"].map(
-                      (heading, index) => (
-                        <th key={index} scope="col" className={TH}>{heading}</th>
+                    {[area.kind === "preview-start" ? "Provider" : "Page", "p50", "p90", "p95", "p99", "Successful", "Failure rate"].map(
+                      (heading) => (
+                        <th key={heading} scope="col" className={TH}>{heading}</th>
                       ),
                     )}
                   </tr>
                 </thead>
                 <tbody>
                   {breakdown.map((row) => (
-                    <FiguresRow key={row.detail ?? "none"} label={breakdownLabel(row.detail)} figures={row} />
+                    <FiguresRow key={row.detail ?? "none"} label={breakdownLabel(row.detail)} figures={row} showTarget={false} />
                   ))}
                 </tbody>
               </table>
@@ -238,7 +239,17 @@ function ChartBlock({ title, className = "", children }: { title: string; classN
   );
 }
 
-function FiguresRow({ label, figures, targetMs }: { label: string; figures: TimingFigures; targetMs?: number }) {
+function FiguresRow({
+  label,
+  figures,
+  targetMs,
+  showTarget = true,
+}: {
+  label: string;
+  figures: TimingFigures;
+  targetMs?: number;
+  showTarget?: boolean;
+}) {
   const rate = failureRate(figures.samples, figures.failures);
   return (
     <tr className="hover:bg-admin-raised">
@@ -247,7 +258,7 @@ function FiguresRow({ label, figures, targetMs }: { label: string; figures: Timi
       <td className={TD}>{describeMs(figures.p90)}</td>
       <td className={TD}>{describeMs(figures.p95)}</td>
       <td className={TD}>{describeMs(figures.p99)}</td>
-      <td className={`${TD} text-admin-text-2`}>{targetMs === undefined ? "" : describeMs(targetMs)}</td>
+      {showTarget && <td className={`${TD} text-admin-text-2`}>{targetMs === undefined ? "" : describeMs(targetMs)}</td>}
       <td className={`${TD} text-admin-text-2`}>{describeCount(figures.samples)}</td>
       <td className={`${TD} text-admin-text-2`}>{rate === null ? "–" : `${rate}%`}</td>
     </tr>
