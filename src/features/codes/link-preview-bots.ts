@@ -1,6 +1,6 @@
 // The apps and services that fetch a link to show a preview card for it,
 // recognised by the User-Agent they send. iMessage sends
-// "facebookexternalhit … Twitterbot", Signal sends "WhatsApp", Telegram
+// "facebookexternalhit … Twitterbot", Signal sends "WhatsApp/2", Telegram
 // sends "TelegramBot (like TwitterBot)", and Messenger and Instagram send
 // "facebookexternalhit".
 //

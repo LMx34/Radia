@@ -303,6 +303,24 @@ async function main() {
     withQuery.status === 307 && new URL(withQuery.location ?? "none:", BASE).href === maryCard.ogImage,
     `got ${withQuery.status} ${withQuery.location}`,
   );
+  const properPath = pathOf(maryCard.ogImage);
+  const spelt = [
+    properPath.replace(mary.code, mary.code.toLowerCase()),
+    properPath.replace(mary.code, `${mary.code.slice(0, 4)}-${mary.code.slice(4)}`),
+    properPath.replace("/invite-preview/add/", "/invite-preview/join/"),
+  ];
+  const speltResults = [];
+  for (const path of spelt) {
+    const result = await fetchPicture(new URL(path, BASE).href);
+    const toProper = result.status === 307 && new URL(result.location ?? "none:", BASE).href === maryCard.ogImage;
+    speltResults.push({ ...result, toProper });
+  }
+  check(
+    "A picture address with the code written another way (lower case, a dash, /join) goes to the proper address, without drawing",
+    speltResults.every((result) => result.toProper),
+    // Says only where each went, never the code (it could be written in lower case here).
+    speltResults.map((result) => `${result.status} ${result.toProper ? "to the proper address" : "elsewhere"}`).join(", "),
+  );
 
   check("An unknown code's picture is the one shared general picture", pathOf(unknownCard?.ogImage) === GENERAL_CARD, pathOf(unknownCard?.ogImage));
   check("Every unknown code shares it", otherUnknownCard?.ogImage === unknownCard?.ogImage, pathOf(otherUnknownCard?.ogImage));

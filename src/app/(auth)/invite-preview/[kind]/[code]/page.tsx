@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = inviteTitle(invite);
   const origin = await getSiteOrigin();
   const image = {
-    url: `${origin}${inviteCardPath(kind, cleanCode(code), invite)}`,
+    url: `${origin}${inviteCardPath(code, invite)}`,
     width: 1200,
     height: 630,
     alt: "An invitation to Radia",

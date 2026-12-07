@@ -3,6 +3,7 @@
 // as sign-up does: never photos, member counts or songs. A code that's been
 // replaced, or was never right, gets a general invitation instead.
 import { REVEAL_SCHEDULE } from "@/config";
+import { cleanCode, codePath } from "@/features/codes/codes";
 
 // "Sunday at 1pm", from the reveal's one setting.
 const [hour, minute] = REVEAL_SCHEDULE.time.split(":").map(Number);
@@ -43,8 +44,11 @@ export function cardVersion(invite: NonNullable<InvitePreview>): string {
   return (hash >>> 0).toString(36);
 }
 
-// Where an invite link's preview card gets its picture.
-export function inviteCardPath(kind: "add" | "join", code: string, invite: InvitePreview): string {
+// Where an invite link's preview card gets its picture: one address per code,
+// however the code was typed (capitals, no dash) and whichever link it came
+// from (/add for a person's code, /join for a group's). Vercel keeps each
+// address separately, so the picture is drawn only here.
+export function inviteCardPath(code: string, invite: InvitePreview): string {
   if (!invite) return GENERAL_CARD;
-  return `/invite-preview/${kind}/${encodeURIComponent(code)}/card/${cardVersion(invite)}`;
+  return `/invite-preview${codePath(invite.kind, cleanCode(code))}/card/${cardVersion(invite)}`;
 }

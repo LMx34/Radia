@@ -48,10 +48,16 @@ describe("an invite card's picture address", () => {
   const sam = { kind: "person", name: "Sam" } as const;
 
   it("is the code's own picture, ending with a fingerprint of the name", () => {
-    expect(inviteCardPath("add", "K7MP3QXR", sam)).toBe(`/invite-preview/add/K7MP3QXR/card/${cardVersion(sam)}`);
-    expect(inviteCardPath("join", "K7MP3QXR", { kind: "group", name: "Sunday Club" })).toMatch(
+    expect(inviteCardPath("K7MP3QXR", sam)).toBe(`/invite-preview/add/K7MP3QXR/card/${cardVersion(sam)}`);
+    expect(inviteCardPath("K7MP3QXR", { kind: "group", name: "Sunday Club" })).toMatch(
       /^\/invite-preview\/join\/K7MP3QXR\/card\/[a-z0-9]{1,16}$/,
     );
+  });
+
+  it("is one address however the code was typed, so Vercel keeps just one", () => {
+    for (const typed of ["k7mp3qxr", "K7MP-3QXR", "k7-mp-3q-xr"]) {
+      expect(inviteCardPath(typed, sam), typed).toBe(inviteCardPath("K7MP3QXR", sam));
+    }
   });
 
   it("changes when the name changes, so no chat app or server shows a picture kept from before", () => {
@@ -68,8 +74,8 @@ describe("an invite card's picture address", () => {
 
   it("is one shared general picture when the code doesn't match anyone", () => {
     expect(GENERAL_CARD).toBe("/invite-preview/card");
-    expect(inviteCardPath("add", "ZZZZ2222", null)).toBe(GENERAL_CARD);
-    expect(inviteCardPath("join", "ZZZZ3333", null)).toBe(GENERAL_CARD);
+    expect(inviteCardPath("ZZZZ2222", null)).toBe(GENERAL_CARD);
+    expect(inviteCardPath("ZZZZ3333", null)).toBe(GENERAL_CARD);
   });
 });
 
