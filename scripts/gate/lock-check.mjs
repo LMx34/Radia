@@ -7,7 +7,11 @@
 // A /feature or /refactor commits its approved tests on their own, in a
 // commit whose subject starts "test(lock):". On this branch:
 //   - every file in any lock commit stays locked, at the version in the
-//     newest lock commit that contains it (a re-lock needs a new review);
+//     newest lock commit that contains it (a re-lock needs a new review),
+//     except for changes that came from main: a merge of main may bring in
+//     main's own changes to a locked test, as long as the merge's result for
+//     that file is exactly Git's automatic merge (a hand-resolved conflict,
+//     or an edit slipped into the merge, still needs a re-lock);
 //   - after the first lock, the check machinery (protected.mjs) and the test
 //     scripts in package.json must not change, unless the change came from
 //     main (by merging it in);
@@ -119,6 +123,33 @@ const scriptsAt = (ref) => {
   return ok ? JSON.parse(out).scripts ?? {} : {};
 };
 
+// The file as Git's automatic merge of two commits leaves it (a blob ID, or
+// null if the merge deletes it). A conflicted file keeps its conflict
+// markers here, so it never matches a hand resolution. Undefined if Git
+// couldn't merge at all.
+const mergedBlob = (ours, theirs, path) => {
+  // Exit 0 is a clean merge and 1 a merge with conflicts; either way the
+  // first line is the merged tree.
+  const tree = git("merge-tree", "--write-tree", "--no-messages", ours, theirs).out.split(/\r?\n/)[0];
+  return /^[0-9a-f]{40,64}$/.test(tree) ? blobAt(tree, path) : undefined;
+};
+
+// Has this branch changed a locked test since `lockSha` locked it? Each of
+// the branch's own commits after the lock (first parent only) must leave the
+// file as it was, or be a merge of a commit from main whose result for the
+// file is exactly Git's automatic merge. Uncommitted edits count too.
+function changedSinceLock(path, lockSha, base) {
+  const commits = lines(git("rev-list", "--first-parent", "--reverse", `${lockSha}..HEAD`).out);
+  for (const sha of commits) {
+    const parents = git("show", "-s", "--format=%P", sha).out.split(/\s+/).filter(Boolean);
+    const blob = blobAt(sha, path);
+    if (blob === blobAt(parents[0], path)) continue;
+    const fromMain = parents.length === 2 && git("merge-base", "--is-ancestor", parents[1], base).ok;
+    if (!fromMain || blob !== mergedBlob(parents[0], parents[1], path)) return true;
+  }
+  return blobNow(path) !== blobAt("HEAD", path);
+}
+
 function main() {
   const args = process.argv.slice(2);
   const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
@@ -143,7 +174,7 @@ function main() {
 
   // A re-lock that deletes a locked test pins it to "missing", so report it.
   const deletedLockedFiles = [...versions].filter(([file, sha]) => blobAt(sha, file) === null).map(([file, sha]) => ({ file, sha }));
-  const changedLockedFiles = [...versions].filter(([file, sha]) => blobNow(file) !== blobAt(sha, file)).map(([file]) => file);
+  const changedLockedFiles = [...versions].filter(([file, sha]) => changedSinceLock(file, sha, base)).map(([file]) => file);
 
   // Machinery that differs now from both the first lock and main.
   const candidates = new Set([...lines(git("diff", "--name-only", firstLock).out)].filter((f) => matchesAny(f, CHECK_MACHINERY)));

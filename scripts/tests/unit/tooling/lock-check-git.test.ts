@@ -1,6 +1,7 @@
 // The lock check run for real (scripts/gate/lock-check.mjs) against small
-// Git histories in a temporary folder: re-locks, merges from main, changes
-// hidden in a merge commit, uncommitted edits and the approved hashes.
+// Git histories in a temporary folder: re-locks, merges from main (including
+// main's own changes to a locked test), changes hidden in a merge commit,
+// uncommitted edits and the approved hashes.
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -174,5 +175,116 @@ describe("lock-check against real Git histories", () => {
   it("refuses a lock commit that contains code", () => {
     commit("test(lock): demo", { "scripts/tests/a.test.ts": "a1\n", "src/app.ts": "export const app = 3;\n" });
     expect(lockCheck().output).toMatch(/changes src\/app\.ts, but a lock commit may only contain tests/);
+  });
+});
+
+// A test file several features share (like the database rules), which main
+// changes after this branch has locked its own additions to it.
+describe("a locked test that main changes too", () => {
+  const SHARED = "scripts/tests/database/rules.mjs";
+  const LINES = ["one", "two", "three", "four", "five", "six"];
+  const text = (lines: string[]) => `${lines.join("\n")}\n`;
+  const LOCKED = [...LINES, "the branch's check"];
+
+  function lockOnBranch() {
+    git("switch", "-q", "main");
+    commit("main has the shared test", { [SHARED]: text(LINES) });
+    git("switch", "-q", "ben/feat-demo");
+    git("merge", "-q", "--ff-only", "main");
+    commit("test(lock): demo", { [SHARED]: text(LOCKED) });
+  }
+  function onMain(message: string, lines: string[]) {
+    git("switch", "-q", "main");
+    commit(message, { [SHARED]: text(lines) });
+    git("switch", "-q", "ben/feat-demo");
+  }
+  function mergeMain() {
+    return spawnSync("git", ["merge", "-q", "--no-edit", "main"], { cwd: repo, encoding: "utf8" }).status;
+  }
+  function withApprovedHashes(body: string) {
+    return spawnSync(process.execPath, [join(repo, "scripts/gate/lock-check.mjs"), "--base", "main", "--pr-body-env", "BODY"], {
+      cwd: repo,
+      encoding: "utf8",
+      env: { ...process.env, BODY: body },
+    });
+  }
+
+  it("accepts main's change, merged in automatically, and still matches the approved hashes", () => {
+    lockOnBranch();
+    const approved = git("rev-parse", `HEAD:${SHARED}`);
+    onMain("main changes the first line", ["ONE", ...LINES.slice(1)]);
+    expect(mergeMain()).toBe(0);
+    expect(git("show", `HEAD:${SHARED}`)).toBe(text(["ONE", ...LOCKED.slice(1)]).trimEnd());
+
+    const result = lockCheck();
+    expect(result.output).toMatch(/passed \(1 test file\(s\) locked/);
+    expect(result.code).toBe(0);
+    const hashed = withApprovedHashes(`<!-- tdd-lock\n${approved}  ${SHARED}\n-->`);
+    expect(hashed.stdout).toMatch(/matching the approved hashes/);
+    expect(hashed.status).toBe(0);
+  });
+
+  it("accepts it after several merges of main", () => {
+    lockOnBranch();
+    onMain("main changes the first line", ["ONE", ...LINES.slice(1)]);
+    expect(mergeMain()).toBe(0);
+    commit("the code", { "src/app.ts": "export const app = 2;\n" });
+    onMain("main changes the third line", ["ONE", "two", "THREE", ...LINES.slice(3)]);
+    expect(mergeMain()).toBe(0);
+    expect(lockCheck().code).toBe(0);
+  });
+
+  it("catches an edit slipped into the merge", () => {
+    lockOnBranch();
+    onMain("main changes the first line", ["ONE", ...LINES.slice(1)]);
+    git("merge", "-q", "--no-commit", "--no-ff", "main");
+    write(SHARED, text(["ONE", ...LINES.slice(1), "a weaker check"]));
+    git("add", "-A");
+    git("commit", "-q", "--no-edit");
+    const result = lockCheck();
+    expect(result.output).toMatch(/rules\.mjs is a locked test/);
+    expect(result.code).toBe(1);
+  });
+
+  it("catches a conflict resolved by hand in the merge, which needs a re-lock", () => {
+    lockOnBranch();
+    onMain("main adds a check at the end", [...LINES, "main's check"]);
+    expect(mergeMain()).not.toBe(0); // both added a last line
+    write(SHARED, text([...LINES, "main's check", "the branch's check"]));
+    git("add", "-A");
+    git("commit", "-q", "--no-edit");
+    expect(lockCheck().output).toMatch(/rules\.mjs is a locked test/);
+    expect(lockCheck().code).toBe(1);
+  });
+
+  it("passes a conflicted merge that keeps the locked version, followed by a re-lock with main's change", () => {
+    lockOnBranch();
+    onMain("main adds a check at the end", [...LINES, "main's check"]);
+    expect(mergeMain()).not.toBe(0);
+    git("checkout", "--ours", "--", SHARED);
+    git("add", "-A");
+    git("commit", "-q", "--no-edit");
+    expect(lockCheck().code).toBe(0);
+    commit("test(lock): re-lock with main's check", { [SHARED]: text([...LINES, "main's check", "the branch's check"]) });
+    expect(lockCheck().code).toBe(0);
+  });
+
+  it("only counts changes from main: not from another branch", () => {
+    lockOnBranch();
+    git("switch", "-q", "-c", "someone-else", "main");
+    commit("another branch changes the first line", { [SHARED]: text(["ONE", ...LINES.slice(1)]) });
+    git("switch", "-q", "ben/feat-demo");
+    git("merge", "-q", "--no-edit", "someone-else");
+    expect(lockCheck().output).toMatch(/rules\.mjs is a locked test/);
+  });
+
+  it("still catches an edit after merging main, committed or not", () => {
+    lockOnBranch();
+    onMain("main changes the first line", ["ONE", ...LINES.slice(1)]);
+    expect(mergeMain()).toBe(0);
+    write(SHARED, text(["ONE", ...LINES.slice(1), "a weaker check"]));
+    expect(lockCheck().output).toMatch(/rules\.mjs is a locked test/);
+    commit("weaken", {});
+    expect(lockCheck().code).toBe(1);
   });
 });

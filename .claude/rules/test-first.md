@@ -54,7 +54,7 @@ Pass each agent only what its description says. Never your reasoning, file lists
 
 - **The lock commit:** approved tests are committed on their own, with a subject starting **`test(lock):`** and only files under `scripts/tests/`. Then run `state lock`.
 - **After the lock, on that branch, these must not change:**
-  - the locked test files: every file from **every** lock commit, at the version in the newest lock commit that contains it. Uncommitted edits count too;
+  - the locked test files: every file from **every** lock commit, at the version in the newest lock commit that contains it, plus any changes `main` makes to them that arrive by merging it in (see "Keeping up with `main`"). Uncommitted edits count too;
   - the **check machinery**: `vitest.config.mts`, `eslint.config.mjs`, `tsconfig.json`, `scripts/lib/vitest.mjs`, `scripts/tests/unit/support/`, `scripts/gate/`, `.github/workflows/`, and the test, lint and gate scripts in `package.json`. The list is in `scripts/gate/protected.mjs`. Changes that arrive by merging `main` are fine, and changes made in the branch's own commits (merge commits included) are not.
 - **Two layers enforce it:**
   - **The hook** (`.claude/hooks/test-lock.mjs`, PreToolUse) denies:
@@ -68,6 +68,8 @@ Pass each agent only what its description says. Never your reasoning, file lists
     - It also compares every locked file with the hashes in the pull request's `<!-- tdd-lock … -->` block, which the test-reviewer produced on approval (Git blob IDs, from `git hash-object`). That catches a lock commit rewritten after review.
     - It re-runs when the description is edited, so fixing the block doesn't need a new push.
 - **Keeping up with `main`:** merge, don't rebase (rebasing is blocked while locked).
+  - **If `main` changed a locked test** (a file several features share, such as `database/rules.mjs`), the merge brings that change in, and the lock check accepts it as long as the merge's result for that file is exactly Git's automatic merge. Main's change was reviewed in its own pull request, and the approved hashes stay those of the locked version.
+  - **If the merge conflicts in a locked test,** or anything else in the merge changes it, that's a change on the branch, so it needs a re-lock. A person unlocks the run (see "When something goes wrong"). Then keep the locked version in the merge commit (`git checkout --ours -- <file>`), and after the test review, commit the resolved version as a new `test(lock):` commit.
 
 ## When something goes wrong
 
