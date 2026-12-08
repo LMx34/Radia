@@ -428,6 +428,9 @@ isOneToOne: false
               "comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"playbacks": number,"sign_up_method": string,"user_id": string,"visits_30d": number,"visits_7d": number
             }[]
                            },
+"before_user_created":
+{ Args: { "event": Json }; Returns: Json
+                           },
 "cancel_friend_request":
 { Args: { "p_person_id": string }; Returns: string
                            },

@@ -59,7 +59,7 @@ flowchart LR
 4. **Run the `code-reviewer` agent** on the branch. Give it only what was asked, in the requester's words, plus the branch name and `main`. It judges the work independently: it plans its own tests from the task, reads the change, runs the gate and returns a verdict. Fix what it finds and run it again, or say in the pull request why a finding was left.
 5. **Push and open a pull request.** Explain in plain language what changed and how to try it. Mention the reviewer's verdict. Pushing creates a **Vercel preview**, a private copy of the site on the test database.
 6. **CI runs** on the pull request (see [CI](#ci-on-github)). Its checks must be green.
-7. **Merge.** Once the checks are green, you merge your own pull request. That deploys the live site. Afterwards, update "Current status" in `CLAUDE.md` (on a new branch, like any other change).
+7. **Merge.** Once the checks are green, you merge your own pull request. That deploys the live site.
 
 If `main` moves on while you're working, update your branch from `main`, sort out any conflicts and run the gate again before merging.
 
@@ -184,6 +184,7 @@ Options:
 | Database rules | `npm run test:db` | `scripts/tests/database/rules.mjs` | the test project (it's shared: don't run it at the same time as someone else) |
 | Notifications | `npm run test:notifications` | `scripts/tests/notifications/` | the test project and `npm run dev` |
 | Browser | `npm run test:feed-position` | `scripts/tests/browser/` | the test project, `npm run dev` (on the weekly schedule) and Chrome or Edge (found by itself, or set `RADIA_BROWSER` to its program file) |
+| Link previews | `npm run test:link-previews` (`-- <preview address>` for a branch's Vercel preview) | `scripts/tests/link-previews/` | the test project, and `npm run dev` or a branch's preview (never the live site) |
 
 A bug fix starts with a test that fails without the fix. The unit tests' stand-ins can't check the database's privacy rules, so those are always tested with `test:db`.
 
@@ -202,7 +203,7 @@ Every pull request runs `.github/workflows/ci.yml` and `.github/workflows/tdd-lo
 
 \* These block merging once a repository admin turns them on as required checks in GitHub's settings ("Protect main" ruleset). Until then they're shown but don't block.
 
-**Not in CI:** `test:db`, `test:notifications` and `test:feed-position`. They need the test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications or the Feed.
+**Not in CI:** `test:db`, `test:notifications`, `test:feed-position` and `test:link-previews`. They need the test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications, the Feed or link previews.
 
 **Dependabot** opens weekly pull requests to update dependencies (minor and patch updates grouped; no major upgrades of Next.js or React). They go through the same checks, and a co-owner merges them once they're green.
 

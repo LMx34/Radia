@@ -18,7 +18,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 - **`picks`.**
   - There's one pick per user per `reveal_at`.
   - `preview_url` is an iTunes preview address, or empty.
-  - `music` is the song's details as versioned JSON (an object with `v`, at most 8 KB), or empty for picks saved before it existed. The app reads and writes it only through `SongDetails` (`src/lib/music/schema.ts`), which checks each field. It follows the picks rules like any other column.
+  - `music` is the song's details as versioned JSON (an object with `v`, at most 8 KB; version 2 added `explicit`), or empty for picks saved before it existed. The app reads and writes it only through `SongDetails` (`src/lib/music/schema.ts`), which checks each field. It follows the picks rules like any other column.
   - Nobody may read another user's pick before its `reveal_at`, or ever read the pick of someone they aren't connected to.
   - **The one exception, "locked in":** two functions say whether someone has a pick for an upcoming reveal.
     - `group_lock_ins(reveal, only_group)` covers the members of the caller's groups. It returns only `group_id`, `user_id` and `locked_in`, and nothing for groups the caller isn't in.
@@ -52,6 +52,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 - **`timings`.** How long searches, previews and page loads took (`kind`, `ms`, `ok`, `detail`; the kinds are in `src/features/analytics/timings.ts`). Written only by `record_timings(p_events)` (1 to 20 events, all or nothing, always for the caller). `purge_old_timings()` (secret key and Cron only) deletes them after 90 days, nightly.
 - **The admin centre's functions** (`admin_daily_activity`, `admin_user_totals`, `admin_pick_rate`, `admin_users`, `admin_timing_summary`, `admin_timing_daily`, `admin_timing_breakdown`) are `security definer` and refuse (42501) anyone who isn't an admin, through `private.require_admin()`. They return names, sign-up methods, dates, counts and timing percentiles only: never email addresses, songs, captions, comment text, or whether a particular person has picked for the upcoming reveal. Percentiles are continuous and rounded half up. `admin_daily_activity(null, p_to)` goes back at most 999 days, so it fits the Data API's 1 000-row answers. `record_timings` refuses (54000) a batch that would take the caller past 200 timings in the last hour.
 - Nobody reads `admins`, `activity_days` or `timings` through the API, their own rows included: only the admin centre's admin-only functions do. New tables need `grant all … to service_role` (the test project doesn't grant it by default).
+- **Auth hook.** `before_user_created(event)` is Supabase's "before user created" hook: it allows Google accounts and accounts marked `created_by: radia-server`, and refuses the rest with a 403. Only `supabase_auth_admin` and `service_role` may run it. Supabase doesn't run the hook for accounts made with the secret key (server sign-up, scripts), so the mark is a label rather than what lets them through. `handle_new_user` names a new profile from `display_name`, then Google's `full_name`, then `name`.
 - **Storage.** Profile photos are in the private `avatars` bucket.
 - **Database functions** make changes wherever the rules need it: sign-up connections, friend requests and groups.
 

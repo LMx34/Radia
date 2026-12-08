@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { cleanCode, codePath, isCode, isInvitePath } from "@/features/codes/codes";
+import { LINK_PREVIEW_BOTS } from "@/features/codes/link-preview-bots";
 import type { Database } from "@/lib/database.types";
+import { needsNameConfirmation } from "@/features/auth/rules";
 import { RESUMABLE_PATH, RESUME_COOKIE } from "@/features/navigation/resume";
 
 // Pages that logged-out visitors may see. Everything else needs a login.
@@ -11,14 +13,34 @@ const PUBLIC_PATHS = ["/login", "/signup"];
 // login (see src/app/api/notifications/scheduled).
 const TIMER_PATHS = ["/api/notifications/scheduled"];
 
+// Where Supabase sends people back from Google's login. It finishes the
+// login itself, so it's reached logged in or out and never redirected.
+const OAUTH_CALLBACK = "/auth/callback";
+
+// Where a new Google account confirms its name, once.
+const WELCOME = "/welcome";
+
 // Invite links from QR codes: /add/CODE (a person) or /join/CODE (a group).
-const INVITE_LINK = /^\/(?:add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
+const INVITE_LINK = /^\/(add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
+
+// For link previews, open to everyone, logged in or not: an invite link's
+// preview page (src/app/(auth)/invite-preview) and the preview cards'
+// pictures (its card/VERSION, the general invitation's card, and the site's
+// own opengraph-image).
+const OPEN_PATHS =
+  /^\/(?:invite-preview\/(?:card|(?:add|join)\/[A-Za-z0-9-]{1,20}(?:\/card\/[a-z0-9]{1,16})?)|opengraph-image[\w-]*)\/?$/;
+
+// Just the invite cards' pictures. Vercel keeps each by its whole address,
+// so a made-up query string (?x=1) would have it drawn afresh; it's dropped
+// first. (Not the site's own picture: Next adds a version there, after a ?.)
+const INVITE_PICTURES = /^\/invite-preview\/(?:card|(?:add|join)\/[A-Za-z0-9-]{1,20}\/card\/[a-z0-9]{1,16})\/?$/;
 
 // Called by src/proxy.ts on every request. It refreshes the login cookie,
 // sends logged-out visitors to /login (or, from an invite link, to sign-up,
 // which keeps the code), sends logged-in people away from the log-in and
 // sign-up pages, and puts the Home Screen app back where you were when iOS
-// reopens it on Home.
+// reopens it on Home. Link-preview services (iMessage, WhatsApp…) opening an
+// invite link see its preview page instead of being sent to sign-up.
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -58,19 +80,50 @@ export async function updateSession(request: NextRequest) {
   const loggedIn = Boolean(data?.claims);
 
   const path = request.nextUrl.pathname;
+  if (path === OAUTH_CALLBACK) return response;
+
+  // A new Google account confirms its name before anything else (the app's
+  // data requests still work). Nobody else has anything to do there.
+  if (loggedIn && !path.startsWith("/api/")) {
+    const confirming = needsNameConfirmation(appMetadataOf(data?.claims));
+    if (confirming && path !== WELCOME) {
+      return keepLogin(NextResponse.redirect(urlFor(WELCOME, request)), response, authHeaders);
+    }
+    if (!confirming && path === WELCOME) {
+      return keepLogin(NextResponse.redirect(urlFor("/", request)), response, authHeaders);
+    }
+  }
+
   const isPublic = PUBLIC_PATHS.some(
     (publicPath) => path === publicPath || path.startsWith(`${publicPath}/`),
   );
 
+  if (OPEN_PATHS.test(path)) {
+    if (request.nextUrl.search && INVITE_PICTURES.test(path)) {
+      return keepLogin(NextResponse.redirect(urlFor(path, request)), response, authHeaders);
+    }
+    return response;
+  }
+
   if (!loggedIn && !isPublic && !TIMER_PATHS.includes(path)) {
+    // A link-preview service gets the invite's preview page, at the same
+    // address, so the card in the chat names who it's from rather than
+    // showing the sign-up page.
+    const invite = path.match(INVITE_LINK);
+    if (invite && LINK_PREVIEW_BOTS.test(request.headers.get("user-agent") ?? "")) {
+      return keepLogin(
+        NextResponse.rewrite(urlFor(`/invite-preview/${invite[1]}/${invite[2]}`, request)),
+        response,
+        authHeaders,
+      );
+    }
     // The app's own data requests get a plain "not logged in" answer.
     // Invite links go to sign-up, which keeps the code; other pages go to
     // the log-in page.
-    const invite = path.match(INVITE_LINK);
     const blocked = path.startsWith("/api/")
       ? NextResponse.json({ error: "Please log in again." }, { status: 401 })
       : NextResponse.redirect(
-          invite ? urlFor("/signup", request, { code: invite[1] }) : urlFor("/login", request),
+          invite ? urlFor("/signup", request, { code: invite[2] }) : urlFor("/login", request),
         );
     return keepLogin(blocked, response, authHeaders);
   }
@@ -86,6 +139,13 @@ export async function updateSession(request: NextRequest) {
     return keepLogin(NextResponse.redirect(urlFor(resumeAt, request)), response, authHeaders);
   }
   return response;
+}
+
+function appMetadataOf(claims: unknown): Record<string, unknown> | null {
+  const appMetadata = (claims as { app_metadata?: unknown } | null | undefined)?.app_metadata;
+  return appMetadata && typeof appMetadata === "object"
+    ? (appMetadata as Record<string, unknown>)
+    : null;
 }
 
 // The Home Screen app notes the page you're on in a cookie that lasts 30

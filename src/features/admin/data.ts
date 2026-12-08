@@ -3,6 +3,7 @@ import { LATENCY_TARGETS_MS, REVEAL_SCHEDULE } from "@/config";
 import { getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
 import { overallRating, rateLatency, type LatencyRating } from "./latency";
+import { countBetween, pickPercent, runningTotals, shiftDay } from "./overview";
 import { PERFORMANCE_AREAS, type PerformanceArea, type PerformancePeriod } from "./performance";
 import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
@@ -69,10 +70,16 @@ export type KeyActionLatency = {
 };
 
 export type Overview = {
-  totals: { totalUsers: number; newUsers7d: number; newUsers30d: number };
+  // New accounts: the last 7 days (today included), the 7 days before
+  // that, and the last 30 days; `running` is how many accounts existed at
+  // the end of each day in `activity`.
+  totals: { totalUsers: number; newUsers7d: number; newUsersPrevious7d: number; newUsers30d: number; running: number[] };
   activity: DailyActivity[];
   thisWeek: { eligible: number; picked: number; revealAt: number };
   lastWeek: { eligible: number; picked: number; revealAt: number };
+  // The final share who picked for each of the last PICK_HISTORY_WEEKS
+  // reveals, oldest first (null when nobody was eligible).
+  pickHistory: { revealAt: number; percent: number | null }[];
   latency: { overall: LatencyRating; actions: KeyActionLatency[] };
   // Preview plays: per Brisbane day over the chart's period, this calendar
   // month so far and the whole of last month.
@@ -85,16 +92,20 @@ function brisbaneDate(instant: number): string {
 }
 
 function daysBefore(date: string, days: number): string {
-  return new Date(Date.parse(`${date}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
+  return shiftDay(date, -days);
 }
+
+const PICK_HISTORY_WEEKS = 8;
+const WEEK_MS = 7 * DAY_MS; // exact: Brisbane has no daylight saving
 
 export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const supabase = await createClient();
   const { now, previous, next } = await getRevealTimes();
   const today = brisbaneDate(now);
   const from = range === "all" ? null : daysBefore(today, Number(range) - 1);
+  const earlierReveals = Array.from({ length: PICK_HISTORY_WEEKS - 1 }, (_, index) => previous - (index + 1) * WEEK_MS);
 
-  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months] = await Promise.all([
+  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, users, ...earlierWeeks] = await Promise.all([
     supabase.rpc("admin_user_totals"),
     // The "all" range is limited only by the Data API's 1 000-row answers
     // (about 2.7 years of days).
@@ -106,6 +117,9 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     supabase.rpc("admin_daily_playbacks", { p_from: from as string, p_to: today }),
     // The month totals, whatever the chart's period.
     supabase.rpc("admin_playback_months", { p_today: today }),
+    // Everyone's join date, for new accounts by day.
+    supabase.rpc("admin_users"),
+    ...earlierReveals.map((revealAt) => supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(revealAt).toISOString() })),
   ]);
   for (const [what, result] of [
     ["the totals", totals],
@@ -115,6 +129,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     ["timings", timings],
     ["daily playbacks", playbacks],
     ["the month's playbacks", months],
+    ["the users list", users],
+    ...earlierWeeks.map((week) => ["earlier weeks' picks", week] as const),
   ] as const) {
     if (result.error) {
       console.error(`Loading ${what} for the admin overview failed:`, result.error.code, result.error.message);
@@ -136,18 +152,29 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     return { kind, targetMs, failures: row?.failures ?? 0, ...summary, rating: rateLatency(summary, targetMs) };
   });
 
+  const days = (activity.data ?? []).map((row) => ({ day: row.day, activeUsers: row.active_users, visits: row.visits }));
+  const joined = (users.data ?? []).map((row) => brisbaneDate(Date.parse(row.created_at)));
+  const dailyPlays = (playbacks.data ?? []).map((row) => ({ day: row.day, plays: row.plays }));
+  const rate = (result: typeof thisWeek) => pickPercent(result.data?.[0]?.picked ?? 0, result.data?.[0]?.eligible ?? 0);
+
   return {
     totals: {
       totalUsers: total?.total_users ?? 0,
-      newUsers7d: total?.new_users_7d ?? 0,
-      newUsers30d: total?.new_users_30d ?? 0,
+      newUsers7d: countBetween(joined, daysBefore(today, 6), today),
+      newUsersPrevious7d: countBetween(joined, daysBefore(today, 13), daysBefore(today, 7)),
+      newUsers30d: countBetween(joined, daysBefore(today, 29), today),
+      running: runningTotals(joined, days.map((day) => day.day)),
     },
-    activity: (activity.data ?? []).map((row) => ({ day: row.day, activeUsers: row.active_users, visits: row.visits })),
+    activity: days,
     thisWeek: { eligible: thisWeek.data?.[0]?.eligible ?? 0, picked: thisWeek.data?.[0]?.picked ?? 0, revealAt: next },
     lastWeek: { eligible: lastWeek.data?.[0]?.eligible ?? 0, picked: lastWeek.data?.[0]?.picked ?? 0, revealAt: previous },
+    pickHistory: [
+      ...earlierWeeks.map((week, index) => ({ revealAt: earlierReveals[index], percent: rate(week) })).reverse(),
+      { revealAt: previous, percent: rate(lastWeek) },
+    ],
     latency: { overall: overallRating(actions.map((action) => action.rating)), actions },
     playbacks: {
-      daily: (playbacks.data ?? []).map((row) => ({ day: row.day, plays: row.plays })),
+      daily: dailyPlays,
       thisMonth: months.data?.[0]?.this_month ?? 0,
       lastMonth: months.data?.[0]?.last_month ?? 0,
     },

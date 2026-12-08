@@ -24,7 +24,7 @@ The mockups were drawn from an older description of the app, so some screens hav
 - **Feed posts** stay compact, with likes, and comments in the slide-up sheet. Restyle them; don't switch to the mockups' large covers.
 - **"Locked in"**: the rings on friends and group members, the group page's "7/12 locked in" bar and Home's "3 of your friends have locked in…" line all stay. They use their own colour, **jade** (`#5FD3A0`, see "Accents"), Lewis's choice on 6 December 2026: the ring around friends on People and members on group pages, and the number in Home's line (a little bolder and larger than the words around it). The group page's bar keeps the group's own colour.
 - **Screens the mockups don't show** (Login and Sign-up, Group page, Settings, the first-run setup window, the confirm sheet, the comment sheet, the QR sheet, notifications and empty states) get the same treatment: the colours, fonts and components below.
-- **Update the "Visual style" section of `CLAUDE.md`** to describe this design (not "Current status", which Lewis's Claude Code updates after merging).
+- **Update the "Visual style" section of `CLAUDE.md`** to describe this design.
 
 ## Colours
 

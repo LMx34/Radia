@@ -15,6 +15,7 @@ All tests are in `scripts/tests/`, one folder per kind:
 - `logic/`: small checks of single `src` files (`test:time`, `test:device`, `test:previews`, `test:colours`).
 - `notifications/notifications.mjs`: `npm run test:notifications`.
 - `browser/`: checks in a real browser (headless Chrome or Edge at phone size) against `npm run dev`, with `headless.mjs` as their kit (`npm run test:feed-position`).
+- `link-previews/invite-previews.mjs`: `npm run test:link-previews`.
 
 Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenance/` and `scripts/lib/`.
 
@@ -42,16 +43,18 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
 - **`npm run test:feed-position`** checks that the Feed remembers your place, in a headless browser with scroll anchoring off (as on an iPhone): Home and back, a cover loading late, the comments sheet, the reveal starting at the top and never replaying, a deleted post, and more.
   - Its Back and "← Back" steps only show nothing moves you away. In Chrome and Edge the browser puts the scroll back by itself on Back, which would hide a Feed that forgot its place (iPhones don't). Telling Back from a link is covered by `unit/navigation/coming-back.test.ts`.
   - It needs `npm run dev` on the weekly schedule, and makes temporary test accounts with picks. It finds Chrome or Edge by itself; otherwise set `RADIA_BROWSER` to its program file. Run it when a change touches the Feed, the reveal or moving between pages.
+- **`npm run test:link-previews`** checks invite links' preview cards the way iMessage, WhatsApp and the like see them, logged out: the words, the pictures, people still going to sign-up, odd names, unknown and replaced codes. It runs against `npm run dev`, or a branch's Vercel preview with `-- <preview address>` (never the live site), with temporary test accounts, and `--pictures=<folder>` saves the pictures to look at. Run it when a change touches the preview cards, the proxy or sign-up.
 
 ## In CI
 
 - **On every pull request,** GitHub Actions runs four required checks: `quality` (lint and `npm run typecheck`), `test` (`npm test` and `npm run test:logic`) and `build` (`next build`) in `.github/workflows/ci.yml`, and `tdd-lock` (locked tests from a `/feature` or `/refactor` run haven't changed, checked with the base branch's copy of the checker) in `.github/workflows/tdd-lock.yml`. A fifth, `audit`, is for information only.
 - **Locally,** `npm run gate` runs the same checks in one go (see `.claude/rules/test-first.md` for `red-check` and `lock-check`).
-- **Not in CI:** `test:db`, `test:notifications` and `test:feed-position`. They need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications or the Feed.
+- **Not in CI:** `test:db`, `test:notifications`, `test:feed-position` and `test:link-previews`. They need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications, the Feed or link previews.
 - **CI runs on Linux,** where file names are case-sensitive. An import whose case doesn't match the file passes on Windows but fails there (and on Vercel).
 
 ## Things to know
 
 - **The test database is shared,** so two people running `test:db` at once can trip each other up. If a check fails oddly, run it again.
+- **`.browser-shots/`** isn't in `.gitignore` or the lint ignores (since #18). An old copy left in a working folder makes `npm run lint` crawl it for minutes, so delete or move it.
 - **Demo data.** The test project has demo accounts ("Sam (demo)", "Alex (demo)", "Jordan (demo)", "Riley (demo)", "Casey (demo)") and the "Radia Demo" group. Don't delete them.
 - **The code-reviewer's tests** stay in `.review-tests/`. Move any marked "worth keeping" into the matching `scripts/tests/` folder only if the person you're working with agrees.

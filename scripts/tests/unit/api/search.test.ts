@@ -28,6 +28,7 @@ const summary: SongSummary = {
   artists: "The Killers",
   album: "Hot Fuss",
   coverSmallUrl: "https://i.scdn.co/image/small",
+  explicit: false,
 };
 
 describe("song search", () => {

@@ -100,7 +100,6 @@ The full rules are in `CLAUDE.md` under "Working together", and your Claude Code
 - **Merging.** Merging into `main` puts the change on the live site straight away.
   - Run `npm run gate` (and `npm run test:db` if the database changed) before opening the pull request.
   - You merge your own pull request once GitHub's checks are green. Your Claude Code asks you before it merges anything.
-  - After merging, update "Current status" in `CLAUDE.md` (on a new branch).
   - A pull request that changes the database is merged by a co-owner (Lewis, Ben or Sidd). Their Claude Code applies the migration to the live database once the checks pass on the test project.
 - **Test only.** Use the test database only. No live keys, no `--live` commands. (The co-owners also use the live database, but only as `CLAUDE.md` describes.)
 - **Database changes.**
@@ -113,4 +112,3 @@ The full rules are in `CLAUDE.md` under "Working together", and your Claude Code
   - Explain in plain language what changed and how to try it.
   - Each one gets its own preview on Vercel, using the test database.
 - **Keeping up.** If `main` has moved on, update your branch from `main`, sort out any conflicts and run the gate again before merging.
-- **CLAUDE.md.** Leave its "Current status" section alone in your feature branch. Whoever merges updates it afterwards.

@@ -40,7 +40,7 @@ const TRACK_ID = "3n3Ppam7vgaVa1iaRUc9Lp";
 const ITUNES = "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/preview.m4a";
 
 const songData = (changes: Partial<SongDetailsData> = {}): SongDetailsData => ({
-  v: 1,
+  v: 2,
   spotifyId: TRACK_ID,
   title: "Mr. Brightside",
   artists: ["The Killers", "Guest"],
@@ -54,6 +54,7 @@ const songData = (changes: Partial<SongDetailsData> = {}): SongDetailsData => ({
     deezer: "https://www.deezer.com/track/3135556",
   },
   previews: { itunes: ITUNES, deezerId: "3135556" },
+  explicit: false,
   ...changes,
 });
 
@@ -211,7 +212,7 @@ describe("savePick", () => {
   });
 
   it("gives no previous details when the stored ones are from a future version or corrupted", async () => {
-    for (const music of [{ ...songData(), v: 2 }, { ...songData(), artists: [] }, "garbage", null]) {
+    for (const music of [{ ...songData(), v: 3 }, { ...songData(), artists: [] }, "garbage", null]) {
       services.getSong.mockClear();
       fake().answer(
         "table:picks",

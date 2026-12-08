@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Card } from "@/components/card";
+import { GoogleButton } from "@/features/auth/google-button";
 import { SignupForm } from "@/features/auth/signup-form";
 import { cleanCode, codePath, isCode, type CodeKind } from "@/features/codes/codes";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -71,6 +72,7 @@ function Signup({ invite, linkStopped = false }: { invite?: Invite; linkStopped?
           </p>
         )}
         <h2 className="mb-5 text-2xl font-semibold">Create your account</h2>
+        <GoogleButton code={invite?.code} />
         <SignupForm inviteCode={invite?.code} />
       </Card>
       <p className="mt-6 text-center text-text-muted">

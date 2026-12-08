@@ -48,6 +48,7 @@ const summary: SongSummary = {
   artists: "The Killers",
   album: "Hot Fuss",
   coverSmallUrl: "https://i.scdn.co/image/small",
+  explicit: false,
 };
 const PREVIEW = "https://cdnt-preview.dzcdn.net/api/1/1/a/b/c/0/brightside.mp3?hdnea=exp=1";
 

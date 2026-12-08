@@ -140,6 +140,7 @@ describe("the Deezer source", () => {
     isrc: "USIR20400274",
     cover: null,
     spotifyUrl: "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp",
+    explicit: false,
   };
 
   it("gives the Deezer ID as a preview, and the Deezer link, when the track has a preview", async () => {

@@ -50,6 +50,7 @@ const song: CatalogueSong = {
   isrc: "USIR20400274",
   cover: { large: "https://i.scdn.co/image/large", small: "https://i.scdn.co/image/small" },
   spotifyUrl: "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp",
+  explicit: false,
 };
 
 // A pretend catalogue that has `song`, unless told otherwise.
@@ -85,7 +86,7 @@ function failingSource(name: string, how: "throws" | "rejects") {
 
 // What every getSong gives for `song`, apart from the previews and links.
 const fromCatalogue = {
-  v: 1,
+  v: 2,
   spotifyId: song.id,
   title: song.title,
   artists: song.artists,
@@ -93,6 +94,7 @@ const fromCatalogue = {
   durationMs: song.durationMs,
   isrc: song.isrc,
   cover: song.cover,
+  explicit: song.explicit,
 };
 
 describe("search", () => {
@@ -100,8 +102,19 @@ describe("search", () => {
     const second: CatalogueSong = { ...song, id: "Second1", title: "Somebody Told Me", artists: ["The Killers", "Guest"], cover: null };
     const service = new MusicService({ catalogue: catalogue({ search: async () => [song, second] }), sources: [] });
     expect(await service.search("killers")).toEqual([
-      { id: song.id, title: "Mr. Brightside", artists: "The Killers", album: "Hot Fuss", coverSmallUrl: "https://i.scdn.co/image/small" },
-      { id: "Second1", title: "Somebody Told Me", artists: "The Killers, Guest", album: "Hot Fuss", coverSmallUrl: null },
+      { id: song.id, title: "Mr. Brightside", artists: "The Killers", album: "Hot Fuss", coverSmallUrl: "https://i.scdn.co/image/small", explicit: false },
+      { id: "Second1", title: "Somebody Told Me", artists: "The Killers, Guest", album: "Hot Fuss", coverSmallUrl: null, explicit: false },
+    ]);
+  });
+
+  it("says which results are explicit, and counts one Spotify doesn't mark either way as not explicit", async () => {
+    const explicit: CatalogueSong = { ...song, id: "Explicit1", explicit: true };
+    const unknown: CatalogueSong = { ...song, id: "Unknown1", explicit: null };
+    const service = new MusicService({ catalogue: catalogue({ search: async () => [explicit, song, unknown] }), sources: [] });
+    expect((await service.search("killers")).map((result) => [result.id, result.explicit])).toEqual([
+      ["Explicit1", true],
+      [song.id, false],
+      ["Unknown1", false],
     ]);
   });
 
@@ -118,6 +131,15 @@ describe("search", () => {
 });
 
 describe("getSong", () => {
+  it("keeps whether the song is explicit, or that it isn't known", async () => {
+    for (const explicit of [true, false, null]) {
+      const service = new MusicService({ catalogue: catalogue({ getSong: async () => ({ ...song, explicit }) }), sources: [] });
+      const details = await service.getSong(song.id);
+      expect(details?.explicit).toBe(explicit);
+      expect(details?.toJSON().v).toBe(2);
+    }
+  });
+
   it("gives null when the catalogue has no such song", async () => {
     const pretend = catalogue({ getSong: async () => null });
     const service = new MusicService({ catalogue: pretend, sources: [] });
@@ -227,7 +249,15 @@ describe("getSong with the pick's previous details", () => {
       cover: song.cover,
       links: { spotify: `https://open.spotify.com/track/${id}`, appleMusic: APPLE_2, deezer: DEEZER_2 },
       previews,
+      explicit: null, // saved before Radia knew
     });
+
+  it("takes whether it's explicit from the catalogue, even when it keeps the previous previews", async () => {
+    const service = new MusicService({ catalogue: catalogue({ getSong: async () => ({ ...song, explicit: true }) }), sources: [] });
+    const details = await service.getSong(song.id, { previous: previousWith({ itunes: ITUNES_2, deezerId: null }) });
+    expect(details?.previews.itunes).toBe(ITUNES_2);
+    expect(details?.explicit).toBe(true);
+  });
 
   it("keeps the previews and links already found for the same song, without asking the sources", async () => {
     const itunes = source("itunes", itunesFinds());

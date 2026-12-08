@@ -4,7 +4,7 @@
 // All) and its "Playbacks this month" card, compared with last month.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadAdminUsers, loadOverview } from "@/features/admin/data";
-import { monthChange } from "@/features/admin/overview";
+import { describeChange } from "@/features/admin/overview";
 import { sortUsers } from "@/features/admin/users-table";
 import { fake } from "../support/fake-supabase";
 
@@ -215,19 +215,23 @@ describe("loadOverview's playbacks", () => {
   });
 });
 
-describe("monthChange", () => {
-  it("shows a rise on last month as ▲ and the difference", () => {
-    expect(monthChange(14, 9)).toBe("▲ 5");
-    expect(monthChange(4, 0)).toBe("▲ 4");
+describe("describeChange", () => {
+  it("shows a rise as ▲ and the difference, for the better", () => {
+    expect(describeChange(14 - 9)).toEqual({ text: "▲ 5", tone: "better" });
+    expect(describeChange(4 - 0)).toEqual({ text: "▲ 4", tone: "better" });
   });
 
-  it("shows a fall on last month as ▼ and the difference", () => {
-    expect(monthChange(3, 10)).toBe("▼ 7");
-    expect(monthChange(0, 6)).toBe("▼ 6");
+  it("shows a fall as ▼ and the difference, for the worse", () => {
+    expect(describeChange(3 - 10)).toEqual({ text: "▼ 7", tone: "worse" });
+    expect(describeChange(0 - 6)).toEqual({ text: "▼ 6", tone: "worse" });
   });
 
-  it("says 'same as last month' when they're equal, including no playbacks at all", () => {
-    expect(monthChange(5, 5)).toBe("same as last month");
-    expect(monthChange(0, 0)).toBe("same as last month");
+  it("says 'No change' when they're equal, including no playbacks at all", () => {
+    expect(describeChange(5 - 5)).toEqual({ text: "No change", tone: "neutral" });
+    expect(describeChange(0)).toEqual({ text: "No change", tone: "neutral" });
+  });
+
+  it("puts the unit after the number", () => {
+    expect(describeChange(12, " pts")).toEqual({ text: "▲ 12 pts", tone: "better" });
   });
 });

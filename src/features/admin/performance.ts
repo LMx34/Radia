@@ -1,7 +1,7 @@
 import type { TimingKind } from "@/features/analytics/timings";
 
 // The admin centre's Performance page: the period it covers, its four areas,
-// and the small sums behind its figures and charts.
+// and the small sums behind its figures.
 
 export type PerformancePeriod = 7 | 30 | 90;
 
@@ -16,30 +16,6 @@ export function failureRate(samples: number, failures: number): number | null {
   const attempts = samples + failures;
   if (attempts <= 0) return null;
   return Math.round((failures / attempts) * 1000) / 10;
-}
-
-// The SVG path for one line of a trend chart: the values evenly spaced across
-// the width, 0 at the bottom and `top` at the top. A missing value leaves a
-// gap (the line starts again after it) rather than dropping to zero.
-export function linePath(values: readonly (number | null)[], top: number, width: number, height: number): string {
-  const step = values.length > 1 ? width / (values.length - 1) : 0;
-  const y = (value: number) => round(height - (top ? (value / top) * height : 0));
-  let path = "";
-  let drawing = false;
-  values.forEach((value, index) => {
-    if (value === null) {
-      drawing = false;
-      return;
-    }
-    const x = round(values.length > 1 ? index * step : width / 2);
-    path += `${path ? " " : ""}${drawing ? "L" : "M"}${x} ${y(value)}`;
-    drawing = true;
-  });
-  return path;
-}
-
-function round(value: number): number {
-  return Math.round(value * 1000) / 1000;
 }
 
 export type PerformanceArea = {

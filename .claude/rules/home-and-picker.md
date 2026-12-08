@@ -54,7 +54,7 @@ This is the landing page after login.
 
 ## The song picker
 
-- **Search.** Spotify search runs as you type (at least 2 letters), with a short delay. Results show the album cover, song and artist.
+- **Search.** Spotify search runs as you type (at least 2 letters), with a short delay. Results show the album cover, song and artist, with a small "E" beside explicit songs (otherwise an explicit and a clean version look the same). The confirm screen and your current pick show it too.
 - **Confirming.** Tapping a result opens a confirm screen with an optional caption (up to 150 characters).
 - **Saving** creates or updates the pick for the upcoming week, and looks up its preview.
 
@@ -74,6 +74,7 @@ This is the landing page after login.
   - **The catalogue** (Spotify) gives search results and a song's details.
   - **The sources** (`[itunesSource, deezerSource]`) add previews and links. They're asked at once, and each value comes from the first source, in order, that gives it. A source that fails counts as finding nothing, so the other's preview is still kept.
 - **Stored details.** `picks.music` holds a song's details as versioned JSON. Read and write it only through `SongDetails` (`schema.ts`), which checks every field (each address must be https on its expected host) and upgrades older versions. To change the shape, add a new version there; never edit an old one.
+  - Version 2 (December 2026) added `explicit`: whether Spotify marks the song explicit, or null when it isn't known. Version 1 picks are read as null.
   - The older columns (`track_name`, `artist_name`, `preview_url`…) are still written alongside it.
 - **Matching** (`matching.ts`, no imports, also used by `npm run test:previews`): the same title (ignoring extras like "Remastered"), at least one artist in common, and a length within a minute (the closest wins).
 
@@ -85,6 +86,7 @@ This is the landing page after login.
 - **Both are kept** when both are found. `previewSourcesForPick(row)` gives the addresses to try (Apple's first), and `PreviewButton` moves on to the next if one won't play.
 - **`preview_url`** only ever holds Apple's preview (the database checks it).
 - **Older picks.** `npm run music:backfill` fills in `music` for picks without it (test project by default; a co-owner runs it with `--live`). It never changes the other columns.
+  - `npm run explicit:backfill` fills in `explicit` for picks whose details don't say yet, asking Spotify a second apart. It prints counts only, changes nothing but `music`, and skips a pick whose song has changed meanwhile (test project by default; a co-owner runs it with `--live`).
 
 ## Timing
 

@@ -25,6 +25,23 @@ paths:
   - A logged-in person gets one confirming tap: "Add friend" or "Join group".
   - A logged-out person goes to sign-up, which says who invited them. They're connected once they've signed up.
   - If the code has been replaced, sign-up says so, and they can still sign up.
+- **Link previews.** Shared in iMessage, WhatsApp and the like, an invite link shows a preview card: "Sam invited you to Radia" or "Join Sunday Club on Radia", then "Pick a song every week. See your friends’ picks on Sunday at 1pm.", with a picture of the stereo and the name in rose.
+  - **How.** The apps that make previews are recognised by their User-Agent (`src/features/codes/link-preview-bots.ts`: Next's own list plus a few more, and never an app's built-in browser). For a logged-out invite link, the proxy shows them `src/app/(auth)/invite-preview/[kind]/[code]` at the same address instead of sending them to sign-up. People still go to sign-up.
+  - **Privacy.** Only the name of the person or group, looked up on the server as sign-up does (`src/features/codes/look-up-invite.ts`). Never photos, member counts or songs, and the page asks search engines not to index it.
+  - **Unknown or replaced codes** get a general "You’ve been invited to Radia" card, not an error.
+  - **The picture** is drawn by `src/features/codes/share-card/draw.tsx` with `next/og`, using TrueType copies of Damion and Outfit (OFL) and a copy of the stereo without its printing.
+    - **Emoji are left out** of the name in the picture, so "Sunday Club 🎶" is drawn "Sunday Club" (Lewis's choice, 7 December 2026). A name that's only emoji gets the general heading. The card's title keeps the whole name.
+    - **Names its fonts can't draw** (Chinese, Arabic and other alphabets) get the general heading in the picture; the card's title still has the name. Otherwise `next/og` would fetch the missing characters from Google Fonts or a public emoji library while it draws, sending part of the name there (`font-coverage.ts` checks the font's own list of characters).
+    - **A code that matches** gets `/invite-preview/add|join/CODE/card/VERSION`, where VERSION is a short fingerprint of the name (`cardVersion` in `invite-preview.ts`). A changed name or a replaced code always gives a new address, so no chat app or Vercel server shows a picture kept from before. If the fingerprint no longer matches the code, that address sends you to the general card without drawing anything. The same code written another way (lower case, with a dash, or under the wrong one of `/add` and `/join`) is sent to the proper address first, also without drawing. Vercel's servers keep each one for a day.
+    - **A code that doesn't match** gets the one shared general picture, `/invite-preview/card`, drawn once when the site is built. So a made-up code never has a picture of its own drawn.
+    - **A query string** on an invite picture's address (`?x=1`) is dropped by the proxy with a redirect, because Vercel keeps pictures by their whole address and would otherwise draw one afresh for each. The site's own picture keeps its query string, which is Next's version of it.
+    - **Drawn at build time.** `draw.tsx` reads its fonts and the stereo as it loads, not while drawing, so Next draws the pictures that never change (the site's own and the general one) when the site is built. Those are plain files, which a query string can't have drawn again. Reading them inside `drawShareCard` would make them be drawn on request again (`npx next build` shows them as `○`, not `ƒ`).
+    - **Accents typed as their own mark** (e + ¨) are put together with their letter (ë) before drawing, because `next/og` would draw the mark after the letter.
+  - **Every other link** gets a plain Radia card (`src/app/opengraph-image.tsx` and the root layout's `openGraph`), drawn once when the site is built.
+  - **Sign-up** still does its own lookup of the code, because it tells a failed lookup apart from a code that doesn't match.
+  - **The description's day and time** come from `REVEAL_SCHEDULE` in `src/config.ts`.
+  - **Testing a real preview.** iMessage and WhatsApp remember a link's preview, so test with a link they haven't seen, such as one with `?v=2` added. (Messenger may still show the card it has for the link without it, since the card's own address leaves `?v=2` out.)
+  - **`npm run test:link-previews`** checks the cards the way the preview services see them, logged out, against `npm run dev` or a branch's preview (`-- <preview address>`), with temporary test accounts.
 
 ## Friend requests
 
@@ -71,6 +88,11 @@ Friends and group-mates can see who has picked a song for the upcoming reveal, b
 
 - **Fields.** Display name (up to 30 characters), email and password (at least 8). No code is needed.
 - **One account per email,** whatever the capitals.
-- **Server only.** Accounts are created only by the server. Supabase's public sign-up and email confirmation stay off, and no emails are sent (the free sender manages only 2 an hour).
+- **Server or Google only.** Email accounts are created only by the server (`signUp`, marked `app_metadata.created_by = "radia-server"`). Supabase's "Allow new users to sign up" is on for Google, and the `before_user_created` auth hook refuses every other new account. Email confirmation stays off, and no emails are sent (the free sender manages only 2 an hour).
+- **Google.** "Continue with Google" (`src/features/auth/google-button.tsx`) is on log-in and sign-up, hidden in apps' built-in browsers (Google refuses logins there). Supabase sends people back to `/auth/callback`:
+  - a new Google account is connected through its invite (`invite=CODE`), then confirms its name on `/welcome`; the proxy sends it there until `app_metadata.name_confirmed` is set;
+  - an email account linked to Google for the first time (Supabase links the same email automatically) has its password replaced with one nobody knows and its other logins signed out (`app_metadata.google_linked`), so it logs in only with Google;
+  - anything that fails goes to `/login?error=google`.
+  - Google-only accounts can't set a password.
 - **In the Home Screen app,** log-in says "Welcome to the Radia app! Log in once more to finish setting up."
 - **In an app's built-in browser,** login, sign-up and the invite pages say to open Radia in Safari (or Chrome on Android), with "Copy link".
