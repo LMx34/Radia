@@ -287,4 +287,48 @@ describe("a locked test that main changes too", () => {
     commit("weaken", {});
     expect(lockCheck().code).toBe(1);
   });
+
+  it("still catches a branch edit made before a clean merge of main, which the merge carries along", () => {
+    lockOnBranch();
+    commit("weaken the last check", { [SHARED]: text([...LINES, "a weaker check"]) });
+    onMain("main changes the first line", ["ONE", ...LINES.slice(1)]);
+    expect(mergeMain()).toBe(0);
+    expect(lockCheck().output).toMatch(/rules\.mjs is a locked test/);
+  });
+
+  it("reads the automatic merge right when another file conflicts", () => {
+    lockOnBranch();
+    commit("the code", { "src/app.ts": "export const app = 2;\n" });
+    git("switch", "-q", "main");
+    commit("main changes the code and the shared test", {
+      "src/app.ts": "export const app = 3;\n",
+      [SHARED]: text(["ONE", ...LINES.slice(1)]),
+    });
+    git("switch", "-q", "ben/feat-demo");
+    expect(mergeMain()).not.toBe(0); // src/app.ts conflicts; the shared test merges cleanly
+    write("src/app.ts", "export const app = 4;\n");
+    git("add", "-A");
+    git("commit", "-q", "--no-edit");
+    expect(git("show", `HEAD:${SHARED}`)).toBe(text(["ONE", ...LOCKED.slice(1)]).trimEnd());
+    expect(lockCheck().code).toBe(0);
+  });
+
+  it("doesn't take one of Git's merge options (-X theirs) for the automatic merge", () => {
+    lockOnBranch();
+    onMain("main adds a check at the end", [...LINES, "main's check"]);
+    git("merge", "-q", "--no-edit", "-X", "theirs", "main"); // drops the branch's check
+    expect(lockCheck().output).toMatch(/rules\.mjs is a locked test/);
+  });
+
+  it("fails when main moves a locked test, rather than stop guarding it", () => {
+    lockOnBranch();
+    git("switch", "-q", "main");
+    git("mv", SHARED, "scripts/tests/database/rules-moved.mjs");
+    git("commit", "-q", "-m", "main moves the shared test");
+    git("switch", "-q", "ben/feat-demo");
+    expect(mergeMain()).toBe(0);
+    const result = lockCheck();
+    expect(result.output).toMatch(/rules\.mjs is a locked test/);
+    expect(result.code).toBe(1);
+  });
 });

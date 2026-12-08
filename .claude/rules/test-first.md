@@ -69,6 +69,7 @@ Pass each agent only what its description says. Never your reasoning, file lists
     - It re-runs when the description is edited, so fixing the block doesn't need a new push.
 - **Keeping up with `main`:** merge, don't rebase (rebasing is blocked while locked).
   - **If `main` changed a locked test** (a file several features share, such as `database/rules.mjs`), the merge brings that change in, and the lock check accepts it as long as the merge's result for that file is exactly Git's automatic merge. Main's change was reviewed in its own pull request, and the approved hashes stay those of the locked version.
+  - **If `main` moves or deletes a locked test,** the lock check still fails (it can't follow the file), so stop and ask the user.
   - **If the merge conflicts in a locked test,** or anything else in the merge changes it, that's a change on the branch, so it needs a re-lock. A person unlocks the run (see "When something goes wrong"). Then keep the locked version in the merge commit (`git checkout --ours -- <file>`), and after the test review, commit the resolved version as a new `test(lock):` commit.
 
 ## When something goes wrong
