@@ -55,9 +55,10 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - Strangers can't see even that.
 - **Strangers** see only your name and current profile photo, through name search and friend requests. Anyone can find anyone by name, and there's no setting to hide.
 - **Personal codes** can be read only by their owner.
-- **Accounts are created only by the app's server.**
-  - Supabase's public sign-up and email confirmation stay off.
-  - There's one account per email address, and addresses aren't verified.
+- **Accounts are created only by the app's server, or by Google login.**
+  - Supabase's "Allow new users to sign up" is on (Google needs it), but the `before_user_created` auth hook refuses every sign-up through the public key except Google ones. (It doesn't run for the server's own sign-ups, which use the secret key.) Email confirmation stays off.
+  - There's one account per email address, and email sign-up addresses aren't verified.
+  - The first time an email account logs in with Google (same address), its password is replaced with one nobody knows and its other logins end, so it logs in only with Google from then on. This locks out anyone who registered someone else's address.
 - **Logged out,** you can only open login, sign-up and the invite links. Link-preview services (iMessage, WhatsApp…) opening an invite link get its preview card, which shows only the person's or group's name.
 - **Profile photos** are in a private bucket, served through `/api/avatars/…` so the storage rules apply.
 - **Notification keys** live only in each Supabase project's Vault, never in the code.
@@ -69,7 +70,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 ## Tech stack
 
 - **The app:** Next.js 16 (App Router, Cache Components), React 19, TypeScript and Tailwind CSS 4.
-- **Supabase** (free tier) for login (email and password), the Postgres database with row-level security, file storage, the notification timer (Cron) and the notification keys (Vault).
+- **Supabase** (free tier) for login (email and password, or Google), the Postgres database with row-level security, file storage, the notification timer (Cron) and the notification keys (Vault).
 - **Two Supabase projects.**
   - **Test:** used by `npm run dev`, the test scripts and every Vercel preview. Its keys are in `.env.development.local`.
   - **Live:** Production only. Its keys are in `.env.local` and Vercel.
@@ -103,7 +104,8 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 Bottom bar: music note → Feed, house → Home, planet → People (with a dot when a friend request is waiting). Your avatar in the top-right opens your profile.
 
 1. **Login / Sign-up.**
-   - Name, email and password, with a show/hide eye.
+   - "Continue with Google" (Google's own white button), then name, email and password, with a show/hide eye.
+   - A new Google account confirms its name once, on `/welcome`.
    - Invite links show who invited you, and shared in a chat app they show a preview card naming them.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
 2. **Home.** A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { cleanCode, codePath, isCode, isInvitePath } from "@/features/codes/codes";
 import { LINK_PREVIEW_BOTS } from "@/features/codes/link-preview-bots";
 import type { Database } from "@/lib/database.types";
+import { needsNameConfirmation } from "@/features/auth/rules";
 import { RESUMABLE_PATH, RESUME_COOKIE } from "@/features/navigation/resume";
 
 // Pages that logged-out visitors may see. Everything else needs a login.
@@ -11,6 +12,13 @@ const PUBLIC_PATHS = ["/login", "/signup"];
 // Called by the database's timer, which has its own password instead of a
 // login (see src/app/api/notifications/scheduled).
 const TIMER_PATHS = ["/api/notifications/scheduled"];
+
+// Where Supabase sends people back from Google's login. It finishes the
+// login itself, so it's reached logged in or out and never redirected.
+const OAUTH_CALLBACK = "/auth/callback";
+
+// Where a new Google account confirms its name, once.
+const WELCOME = "/welcome";
 
 // Invite links from QR codes: /add/CODE (a person) or /join/CODE (a group).
 const INVITE_LINK = /^\/(add|join)\/([A-Za-z0-9-]{1,20})\/?$/;
@@ -72,6 +80,20 @@ export async function updateSession(request: NextRequest) {
   const loggedIn = Boolean(data?.claims);
 
   const path = request.nextUrl.pathname;
+  if (path === OAUTH_CALLBACK) return response;
+
+  // A new Google account confirms its name before anything else (the app's
+  // data requests still work). Nobody else has anything to do there.
+  if (loggedIn && !path.startsWith("/api/")) {
+    const confirming = needsNameConfirmation(appMetadataOf(data?.claims));
+    if (confirming && path !== WELCOME) {
+      return keepLogin(NextResponse.redirect(urlFor(WELCOME, request)), response, authHeaders);
+    }
+    if (!confirming && path === WELCOME) {
+      return keepLogin(NextResponse.redirect(urlFor("/", request)), response, authHeaders);
+    }
+  }
+
   const isPublic = PUBLIC_PATHS.some(
     (publicPath) => path === publicPath || path.startsWith(`${publicPath}/`),
   );
@@ -117,6 +139,13 @@ export async function updateSession(request: NextRequest) {
     return keepLogin(NextResponse.redirect(urlFor(resumeAt, request)), response, authHeaders);
   }
   return response;
+}
+
+function appMetadataOf(claims: unknown): Record<string, unknown> | null {
+  const appMetadata = (claims as { app_metadata?: unknown } | null | undefined)?.app_metadata;
+  return appMetadata && typeof appMetadata === "object"
+    ? (appMetadata as Record<string, unknown>)
+    : null;
 }
 
 // The Home Screen app notes the page you're on in a cookie that lasts 30

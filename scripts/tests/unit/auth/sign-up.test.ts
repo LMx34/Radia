@@ -60,7 +60,7 @@ describe("the checks before an account is made", () => {
 });
 
 describe("making the account", () => {
-  it("creates it already confirmed, with the email in lower case and the name given", async () => {
+  it("creates it already confirmed, with the email in lower case, the name given and the server's mark", async () => {
     accountCreated();
     await expect(signUpWith({ email: "  Sam@Example.COM " })).rejects.toMatchObject({ url: "/" });
     expect(fake().argsOf("auth:admin:createUser", "createUser")).toEqual([
@@ -69,6 +69,7 @@ describe("making the account", () => {
         password: "long enough",
         email_confirm: true,
         user_metadata: { display_name: "Sam Smith" },
+        app_metadata: { created_by: "radia-server" },
       },
     ]);
   });
