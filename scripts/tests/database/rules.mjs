@@ -874,6 +874,7 @@ async function run() {
   await whoCreatesAccounts(a);
   await findingFriends();
   await notifications();
+  await commentNotificationSwitch(seeing);
   await streaks();
   await lockIns();
   await friendLockIns();
@@ -3399,7 +3400,7 @@ async function notifications() {
   }
   {
     const { error } = await ann.client.rpc("set_notification_setting", { p_kind: "everything", p_on: false });
-    check("Only the four kinds can be switched", Boolean(error));
+    check("Only the notification kinds can be switched", Boolean(error));
   }
   {
     await ann.client.rpc("set_notification_setting", { p_kind: "reveal", p_on: false });
@@ -3444,6 +3445,153 @@ async function notifications() {
       "Deleting an account removes its devices and switches",
       (await owner(laptop.p_endpoint)) === null && (await switchesOf(leaving)) === null,
     );
+  }
+}
+
+// The switch for comment notifications (notification_settings.comment): on
+// for everyone until they turn it off, whether or not they've changed
+// another switch; changed only through set_notification_setting; and only
+// ever your own. It borrows the people from "Who can see what" (Sam, his
+// friend, his group-mate and a stranger) rather than making more accounts,
+// which would run into the test project's login rate limit. Everyone's
+// switches are all back on at the end.
+async function commentNotificationSwitch({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nThe switch for comment notifications");
+  const otherKinds = ["reminder", "reveal", "friend_request", "request_accepted"];
+  const setSwitch = (person, kind, on) => person.client.rpc("set_notification_setting", { p_kind: kind, p_on: on });
+  // Someone's switches as stored, read as the server (ignoring the rules).
+  const stored = async (person) => {
+    const { data, error } = await admin.from("notification_settings").select("*").eq("user_id", person.id).maybeSingle();
+    return error ? { unreadable: error.message } : data;
+  };
+  // What the app's server asks before sending a comment notification: has
+  // this person switched comments off? (No row means everything is on.)
+  const leftOut = async (person) => {
+    const { data, error } = await admin
+      .from("notification_settings")
+      .select("user_id")
+      .eq("comment", false)
+      .eq("user_id", person.id);
+    return error ? `unreadable: ${error.message}` : data.length > 0;
+  };
+  const otherKindsOn = (row) => otherKinds.every((kind) => row?.[kind] === true);
+
+  {
+    const row = await stored(sam);
+    const out = await leftOut(sam);
+    check(
+      "Someone who has never changed a switch gets comment notifications",
+      row === null && out === false,
+      JSON.stringify({ row, out }),
+    );
+  }
+  {
+    const { count, error } = await admin
+      .from("notification_settings")
+      .select("user_id", { count: "exact", head: true })
+      .is("comment", null);
+    check("No settings row, old or new, is without a comment switch", !error && count === 0, error?.message ?? `${count} without`);
+  }
+  {
+    const { error } = await setSwitch(sam, "reminder", false);
+    const row = await stored(sam);
+    const out = await leftOut(sam);
+    check(
+      "Someone with a settings row (from switching another kind off) gets comment notifications",
+      !error && row?.reminder === false && row.comment === true && out === false,
+      error?.message ?? JSON.stringify({ row, out }),
+    );
+  }
+  for (const kind of otherKinds.slice(1)) {
+    const { error } = await setSwitch(sam, kind, false);
+    const row = await stored(sam);
+    check(
+      `Switching off ${kind} leaves comment notifications on`,
+      !error && row?.[kind] === false && row.comment === true,
+      error?.message ?? JSON.stringify(row),
+    );
+  }
+  {
+    for (const kind of otherKinds) await setSwitch(sam, kind, true);
+    const row = await stored(sam);
+    check("...and switching them all back on leaves it on too", otherKindsOn(row) && row.comment === true, JSON.stringify(row));
+  }
+  {
+    const { error } = await setSwitch(sam, "comment", false);
+    const row = await stored(sam);
+    const out = await leftOut(sam);
+    check(
+      "People can switch comment notifications off, leaving the other four on",
+      !error && row?.comment === false && otherKindsOn(row) && out === true,
+      error?.message ?? JSON.stringify({ row, out }),
+    );
+  }
+  {
+    const { data, error } = await sam.client.from("notification_settings").select("comment").eq("user_id", sam.id);
+    check(
+      "People can see their own comment switch",
+      !error && data.length === 1 && data[0].comment === false,
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  {
+    const direct = await sam.client.from("notification_settings").update({ comment: true }).eq("user_id", sam.id);
+    check(
+      "The comment switch can't be changed directly, not even your own (only through the switch function)",
+      (Boolean(direct.error) || (direct.data ?? []).length === 0) && (await stored(sam))?.comment === false,
+      direct.error?.message ?? JSON.stringify(await stored(sam)),
+    );
+  }
+  for (const [who, person] of [
+    ["a friend", friend],
+    ["a group-mate", mate],
+    ["a stranger", stranger],
+  ]) {
+    {
+      const { data, error } = await person.client.from("notification_settings").select("user_id, comment").eq("user_id", sam.id);
+      check(`${who[0].toUpperCase()}${who.slice(1)} can't see someone's comment switch`, Boolean(error) || data.length === 0, JSON.stringify(data));
+    }
+    {
+      await person.client.from("notification_settings").update({ comment: true }).eq("user_id", sam.id);
+      check(`...or change it directly (${who})`, (await stored(sam))?.comment === false, JSON.stringify(await stored(sam)));
+    }
+    {
+      const own = await setSwitch(person, "comment", false);
+      const theirs = await stored(person);
+      const sams = await stored(sam);
+      await setSwitch(person, "comment", true);
+      check(
+        `...and switching comments off as ${who} changes only their own switch`,
+        !own.error && theirs?.comment === false && sams?.comment === false && (await stored(sam))?.comment === false,
+        own.error?.message ?? JSON.stringify({ theirs, sams }),
+      );
+    }
+  }
+  {
+    const { error } = await setSwitch(sam, "comment", true);
+    const row = await stored(sam);
+    const out = await leftOut(sam);
+    check(
+      "...and back on, still leaving the other four on",
+      !error && row?.comment === true && otherKindsOn(row) && out === false,
+      error?.message ?? JSON.stringify({ row, out }),
+    );
+  }
+  {
+    const before = await stored(sam);
+    const tries = await Promise.all(
+      ["comments", "likes", "test", "", null].map((kind) => setSwitch(sam, kind, false)),
+    );
+    const after = await stored(sam);
+    check(
+      "Unknown kinds are still refused",
+      tries.every((attempt) => Boolean(attempt.error)) && isDeepStrictEqual(after, before),
+      JSON.stringify(tries.map((attempt) => attempt.error?.code ?? "accepted")),
+    );
+  }
+  {
+    const { error } = await loggedOut.rpc("set_notification_setting", { p_kind: "comment", p_on: false });
+    check("Logged-out visitors can't switch comment notifications", Boolean(error));
   }
 }
 

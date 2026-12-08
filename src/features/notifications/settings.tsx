@@ -12,6 +12,7 @@ const SWITCHES: { kind: NotificationKind; label: string; hint: (times: Times) =>
   { kind: "reveal", label: "The reveal", hint: (times) => `${times.reveal}, when everyone’s songs are out` },
   { kind: "friend_request", label: "Friend requests", hint: () => "When someone sends you a friend request" },
   { kind: "request_accepted", label: "Accepted requests", hint: () => "When someone accepts your friend request" },
+  { kind: "comment", label: "Comments on your song", hint: () => "When someone comments on your song" },
 ];
 
 type Times = { reminder: string; reveal: string }; // e.g. "Sunday 10am", "Sunday 1pm"
