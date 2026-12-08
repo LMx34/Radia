@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const FEED = "https://radia.test/feed";
+const REVEAL_LINK = "https://radia.test/feed?reveal=1";
 const HOME = "https://radia.test/";
 
 type Listener = (event: { target?: unknown }) => void;
@@ -75,11 +76,13 @@ describe("coming back", () => {
     expect(comingBack(HOME)).toBe(false);
   });
 
-  it("wears off after a while", async () => {
+  it("wears off after 10 seconds", async () => {
     const browser = pretendBrowser();
     const comingBack = await load();
     browser.back(FEED);
-    browser.wait(11_000);
+    browser.wait(9_999);
+    expect(comingBack(FEED)).toBe(true);
+    browser.wait(2);
     expect(comingBack(FEED)).toBe(false);
   });
 
@@ -97,6 +100,24 @@ describe("coming back", () => {
     browser.back(FEED);
     browser.tap(false);
     expect(comingBack(FEED)).toBe(true);
+  });
+
+  // Radia's own "← Back" (src/features/navigation/back-link.tsx) is a link
+  // whose tap goes back: the tap clears the note first, then going back sets
+  // it, so it still counts as Back.
+  it("counts Radia's own “← Back” link, which is a link that goes back", async () => {
+    const browser = pretendBrowser();
+    const comingBack = await load();
+    browser.tap(true);
+    browser.back(REVEAL_LINK);
+    expect(comingBack(REVEAL_LINK)).toBe(true);
+  });
+
+  it("only counts for the exact address you went back to", async () => {
+    const browser = pretendBrowser();
+    const comingBack = await load();
+    browser.back(FEED);
+    expect(comingBack(REVEAL_LINK)).toBe(false);
   });
 
   it("counts Back that reloaded the whole page", async () => {

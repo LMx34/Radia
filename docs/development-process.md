@@ -183,6 +183,7 @@ Options:
 | Logic | `npm run test:logic` | `scripts/tests/logic/` | nothing |
 | Database rules | `npm run test:db` | `scripts/tests/database/rules.mjs` | the test project (it's shared: don't run it at the same time as someone else) |
 | Notifications | `npm run test:notifications` | `scripts/tests/notifications/` | the test project and `npm run dev` |
+| Browser | `npm run test:feed-position` | `scripts/tests/browser/` | the test project, `npm run dev` (on the weekly schedule) and Chrome or Edge (found by itself, or set `RADIA_BROWSER` to its program file) |
 | Link previews | `npm run test:link-previews` (`-- <preview address>` for a branch's Vercel preview) | `scripts/tests/link-previews/` | the test project, and `npm run dev` or a branch's preview (never the live site) |
 
 A bug fix starts with a test that fails without the fix. The unit tests' stand-ins can't check the database's privacy rules, so those are always tested with `test:db`.
@@ -202,7 +203,7 @@ Every pull request runs `.github/workflows/ci.yml` and `.github/workflows/tdd-lo
 
 \* These block merging once a repository admin turns them on as required checks in GitHub's settings ("Protect main" ruleset). Until then they're shown but don't block.
 
-**Not in CI:** `test:db`, `test:notifications` and `test:link-previews`. They need the test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications or link previews.
+**Not in CI:** `test:db`, `test:notifications`, `test:feed-position` and `test:link-previews`. They need the test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications, the Feed or link previews.
 
 **Dependabot** opens weekly pull requests to update dependencies (minor and patch updates grouped; no major upgrades of Next.js or React). They go through the same checks, and a co-owner merges them once they're green.
 
