@@ -11,8 +11,10 @@
 //     except for changes that came from main: a merge of main may bring in
 //     main's own changes to a locked test, as long as the merge's result for
 //     that file is exactly Git's automatic merge (a hand-resolved conflict,
-//     or an edit slipped into the merge, still needs a re-lock, and a locked
-//     test that main moves or deletes still fails);
+//     or an edit slipped into the merge, still needs a re-lock, and a merge
+//     that moves or deletes a locked test fails). A merge that keeps the
+//     locked version unchanged passes, as before, even if it drops main's
+//     change: the re-lock that follows it must bring that change back;
 //   - after the first lock, the check machinery (protected.mjs) and the test
 //     scripts in package.json must not change, unless the change came from
 //     main (by merging it in);

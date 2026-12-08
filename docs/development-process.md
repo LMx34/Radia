@@ -145,7 +145,7 @@ flowchart TD
 
 - **A hook** in Claude Code (`.claude/hooks/test-lock.mjs`) refuses edits to locked tests and to the check setup while a run is locked. It also refuses rewriting Git history (amend, rebase, force push). It's a first line of defence: a cleverly built command could get past it.
 - **`npm run lock-check`** is the real guard. It runs in the gate and as the `tdd-lock` check on every pull request. It fails if, after the lock commit:
-  - a locked test changed;
+  - a locked test changed (changes `main` made to a shared test file, brought in by merging `main`, are fine);
   - the check setup changed;
   - the locked files don't match exactly what the test-reviewer approved (their fingerprints are in the pull request's description).
 
