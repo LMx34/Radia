@@ -124,6 +124,9 @@ async function createTestPerson(label, { name = `Test ${label}` } = {}) {
     password,
     email_confirm: true,
     user_metadata: { display_name: name },
+    // Marked as made by Radia's server, as signUp does, so the "before user
+    // created" hook lets it through.
+    app_metadata: { created_by: "radia-server" },
   });
   if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
   createdUserIds.push(data.user.id);
@@ -868,6 +871,7 @@ async function run() {
   const seeing = await whoCanSeeWhat();
   await preferences(seeing);
   await signUpCodes(a);
+  await whoCreatesAccounts(a);
   await findingFriends();
   await notifications();
   await commentNotificationSwitch(seeing);
@@ -1196,6 +1200,126 @@ async function signUpCodes(inviter) {
       "A wrong sign-up code connects you to nobody",
       !error && data?.length === 0 && (await friendsOf(wrongCode.id)).length === 0 && groups?.length === 0,
       error?.message,
+    );
+  }
+}
+
+// Only Radia's server and Google create accounts: the "before user created"
+// auth hook (public.before_user_created) allows Google sign-ups and accounts
+// marked as made by the server, and refuses everything else. Also the name a
+// Google account's profile starts with (handle_new_user).
+async function whoCreatesAccounts(someone) {
+  console.log("\nWho can create accounts (Google login)");
+  const REFUSED = { error: { http_code: 403, message: "Sign-ups go through the Radia app." } };
+  const event = (appMetadata) => ({
+    event: {
+      user_id: randomUUID(),
+      user: {
+        id: randomUUID(),
+        email: `${TEST_EMAIL_PREFIX}${runId}-hook@${TEST_EMAIL_DOMAIN}`,
+        app_metadata: appMetadata,
+        user_metadata: {},
+      },
+    },
+  });
+  const decide = (client, appMetadata) => client.rpc("before_user_created", event(appMetadata));
+
+  {
+    const { data, error } = await decide(admin, { provider: "google", providers: ["google"] });
+    check("The hook allows a Google sign-up", !error && isDeepStrictEqual(data, {}), error?.message ?? JSON.stringify(data));
+  }
+  {
+    const { data, error } = await decide(admin, { provider: "email", providers: ["email"], created_by: "radia-server" });
+    check(
+      "The hook allows an account marked as made by Radia's server",
+      !error && isDeepStrictEqual(data, {}),
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  for (const [description, appMetadata] of [
+    ["an email sign-up without the server's mark", { provider: "email", providers: ["email"] }],
+    ["an email sign-up with some other mark", { provider: "email", providers: ["email"], created_by: "someone-else" }],
+    ["an anonymous login", { provider: "anonymous", providers: ["anonymous"] }],
+    ["a GitHub sign-up", { provider: "github", providers: ["github"] }],
+  ]) {
+    const { data, error } = await decide(admin, appMetadata);
+    check(
+      `The hook refuses ${description}, with a 403`,
+      !error && isDeepStrictEqual(data, REFUSED),
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  {
+    const { error: anonError } = await decide(loggedOut, { provider: "google", providers: ["google"] });
+    const { error: signedInError } = await decide(someone.client, { provider: "google", providers: ["google"] });
+    check("Logged-out visitors can't call the hook", Boolean(anonError), "it answered");
+    check("Signed-in people can't call the hook", Boolean(signedInError), "it answered");
+  }
+
+  // An email sign-up with the public key: refused by the hook.
+  {
+    const email = `${TEST_EMAIL_PREFIX}${runId}-publicsignup@${TEST_EMAIL_DOMAIN}`;
+    const { data, error } = await loggedOut.auth.signUp({ email, password: randomBytes(24).toString("base64url") });
+    if (data?.user?.id) createdUserIds.push(data.user.id);
+    check(
+      "An email sign-up with the public key is refused by the hook",
+      Boolean(error) && !data?.user && (error?.message ?? "").includes("Sign-ups go through the Radia app."),
+      error?.message ?? "it made an account",
+    );
+  }
+
+  // A server sign-up, marked as the app's signUp marks it, still works.
+  {
+    const email = `${TEST_EMAIL_PREFIX}${runId}-serversignup@${TEST_EMAIL_DOMAIN}`;
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { display_name: "Test ServerSignup" },
+      app_metadata: { created_by: "radia-server" },
+    });
+    if (data?.user?.id) createdUserIds.push(data.user.id);
+    check("A server sign-up with the mark still makes an account", !error && Boolean(data?.user), error?.message);
+    if (data?.user) {
+      check("...with the name it was given", (await actualName(data.user.id)) === "Test ServerSignup");
+    }
+  }
+
+  // A new account with Google's full_name and no display_name: its profile
+  // gets that name, trimmed and cut to 30 characters.
+  {
+    const email = `${TEST_EMAIL_PREFIX}${runId}-googlename@${TEST_EMAIL_DOMAIN}`;
+    const fullName = `  ${"G".repeat(35)}  `;
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { full_name: fullName, name: "Not this one" },
+      app_metadata: { created_by: "radia-server" },
+    });
+    if (data?.user?.id) createdUserIds.push(data.user.id);
+    const name = data?.user ? await actualName(data.user.id) : null;
+    check(
+      "A new account with only Google's full name gets that name on its profile, trimmed and cut to 30",
+      !error && name === "G".repeat(30),
+      error?.message ?? `got ${JSON.stringify(name)}`,
+    );
+  }
+  {
+    const email = `${TEST_EMAIL_PREFIX}${runId}-googleshort@${TEST_EMAIL_DOMAIN}`;
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { name: " Test Google Name " },
+      app_metadata: { created_by: "radia-server" },
+    });
+    if (data?.user?.id) createdUserIds.push(data.user.id);
+    const name = data?.user ? await actualName(data.user.id) : null;
+    check(
+      "A new account with only Google's name gets that name, trimmed",
+      !error && name === "Test Google Name",
+      error?.message ?? `got ${JSON.stringify(name)}`,
     );
   }
 }
@@ -2170,6 +2294,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
       user_metadata: { display_name: `Test ${label}` },
+      app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
     createdUserIds.push(data.user.id);
@@ -2922,6 +3047,7 @@ async function playbacks({ sam, friend, groupMate: mate, stranger }, { boss, lat
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
       user_metadata: { display_name: `Test ${label}` },
+      app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
     createdUserIds.push(data.user.id);
