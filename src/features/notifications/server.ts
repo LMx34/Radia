@@ -11,7 +11,7 @@ import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time"
 
 // The kinds people can switch on and off (Settings). "test" is the button
 // in Settings, which ignores the switches.
-export const NOTIFICATION_KINDS = ["reminder", "reveal", "friend_request", "request_accepted"] as const;
+export const NOTIFICATION_KINDS = ["reminder", "reveal", "friend_request", "request_accepted", "comment"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export type PushMessage = {
@@ -53,7 +53,28 @@ export const MESSAGES = {
     url: "/settings",
     tag: "test",
   }),
+  // Each comment has its own tag, so several stack rather than replacing
+  // each other.
+  comment: (name: string, text: string, pickId: string, commentId: string): PushMessage => ({
+    title: "Radia",
+    body: `${name} commented on your song: ${startOf(text)}`,
+    url: `/posts/${pickId}`,
+    tag: `comment-${commentId}`,
+  }),
 };
+
+// The start of a comment, on one line: at most 40 characters as people see
+// them (an emoji, a flag or an accented letter is one, and is never cut in
+// half), then "…" if there was more.
+const COMMENT_START = 40;
+const characters = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+function startOf(text: string): string {
+  const tidied = text.replace(/\s+/g, " ").trim();
+  const shown = Array.from(characters.segment(tidied), ({ segment }) => segment);
+  if (shown.length <= COMMENT_START) return tidied;
+  return `${shown.slice(0, COMMENT_START).join("").trimEnd()}…`;
+}
 
 type Keys = { publicKey: string; privateKey: string; cronSecret: string };
 

@@ -45,7 +45,7 @@ async function Settings() {
     getNotificationKeys(),
     supabase
       .from("notification_settings")
-      .select("reminder, reveal, friend_request, request_accepted")
+      .select("reminder, reveal, friend_request, request_accepted, comment")
       .eq("user_id", user.id)
       .maybeSingle(),
     getRevealTimes(),
@@ -72,6 +72,7 @@ async function Settings() {
             reveal: settings?.reveal ?? true,
             friend_request: settings?.friend_request ?? true,
             request_accepted: settings?.request_accepted ?? true,
+            comment: settings?.comment ?? true,
           }}
           times={{
             reminder: describeWeekdayClock(next - REMINDER_HOURS_BEFORE_REVEAL * HOUR, zone),
