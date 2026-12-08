@@ -75,7 +75,21 @@ export async function GET(request: NextRequest): Promise<Response> {
       await supabase.auth.signOut({ scope: "local" });
       return goTo(GOOGLE_FAILED);
     }
-    await supabase.auth.signOut({ scope: "others" });
+    const { error: signOutError } = await supabase.auth.signOut({ scope: "others" });
+    if (signOutError) {
+      // Changing the password doesn't end logins that already exist, so
+      // this matters as much as the update. Unmark the account, so the next
+      // Google login tries both again, and end this login too.
+      console.error("Signing out a linked account's other logins failed:", signOutError.message);
+      const { error: unmarkError } = await createAdminClient().auth.admin.updateUserById(user.id, {
+        app_metadata: { google_linked: false },
+      });
+      if (unmarkError) {
+        console.error("Unmarking a linked account failed:", unmarkError.code, unmarkError.message);
+      }
+      await supabase.auth.signOut({ scope: "local" });
+      return goTo(GOOGLE_FAILED);
+    }
   }
 
   return goTo(afterwards);

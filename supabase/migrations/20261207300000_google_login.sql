@@ -3,9 +3,10 @@
 -- Supabase's "Allow new users to sign up" has to be on for Google to create
 -- accounts, which would also let anyone sign up with an email and password
 -- through the public key. This "before user created" auth hook keeps that
--- shut: it lets through Google accounts, and accounts Radia's server makes
--- (marked created_by = 'radia-server' in app_metadata, which only the
--- secret key can set), and refuses everything else.
+-- shut: it lets through Google accounts and refuses everything else.
+-- Supabase doesn't run it for accounts made with the secret key (Radia's
+-- server sign-up, scripts), which the server labels created_by =
+-- 'radia-server' in app_metadata; the hook would allow those too.
 --
 -- Switch it on in the dashboard (Authentication → Hooks → Before User
 -- Created → Postgres → public.before_user_created) BEFORE turning on

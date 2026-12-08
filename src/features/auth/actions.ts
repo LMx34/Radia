@@ -55,10 +55,11 @@ export async function signUp(
   // accounts can only be created here, after the checks above. The account
   // is created already confirmed, so no confirmation email is sent. The
   // database gives it a personal code and, while the owner switch is on,
-  // makes it the owner's friend. The mark in app_metadata (which only the
-  // server can set) is what the database's "before user created" hook
-  // looks for: Supabase's sign-up is switched on for Google, and the hook
-  // refuses every other new account.
+  // makes it the owner's friend. Supabase's sign-up is switched on for
+  // Google, and the database's "before user created" hook refuses every
+  // other sign-up through the public key. (The hook doesn't run for accounts
+  // made with the secret key, like this one. The mark in app_metadata just
+  // labels it as Radia's own, and the hook would let it through if it did.)
   const admin = createAdminClient();
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email,
@@ -234,6 +235,11 @@ export async function confirmName(
     console.error("Marking a name confirmed failed:", markError.code, markError.message);
     return { error: "We couldn’t save your name. Please try again.", values };
   }
-  await supabase.auth.refreshSession();
+  const { error: refreshError } = await supabase.auth.refreshSession();
+  if (refreshError) {
+    // Without the refresh, the proxy would send them straight back here.
+    console.error("Refreshing the login after confirming a name failed:", refreshError.message);
+    return { error: "We couldn’t finish setting up. Please try again.", values };
+  }
   redirect("/");
 }

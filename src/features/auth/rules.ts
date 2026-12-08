@@ -2,9 +2,10 @@
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_DISPLAY_NAME_LENGTH = 30;
 
-// Marks accounts made by Radia's own sign-up (in app_metadata, which only
-// the server can set). The database's "before user created" hook lets
-// through only these and Google accounts.
+// Labels accounts made by Radia's own sign-up (in app_metadata, which only
+// the server can set). The database's "before user created" hook allows
+// these and Google accounts, though Supabase doesn't run the hook for
+// accounts made with the secret key anyway.
 export const SERVER_SIGN_UP_MARK = { created_by: "radia-server" } as const;
 
 // A new Google account still has to confirm its name on /welcome: it has no

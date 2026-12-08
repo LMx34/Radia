@@ -56,7 +56,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **Strangers** see only your name and current profile photo, through name search and friend requests. Anyone can find anyone by name, and there's no setting to hide.
 - **Personal codes** can be read only by their owner.
 - **Accounts are created only by the app's server, or by Google login.**
-  - Supabase's "Allow new users to sign up" is on (Google needs it), but the `before_user_created` auth hook refuses every new account except Google ones and ones the server marks `created_by: radia-server`. Email confirmation stays off.
+  - Supabase's "Allow new users to sign up" is on (Google needs it), but the `before_user_created` auth hook refuses every sign-up through the public key except Google ones. (It doesn't run for the server's own sign-ups, which use the secret key.) Email confirmation stays off.
   - There's one account per email address, and email sign-up addresses aren't verified.
   - The first time an email account logs in with Google (same address), its password is replaced with one nobody knows and its other logins end, so it logs in only with Google from then on. This locks out anyone who registered someone else's address.
 - **Logged out,** you can only open login, sign-up and the invite links.

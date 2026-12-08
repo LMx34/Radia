@@ -44,7 +44,7 @@ function GoogleSubmit() {
       className="flex min-h-12 w-full items-center justify-center gap-3 rounded-full border border-[#747775] bg-[#FFFFFF] px-5 font-medium text-[#1F1F1F] transition hover:bg-[#F2F2F2] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac disabled:opacity-60"
     >
       <GoogleLogo />
-      {pending ? "One moment…" : "Continue with Google"}
+      Continue with Google
     </button>
   );
 }
