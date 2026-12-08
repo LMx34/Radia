@@ -1,7 +1,8 @@
 // The login gate that runs before every request (src/lib/supabase/proxy.ts):
 // who may see what when logged out, where invite links go, never sending
-// anyone off-site, and putting the Home Screen app back where it was.
-import { describe, expect, it, vi } from "vitest";
+// anyone off-site, putting the Home Screen app back where it was, and
+// sending new Google accounts to confirm their name.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { getRedirectUrl } from "next/experimental/testing/server";
 import { updateSession } from "@/lib/supabase/proxy";
@@ -13,6 +14,9 @@ const login = vi.hoisted(() => ({
   loggedIn: false,
   refreshed: false,
   failed: false, // Supabase answers with an error (an expired or broken login)
+  // The login's app_metadata claim: an ordinary email account unless a test
+  // says otherwise.
+  appMetadata: { provider: "email", providers: ["email"] } as Record<string, unknown>,
 }));
 
 vi.mock("@supabase/ssr", () => ({
@@ -37,7 +41,7 @@ vi.mock("@supabase/ssr", () => ({
           );
         }
         if (login.failed) return { data: null, error: { message: "Invalid JWT" } };
-        return { data: login.loggedIn ? { claims: { sub: "someone" } } : null, error: null };
+        return { data: login.loggedIn ? { claims: { sub: "someone", app_metadata: login.appMetadata } } : null, error: null };
       },
     },
   }),
@@ -229,6 +233,81 @@ describe("keeping a refreshed login", () => {
       expect(response.cookies.get("sb-auth")?.value).toBe("renewed");
     } finally {
       login.refreshed = false;
+    }
+  });
+});
+
+describe("Google login's callback", () => {
+  it("is let through logged in or logged out", async () => {
+    login.loggedIn = false;
+    expect(await destination("/auth/callback?code=abc123")).toBeNull();
+    expect(await destination("/auth/callback?error=access_denied")).toBeNull();
+    expect(await destination("/auth/callback?code=abc123&invite=K7MP3QXR&next=%2Fadd%2FK7MP3QXR")).toBeNull();
+    login.loggedIn = true;
+    expect(await destination("/auth/callback?code=abc123")).toBeNull();
+  });
+});
+
+describe("confirming a new Google account's name", () => {
+  const emailAccount = { provider: "email", providers: ["email"] };
+  const newGoogle = { provider: "google", providers: ["google"] };
+
+  beforeEach(() => {
+    login.loggedIn = true;
+  });
+  afterEach(() => {
+    login.appMetadata = emailAccount;
+  });
+
+  it("sends a new Google account to /welcome from any other page", async () => {
+    login.appMetadata = newGoogle;
+    for (const path of ["/", "/feed", "/people", "/settings", "/posts/abc", "/groups/x", "/add/K7MP3QXR", "/join/K7MP3QXR", "/login", "/signup"]) {
+      expect(await destination(path), path).toBe("/welcome");
+    }
+  });
+
+  it("treats an account with no providers listed as a new Google account", async () => {
+    login.appMetadata = { provider: "google" };
+    expect(await destination("/feed")).toBe("/welcome");
+  });
+
+  it("lets a new Google account open /welcome, the callback and the app's data requests", async () => {
+    login.appMetadata = newGoogle;
+    expect(await destination("/feed")).toBe("/welcome");
+    expect(await destination("/welcome")).toBeNull();
+    expect(await destination("/auth/callback?code=abc123")).toBeNull();
+    for (const path of ["/api/search?q=abc", "/api/people?q=sam"]) {
+      const response = await updateSession(request(path));
+      expect(getRedirectUrl(response), path).toBeNull();
+      expect(response.status, path).toBe(200);
+    }
+  });
+
+  it("sends everyone else from /welcome to Home", async () => {
+    for (const appMetadata of [
+      emailAccount,
+      { provider: "google", providers: ["google"], name_confirmed: true },
+      { provider: "email", providers: ["email", "google"] },
+      { provider: "email", providers: ["email", "google"], google_linked: true },
+    ]) {
+      login.appMetadata = appMetadata;
+      expect(await destination("/welcome"), JSON.stringify(appMetadata)).toBe("/");
+    }
+  });
+
+  it("never sends anyone else to /welcome", async () => {
+    login.appMetadata = newGoogle;
+    expect(await destination("/feed")).toBe("/welcome");
+    for (const appMetadata of [
+      emailAccount,
+      { provider: "google", providers: ["google"], name_confirmed: true },
+      { provider: "email", providers: ["email", "google"] },
+    ]) {
+      login.appMetadata = appMetadata;
+      for (const path of ["/feed", "/people", "/add/K7MP3QXR"]) {
+        expect(await destination(path), `${path} ${JSON.stringify(appMetadata)}`).toBeNull();
+      }
+      expect(await destination("/login"), JSON.stringify(appMetadata)).toBe("/");
     }
   });
 });
