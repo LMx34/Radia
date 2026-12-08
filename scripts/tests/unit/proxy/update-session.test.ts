@@ -4,7 +4,7 @@
 // sending new Google accounts to confirm their name.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { getRedirectUrl } from "next/experimental/testing/server";
+import { getRedirectUrl, getRewrittenUrl } from "next/experimental/testing/server";
 import { updateSession } from "@/lib/supabase/proxy";
 import { RESUME_COOKIE } from "@/features/navigation/resume";
 
@@ -308,6 +308,96 @@ describe("confirming a new Google account's name", () => {
         expect(await destination(path), `${path} ${JSON.stringify(appMetadata)}`).toBeNull();
       }
       expect(await destination("/login"), JSON.stringify(appMetadata)).toBe("/");
+    }
+  });
+});
+
+describe("link previews of invite links", () => {
+  const IMESSAGE =
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_1) AppleWebKit/601.2.4 (KHTML, like Gecko) Version/9.0.1 Safari/601.2.4 facebookexternalhit/1.1 Facebot Twitterbot/1.0";
+  const SAFARI =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
+
+  it("shows a preview service the invite's preview page, at the same address", async () => {
+    login.loggedIn = false;
+    for (const [path, page] of [
+      ["/add/K7MP3QXR", "/invite-preview/add/K7MP3QXR"],
+      ["/join/k7mp-3qxr", "/invite-preview/join/k7mp-3qxr"],
+    ]) {
+      const response = await updateSession(request(path, { headers: { "user-agent": IMESSAGE } }));
+      expect(getRedirectUrl(response), path).toBeNull();
+      expect(new URL(getRewrittenUrl(response) ?? "https://radia.test/none").pathname, path).toBe(page);
+    }
+  });
+
+  it("still sends people to sign-up", async () => {
+    login.loggedIn = false;
+    expect(await destination("/add/K7MP3QXR", { headers: { "user-agent": SAFARI } })).toBe("/signup?code=K7MP3QXR");
+    expect(await destination("/join/K7MP3QXR")).toBe("/signup?code=K7MP3QXR");
+  });
+
+  it("only for invite links: a preview service opening another page goes to the log-in page", async () => {
+    login.loggedIn = false;
+    for (const path of ["/", "/feed", "/add/abc/extra"]) {
+      expect(await destination(path, { headers: { "user-agent": IMESSAGE } }), path).toBe("/login");
+    }
+  });
+
+  it("lets anyone see the preview pages and the cards' pictures, logged in or not", async () => {
+    for (const loggedIn of [false, true]) {
+      login.loggedIn = loggedIn;
+      for (const path of [
+        "/invite-preview/add/K7MP3QXR",
+        "/invite-preview/join/K7MP3QXR",
+        "/invite-preview/add/K7MP3QXR/card/1a2b3c",
+        "/invite-preview/join/K7MP3QXR/card/1a2b3c",
+        "/invite-preview/card",
+        "/opengraph-image",
+        "/opengraph-image-1x2y3z",
+      ]) {
+        const response = await updateSession(request(path));
+        expect(getRedirectUrl(response), `${path} (logged ${loggedIn ? "in" : "out"})`).toBeNull();
+        expect(response.status, path).toBe(200);
+      }
+    }
+  });
+
+  it("doesn't open anything else that only looks like them", async () => {
+    login.loggedIn = false;
+    for (const path of [
+      "/invite-preview",
+      "/invite-preview/other/K7MP3QXR",
+      "/invite-preview/add/K7MP3QXR/extra",
+      "/invite-preview/add/K7MP3QXR/card",
+      "/invite-preview/add/K7MP3QXR/card/1a2b3c/extra",
+      "/invite-preview/add/K7MP3QXR/card/ABC",
+      "/invite-preview/add/K7MP3QXR/opengraph-image-1x2y3z",
+      "/invite-preview/card/extra",
+      "/invite-previews/add/K7MP3QXR",
+      "/feed/opengraph-image",
+      "/opengraph-image/extra",
+    ]) {
+      expect(await destination(path), path).toBe("/login");
+    }
+  });
+
+  // Vercel keeps each picture by its whole address, so a made-up query
+  // string would have it drawn afresh every time.
+  it("drops a query string from the invite cards' pictures, before anything's drawn", async () => {
+    for (const loggedIn of [false, true]) {
+      login.loggedIn = loggedIn;
+      for (const path of ["/invite-preview/card", "/invite-preview/join/K7MP3QXR/card/1a2b3c"]) {
+        expect(await destination(`${path}?x=1`), `${path} (logged ${loggedIn ? "in" : "out"})`).toBe(path);
+      }
+    }
+  });
+
+  it("keeps the query string on the preview pages, and on the site's picture (Next puts a version there)", async () => {
+    login.loggedIn = false;
+    for (const path of ["/invite-preview/add/K7MP3QXR?v=2", "/opengraph-image?3bfc5d9a6f3ef88a"]) {
+      const response = await updateSession(request(path));
+      expect(getRedirectUrl(response), path).toBeNull();
+      expect(response.status, path).toBe(200);
     }
   });
 });

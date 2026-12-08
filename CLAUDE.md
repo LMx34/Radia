@@ -59,7 +59,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - Supabase's "Allow new users to sign up" is on (Google needs it), but the `before_user_created` auth hook refuses every sign-up through the public key except Google ones. (It doesn't run for the server's own sign-ups, which use the secret key.) Email confirmation stays off.
   - There's one account per email address, and email sign-up addresses aren't verified.
   - The first time an email account logs in with Google (same address), its password is replaced with one nobody knows and its other logins end, so it logs in only with Google from then on. This locks out anyone who registered someone else's address.
-- **Logged out,** you can only open login, sign-up and the invite links.
+- **Logged out,** you can only open login, sign-up and the invite links. Link-preview services (iMessage, WhatsApp…) opening an invite link get its preview card, which shows only the person's or group's name.
 - **Profile photos** are in a private bucket, served through `/api/avatars/…` so the storage rules apply.
 - **Notification keys** live only in each Supabase project's Vault, never in the code.
 - **When checking the live database,** print counts only. Never print anyone's email, or picks for a reveal that hasn't happened yet.
@@ -95,7 +95,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`). `src/lib/db/` is a typed data layer (`getPick`, `listComments`, `callRpc`…): each function takes the client to use, so row-level security still applies, and throws `DbError` on errors.
 - **`src/config.ts`** holds the app's settings, and **`src/proxy.ts`** runs before every request (Next.js needs it there).
-- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`) and `tdd/` (the state of `/feature` and `/refactor` runs).
+- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`, `link-previews/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`) and `tdd/` (the state of `/feature` and `/refactor` runs).
 - New code goes in the feature it belongs to. Move something to `components/` or `lib/` only once two or more areas use it.
 - Some test scripts load `src` files directly in Node (`config.ts`, `reveal/weekly-time.ts`, `first-run/device.ts`, `lib/music/matching.ts`, `pick/album-colour.ts`). Those files must not import anything, and if you move one, update its path in `scripts/`.
 
@@ -106,7 +106,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 1. **Login / Sign-up.**
    - "Continue with Google" (Google's own white button), then name, email and password, with a show/hide eye.
    - A new Google account confirms its name once, on `/welcome`.
-   - Invite links show who invited you.
+   - Invite links show who invited you, and shared in a chat app they show a preview card naming them.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
 2. **Home.** A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
 3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same.
@@ -214,6 +214,7 @@ npx next build
 npm run gate                         # every check above, as CI runs them (-- --fast, --no-build, --db)
 npm run test:db                      # database rules, with temporary accounts
 npm run test:device | test:notifications | test:time | test:previews
+npm run test:link-previews [-- <preview address>]   # invite links' preview cards, logged out (dev server by default)
 ```
 
 If a change doesn't show up in `npm run dev`, stop the server, delete `.next/dev` and start it again.
