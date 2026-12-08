@@ -73,6 +73,8 @@ Every test must assert something specific and fail when the behaviour is wrong. 
 - Always: `npm run gate` (lint, types, unit and logic tests, build, lock check and audit, the same as CI). Add `-- --db` when migrations, SQL or database-calling code changed.
 - If a migration is new, also check that it has been applied to the test project (`supabase migration list`, read-only). Report it if it hasn't been applied, and never apply it yourself.
 - If notifications changed: `npm run test:notifications`.
+- If the Feed, the reveal or moving between pages changed: `npm run test:feed-position` (needs `npm run dev` running on the weekly schedule, without `DEV_REVEAL_EVERY_MINUTES`).
+- If invite links' preview cards, the proxy or sign-up changed: `npm run test:link-previews -- <the branch's Vercel preview address>` (or against `npm run dev`; never the live site).
 
 Record real outcomes. If something fails, include the relevant output. If you skipped something, say why.
 

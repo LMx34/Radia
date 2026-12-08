@@ -28,6 +28,7 @@ Within Radia, going from the Feed to a post, its comments, a profile or Home, th
 - **Hidden pages.** Next keeps recent pages in the background, hidden, so the Feed's setup runs each time it's shown again. Leaving the Feed stops a playing preview (`src/features/pick/preview-button.tsx`).
 - **The reveal never replays** on coming back (see "The reveal" in `.claude/rules/feed-and-posts.md`).
 - **Separately,** the 30-minute "pick up where you left off" below covers iOS closing the Home Screen app in the background.
+- **Testing.** `npm run test:feed-position` checks most of this in a headless browser at phone size, with scroll anchoring off as on an iPhone (see `.claude/rules/testing.md`). Chrome puts the scroll back by itself on Back, so telling Back from a link is checked by the unit tests (`scripts/tests/unit/navigation/coming-back.test.ts`).
 
 ## Picking up where you left off
 

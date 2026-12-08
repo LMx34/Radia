@@ -1,8 +1,13 @@
 import type { NextConfig } from "next";
+import { LINK_PREVIEW_BOTS } from "./src/features/codes/link-preview-bots";
 
 const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
+  // Link-preview services (iMessage, WhatsApp…) read a page's details only
+  // from the top of the page, so these get them there rather than streamed
+  // in later. It's Next's own list plus a few more.
+  htmlLimitedBots: LINK_PREVIEW_BOTS,
   partialPrefetching: true,
   images: {
     // Album covers come from Spotify's image servers.
