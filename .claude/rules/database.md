@@ -18,7 +18,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 - **`picks`.**
   - There's one pick per user per `reveal_at`.
   - `preview_url` is an iTunes preview address, or empty.
-  - `music` is the song's details as versioned JSON (an object with `v`, at most 8 KB), or empty for picks saved before it existed. The app reads and writes it only through `SongDetails` (`src/lib/music/schema.ts`), which checks each field. It follows the picks rules like any other column.
+  - `music` is the song's details as versioned JSON (an object with `v`, at most 8 KB; version 2 added `explicit`), or empty for picks saved before it existed. The app reads and writes it only through `SongDetails` (`src/lib/music/schema.ts`), which checks each field. It follows the picks rules like any other column.
   - Nobody may read another user's pick before its `reveal_at`, or ever read the pick of someone they aren't connected to.
   - **The one exception, "locked in":** two functions say whether someone has a pick for an upcoming reveal.
     - `group_lock_ins(reveal, only_group)` covers the members of the caller's groups. It returns only `group_id`, `user_id` and `locked_in`, and nothing for groups the caller isn't in.

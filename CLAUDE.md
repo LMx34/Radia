@@ -109,7 +109,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - Invite links show who invited you.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
 2. **Home.** A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
-3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters).
+3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same.
 4. **Feed.**
    - The latest revealed week, as compact, Instagram-style posts.
    - Likes, and comments in a slide-up sheet.

@@ -41,6 +41,7 @@ const spotifyTrack = (changes: Record<string, unknown> = {}) => ({
   external_urls: { spotify: "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp" },
   external_ids: { isrc: "USIR20400274" },
   duration_ms: 222_973,
+  explicit: false,
   ...changes,
 });
 
@@ -218,6 +219,7 @@ describe("Spotify as the catalogue", () => {
     isrc: "USIR20400274",
     cover: { large: "https://i.scdn.co/640", small: "https://i.scdn.co/300" },
     spotifyUrl: "https://open.spotify.com/track/3n3Ppam7vgaVa1iaRUc9Lp",
+    explicit: false,
   };
 
   it("gives a song in the catalogue's terms", async () => {
@@ -237,5 +239,19 @@ describe("Spotify as the catalogue", () => {
     const spotify = await loadSpotify();
     spotifyAnswers({ tracks: { items: [spotifyTrack()] } });
     expect(await spotify.spotifyCatalogue.search("killers")).toEqual([catalogueSong]);
+  });
+
+  it("says whether Spotify marks a song explicit, in search and for one song", async () => {
+    const spotify = await loadSpotify();
+    spotifyAnswers({ tracks: { items: [spotifyTrack({ explicit: true }), spotifyTrack({ id: "Clean1", explicit: false })] } });
+    expect((await spotify.spotifyCatalogue.search("humble")).map((song) => song.explicit)).toEqual([true, false]);
+    spotifyAnswers(spotifyTrack({ explicit: true }));
+    expect((await spotify.spotifyCatalogue.getSong("3n3Ppam7vgaVa1iaRUc9Lp"))?.explicit).toBe(true);
+  });
+
+  it("doesn't know when Spotify doesn't say, or says something odd", async () => {
+    const spotify = await loadSpotify();
+    spotifyAnswers({ tracks: { items: [spotifyTrack({ explicit: undefined }), spotifyTrack({ id: "Odd1", explicit: "yes" })] } });
+    expect((await spotify.spotifyCatalogue.search("humble")).map((song) => song.explicit)).toEqual([null, null]);
   });
 });

@@ -17,7 +17,7 @@ import { REVEAL_SCHEDULE } from "@/config";
 import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { getStreaks } from "@/features/streaks/streaks";
 import { createClient } from "@/lib/supabase/server";
-import { previewSourcesForPick } from "@/lib/music/schema";
+import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
 
 export const metadata: Metadata = { title: "Feed" };
 
@@ -83,6 +83,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     streak: streaks.get(row.user_id),
     groups: sharedGroups.get(row.user_id),
     trackName: row.track_name,
+    explicit: isExplicitPick(row),
     artistName: row.artist_name,
     albumName: row.album_name,
     albumArtUrl: row.album_art_url,
