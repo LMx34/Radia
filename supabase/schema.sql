@@ -396,6 +396,35 @@ COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per accoun
 
 
 
+CREATE OR REPLACE FUNCTION "public"."before_user_created"("event" "jsonb") RETURNS "jsonb"
+    LANGUAGE "plpgsql" STABLE
+    SET "search_path" TO ''
+    AS $$
+declare
+  app_metadata jsonb := coalesce(event -> 'user' -> 'app_metadata', '{}'::jsonb);
+begin
+  if app_metadata ->> 'provider' = 'google'
+     or app_metadata ->> 'created_by' = 'radia-server' then
+    return '{}'::jsonb;
+  end if;
+
+  return jsonb_build_object(
+    'error', jsonb_build_object(
+      'http_code', 403,
+      'message', 'Sign-ups go through the Radia app.'
+    )
+  );
+end;
+$$;
+
+
+ALTER FUNCTION "public"."before_user_created"("event" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."before_user_created"("event" "jsonb") IS 'Auth hook: only Google accounts and accounts made by Radia''s server may be created.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."cancel_friend_request"("p_person_id" "uuid") RETURNS "text"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -640,8 +669,10 @@ begin
   values (
     new.id,
     coalesce(
-      nullif(btrim(left(btrim(new.raw_user_meta_data ->> 'display_name'), 30)), ''),
-      nullif(btrim(left(split_part(new.email, '@', 1), 30)), ''),
+      private.tidy_new_name(new.raw_user_meta_data ->> 'display_name'),
+      private.tidy_new_name(new.raw_user_meta_data ->> 'full_name'),
+      private.tidy_new_name(new.raw_user_meta_data ->> 'name'),
+      private.tidy_new_name(split_part(new.email, '@', 1)),
       'Friend'
     )
   );
@@ -1354,6 +1385,45 @@ $_$;
 
 ALTER FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text", "p_vapid_private_key" "text", "p_cron_secret" "text", "p_site_url" "text") OWNER TO "postgres";
 
+
+CREATE OR REPLACE FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) RETURNS TABLE("pick_id" "uuid", "this_week" integer, "before" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  if cardinality(song_pick_counts.pick_ids) > 200 then
+    raise exception 'At most 200 picks at a time' using errcode = '22023';
+  end if;
+
+  return query
+  select
+    post.id,
+    (
+      select count(distinct same.user_id)::integer
+      from public.picks as same
+      where same.spotify_track_id = post.spotify_track_id
+        and same.reveal_at = post.reveal_at
+    ),
+    (
+      select count(distinct earlier.user_id)::integer
+      from public.picks as earlier
+      where earlier.spotify_track_id = post.spotify_track_id
+        and earlier.reveal_at < post.reveal_at
+    )
+  from public.picks as post
+  where post.id = any (song_pick_counts.pick_ids)
+    and post.reveal_at <= now()
+    and post.user_id in (select private.my_people());
+end;
+$$;
+
+
+ALTER FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) IS 'For each revealed pick the caller can see (at most 200 IDs): how many different people on Radia picked the same Spotify track that week, and in earlier weeks. Numbers only, never who; never counts an upcoming pick.';
+
+
 SET default_tablespace = '';
 
 SET default_table_access_method = "heap";
@@ -1835,6 +1905,10 @@ CREATE INDEX "picks_reveal_at_idx" ON "public"."picks" USING "btree" ("reveal_at
 
 
 
+CREATE INDEX "picks_spotify_track_id_reveal_at_idx" ON "public"."picks" USING "btree" ("spotify_track_id", "reveal_at");
+
+
+
 CREATE INDEX "playback_days_day_idx" ON "public"."playback_days" USING "btree" ("day");
 
 
@@ -2121,6 +2195,7 @@ GRANT USAGE ON SCHEMA "public" TO "postgres";
 GRANT USAGE ON SCHEMA "public" TO "anon";
 GRANT USAGE ON SCHEMA "public" TO "authenticated";
 GRANT USAGE ON SCHEMA "public" TO "service_role";
+GRANT USAGE ON SCHEMA "public" TO "supabase_auth_admin";
 
 
 
@@ -2176,6 +2251,12 @@ GRANT ALL ON FUNCTION "public"."admin_user_totals"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."admin_users"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_users"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."before_user_created"("event" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."before_user_created"("event" "jsonb") TO "supabase_auth_admin";
+GRANT ALL ON FUNCTION "public"."before_user_created"("event" "jsonb") TO "service_role";
 
 
 
@@ -2328,6 +2409,11 @@ GRANT ALL ON FUNCTION "public"."set_notification_setting"("p_kind" "text", "p_on
 
 REVOKE ALL ON FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text", "p_vapid_private_key" "text", "p_cron_secret" "text", "p_site_url" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text", "p_vapid_private_key" "text", "p_cron_secret" "text", "p_site_url" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) TO "authenticated";
 
 
 
