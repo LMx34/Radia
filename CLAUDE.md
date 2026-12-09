@@ -146,7 +146,12 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 
 **The design skill (`design-taste-frontend`).**
 
-`.claude/skills/design-taste-frontend/` (tasteskill, a third-party skill, pinned in `skills-lock.json`) is for taste: spotting screens that look generic or "AI-made", plainer copy, and quiet micro-interactions. It was written for marketing websites, so in Radia it ranks below this file and `docs/design/mauve-dusk-design.md`. Where they disagree, Radia wins.
+A third-party skill (tasteskill, from the `Leonxlnx/taste-skill` GitHub repo) that each person installs on their own computer. It isn't in the repo: Git ignores `.claude/skills/design-taste-frontend/`, and only `skills-lock.json` (the version installed) is committed.
+
+- **If it isn't installed** (there's no `.claude/skills/design-taste-frontend/SKILL.md`) and a task touches how Radia looks, tell the person and offer to install it before starting. Install it only once they say yes, by running `npx skills add Leonxlnx/taste-skill` in the project folder and choosing `design-taste-frontend`, Claude Code and this project (not global). It needs Node 22+ and Chrome or Edge, which `SETUP.md` already covers. Then restart Claude Code so the skill loads.
+- **Never commit the skill folder,** even if Git shows it. It's 39 MB of someone else's code and has no licence file, and the repo is public.
+
+The skill is for taste: spotting screens that look generic or "AI-made", plainer copy, and quiet micro-interactions. It was written for marketing websites, so in Radia it ranks below this file and `docs/design/mauve-dusk-design.md`. Where they disagree, Radia wins.
 
 - **Use it** to review, polish or restyle a screen, or to build a page that really is a website (a landing page for Radia, say).
 - **Take from it:** its eye for generic layouts and copy, hover and press states (a 2px lift, a button that presses), and one entrance animation where a screen deserves it.

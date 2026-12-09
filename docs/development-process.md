@@ -229,8 +229,9 @@ Every pull request runs `.github/workflows/ci.yml` and `.github/workflows/tdd-lo
 | `CLAUDE.md` | The product spec and the rules Claude follows |
 | `.claude/rules/` | Detailed rules per area, which load automatically (`test-first.md`, `testing.md`, `database.md`, …) |
 | `.claude/agents/` | The `test-writer`, `test-reviewer` and `code-reviewer` agents |
-| `.claude/skills/` | The `/feature` and `/refactor` pipelines, with their spec and pull request templates, and `design-taste-frontend`, a design skill for polishing how screens look (see "The design skill" in `CLAUDE.md`) |
-| `skills-lock.json` | Which version of each third-party skill is installed |
+| `.claude/skills/` | The `/feature` and `/refactor` pipelines, with their spec and pull request templates |
+| `.claude/skills/design-taste-frontend/` | A design skill for polishing how screens look. Each person installs it themselves, and Git ignores it (see "The design skill" in `CLAUDE.md`) |
+| `skills-lock.json` | Which version of the third-party design skill to install |
 | `.claude/hooks/test-lock.mjs` | The hook that guards locked tests |
 | `.claude/settings.json` | Permissions (what Claude must ask before doing) and the hook |
 | `.claude/tdd/` | A run's spec, state and reviews (on your computer only, ignored by Git) |
