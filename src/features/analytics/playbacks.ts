@@ -12,7 +12,9 @@ export function isFreshPlay(audio: { currentTime: number; ended: boolean }): boo
 // Tells the server a preview started (POST /api/playbacks), without waiting
 // and without ever throwing: it's only bookkeeping, so it must never get in
 // the way of the music.
-export function recordPlayback(): void {
+// Stub for /feature post-listen-counts: replaced by the implementation.
+export function recordPlayback(pickId?: string): void {
+  void pickId;
   try {
     void fetch("/api/playbacks", { method: "POST", keepalive: true }).catch(() => {});
   } catch {

@@ -50,6 +50,8 @@ export type Post = {
   // the small line under the artist. `latestWeek` says "this week" rather
   // than "that week". Missing (say, if the counts didn't load): no line.
   songCounts?: SongCounts & { latestWeek: boolean };
+  // Stub for /feature post-listen-counts: replaced by the implementation.
+  listeners?: number;
 };
 
 // One post, Instagram-style: who picked it (and the groups you share with

@@ -23,8 +23,11 @@ export function PreviewButton({
   song,
   size = "lg",
   className = "",
+  pickId,
 }: {
   sources: string[];
+  // Stub for /feature post-listen-counts: replaced by the implementation.
+  pickId?: string;
   song: string; // e.g. "Wonderwall by Oasis", for screen readers
   size?: keyof typeof SIZES;
   className?: string;
@@ -38,6 +41,7 @@ export function PreviewButton({
   // in the first instant (still at 0s) and playing again doesn't count twice.
   const counted = useRef(false);
   const sourcesKey = sources.join(" ");
+  void pickId;
 
   // New sources (the page refreshed with a different song): start again from
   // the first.
