@@ -920,6 +920,39 @@ COMMENT ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestam
 
 
 
+CREATE OR REPLACE FUNCTION "public"."post_listen_counts"("pick_ids" "uuid"[]) RETURNS TABLE("pick_id" "uuid", "listeners" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  if cardinality(post_listen_counts.pick_ids) > 200 then
+    raise exception 'At most 200 picks at a time' using errcode = '22023';
+  end if;
+
+  return query
+  select
+    post.id,
+    (
+      select count(*)::integer
+      from public.post_listens as listen
+      where listen.pick_id = post.id
+        and listen.user_id <> post.user_id
+    )
+  from public.picks as post
+  where post.id = any (post_listen_counts.pick_ids)
+    and post.reveal_at <= now()
+    and post.user_id in (select private.my_people());
+end;
+$$;
+
+
+ALTER FUNCTION "public"."post_listen_counts"("pick_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."post_listen_counts"("pick_ids" "uuid"[]) IS 'For each revealed pick the caller can see (at most 200 IDs): how many different people other than the poster have played its preview. Numbers only, never who; never answers for an upcoming pick.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."purge_old_timings"() RETURNS integer
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -966,6 +999,36 @@ ALTER FUNCTION "public"."record_playback"() OWNER TO "postgres";
 
 
 COMMENT ON FUNCTION "public"."record_playback"() IS 'Records that the caller started a preview: adds 1 to their playback_days row for today (Brisbane), at most 200 a day. Acts on the caller''s own row only.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."record_post_listen"("pick_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+
+  insert into public.post_listens (pick_id, user_id)
+    select post.id, me
+    from public.picks as post
+    where post.id = record_post_listen.pick_id
+      and post.reveal_at <= now()
+      and post.user_id <> me
+      and post.user_id in (select private.my_people())
+    on conflict do nothing;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."record_post_listen"("pick_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."record_post_listen"("pick_id" "uuid") IS 'Records the caller as a listener of a revealed pick they can see that isn''t their own, once. Does nothing (without an error) for any other ID.';
 
 
 
@@ -1681,6 +1744,20 @@ COMMENT ON TABLE "public"."playback_days" IS 'One row per person per Brisbane da
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."post_listens" (
+    "pick_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "first_listened_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."post_listens" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."post_listens" IS 'Who has played a post''s preview: one row per listener per post, never the poster. Written only by record_post_listen(); read only as counts, by post_listen_counts().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "id" "uuid" NOT NULL,
     "display_name" "text" NOT NULL,
@@ -1849,6 +1926,11 @@ ALTER TABLE ONLY "public"."playback_days"
 
 
 
+ALTER TABLE ONLY "public"."post_listens"
+    ADD CONSTRAINT "post_listens_pkey" PRIMARY KEY ("pick_id", "user_id");
+
+
+
 ALTER TABLE ONLY "public"."profiles"
     ADD CONSTRAINT "profiles_pkey" PRIMARY KEY ("id");
 
@@ -1910,6 +1992,10 @@ CREATE INDEX "picks_spotify_track_id_reveal_at_idx" ON "public"."picks" USING "b
 
 
 CREATE INDEX "playback_days_day_idx" ON "public"."playback_days" USING "btree" ("day");
+
+
+
+CREATE INDEX "post_listens_user_id_idx" ON "public"."post_listens" USING "btree" ("user_id");
 
 
 
@@ -2036,6 +2122,16 @@ ALTER TABLE ONLY "public"."picks"
 
 ALTER TABLE ONLY "public"."playback_days"
     ADD CONSTRAINT "playback_days_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."post_listens"
+    ADD CONSTRAINT "post_listens_pick_id_fkey" FOREIGN KEY ("pick_id") REFERENCES "public"."picks"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."post_listens"
+    ADD CONSTRAINT "post_listens_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -2177,6 +2273,9 @@ ALTER TABLE "public"."picks" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."playback_days" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."post_listens" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."profiles" ENABLE ROW LEVEL SECURITY;
@@ -2347,6 +2446,11 @@ GRANT ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timest
 
 
 
+REVOKE ALL ON FUNCTION "public"."post_listen_counts"("pick_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."post_listen_counts"("pick_ids" "uuid"[]) TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."purge_old_timings"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."purge_old_timings"() TO "service_role";
 
@@ -2354,6 +2458,11 @@ GRANT ALL ON FUNCTION "public"."purge_old_timings"() TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."record_playback"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."record_playback"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."record_post_listen"("pick_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."record_post_listen"("pick_id" "uuid") TO "authenticated";
 
 
 
@@ -2475,6 +2584,10 @@ GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE "public"."picks" TO "authenticated";
 
 
 GRANT ALL ON TABLE "public"."playback_days" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."post_listens" TO "service_role";
 
 
 
