@@ -883,6 +883,7 @@ async function run() {
   await adminCentre(seeing);
   const figures = await adminFigures(seeing);
   await playbacks(seeing, figures);
+  await spotifyOpens(seeing, figures);
   await adminPerformance(seeing, figures);
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
@@ -3069,7 +3070,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     const rows = await usersList();
     const list = Array.isArray(rows) ? rows : [];
     const row = list.find((entry) => entry.user_id === alpha.id);
-    const columns = "comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,playbacks,sign_up_method,user_id,visits_30d,visits_7d";
+    const columns = "comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,playbacks,sign_up_method,spotify_opens,user_id,visits_30d,visits_7d";
     const expectedFriends = 1 + (ownerId && ownerId !== alpha.id ? 1 : 0);
     check(
       "admin_users() gives one row per profile, with exactly the agreed columns",
@@ -3531,6 +3532,8 @@ async function adminPerformance({ sam, friend, groupMate: mate, stranger }, { bo
       ...newCalls,
       ["admin_daily_playbacks", { p_from: "2020-03-01", p_to: "2020-03-05" }],
       ["admin_playback_months", { p_today: "2020-03-05" }],
+      ["admin_daily_spotify_opens", { p_from: "2020-03-01", p_to: "2020-03-05" }],
+      ["admin_spotify_open_months", { p_today: "2020-03-05" }],
     ];
     const answered = [];
     for (const [name, args] of calls) {
@@ -3858,6 +3861,386 @@ async function playbacks({ sam, friend, groupMate: mate, stranger }, { boss, lat
       list.length > 0 && !list.some((entry) => entry.user_id === delta.id) &&
         isDeepStrictEqual(day, [{ day: `${Y}-12-31`, plays: 3 }]) &&
         isDeepStrictEqual(month, { this_month: 5, last_month: 7 }),
+      JSON.stringify({ day, month }),
+    );
+  }
+}
+
+// Spotify opens: spotify_open_days (one row per person per Brisbane date,
+// with an open count), record_spotify_open() (a tap on a post's "Open in
+// Spotify"), and the admin-only functions behind the Overview's Spotify opens
+// chart and card (admin_daily_spotify_opens, admin_spotify_open_months) and
+// the Users table's "Spotify opens" column (admin_users). Nobody reads or
+// writes spotify_open_days directly, their own rows included, and nothing
+// about which song or post was opened is stored. To keep logins down, no new
+// account logs in: it reuses whoCanSeeWhat()'s Sam, friend, group-mate and
+// stranger, and adminFigures()'s Boss (an admin, whose friend and group-mate
+// are whoCanSeeWhat()'s) and Late (never opened Spotify). Two more accounts
+// are made with the secret key and never log in: Epsilon and Zeta (deleted
+// part-way through), whose opens are filled in with the secret key in
+// December of a year chosen from this run's id (1950 to 1989) and the
+// January and February after, so nobody else's fall in those months.
+async function spotifyOpens({ sam, friend, groupMate: mate, stranger }, { boss, late }) {
+  console.log("\nSpotify opens");
+  const TABLE = "spotify_open_days";
+  const HOUR = 60 * 60 * 1000;
+  // A Brisbane calendar date (UTC+10, no daylight saving), e.g. "2026-12-06".
+  const brisbaneDay = (time) => new Date(time + 10 * HOUR).toISOString().slice(0, 10);
+  const Y = 1950 + (parseInt(runId, 16) % 40);
+  const N = Y + 1;
+  const others = [
+    ["a friend", friend],
+    ["a group-mate", mate],
+    ["a stranger", stranger],
+  ];
+
+  // What's really stored, read as the server (ignoring the rules).
+  const opensOn = async (person, day) => {
+    const { data } = await admin.from(TABLE).select("opens").eq("user_id", person.id).eq("day", day).maybeSingle();
+    return data?.opens ?? 0;
+  };
+  const rowsOf = async (person) => {
+    const { data } = await admin.from(TABLE).select("day, opens").eq("user_id", person.id).order("day");
+    return data ?? [];
+  };
+  const playbackRowsOf = async (person) => {
+    const { data } = await admin.from("playback_days").select("day, plays").eq("user_id", person.id).order("day");
+    return data ?? [];
+  };
+  const listensBy = async (person) => {
+    const { count } = await admin.from("post_listens").select("pick_id", { count: "exact", head: true }).eq("user_id", person.id);
+    return count ?? 0;
+  };
+  const recordOpen = (client) => client.rpc("record_spotify_open");
+  const nothingUseful = (data) => data === null || data === undefined || data === "";
+
+  // An account made with the secret key that never logs in.
+  const createWithoutLogin = async (label) => {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { display_name: `Test ${label}` },
+      app_metadata: { created_by: "radia-server" },
+    });
+    if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
+    createdUserIds.push(data.user.id);
+    return { id: data.user.id, label };
+  };
+
+  // --- Recording a Spotify open ---------------------------------------------------------
+  {
+    const { error } = await recordOpen(loggedOut);
+    check("Logged-out visitors can't record a Spotify open", Boolean(error), "it answered");
+  }
+  const samsPlaybacks = JSON.stringify(await playbackRowsOf(sam));
+  const samsListens = await listensBy(sam);
+  {
+    const today = brisbaneDay(serverNow());
+    const before = await rowsOf(sam);
+    const { data, error } = await recordOpen(sam.client);
+    const after = await rowsOf(sam);
+    check(
+      "A first Spotify open makes today's row (Brisbane's date) with 1 open",
+      before.length === 0 && !error && after.length === 1 && after[0].day === today && after[0].opens === 1,
+      error?.message ?? JSON.stringify(after),
+    );
+    check("...and record_spotify_open() returns nothing", !error && nothingUseful(data), error?.message ?? JSON.stringify(data));
+  }
+  {
+    const today = brisbaneDay(serverNow());
+    const { error } = await recordOpen(sam.client);
+    const rows = await rowsOf(sam);
+    check(
+      "Another Spotify open the same day adds 1 to the same row",
+      !error && rows.length === 1 && rows[0].opens === 2,
+      error?.message ?? JSON.stringify(rows),
+    );
+    const results = await Promise.all([recordOpen(sam.client), recordOpen(sam.client)]);
+    const opens = await opensOn(sam, today);
+    check(
+      "Two record_spotify_open() calls at the same moment add 2",
+      results.every((result) => !result.error) && opens === 4,
+      JSON.stringify({ errors: results.map((result) => result.error?.message), opens }),
+    );
+  }
+  {
+    const playbacksNow = JSON.stringify(await playbackRowsOf(sam));
+    const listensNow = await listensBy(sam);
+    check(
+      "Recording Spotify opens doesn't record a playback or a post listen",
+      (await rowsOf(sam)).length === 1 && playbacksNow === samsPlaybacks && listensNow === samsListens,
+      JSON.stringify({ playbacksBefore: samsPlaybacks, playbacksNow, listensBefore: samsListens, listensNow }),
+    );
+  }
+  {
+    // A playback (by the friend, who hasn't opened Spotify yet) adds no Spotify open.
+    const before = await rowsOf(friend);
+    const { error } = await friend.client.rpc("record_playback");
+    const after = await rowsOf(friend);
+    check(
+      "...and recording a playback doesn't record a Spotify open",
+      !error && before.length === 0 && after.length === 0,
+      error?.message ?? JSON.stringify({ before, after }),
+    );
+  }
+  {
+    const today = brisbaneDay(serverNow());
+    const samBefore = JSON.stringify(await rowsOf(sam));
+    const errors = [];
+    for (const [, person] of others) errors.push((await recordOpen(person.client)).error);
+    const theirs = await Promise.all(others.map(([, person]) => rowsOf(person)));
+    check(
+      "Friends', group-mates' and strangers' Spotify opens go on their own rows, never on Sam's",
+      errors.every((error) => !error) &&
+        theirs.every((rows) => rows.length === 1 && rows[0].day === today && rows[0].opens === 1) &&
+        JSON.parse(samBefore).length === 1 &&
+        JSON.stringify(await rowsOf(sam)) === samBefore,
+      JSON.stringify({ errors: errors.map((error) => error?.message), theirs }),
+    );
+  }
+  {
+    const strangerBefore = JSON.stringify(await rowsOf(stranger));
+    await sam.client.rpc("record_spotify_open", { p_user_id: stranger.id });
+    await sam.client.rpc("record_spotify_open", { user_id: stranger.id });
+    check(
+      "record_spotify_open() takes no user id: Sam can't add to the stranger's count",
+      JSON.parse(strangerBefore).length === 1 && JSON.stringify(await rowsOf(stranger)) === strangerBefore,
+      JSON.stringify(await rowsOf(stranger)),
+    );
+  }
+  {
+    const { data } = await admin.from(TABLE).select("*").eq("user_id", sam.id).limit(1);
+    const columns = data?.[0] ? Object.keys(data[0]).sort().join() : null;
+    check(
+      "spotify_open_days keeps only the person, the date and the count (nothing about the song or post)",
+      columns === "day,opens,user_id",
+      JSON.stringify(columns),
+    );
+  }
+
+  // --- The cap of 200 a day ---------------------------------------------------------------
+  {
+    const today = brisbaneDay(serverNow());
+    const { error: setError } = await admin.from(TABLE).update({ opens: 198 }).eq("user_id", sam.id).eq("day", today);
+    const first = await recordOpen(sam.client);
+    const second = await recordOpen(sam.client);
+    const atCap = await opensOn(sam, today);
+    check(
+      "Spotify opens count up to 200 in a Brisbane day",
+      !setError && !first.error && !second.error && atCap === 200,
+      setError?.message ?? JSON.stringify({ opens: atCap }),
+    );
+    const beyond = [await recordOpen(sam.client), await recordOpen(sam.client)];
+    const both = await Promise.all([recordOpen(sam.client), recordOpen(sam.client)]);
+    const after = await opensOn(sam, today);
+    check(
+      "...and calls beyond 200 are accepted without an error but not counted, even two at once",
+      [...beyond, ...both].every((result) => !result.error && nothingUseful(result.data)) && after === 200,
+      JSON.stringify({ errors: [...beyond, ...both].map((result) => result.error?.code), opens: after }),
+    );
+  }
+
+  // --- Reading and writing spotify_open_days directly -------------------------------------------
+  {
+    const read = async (client) => {
+      const { data, error } = await client.from(TABLE).select("user_id").eq("user_id", sam.id);
+      return error ? 0 : data.length;
+    };
+    check("Sam can't read even their own spotify_open_days rows", (await rowsOf(sam)).length > 0 && (await read(sam.client)) === 0);
+    for (const [who, person] of others) check(`...nor can ${who}`, (await read(person.client)) === 0);
+    check("...nor an admin", (await read(boss.client)) === 0);
+    check("...nor a logged-out visitor", (await read(loggedOut)) === 0);
+  }
+  {
+    const samBefore = JSON.stringify(await rowsOf(sam));
+    const stranded = { day: "1940-01-01", opens: 5 };
+    await sam.client.from(TABLE).insert({ ...stranded, user_id: sam.id });
+    for (const [, person] of others) await person.client.from(TABLE).insert({ ...stranded, user_id: sam.id });
+    await loggedOut.from(TABLE).insert({ ...stranded, user_id: sam.id });
+    check(
+      "Nobody can add spotify_open_days rows directly, their own or anyone's",
+      JSON.parse(samBefore).length > 0 && JSON.stringify(await rowsOf(sam)) === samBefore,
+      JSON.stringify(await rowsOf(sam)),
+    );
+    await sam.client.from(TABLE).update({ opens: 1 }).eq("user_id", sam.id);
+    for (const [, person] of others) await person.client.from(TABLE).update({ opens: 1 }).eq("user_id", sam.id);
+    await stranger.client.from(TABLE).update({ opens: 99 }).eq("user_id", stranger.id);
+    await loggedOut.from(TABLE).update({ opens: 1 }).eq("user_id", sam.id);
+    check(
+      "...or change them",
+      JSON.parse(samBefore).length > 0 && JSON.stringify(await rowsOf(sam)) === samBefore && (await rowsOf(stranger))[0]?.opens === 1,
+    );
+    await sam.client.from(TABLE).delete().eq("user_id", sam.id);
+    for (const [, person] of others) await person.client.from(TABLE).delete().eq("user_id", sam.id);
+    await stranger.client.from(TABLE).delete().eq("user_id", stranger.id);
+    await loggedOut.from(TABLE).delete().eq("user_id", sam.id);
+    check(
+      "...or remove them",
+      JSON.parse(samBefore).length > 0 && JSON.stringify(await rowsOf(sam)) === samBefore && (await rowsOf(stranger)).length === 1,
+    );
+  }
+
+  // --- Refused for everyone but admins ------------------------------------------
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  const calls = [
+    ["admin_daily_spotify_opens", { p_from: `${Y}-12-01`, p_to: `${N}-01-02` }],
+    ["admin_spotify_open_months", { p_today: `${N}-01-15` }],
+  ];
+  for (const [name, args] of calls) {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+    const { error } = await boss.client.rpc(name, args);
+    check(`...and ${name}() answers for an admin`, !error, error ? `${error.code} ${error.message}` : undefined);
+  }
+
+  // --- Setting up the figures ------------------------------------------------------------
+  const epsilon = await createWithoutLogin("Epsilon");
+  const zeta = await createWithoutLogin("Zeta");
+  {
+    const { error } = await admin.from(TABLE).insert([
+      { user_id: epsilon.id, day: `${Y}-12-01`, opens: 3 },
+      { user_id: epsilon.id, day: `${Y}-12-31`, opens: 2 },
+      { user_id: zeta.id, day: `${Y}-12-31`, opens: 5 },
+      { user_id: epsilon.id, day: `${N}-01-01`, opens: 4 },
+      { user_id: zeta.id, day: `${N}-01-15`, opens: 2 },
+      { user_id: epsilon.id, day: `${N}-01-31`, opens: 1 },
+      { user_id: epsilon.id, day: `${N}-02-01`, opens: 6 },
+      { user_id: zeta.id, day: `${N}-02-10`, opens: 1 },
+    ]);
+    check("(Setting up the Spotify opens with the secret key worked)", !error, error?.message);
+  }
+  const answer = async (name, args) => {
+    const { data, error } = await boss.client.rpc(name, args);
+    return error ? { error: error.code, message: error.message } : data;
+  };
+  const daily = (from, to) => answer("admin_daily_spotify_opens", { p_from: from, p_to: to });
+  const months = async (today) => {
+    const data = await answer("admin_spotify_open_months", { p_today: today });
+    return Array.isArray(data) && data.length === 1 ? data[0] : data;
+  };
+
+  // --- admin_daily_spotify_opens ------------------------------------------------------------
+  {
+    const rows = await daily(`${Y}-12-30`, `${N}-01-02`);
+    check(
+      "admin_daily_spotify_opens() gives every day in order with its opens, and zeros for days with none",
+      isDeepStrictEqual(rows, [
+        { day: `${Y}-12-30`, opens: 0 },
+        { day: `${Y}-12-31`, opens: 7 },
+        { day: `${N}-01-01`, opens: 4 },
+        { day: `${N}-01-02`, opens: 0 },
+      ]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const rows = await daily(`${Y}-12-31`, `${Y}-12-31`);
+    check("...one row for a one-day range", isDeepStrictEqual(rows, [{ day: `${Y}-12-31`, opens: 7 }]), JSON.stringify(rows));
+  }
+  {
+    // Nobody else has Spotify opens before this run's December, so the first day with an open is Epsilon's 1 December.
+    const rows = await daily(null, `${N}-01-02`);
+    check(
+      "...with no start date, it starts from the first day with a Spotify open",
+      Array.isArray(rows) && rows.length === 33 && isDeepStrictEqual(rows[0], { day: `${Y}-12-01`, opens: 3 }) &&
+        isDeepStrictEqual(rows[1], { day: `${Y}-12-02`, opens: 0 }) && isDeepStrictEqual(rows.at(-1), { day: `${N}-01-02`, opens: 0 }) &&
+        rows.reduce((sum, row) => sum + row.opens, 0) === 14,
+      Array.isArray(rows) ? JSON.stringify({ rows: rows.length, first: rows[0], last: rows.at(-1) }) : JSON.stringify(rows),
+    );
+  }
+  {
+    const rows = await daily(null, "1900-01-01");
+    check(
+      "...and from the end date when that's before the first day with an open (a single zero day)",
+      isDeepStrictEqual(rows, [{ day: "1900-01-01", opens: 0 }]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const today = brisbaneDay(serverNow());
+    const rows = await daily(today, today);
+    const { data: stored } = await admin.from(TABLE).select("opens").eq("day", today);
+    const expected = (stored ?? []).reduce((sum, row) => sum + row.opens, 0);
+    check(
+      "...and today's row counts everyone's Spotify opens today (Sam's 200 among them)",
+      Array.isArray(rows) && rows.length === 1 && rows[0].day === today && rows[0].opens === expected && expected >= 203,
+      JSON.stringify({ rows, expected }),
+    );
+  }
+
+  // --- admin_spotify_open_months --------------------------------------------------------------
+  {
+    const row = await months(`${N}-01-15`);
+    check(
+      "admin_spotify_open_months() gives one row: this calendar month so far, and the whole of last month",
+      Boolean(row) && !row.error && Object.keys(row).sort().join() === "last_month,this_month" && row.this_month === 6 && row.last_month === 10,
+      JSON.stringify(row),
+    );
+  }
+  {
+    const cases = [
+      ["the first day of a month (and January, so last month is December of the year before)", `${N}-01-01`, { this_month: 4, last_month: 10 }],
+      ["the middle of a month, leaving out the rest of it", `${Y}-12-15`, { this_month: 3, last_month: 0 }],
+      ["the last day of a month, which counts that day", `${Y}-12-31`, { this_month: 10, last_month: 0 }],
+      ["February, with all of January (its last day included) as last month", `${N}-02-20`, { this_month: 7, last_month: 7 }],
+      ["a month with no Spotify opens after one with some", `${N}-03-05`, { this_month: 0, last_month: 7 }],
+      ["months with no Spotify opens at all", "1900-06-15", { this_month: 0, last_month: 0 }],
+    ];
+    for (const [label, today, expected] of cases) {
+      const row = await months(today);
+      check(`...right for ${label}`, isDeepStrictEqual(row, expected), JSON.stringify({ today, row }));
+    }
+  }
+
+  // --- admin_users -------------------------------------------------------------------------
+  {
+    const { data, error } = await boss.client.rpc("admin_users");
+    const list = Array.isArray(data) ? data : [];
+    const find = (person) => list.find((entry) => entry.user_id === person.id);
+    check(
+      "admin_users() has each person's Spotify opens, all time",
+      !error && find(epsilon)?.spotify_opens === 16 && find(zeta)?.spotify_opens === 8 && find(sam)?.spotify_opens === 200,
+      error?.message ??
+        JSON.stringify({ epsilon: find(epsilon)?.spotify_opens, zeta: find(zeta)?.spotify_opens, sam: find(sam)?.spotify_opens }),
+    );
+    check(
+      "...and 0 for someone who has never opened Spotify",
+      find(late)?.spotify_opens === 0,
+      JSON.stringify(find(late)?.spotify_opens),
+    );
+    check(
+      "...alongside their playbacks, kept apart (Epsilon has opens but no playbacks; Sam has 200 of each)",
+      find(epsilon)?.playbacks === 0 && find(epsilon)?.spotify_opens === 16 && find(sam)?.playbacks === 200 && find(sam)?.spotify_opens === 200,
+      JSON.stringify({ epsilon: find(epsilon) && { playbacks: find(epsilon).playbacks, opens: find(epsilon).spotify_opens } }),
+    );
+  }
+
+  // --- A deleted account's Spotify opens disappear --------------------------------------------------
+  {
+    const before = (await rowsOf(zeta)).length;
+    await deletePerson(zeta);
+    const after = (await rowsOf(zeta)).length;
+    check("Deleting an account deletes its spotify_open_days rows", before === 3 && after === 0, JSON.stringify({ before, after }));
+    const { data } = await boss.client.rpc("admin_users");
+    const list = Array.isArray(data) ? data : [];
+    const day = await daily(`${Y}-12-31`, `${Y}-12-31`);
+    const month = await months(`${N}-01-15`);
+    check(
+      "...and takes them out of admin_users(), the daily Spotify opens and the month totals",
+      list.length > 0 && !list.some((entry) => entry.user_id === zeta.id) &&
+        isDeepStrictEqual(day, [{ day: `${Y}-12-31`, opens: 2 }]) &&
+        isDeepStrictEqual(month, { this_month: 4, last_month: 5 }),
       JSON.stringify({ day, month }),
     );
   }
