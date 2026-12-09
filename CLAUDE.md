@@ -144,6 +144,20 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 - Animations respect "reduce motion".
 - "Are you sure?" is always Radia's own slide-up sheet (`src/components/confirm-sheet.tsx`), never a browser pop-up.
 
+**The design skill (`design-taste-frontend`).**
+
+`.claude/skills/design-taste-frontend/` (tasteskill, a third-party skill, pinned in `skills-lock.json`) is for taste: spotting screens that look generic or "AI-made", plainer copy, and quiet micro-interactions. It was written for marketing websites, so in Radia it ranks below this file and `docs/design/mauve-dusk-design.md`. Where they disagree, Radia wins.
+
+- **Use it** to review, polish or restyle a screen, or to build a page that really is a website (a landing page for Radia, say).
+- **Take from it:** its eye for generic layouts and copy, hover and press states (a 2px lift, a button that presses), and one entrance animation where a screen deserves it.
+- **Never take from it** into the app:
+  - its palettes, fonts, `system.css`, `system.js` or `starter.html` (use the Mauve dusk tokens, fonts and shared looks above);
+  - stock photographs, shader effects or 3D scenes (Radia's pictures are album art and profile photos);
+  - its 1440px "one section per screen" layouts (Radia is a phone app, about 390px wide);
+  - its `page-type` and `site-kind` meta tags.
+- **Keep Radia's rules:** existing copy stays unless someone asks to change it, new text is British English, every animation respects "reduce motion", and features and behaviour don't change in a visual task.
+- **Its checker and finish gate** are for standalone pages. Don't start a build of the app with it (its `.taste-skill/` folder is ignored by Git). `npm run gate` and the `code-reviewer` stay the checks for app changes.
+
 ## Working together
 
 Several people work on Radia: the co-owners (Lewis, Ben and Sidd) and collaborators, each using Claude Code on their own computer. New collaborators start with `SETUP.md`, then `docs/development-process.md` (how a change gets from an idea to the live site, for people).
