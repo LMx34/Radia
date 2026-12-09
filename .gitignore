@@ -45,5 +45,13 @@ next-env.d.ts
 .claude/settings.local.json
 CLAUDE.local.md
 
+# design-taste-frontend skill: each person installs it (see CLAUDE.md); only skills-lock.json is committed.
+# The skills tool keeps the real copy in .agents/ and links or copies it into .claude/skills/
+# (no trailing slash, so a symlink matches too).
+# .taste-skill/ holds its checker's working files (builds, screenshots, gate rounds).
+.agents
+.claude/skills/design-taste-frontend
+.taste-skill/
+
 # Claude Code /feature and /refactor runs: specs, reviews and state (scripts/tdd/state.mjs)
 .claude/tdd/

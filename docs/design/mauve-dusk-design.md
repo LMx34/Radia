@@ -16,6 +16,7 @@ This is the agreed visual redesign of Radia (December 2026). It changes how the 
 - **Keep the existing copy**, including "What’s your song of the week?" and "pick a songgg, any songgg". British English for anything new.
 - **Keep every stereo animation and behaviour** that exists today (see "The stereo").
 - Accessibility: text contrast at least 4.5:1, touch targets at least 44px, icon-only buttons get an `aria-label`, and all animation respects the phone's reduce-motion setting (fade instead).
+- **This spec wins over the `design-taste-frontend` skill.** Use the skill's eye for polish, but never its palettes, fonts, photographs or effects (see "The design skill" in `CLAUDE.md`).
 
 ## Fitting the current app
 
