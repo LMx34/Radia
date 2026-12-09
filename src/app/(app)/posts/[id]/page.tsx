@@ -8,6 +8,8 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { isUuid } from "@/lib/ids";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
+import { getSongCounts } from "@/features/posts/load-song-counts";
+import { withLatestWeek } from "@/features/posts/song-counts";
 import { createClient } from "@/lib/supabase/server";
 import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
 
@@ -35,9 +37,9 @@ async function Post({ id }: { id: string }) {
   if (!user) redirect("/login");
   if (!isUuid(id)) notFound();
 
-  const { now } = await getRevealTimes();
+  const { now, previous } = await getRevealTimes();
   const supabase = await createClient();
-  const [{ data: row }, { data: comments, error: commentsError }, sharedGroups] = await Promise.all([
+  const [{ data: row }, { data: comments, error: commentsError }, sharedGroups, songCounts] = await Promise.all([
     supabase
       .from("picks")
       .select(
@@ -52,6 +54,8 @@ async function Post({ id }: { id: string }) {
       .eq("pick_id", id)
       .order("created_at", { ascending: true }),
     getSharedGroupsByPerson(),
+    // How many on Radia picked the same song (nothing until it's revealed).
+    getSongCounts([id]),
   ]);
   if (!row) notFound();
   if (commentsError) console.error("Loading comments failed:", commentsError.code, commentsError.message);
@@ -106,6 +110,8 @@ async function Post({ id }: { id: string }) {
             spotifyUrl: row.spotify_url,
             previewSources: previewSourcesForPick(row),
             caption: row.caption,
+            // "this week" on the latest revealed week, "that week" on an older one.
+            songCounts: withLatestWeek(songCounts.get(row.id), revealAt === previous),
             viewer,
             // Likes open once it's revealed.
             likes: revealed

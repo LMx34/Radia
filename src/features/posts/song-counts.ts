@@ -4,6 +4,15 @@
 
 export type SongCounts = { thisWeek: number; before: number };
 
+// A post's counts with whether it's from the latest revealed week, as
+// PostCard takes them (or nothing, if there are no counts).
+export function withLatestWeek(
+  counts: SongCounts | undefined,
+  latestWeek: boolean,
+): (SongCounts & { latestWeek: boolean }) | undefined {
+  return counts ? { ...counts, latestWeek } : undefined;
+}
+
 // The line under a post's artist, or null when there's nothing to say.
 // `latestWeek` is whether the post is from the latest revealed week ("this
 // week"); an older post, opened from a profile, says "that week".
