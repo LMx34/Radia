@@ -10,8 +10,12 @@ import type { SongCounts } from "@/features/posts/song-counts";
 export async function getSongCounts(pickIds: string[]): Promise<Map<string, SongCounts>> {
   const counts = new Map<string, SongCounts>();
   if (pickIds.length === 0) return counts;
+  // The database takes at most 200 at a time, far more than a week's Feed.
+  // Any past that get no line (and a note in the log).
+  const MAX = 200;
+  if (pickIds.length > MAX) console.warn(`Song pick counts: only the first ${MAX} of ${pickIds.length} posts`);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("song_pick_counts", { pick_ids: pickIds.slice(0, 200) });
+  const { data, error } = await supabase.rpc("song_pick_counts", { pick_ids: pickIds.slice(0, MAX) });
   if (error) {
     console.error("Loading song pick counts failed:", error.code, error.message);
     return counts;
