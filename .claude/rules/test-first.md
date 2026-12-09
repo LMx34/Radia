@@ -3,7 +3,8 @@ paths:
   - "scripts/gate/**"
   - "scripts/tdd/**"
   - ".claude/tdd/**"
-  - ".claude/skills/**"
+  - ".claude/skills/feature/**"
+  - ".claude/skills/refactor/**"
   - ".claude/hooks/**"
 ---
 
