@@ -75,8 +75,11 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
   const pickTrend = [...pickHistory.map((week) => week.percent), thisPercent].filter((value): value is number => value !== null);
   const playsTotal = plays.reduce((sum, value) => sum + value, 0);
   const opens = spotifyOpens.daily.map((day) => day.opens);
-  const opensLastWeek = sumWindow(opens, 1, 7);
-  const opensWeekBefore = sumWindow(opens, 8, 7);
+  // Days before the chart starts count as 0 (with "All", it starts at the
+  // first open), so the card shows 0 rather than "–" in the first fortnight.
+  const opensFortnight = [...Array<number>(Math.max(0, 15 - opens.length)).fill(0), ...opens];
+  const opensLastWeek = sumWindow(opensFortnight, 1, 7);
+  const opensWeekBefore = sumWindow(opensFortnight, 8, 7);
   const opensTotal = opens.reduce((sum, value) => sum + value, 0);
 
   return (
