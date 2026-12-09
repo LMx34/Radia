@@ -878,6 +878,7 @@ async function run() {
   await streaks();
   await lockIns();
   await friendLockIns();
+  await songPickCounts(seeing);
   await adminCentre(seeing);
   const figures = await adminFigures(seeing);
   await playbacks(seeing, figures);
@@ -1899,6 +1900,198 @@ async function friendLockIns() {
     check("Once unfriended, they're gone from it", statusOf(rows, quiet) === undefined && rows.length === 2, JSON.stringify(rows.length));
     const { rows: theirs } = await lockInsFor(quiet.client);
     check("...both ways", statusOf(theirs, viewer) === undefined);
+  }
+}
+
+// Song pick counts (song_pick_counts): for a revealed pick you can see, how
+// many different people on Radia picked the same Spotify track that week
+// (the poster included) and in earlier weeks, as numbers only. Picks for the
+// upcoming reveal never count, and it answers nothing for picks you can't
+// see. It reuses whoCanSeeWhat()'s Sam (the viewer), Sam's friend, Sam's
+// group-mate and a stranger to Sam, plus three pickers who never log in (made
+// by the server only), to keep logins down. Their picks are far in the past,
+// on a track only this run uses, so nothing else in the database touches the
+// numbers.
+async function songPickCounts({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nSong pick counts");
+  const WEEK = 7 * DAY;
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const postWeek = new Date(latest - 60 * WEEK); // the week of the posts asked about
+  const laterWeek = new Date(latest - 59 * WEEK); // a week after it (still long revealed)
+  const weeksBefore = (count) => new Date(postWeek.getTime() - count * WEEK);
+  const track = `Count${runId}Song`; // only this run picks it
+  const otherTrack = `Count${runId}Other`;
+  const loneTrack = `Count${runId}Lone`;
+
+  // People who only ever pick (no login needed).
+  const silentPerson = async (label) => {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { display_name: `Test ${label}` },
+      app_metadata: { created_by: "radia-server" },
+    });
+    if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
+    createdUserIds.push(data.user.id);
+    return { id: data.user.id, label };
+  };
+  const p1 = await silentPerson("CountOne"); // this week, and three earlier weeks
+  const p2 = await silentPerson("CountTwo"); // one earlier week only (deleted at the end)
+  const p3 = await silentPerson("CountThree"); // the later week, and another song in the post's week
+
+  const pickOf = (person, revealAt, trackId = track) => ({
+    ...testPick(revealAt, { spotify_track_id: trackId, spotify_url: `https://open.spotify.com/track/${trackId}` }),
+    user_id: person.id,
+  });
+  // The post's week: Sam, the friend, the group-mate, the stranger and P1
+  // all picked the track (5 people). Before it: P1 in three weeks (once),
+  // P2 once and the friend once (3 people). After it: P3 and the group-mate
+  // (which mustn't count for the post's week). P3 picked another song in the
+  // post's week, and the friend a song nobody else has, in the later week.
+  const { data: inserted, error: picksError } = await admin
+    .from("picks")
+    .insert([
+      pickOf(sam, postWeek),
+      pickOf(friend, postWeek),
+      pickOf(mate, postWeek),
+      pickOf(stranger, postWeek),
+      pickOf(p1, postWeek),
+      pickOf(p1, weeksBefore(1)),
+      pickOf(p1, weeksBefore(2)),
+      pickOf(p1, weeksBefore(3)),
+      pickOf(p2, weeksBefore(1)),
+      pickOf(friend, weeksBefore(2)),
+      pickOf(p3, laterWeek),
+      pickOf(mate, laterWeek),
+      pickOf(p3, postWeek, otherTrack),
+      pickOf(friend, laterWeek, loneTrack),
+    ])
+    .select("id, user_id, reveal_at, spotify_track_id");
+  if (picksError) throw new Error(`Couldn't add the song count picks: ${picksError.message}`);
+  const idOf = (person, revealAt, trackId = track) =>
+    inserted.find(
+      (row) => row.user_id === person.id && Date.parse(row.reveal_at) === revealAt.getTime() && row.spotify_track_id === trackId,
+    )?.id;
+  const samsPick = idOf(sam, postWeek);
+  const friendsPick = idOf(friend, postWeek);
+  const matesPick = idOf(mate, postWeek);
+  const strangersPick = idOf(stranger, postWeek);
+  const p1sPick = idOf(p1, postWeek);
+  const matesLaterPick = idOf(mate, laterWeek);
+  const friendsLonePick = idOf(friend, laterWeek, loneTrack);
+  const unknownId = randomUUID();
+
+  const countsFor = async (client, ids) => {
+    const { data, error } = await client.rpc("song_pick_counts", { pick_ids: ids });
+    return { rows: data ?? [], error };
+  };
+  const rowFor = (rows, id) => rows.find((row) => row.pick_id === id);
+  const numbers = (row) => (row ? `${row.this_week}/${row.before}` : "no row");
+  const allIds = [samsPick, friendsPick, matesPick, strangersPick, p1sPick, matesLaterPick, friendsLonePick, unknownId];
+
+  const { rows: first, error: firstError } = await countsFor(sam.client, allIds);
+  {
+    check("A signed-in person can ask for song pick counts", !firstError, firstError?.message);
+    const own = rowFor(first, samsPick);
+    check(
+      "Your own revealed pick: everyone on Radia who picked it that week (5, you and strangers included), and before (3), with someone in three earlier weeks and that week too counted once in each",
+      own?.this_week === 5 && own?.before === 3,
+      numbers(own),
+    );
+    check("A friend's revealed pick gets the same counts", numbers(rowFor(first, friendsPick)) === "5/3", numbers(rowFor(first, friendsPick)));
+    check("A group-mate's revealed pick gets the same counts", numbers(rowFor(first, matesPick)) === "5/3", numbers(rowFor(first, matesPick)));
+    check(
+      "A later week counts everyone from every earlier week as before (2 that week, 6 before), the group-mate in both",
+      numbers(rowFor(first, matesLaterPick)) === "2/6",
+      numbers(rowFor(first, matesLaterPick)),
+    );
+    check(
+      "A song nobody else has ever picked is 1 that week and 0 before",
+      numbers(rowFor(first, friendsLonePick)) === "1/0",
+      numbers(rowFor(first, friendsLonePick)),
+    );
+    check("No row for a stranger's pick", rowFor(first, strangersPick) === undefined && rowFor(first, p1sPick) === undefined, JSON.stringify(first.length));
+    check("No row for an unknown ID", rowFor(first, unknownId) === undefined);
+    check(
+      "Only rows for the picks asked about that you can see (5 here)",
+      first.length === 5,
+      JSON.stringify(first.map((row) => row.pick_id)),
+    );
+    check(
+      "...each with only pick_id, this_week and before (no people, names, songs or captions)",
+      first.length > 0 &&
+        first.every((row) => Object.keys(row).sort().join() === "before,pick_id,this_week") &&
+        !JSON.stringify(first).includes(track) &&
+        !JSON.stringify(first).includes("A test caption"),
+      JSON.stringify(first[0]),
+    );
+  }
+  {
+    const { error } = await sam.client.rpc("song_pick_counts", { pick_ids: [samsPick] }).select("user_id");
+    const { error: fine } = await sam.client.rpc("song_pick_counts", { pick_ids: [samsPick] });
+    check("Asking it for who picked is refused (there's nobody to give)", !fine && Boolean(error), fine?.message ?? "it answered");
+  }
+  {
+    const { rows: theirs } = await countsFor(stranger.client, [samsPick, friendsPick, matesPick]);
+    const { rows: own } = await countsFor(stranger.client, [strangersPick]);
+    check(
+      "A stranger gets nothing for Sam's, Sam's friend's or Sam's group-mate's picks, only for their own",
+      theirs.length === 0 && numbers(rowFor(own, strangersPick)) === "5/3",
+      `${JSON.stringify(theirs.length)} / ${numbers(rowFor(own, strangersPick))}`,
+    );
+  }
+  {
+    // Picks for the upcoming reveal: Sam's own, the friend's and P2's, all of
+    // the same track. P2 has never picked it for a revealed week since.
+    const { data: samsUpcoming, error: samsError } = await sam.client
+      .from("picks")
+      .insert(testPick(new Date(next), { spotify_track_id: track, spotify_url: `https://open.spotify.com/track/${track}` }))
+      .select("id")
+      .single();
+    if (samsError) throw new Error(`Couldn't add Sam's upcoming pick: ${samsError.message}`);
+    const { data: friendsUpcoming, error: friendsError } = await friend.client
+      .from("picks")
+      .insert(testPick(new Date(next), { spotify_track_id: track, spotify_url: `https://open.spotify.com/track/${track}` }))
+      .select("id")
+      .single();
+    if (friendsError) throw new Error(`Couldn't add the friend's upcoming pick: ${friendsError.message}`);
+    const { error: p2Error } = await admin.from("picks").insert(pickOf(p2, new Date(next)));
+    if (p2Error) throw new Error(`Couldn't add P2's upcoming pick: ${p2Error.message}`);
+
+    const { rows } = await countsFor(sam.client, [...allIds, samsUpcoming.id, friendsUpcoming.id]);
+    check("No row for your own pick for the upcoming reveal", rowFor(rows, samsUpcoming.id) === undefined && rows.length > 0, JSON.stringify(rows.length));
+    check("No row for a friend's pick for the upcoming reveal", rowFor(rows, friendsUpcoming.id) === undefined && rows.length > 0, JSON.stringify(rows.length));
+    check(
+      "Upcoming picks of the same song change no count",
+      numbers(rowFor(rows, samsPick)) === "5/3" &&
+        numbers(rowFor(rows, matesLaterPick)) === "2/6" &&
+        numbers(rowFor(rows, friendsLonePick)) === "1/0",
+      `${numbers(rowFor(rows, samsPick))}, ${numbers(rowFor(rows, matesLaterPick))}, ${numbers(rowFor(rows, friendsLonePick))}`,
+    );
+    const { data, error } = await sam.client.from("picks").select("id").eq("id", friendsUpcoming.id);
+    check("The picks table still hides a friend's upcoming pick", !error && (data ?? []).length === 0, JSON.stringify(data));
+  }
+  {
+    const { error } = await loggedOut.rpc("song_pick_counts", { pick_ids: [samsPick] });
+    check("Logged-out visitors can't ask at all", Boolean(error), "it answered");
+  }
+  {
+    const many = (count) => [samsPick, ...Array.from({ length: count - 1 }, () => randomUUID())];
+    const { rows, error } = await countsFor(sam.client, many(200));
+    check("200 IDs in one call are fine", !error && numbers(rowFor(rows, samsPick)) === "5/3", error?.message ?? numbers(rowFor(rows, samsPick)));
+    const { rows: tooMany, error: refused } = await countsFor(sam.client, many(201));
+    check("More than 200 IDs in one call is refused with an error", Boolean(refused) && tooMany.length === 0, "it answered");
+  }
+  {
+    // P2 (who picked it in one earlier week) deletes their account.
+    await deletePerson(p2);
+    const { rows } = await countsFor(sam.client, [samsPick, matesLaterPick]);
+    check(
+      "A deleted account's picks no longer count (5/3 → 5/2, 2/6 → 2/5)",
+      numbers(rowFor(rows, samsPick)) === "5/2" && numbers(rowFor(rows, matesLaterPick)) === "2/5",
+      `${numbers(rowFor(rows, samsPick))}, ${numbers(rowFor(rows, matesLaterPick))}`,
+    );
   }
 }
 
