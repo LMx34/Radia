@@ -14,6 +14,7 @@ import { PreviewButton } from "@/features/pick/preview-button";
 import { StreakFlame } from "@/features/streaks/flame";
 import { postTint } from "@/features/pick/album-colour";
 import type { GroupSummary } from "@/features/people/groups";
+import type { SongCounts } from "@/features/posts/song-counts";
 
 export type Post = {
   id: string;
@@ -45,6 +46,8 @@ export type Post = {
   // Feed (the latest two show under the caption). `now` is for "2h ago".
   // (A post's own page lists its comments under the post instead.)
   comments?: { list: PostComment[]; now: number };
+  // Stub for /feature song-pick-counts: replaced by the implementation.
+  songCounts?: SongCounts & { latestWeek: boolean };
 };
 
 // One post, Instagram-style: who picked it (and the groups you share with
