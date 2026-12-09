@@ -16,6 +16,7 @@ export type AdminUserRow = {
   likes: number; // given
   comments: number; // written
   playbacks: number; // previews played, all time
+  spotifyOpens: number; // Stub for /feature spotify-opens: replaced by the implementation.
 };
 
 export type UserSortColumn = Exclude<keyof AdminUserRow, "id">;

@@ -43,6 +43,7 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     likes: row.likes,
     comments: row.comments,
     playbacks: row.playbacks,
+    spotifyOpens: 0, // Stub for /feature spotify-opens: replaced by the implementation.
   }));
 }
 
@@ -84,6 +85,8 @@ export type Overview = {
   // Preview plays: per Brisbane day over the chart's period, this calendar
   // month so far and the whole of last month.
   playbacks: { daily: DailyPlaybacks[]; thisMonth: number; lastMonth: number };
+  // Stub for /feature spotify-opens: replaced by the implementation.
+  spotifyOpens: { daily: { day: string; opens: number }[]; thisMonth: number; lastMonth: number };
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -178,6 +181,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       thisMonth: months.data?.[0]?.this_month ?? 0,
       lastMonth: months.data?.[0]?.last_month ?? 0,
     },
+    // Stub for /feature spotify-opens: replaced by the implementation.
+    spotifyOpens: { daily: [], thisMonth: 0, lastMonth: 0 },
   };
 }
 
