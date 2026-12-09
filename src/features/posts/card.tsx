@@ -15,6 +15,7 @@ import { StreakFlame } from "@/features/streaks/flame";
 import { postTint } from "@/features/pick/album-colour";
 import type { GroupSummary } from "@/features/people/groups";
 import { songCountLine, type SongCounts } from "@/features/posts/song-counts";
+import { listenPillLabel } from "@/features/posts/listen-counts";
 
 export type Post = {
   id: string;
@@ -50,7 +51,8 @@ export type Post = {
   // the small line under the artist. `latestWeek` says "this week" rather
   // than "that week". Missing (say, if the counts didn't load): no line.
   songCounts?: SongCounts & { latestWeek: boolean };
-  // Stub for /feature post-listen-counts: replaced by the implementation.
+  // How many different people (not the poster) have played its preview in
+  // Radia, for the "4 listens" pill. Missing or 0: no pill.
   listeners?: number;
 };
 
@@ -124,6 +126,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span className="min-w-0 truncate text-[0.9375rem] font-semibold">{post.authorName}</span>
             <StreakFlame weeks={post.streak} />
+            <ListenPill listeners={post.listeners} />
             {post.isYou && (
               <span className="shrink-0 rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
                 You
@@ -216,10 +219,27 @@ function Cover({ post, first }: { post: Post; first: boolean }) {
         <PreviewButton
           sources={post.previewSources}
           song={`${post.trackName} by ${post.artistName}`}
+          pickId={post.id}
           className="absolute right-2.5 bottom-2.5"
         />
       )}
     </div>
+  );
+}
+
+// "4 listens": how many different people have played the post's preview,
+// a small, quiet pill after the streak flame (neutral, as lilac, rose and
+// jade have their own jobs). Nothing below 1.
+function ListenPill({ listeners }: { listeners: number | undefined }) {
+  const label = listenPillLabel(listeners);
+  if (!label) return null;
+  return (
+    <span
+      data-listens={listeners}
+      className="shrink-0 rounded-full border border-line-strong bg-surface-raised px-2 py-0.5 text-[11px] font-medium text-text-muted tabular-nums"
+    >
+      {label}
+    </span>
   );
 }
 
