@@ -16,6 +16,8 @@ import { describeShortTime } from "@/features/reveal/weekly-time";
 import { REVEAL_SCHEDULE } from "@/config";
 import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { getStreaks } from "@/features/streaks/streaks";
+import { getSongCounts } from "@/features/posts/load-song-counts";
+import { withLatestWeek } from "@/features/posts/song-counts";
 import { createClient } from "@/lib/supabase/server";
 import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
 
@@ -72,8 +74,12 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     );
   }
 
-  // Everyone's streak (weeks in a row they've picked), for the flames.
-  const streaks = await getStreaks((data ?? []).map((row) => row.user_id));
+  // Everyone's streak (weeks in a row they've picked), for the flames, and
+  // how many on Radia picked each song, for the line under the artist.
+  const [streaks, songCounts] = await Promise.all([
+    getStreaks((data ?? []).map((row) => row.user_id)),
+    getSongCounts((data ?? []).map((row) => row.id)),
+  ]);
   const posts: Post[] = (data ?? []).map((row) => ({
     id: row.id,
     authorId: row.user_id,
@@ -91,6 +97,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     spotifyUrl: row.spotify_url,
     previewSources: previewSourcesForPick(row),
     caption: row.caption,
+    songCounts: withLatestWeek(songCounts.get(row.id), true),
     viewer: { id: user.id, name: user.displayName, photo: user.photo },
     likes: {
       likers: row.likes.map((like) => ({

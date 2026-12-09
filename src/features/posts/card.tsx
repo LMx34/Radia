@@ -14,6 +14,7 @@ import { PreviewButton } from "@/features/pick/preview-button";
 import { StreakFlame } from "@/features/streaks/flame";
 import { postTint } from "@/features/pick/album-colour";
 import type { GroupSummary } from "@/features/people/groups";
+import { songCountLine, type SongCounts } from "@/features/posts/song-counts";
 
 export type Post = {
   id: string;
@@ -45,6 +46,10 @@ export type Post = {
   // Feed (the latest two show under the caption). `now` is for "2h ago".
   // (A post's own page lists its comments under the post instead.)
   comments?: { list: PostComment[]; now: number };
+  // How many people on Radia picked the same song that week and before, for
+  // the small line under the artist. `latestWeek` says "this week" rather
+  // than "that week". Missing (say, if the counts didn't load): no line.
+  songCounts?: SongCounts & { latestWeek: boolean };
 };
 
 // One post, Instagram-style: who picked it (and the groups you share with
@@ -138,6 +143,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
             {post.explicit && <ExplicitBadge className="ml-1.5 -translate-y-px align-middle" />}
           </h2>
           <p className="text-sm text-balance text-text-muted">{post.artistName}</p>
+          <SongCountsLine counts={post.songCounts} />
         </div>
 
         <div className="mt-1.5 -ml-2 flex items-center">
@@ -212,6 +218,32 @@ function Cover({ post, first }: { post: Post; first: boolean }) {
         />
       )}
     </div>
+  );
+}
+
+// "3 picked this week · 5 people before": how many people on Radia picked
+// the same song, small and muted under the artist, with a little icon of two
+// people. Nothing when there are no counts.
+function SongCountsLine({ counts }: { counts: Post["songCounts"] }) {
+  const text = counts ? songCountLine(counts, { latestWeek: counts.latestWeek }) : null;
+  if (!text) return null;
+  return (
+    <p data-song-counts className="mt-0.5 flex items-center justify-center gap-1 text-xs text-text-muted">
+      <svg
+        viewBox="0 0 16 16"
+        aria-hidden="true"
+        className="size-3.5 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      >
+        <circle cx="6" cy="5.5" r="2.25" />
+        <path d="M1.75 13.25c.6-2.3 2.2-3.5 4.25-3.5s3.65 1.2 4.25 3.5" />
+        <path d="M10.5 3.5a2.25 2.25 0 0 1 0 4.25M12 9.9c1.2.5 2 1.6 2.25 3.35" />
+      </svg>
+      <span>{text}</span>
+    </p>
   );
 }
 

@@ -535,6 +535,11 @@ isOneToOne: false
                            },
 "setup_notifications":
 { Args: { "p_cron_secret": string,"p_site_url": string,"p_vapid_private_key": string,"p_vapid_public_key": string }; Returns: string
+                           },
+"song_pick_counts":
+{ Args: { "pick_ids": (string)[] }; Returns: {
+              "before": number,"pick_id": string,"this_week": number
+            }[]
                            }
           }
           Enums: {
