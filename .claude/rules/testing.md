@@ -57,4 +57,4 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
 - **The test database is shared,** so two people running `test:db` at once can trip each other up. If a check fails oddly, run it again.
 - **`.browser-shots/`** isn't in `.gitignore` or the lint ignores (since #18). An old copy left in a working folder makes `npm run lint` crawl it for minutes, so delete or move it.
 - **Demo data.** The test project has demo accounts ("Sam (demo)", "Alex (demo)", "Jordan (demo)", "Riley (demo)", "Casey (demo)") and the "Radia Demo" group. Don't delete them.
-- **The code-reviewer's tests** stay in `.review-tests/`. Move any marked "worth keeping" into the matching `scripts/tests/` folder only if the person you're working with agrees.
+- **The code-reviewer's tests** stay in `.review-tests/`. They only confirm its findings, and it doesn't propose them for `scripts/tests/`.

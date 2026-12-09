@@ -172,7 +172,7 @@ Several people work on Radia: the co-owners (Lewis, Ben and Sidd) and collaborat
   3. Fix what it finds and run it again, or say in the pull request why a finding was left.
   4. Mention its verdict in the pull request.
   - GitHub runs the same checks on every pull request (`.github/workflows/ci.yml`). They must be green before anyone merges. It doesn't run `test:db`, so that's still yours to run.
-  - Its tests stay in `.review-tests/`, which Git ignores locally. Add any it marks "worth keeping" to `scripts/tests/` only if the person you're working with agrees.
+  - Its tests stay in `.review-tests/`, which Git ignores locally. They're only how it confirms findings: it reports vulnerabilities and defects, never suggestions for new tests.
 - **Pull requests.**
   - Keep them small and focused on one area.
   - Explain in plain language what changed and how to try it.
