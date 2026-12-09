@@ -261,6 +261,26 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"picks": {
+                  Row: {
+                    "album_art_url": string | null,"album_colour": string | null,"album_name": string,"artist_name": string,"caption": string | null,"created_at": string,"id": string,"music": Json | null,"preview_url": string | null,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name": string,"artist_name": string,"caption"?: string | null,"created_at"?: string,"id"?: string,"music"?: Json | null,"preview_url"?: string | null,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name"?: string,"artist_name"?: string,"caption"?: string | null,"created_at"?: string,"id"?: string,"music"?: Json | null,"preview_url"?: string | null,"reveal_at"?: string,"spotify_track_id"?: string,"spotify_url"?: string,"track_name"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "picks_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"playback_days": {
                   Row: {
                     "day": string,"plays": number,"user_id": string
@@ -281,20 +301,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"picks": {
+                },"post_listens": {
                   Row: {
-                    "album_art_url": string | null,"album_colour": string | null,"album_name": string,"artist_name": string,"caption": string | null,"created_at": string,"id": string,"music": Json | null,"preview_url": string | null,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at": string,"user_id": string
+                    "first_listened_at": string,"pick_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name": string,"artist_name": string,"caption"?: string | null,"created_at"?: string,"id"?: string,"music"?: Json | null,"preview_url"?: string | null,"reveal_at": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at"?: string,"user_id"?: string
+                    "first_listened_at"?: string,"pick_id": string,"user_id": string
                   }
                   Update: {
-                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name"?: string,"artist_name"?: string,"caption"?: string | null,"created_at"?: string,"id"?: string,"music"?: Json | null,"preview_url"?: string | null,"reveal_at"?: string,"spotify_track_id"?: string,"spotify_url"?: string,"track_name"?: string,"updated_at"?: string,"user_id"?: string
+                    "first_listened_at"?: string,"pick_id"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "picks_user_id_fkey"
+      foreignKeyName: "post_listens_pick_id_fkey"
+      columns: ["pick_id"]
+isOneToOne: false
+      referencedRelation: "picks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "post_listens_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
@@ -495,11 +521,19 @@ isOneToOne: false
               "streak": number,"user_id": string
             }[]
                            },
+"post_listen_counts":
+{ Args: { "pick_ids": (string)[] }; Returns: {
+              "listeners": number,"pick_id": string
+            }[]
+                           },
 "purge_old_timings":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "record_playback":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"record_post_listen":
+{ Args: { "pick_id": string }; Returns: undefined
                            },
 "record_timings":
 { Args: { "p_events": Json }; Returns: number
