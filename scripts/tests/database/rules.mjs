@@ -879,6 +879,7 @@ async function run() {
   await lockIns();
   await friendLockIns();
   await songPickCounts(seeing);
+  await listenCounts(seeing);
   await adminCentre(seeing);
   const figures = await adminFigures(seeing);
   await playbacks(seeing, figures);
@@ -2091,6 +2092,354 @@ async function songPickCounts({ sam, friend, groupMate: mate, stranger }) {
       "A deleted account's picks no longer count (5/3 → 5/2, 2/6 → 2/5)",
       numbers(rowFor(rows, samsPick)) === "5/2" && numbers(rowFor(rows, matesLaterPick)) === "2/5",
       `${numbers(rowFor(rows, samsPick))}, ${numbers(rowFor(rows, matesLaterPick))}`,
+    );
+  }
+}
+
+// Listen counts on posts (record_post_listen, post_listen_counts): how many
+// different people other than the poster have played a revealed post's
+// preview in Radia. Recording works only for the caller, for a revealed pick
+// they may already see (a friend's or group-mate's), once per person; their
+// own pick, an upcoming pick, a stranger's or an unknown ID records nothing,
+// without an error. Counts come back only for revealed picks the caller may
+// see, as a number only: who listened is never readable, not even by the
+// poster, and the table behind it can't be read or written through the API.
+// It reuses whoCanSeeWhat()'s Sam (the poster), Sam's friend, Sam's
+// group-mate (not connected to the friend) and a stranger to Sam, plus one
+// new account (a friend who listens, unfriends, then is deleted). The posts
+// are far in the past, so nothing else in the database touches them. The
+// table behind it is public.post_listens (pick_id, user_id), read here only as
+// the server, to see what was really stored.
+const LISTENS_TABLE = "post_listens";
+async function listenCounts({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nListen counts on posts");
+  const WEEK = 7 * DAY;
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const postWeek = new Date(latest - 80 * WEEK);
+  const unknownId = randomUUID();
+
+  const { data: inserted, error: picksError } = await admin
+    .from("picks")
+    .insert([
+      { ...testPick(postWeek), user_id: sam.id },
+      { ...testPick(postWeek), user_id: friend.id },
+      { ...testPick(postWeek), user_id: mate.id },
+      { ...testPick(postWeek), user_id: stranger.id },
+    ])
+    .select("id, user_id");
+  if (picksError) throw new Error(`Couldn't add the listen count picks: ${picksError.message}`);
+  const postOf = (person) => inserted.find((row) => row.user_id === person.id)?.id;
+  const samsPost = postOf(sam);
+  const friendsPost = postOf(friend);
+  const matesPost = postOf(mate);
+  const strangersPost = postOf(stranger);
+
+  // The friend's pick for the upcoming reveal (made earlier in the run, or now).
+  const upcomingOf = async (person) => {
+    const { data: found } = await admin
+      .from("picks")
+      .select("id")
+      .eq("user_id", person.id)
+      .eq("reveal_at", new Date(next).toISOString())
+      .maybeSingle();
+    if (found) return found.id;
+    const { data: made, error } = await admin
+      .from("picks")
+      .insert({ ...testPick(new Date(next)), user_id: person.id })
+      .select("id")
+      .single();
+    if (error) throw new Error(`Couldn't add ${person.label}'s upcoming pick: ${error.message}`);
+    return made.id;
+  };
+  const friendsUpcoming = await upcomingOf(friend);
+  const samsUpcoming = await upcomingOf(sam);
+
+  const listen = (client, pickId) => client.rpc("record_post_listen", { pick_id: pickId });
+  const countsFor = async (client, ids) => {
+    const { data, error } = await client.rpc("post_listen_counts", { pick_ids: ids });
+    return { rows: data ?? [], error };
+  };
+  const rowFor = (rows, id) => rows.find((row) => row.pick_id === id);
+  const countOf = async (client, id) => rowFor((await countsFor(client, [id])).rows, id)?.listeners;
+  // What's really stored, read as the server (ignoring the rules).
+  const storedListeners = async (pickId) => {
+    const { data } = await admin.from(LISTENS_TABLE).select("user_id").eq("pick_id", pickId);
+    return (data ?? []).map((row) => row.user_id).sort();
+  };
+  const nothingUseful = (data) => data === null || data === undefined || data === "";
+
+  {
+    const { error } = await admin.from(LISTENS_TABLE).select("pick_id, user_id").limit(1);
+    check(`(Set-up) The ${LISTENS_TABLE} table exists, with pick_id and user_id, for the checks below`, !error, error?.message);
+  }
+
+  // --- Logged out ------------------------------------------------------------------
+  {
+    const { error } = await listen(loggedOut, samsPost);
+    check("Logged-out visitors can't record a listen", Boolean(error), "it answered");
+    const { error: countError } = await loggedOut.rpc("post_listen_counts", { pick_ids: [samsPost] });
+    check("...or ask for listen counts", Boolean(countError), "it answered");
+    const { error: tableError } = await admin.from(LISTENS_TABLE).select("pick_id").limit(1);
+    check("...and nothing was recorded", !tableError && (await storedListeners(samsPost)).length === 0, tableError?.message);
+  }
+
+  // --- Counts with nobody listening yet ------------------------------------------------
+  {
+    const { rows, error } = await countsFor(sam.client, [samsPost, friendsPost, matesPost]);
+    check("A signed-in person can ask for listen counts", !error, error?.message);
+    check(
+      "Visible revealed picks nobody has listened to get a row with 0 (your own, a friend's, a group-mate's)",
+      rows.length === 3 && [samsPost, friendsPost, matesPost].every((id) => rowFor(rows, id)?.listeners === 0),
+      JSON.stringify(rows),
+    );
+  }
+
+  // --- Recording ----------------------------------------------------------------------
+  {
+    const { data, error } = await listen(friend.client, samsPost);
+    check("A friend can record a listen of Sam's revealed post", !error, error?.message);
+    check("...and record_post_listen() returns nothing useful", !error && nothingUseful(data), JSON.stringify(data));
+    check("...which counts 1", (await countOf(sam.client, samsPost)) === 1, JSON.stringify(await countOf(sam.client, samsPost)));
+    check("...stored once, for the friend", JSON.stringify(await storedListeners(samsPost)) === JSON.stringify([friend.id]));
+  }
+  {
+    const first = await listen(friend.client, samsPost);
+    const second = await listen(friend.client, samsPost);
+    check(
+      "Playing it again (twice more) is fine, but the friend still counts once",
+      !first.error && !second.error && (await countOf(sam.client, samsPost)) === 1 && (await storedListeners(samsPost)).length === 1,
+      first.error?.message ?? second.error?.message ?? JSON.stringify(await countOf(sam.client, samsPost)),
+    );
+  }
+  {
+    const { error } = await listen(mate.client, samsPost);
+    await listen(mate.client, samsPost);
+    check("A group-mate can record a listen of Sam's revealed post", !error, error?.message);
+    check(
+      "...which makes 2 different people, the group-mate counted once",
+      (await countOf(sam.client, samsPost)) === 2 &&
+        JSON.stringify(await storedListeners(samsPost)) === JSON.stringify([friend.id, mate.id].sort()),
+      JSON.stringify(await countOf(sam.client, samsPost)),
+    );
+  }
+  {
+    const { error } = await listen(sam.client, samsPost);
+    check(
+      "Playing your own post records nothing (without an error)",
+      !error && (await countOf(sam.client, samsPost)) === 2 && !(await storedListeners(samsPost)).includes(sam.id),
+      error?.message ?? JSON.stringify(await countOf(sam.client, samsPost)),
+    );
+  }
+  {
+    const { error } = await listen(stranger.client, samsPost);
+    check(
+      "A stranger can't record a listen of Sam's post (nothing recorded, no error)",
+      !error && (await countOf(sam.client, samsPost)) === 2 && !(await storedListeners(samsPost)).includes(stranger.id),
+      error?.message ?? JSON.stringify(await countOf(sam.client, samsPost)),
+    );
+  }
+  {
+    const { error } = await listen(sam.client, strangersPost);
+    check(
+      "Sam can't record a listen of a stranger's post (nothing recorded, no error)",
+      !error && (await storedListeners(strangersPost)).length === 0,
+      error?.message,
+    );
+    const { error: crossError } = await listen(friend.client, matesPost);
+    check(
+      "Sam's friend can't record a listen of Sam's group-mate's post (they aren't connected)",
+      !crossError && (await storedListeners(matesPost)).length === 0,
+      crossError?.message,
+    );
+  }
+  {
+    const fromSam = await listen(sam.client, friendsUpcoming);
+    const fromFriend = await listen(friend.client, friendsUpcoming);
+    const ownUpcoming = await listen(sam.client, samsUpcoming);
+    check(
+      "Nobody can record a listen of a pick for the upcoming reveal, a friend's or their own (no error)",
+      !fromSam.error &&
+        !fromFriend.error &&
+        !ownUpcoming.error &&
+        (await storedListeners(friendsUpcoming)).length === 0 &&
+        (await storedListeners(samsUpcoming)).length === 0,
+      fromSam.error?.message ?? fromFriend.error?.message ?? ownUpcoming.error?.message,
+    );
+  }
+  {
+    const { error } = await listen(sam.client, unknownId);
+    check("A pick that doesn't exist records nothing, without an error", !error && (await storedListeners(unknownId)).length === 0, error?.message);
+  }
+  {
+    await sam.client.rpc("record_post_listen", { pick_id: friendsPost, user_id: stranger.id });
+    await sam.client.rpc("record_post_listen", { pick_id: friendsPost, p_user_id: stranger.id });
+    check(
+      "record_post_listen() takes no user id: Sam can't record a listen for someone else",
+      !(await storedListeners(friendsPost)).includes(stranger.id),
+    );
+  }
+
+  // --- Reading counts ---------------------------------------------------------------------
+  {
+    const ids = [samsPost, friendsPost, matesPost, strangersPost, friendsUpcoming, samsUpcoming, unknownId];
+    const { rows, error } = await countsFor(sam.client, ids);
+    check(
+      "Sam gets rows only for the revealed picks they can see (3 here)",
+      !error && rows.length === 3 && Boolean(rowFor(rows, samsPost) && rowFor(rows, friendsPost) && rowFor(rows, matesPost)),
+      error?.message ?? JSON.stringify(rows.map((row) => row.pick_id)),
+    );
+    const answered = !error && rows.length > 0;
+    check("No row for a stranger's post", answered && rowFor(rows, strangersPost) === undefined, error?.message);
+    check(
+      "No row for a pick for the upcoming reveal, a friend's or your own",
+      answered && rowFor(rows, friendsUpcoming) === undefined && rowFor(rows, samsUpcoming) === undefined,
+      error?.message,
+    );
+    check("No row for an unknown ID", answered && rowFor(rows, unknownId) === undefined, error?.message);
+    check("The poster sees their own post's count (2)", rowFor(rows, samsPost)?.listeners === 2, JSON.stringify(rowFor(rows, samsPost)));
+    check(
+      "...each row with only pick_id and listeners (a whole number), never who listened",
+      rows.length > 0 &&
+        rows.every((row) => Object.keys(row).sort().join() === "listeners,pick_id" && Number.isInteger(row.listeners)) &&
+        !JSON.stringify(rows).includes(friend.id) &&
+        !JSON.stringify(rows).includes(mate.id),
+      JSON.stringify(rows[0]),
+    );
+  }
+  {
+    const { error } = await sam.client.rpc("post_listen_counts", { pick_ids: [samsPost] }).select("user_id");
+    const { error: fine } = await sam.client.rpc("post_listen_counts", { pick_ids: [samsPost] });
+    check("Asking it for who listened is refused (there's nobody to give)", !fine && Boolean(error), fine?.message ?? "it answered");
+  }
+  check(
+    "Sam's friend sees the same count (2), including the group-mate they aren't connected to",
+    (await countOf(friend.client, samsPost)) === 2,
+    JSON.stringify(await countOf(friend.client, samsPost)),
+  );
+  check("Sam's group-mate sees the same count (2)", (await countOf(mate.client, samsPost)) === 2, JSON.stringify(await countOf(mate.client, samsPost)));
+  {
+    const { rows } = await countsFor(stranger.client, [samsPost, friendsPost, matesPost]);
+    const { rows: own } = await countsFor(stranger.client, [strangersPost]);
+    check(
+      "A stranger gets no row for Sam's, Sam's friend's or Sam's group-mate's posts, only for their own (0)",
+      rows.length === 0 && rowFor(own, strangersPost)?.listeners === 0,
+      `${rows.length} / ${JSON.stringify(own)}`,
+    );
+  }
+  {
+    const { rows, error } = await countsFor(friend.client, [friendsUpcoming, friendsPost]);
+    check(
+      "Not even the picker gets a row for their own pick for the upcoming reveal (only for their revealed one)",
+      !error && rows.length === 1 && rowFor(rows, friendsPost) !== undefined && rowFor(rows, friendsUpcoming) === undefined,
+      error?.message ?? JSON.stringify(rows),
+    );
+  }
+  {
+    const { data, error } = await friend.client.from("picks").select("id").eq("id", samsUpcoming);
+    check("The picks table still hides Sam's upcoming pick from a friend", !error && (data ?? []).length === 0, JSON.stringify(data));
+  }
+
+  // --- The 200 limit ------------------------------------------------------------------------
+  {
+    const many = (count) => [samsPost, ...Array.from({ length: count - 1 }, () => randomUUID())];
+    const { rows, error } = await countsFor(sam.client, many(200));
+    check("200 IDs in one call are fine", !error && rowFor(rows, samsPost)?.listeners === 2, error?.message ?? JSON.stringify(rowFor(rows, samsPost)));
+    const { rows: tooMany, error: refused } = await countsFor(sam.client, many(201));
+    check(
+      "More than 200 IDs in one call is refused with an error (22023)",
+      refused?.code === "22023" && tooMany.length === 0,
+      refused ? `${refused.code}: ${refused.message}` : "it answered",
+    );
+  }
+
+  // --- The table, directly ---------------------------------------------------------------------
+  {
+    const read = async (client) => {
+      const { data, error } = await client.from(LISTENS_TABLE).select("*");
+      return error ? 0 : data.length;
+    };
+    const stored = (await storedListeners(samsPost)).length;
+    check("Sam (the poster) can't read who listened, directly", stored > 0 && (await read(sam.client)) === 0, `${stored} stored`);
+    for (const [who, person] of [
+      ["the friend (a listener)", friend],
+      ["the group-mate (a listener)", mate],
+      ["a stranger", stranger],
+    ]) {
+      check(`...nor can ${who}`, stored > 0 && (await read(person.client)) === 0);
+    }
+    check("...nor a logged-out visitor", stored > 0 && (await read(loggedOut)) === 0);
+  }
+  {
+    const before = JSON.stringify(await storedListeners(samsPost));
+    const strangerBefore = JSON.stringify(await storedListeners(strangersPost));
+    const friendsBefore = JSON.stringify(await storedListeners(friendsPost));
+    for (const person of [sam, friend, mate, stranger]) {
+      await person.client.from(LISTENS_TABLE).insert({ pick_id: samsPost, user_id: person.id });
+      await person.client.from(LISTENS_TABLE).insert({ pick_id: strangersPost, user_id: person.id });
+      await person.client.from(LISTENS_TABLE).insert({ pick_id: friendsPost, user_id: person.id });
+    }
+    await loggedOut.from(LISTENS_TABLE).insert({ pick_id: samsPost, user_id: stranger.id });
+    check(
+      "Nobody can add listens directly, their own or anyone's",
+      JSON.parse(before).length > 0 &&
+        JSON.stringify(await storedListeners(samsPost)) === before &&
+        JSON.stringify(await storedListeners(strangersPost)) === strangerBefore &&
+        JSON.stringify(await storedListeners(friendsPost)) === friendsBefore,
+      JSON.stringify(await storedListeners(samsPost)),
+    );
+    for (const person of [sam, friend, mate, stranger]) {
+      await person.client.from(LISTENS_TABLE).update({ pick_id: friendsPost }).eq("pick_id", samsPost);
+      await person.client.from(LISTENS_TABLE).update({ user_id: person.id }).eq("pick_id", samsPost);
+    }
+    await loggedOut.from(LISTENS_TABLE).update({ pick_id: friendsPost }).eq("pick_id", samsPost);
+    check(
+      "...or change them",
+      JSON.parse(before).length > 0 &&
+        JSON.stringify(await storedListeners(samsPost)) === before && JSON.stringify(await storedListeners(friendsPost)) === friendsBefore,
+    );
+    for (const person of [sam, friend, mate, stranger]) {
+      await person.client.from(LISTENS_TABLE).delete().eq("pick_id", samsPost);
+      await person.client.from(LISTENS_TABLE).delete().eq("user_id", person.id);
+    }
+    await loggedOut.from(LISTENS_TABLE).delete().eq("pick_id", samsPost);
+    check("...or remove them", JSON.stringify(await storedListeners(samsPost)) === before && (await countOf(sam.client, samsPost)) === 2);
+  }
+
+  // --- After listening ---------------------------------------------------------------------------
+  {
+    // A friend of Sam's listens, unfriends Sam, then deletes their account.
+    const listener = await createTestPerson("Listener");
+    await addFriend(listener, sam.code);
+    const { error } = await listen(listener.client, samsPost);
+    check(
+      "A new friend's listen counts (2 → 3)",
+      !error && (await countOf(sam.client, samsPost)) === 3,
+      error?.message ?? JSON.stringify(await countOf(sam.client, samsPost)),
+    );
+    await listener.client.rpc("remove_friend", { p_friend_id: sam.id });
+    check(
+      "Once they unfriend Sam, their listen still counts (3)",
+      !(await areFriends(sam.id, listener.id)) && (await countOf(sam.client, samsPost)) === 3,
+      JSON.stringify(await countOf(sam.client, samsPost)),
+    );
+    const { rows, error: countError } = await countsFor(listener.client, [samsPost]);
+    check("...but they no longer get Sam's post's count", !countError && rows.length === 0, countError?.message ?? JSON.stringify(rows));
+    await deletePerson(listener);
+    check(
+      "When a listener's account is deleted, their listen goes (3 → 2)",
+      (await countOf(sam.client, samsPost)) === 2 && !(await storedListeners(samsPost)).includes(listener.id),
+      JSON.stringify(await countOf(sam.client, samsPost)),
+    );
+  }
+  {
+    // Sam listens to the friend's post, then the post is deleted.
+    const { error } = await listen(sam.client, friendsPost);
+    const recorded = !error && (await countOf(friend.client, friendsPost)) === 1;
+    await admin.from("picks").delete().eq("id", friendsPost);
+    check(
+      "When a post is deleted, its listens go too",
+      recorded && (await storedListeners(friendsPost)).length === 0,
+      error?.message ?? `recorded: ${recorded}`,
     );
   }
 }

@@ -23,8 +23,12 @@ export function PreviewButton({
   song,
   size = "lg",
   className = "",
+  pickId,
 }: {
   sources: string[];
+  // The post's pick, so a fresh play also counts as a listen of it (its
+  // listen count). Home's own upcoming pick has none.
+  pickId?: string;
   song: string; // e.g. "Wonderwall by Oasis", for screen readers
   size?: keyof typeof SIZES;
   className?: string;
@@ -66,8 +70,9 @@ export function PreviewButton({
     }
     if (playingNow && playingNow !== audio) playingNow.pause();
     playingNow = audio;
-    // For the admin centre: a play from the start counts once, whichever
-    // source ends up playing; resuming part-way through doesn't.
+    // For the admin centre (and a post's listen count): a play from the
+    // start counts once, whichever source ends up playing; resuming
+    // part-way through doesn't.
     const fresh = audio.ended || (isFreshPlay(audio) && !counted.current);
     if (audio.ended) audio.currentTime = 0;
     setStatus("loading");
@@ -85,7 +90,7 @@ export function PreviewButton({
         sourceIndex.current = index;
         if (fresh) {
           counted.current = true;
-          recordPlayback();
+          recordPlayback(pickId);
         }
         if (timed) recordTiming("preview-start", performance.now() - started, true, previewProvider(sources[index]));
         return;
