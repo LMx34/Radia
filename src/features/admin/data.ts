@@ -43,6 +43,7 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     likes: row.likes,
     comments: row.comments,
     playbacks: row.playbacks,
+    spotifyOpens: row.spotify_opens,
   }));
 }
 
@@ -57,6 +58,8 @@ export function parseActivityRange(value: string | string[] | undefined): Activi
 export type DailyActivity = { day: string; activeUsers: number; visits: number };
 
 export type DailyPlaybacks = { day: string; plays: number };
+
+export type DailySpotifyOpens = { day: string; opens: number };
 
 export type KeyActionLatency = {
   kind: keyof typeof LATENCY_TARGETS_MS;
@@ -84,6 +87,8 @@ export type Overview = {
   // Preview plays: per Brisbane day over the chart's period, this calendar
   // month so far and the whole of last month.
   playbacks: { daily: DailyPlaybacks[]; thisMonth: number; lastMonth: number };
+  // "Open in Spotify" taps, over the same periods as playbacks.
+  spotifyOpens: { daily: DailySpotifyOpens[]; thisMonth: number; lastMonth: number };
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -105,7 +110,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const from = range === "all" ? null : daysBefore(today, Number(range) - 1);
   const earlierReveals = Array.from({ length: PICK_HISTORY_WEEKS - 1 }, (_, index) => previous - (index + 1) * WEEK_MS);
 
-  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, users, ...earlierWeeks] = await Promise.all([
+  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, spotifyOpens, spotifyMonths, users, ...earlierWeeks] = await Promise.all([
     supabase.rpc("admin_user_totals"),
     // The "all" range is limited only by the Data API's 1 000-row answers
     // (about 2.7 years of days).
@@ -117,6 +122,9 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     supabase.rpc("admin_daily_playbacks", { p_from: from as string, p_to: today }),
     // The month totals, whatever the chart's period.
     supabase.rpc("admin_playback_months", { p_today: today }),
+    // "Open in Spotify" taps, over the same periods as playbacks.
+    supabase.rpc("admin_daily_spotify_opens", { p_from: from as string, p_to: today }),
+    supabase.rpc("admin_spotify_open_months", { p_today: today }),
     // Everyone's join date, for new accounts by day.
     supabase.rpc("admin_users"),
     ...earlierReveals.map((revealAt) => supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(revealAt).toISOString() })),
@@ -129,6 +137,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     ["timings", timings],
     ["daily playbacks", playbacks],
     ["the month's playbacks", months],
+    ["daily Spotify opens", spotifyOpens],
+    ["the month's Spotify opens", spotifyMonths],
     ["the users list", users],
     ...earlierWeeks.map((week) => ["earlier weeks' picks", week] as const),
   ] as const) {
@@ -177,6 +187,11 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       daily: dailyPlays,
       thisMonth: months.data?.[0]?.this_month ?? 0,
       lastMonth: months.data?.[0]?.last_month ?? 0,
+    },
+    spotifyOpens: {
+      daily: (spotifyOpens.data ?? []).map((row) => ({ day: row.day, opens: row.opens })),
+      thisMonth: spotifyMonths.data?.[0]?.this_month ?? 0,
+      lastMonth: spotifyMonths.data?.[0]?.last_month ?? 0,
     },
   };
 }

@@ -375,6 +375,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"spotify_open_days": {
+                  Row: {
+                    "day": string,"opens": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "day": string,"opens"?: number,"user_id": string
+                  }
+                  Update: {
+                    "day"?: string,"opens"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spotify_open_days_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"timings": {
                   Row: {
                     "detail": string | null,"id": number,"kind": string,"ms": number,"ok": boolean,"recorded_at": string,"user_id": string
@@ -419,12 +439,22 @@ isOneToOne: false
               "day": string,"plays": number
             }[]
                            },
+"admin_daily_spotify_opens":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "day": string,"opens": number
+            }[]
+                           },
 "admin_pick_rate":
 { Args: { "p_reveal_at": string }; Returns: {
               "eligible": number,"picked": number
             }[]
                            },
 "admin_playback_months":
+{ Args: { "p_today": string }; Returns: {
+              "last_month": number,"this_month": number
+            }[]
+                           },
+"admin_spotify_open_months":
 { Args: { "p_today": string }; Returns: {
               "last_month": number,"this_month": number
             }[]
@@ -451,7 +481,7 @@ isOneToOne: false
                            },
 "admin_users":
 { Args: Record<PropertyKey, never>; Returns: {
-              "comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"playbacks": number,"sign_up_method": string,"user_id": string,"visits_30d": number,"visits_7d": number
+              "comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"playbacks": number,"sign_up_method": string,"spotify_opens": number,"user_id": string,"visits_30d": number,"visits_7d": number
             }[]
                            },
 "before_user_created":
@@ -534,6 +564,9 @@ isOneToOne: false
                            },
 "record_post_listen":
 { Args: { "pick_id": string }; Returns: undefined
+                           },
+"record_spotify_open":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "record_timings":
 { Args: { "p_events": Json }; Returns: number

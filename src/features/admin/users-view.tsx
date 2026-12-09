@@ -22,9 +22,10 @@ const COLUMNS: { key: UserSortColumn; label: string }[] = [
   { key: "likes", label: "Likes" },
   { key: "comments", label: "Comments" },
   { key: "playbacks", label: "Playbacks" },
+  { key: "spotifyOpens", label: "Spotify opens" },
 ];
 
-const NUMBER_COLUMNS = ["visits7d", "visits30d", "friends", "groups", "picks", "likes", "comments", "playbacks"] as const;
+const NUMBER_COLUMNS = ["visits7d", "visits30d", "friends", "groups", "picks", "likes", "comments", "playbacks", "spotifyOpens"] as const;
 
 const NO_FILTERS: UserFilters = { query: "", signUpMethod: "all", activity: "any", picks: "any" };
 const ZONE = "Australia/Brisbane";

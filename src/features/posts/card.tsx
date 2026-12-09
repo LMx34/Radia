@@ -16,6 +16,7 @@ import { postTint } from "@/features/pick/album-colour";
 import type { GroupSummary } from "@/features/people/groups";
 import { songCountLine, type SongCounts } from "@/features/posts/song-counts";
 import { listenPillLabel } from "@/features/posts/listen-counts";
+import { SpotifyPill } from "@/features/posts/spotify-pill";
 
 export type Post = {
   id: string;
@@ -266,35 +267,5 @@ function SongCountsLine({ counts }: { counts: Post["songCounts"] }) {
       </svg>
       <span>{text}</span>
     </p>
-  );
-}
-
-// A small secondary "Open in Spotify" pill, with Spotify's logo.
-function SpotifyPill({ href, song }: { href: string; song: string }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      data-action="spotify"
-      className="ml-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong pr-3 pl-1.5 text-[0.8125rem] font-medium text-text transition hover:border-focus hover:bg-surface-raised active:scale-95"
-    >
-      <SpotifyLogo className="size-5" />
-      Open in Spotify
-      <span className="sr-only">: {song}</span>
-    </a>
-  );
-}
-
-function SpotifyLogo({ className }: { className: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={className}>
-      <circle cx="12" cy="12" r="12" fill="#1ed760" />
-      <g fill="none" stroke="#000" strokeLinecap="round">
-        <path d="M5.6 9.3c4-1.2 9-.8 12.8 1.4" strokeWidth="2.2" />
-        <path d="M6.4 12.6c3.4-.9 7.6-.6 10.6 1.2" strokeWidth="1.9" />
-        <path d="M7.3 15.8c2.8-.7 6-.5 8.6 1" strokeWidth="1.6" />
-      </g>
-    </svg>
   );
 }

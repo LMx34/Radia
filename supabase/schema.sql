@@ -168,6 +168,45 @@ COMMENT ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "da
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "opens" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  first_day date := p_from;
+begin
+  perform private.require_admin();
+  if p_to is null then
+    raise exception 'An end date is needed' using errcode = '22023';
+  end if;
+  if first_day is null then
+    select greatest(coalesce(least(min(spotify_open_days.day), p_to), p_to), p_to - 999)
+      into first_day
+      from public.spotify_open_days;
+  end if;
+  if p_to < first_day or p_to - first_day > 3660 then
+    raise exception 'The range must run forwards, over at most 3660 days' using errcode = '22023';
+  end if;
+
+  return query
+    select dates.day::date,
+           coalesce(sum(spotify_open_days.opens), 0)::integer
+      from generate_series(first_day, p_to, interval '1 day') as dates (day)
+      left join public.spotify_open_days on spotify_open_days.day = dates.day::date
+      group by dates.day
+      order by dates.day;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to" "date") IS 'Admins only: everyone''s "Open in Spotify" taps per Brisbane date, zeros for empty days.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) RETURNS TABLE("eligible" integer, "picked" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -223,6 +262,38 @@ ALTER FUNCTION "public"."admin_playback_months"("p_today" "date") OWNER TO "post
 
 
 COMMENT ON FUNCTION "public"."admin_playback_months"("p_today" "date") IS 'Admins only: everyone''s preview plays this calendar month so far (up to p_today) and in the whole of last month.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_spotify_open_months"("p_today" "date") RETURNS TABLE("this_month" integer, "last_month" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  month_start date;
+  last_month_start date;
+begin
+  perform private.require_admin();
+  if p_today is null then
+    raise exception 'A date is needed' using errcode = '22023';
+  end if;
+  month_start := date_trunc('month', p_today)::date;
+  last_month_start := (month_start - interval '1 month')::date;
+
+  return query
+    select coalesce(sum(spotify_open_days.opens) filter (where spotify_open_days.day >= month_start), 0)::integer,
+           coalesce(sum(spotify_open_days.opens) filter (where spotify_open_days.day < month_start), 0)::integer
+      from public.spotify_open_days
+      where spotify_open_days.day >= last_month_start and spotify_open_days.day <= p_today;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_spotify_open_months"("p_today" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") IS 'Admins only: everyone''s "Open in Spotify" taps this calendar month so far (up to p_today) and in the whole of last month.';
 
 
 
@@ -349,7 +420,7 @@ COMMENT ON FUNCTION "public"."admin_user_totals"() IS 'Admins only: every accoun
 
 
 
-CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer)
+CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
@@ -374,7 +445,9 @@ begin
            (select count(*) from public.likes as liked where liked.user_id = profiles.id)::integer,
            (select count(*) from public.comments as written where written.user_id = profiles.id)::integer,
            (select coalesce(sum(played.plays), 0) from public.playback_days as played
-             where played.user_id = profiles.id)::integer
+             where played.user_id = profiles.id)::integer,
+           (select coalesce(sum(opened.opens), 0) from public.spotify_open_days as opened
+             where opened.user_id = profiles.id)::integer
       from public.profiles
       left join auth.users on users.id = profiles.id
       left join lateral (
@@ -392,7 +465,7 @@ $$;
 ALTER FUNCTION "public"."admin_users"() OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates and counts (playbacks included). Never email addresses or songs.';
+COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates and counts (playbacks and Spotify opens included). Never email addresses or songs.';
 
 
 
@@ -1029,6 +1102,34 @@ ALTER FUNCTION "public"."record_post_listen"("pick_id" "uuid") OWNER TO "postgre
 
 
 COMMENT ON FUNCTION "public"."record_post_listen"("pick_id" "uuid") IS 'Records the caller as a listener of a revealed pick they can see that isn''t their own, once. Does nothing (without an error) for any other ID.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."record_spotify_open"() RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  today date := (now() at time zone 'Australia/Brisbane')::date;
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+
+  insert into public.spotify_open_days as days (user_id, day, opens)
+    values (me, today, 1)
+    on conflict (user_id, day) do update
+      set opens = days.opens + 1
+      where days.opens < 200;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."record_spotify_open"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."record_spotify_open"() IS 'Records that the caller tapped "Open in Spotify": adds 1 to their spotify_open_days row for today (Brisbane), at most 200 a day. Acts on the caller''s own row only.';
 
 
 
@@ -1814,6 +1915,21 @@ COMMENT ON TABLE "public"."sent_notifications" IS 'The weekly notifications (Sun
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."spotify_open_days" (
+    "user_id" "uuid" NOT NULL,
+    "day" "date" NOT NULL,
+    "opens" integer DEFAULT 0 NOT NULL,
+    CONSTRAINT "spotify_open_days_opens_check" CHECK ((("opens" >= 0) AND ("opens" <= 200)))
+);
+
+
+ALTER TABLE "public"."spotify_open_days" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."spotify_open_days" IS 'One row per person per Brisbane date they tapped "Open in Spotify" on a post: how many times (at most 200 a day). Never which song or post. Written only by record_spotify_open().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."timings" (
     "id" bigint NOT NULL,
     "user_id" "uuid" NOT NULL,
@@ -1946,6 +2062,11 @@ ALTER TABLE ONLY "public"."sent_notifications"
 
 
 
+ALTER TABLE ONLY "public"."spotify_open_days"
+    ADD CONSTRAINT "spotify_open_days_pkey" PRIMARY KEY ("user_id", "day");
+
+
+
 ALTER TABLE ONLY "public"."timings"
     ADD CONSTRAINT "timings_pkey" PRIMARY KEY ("id");
 
@@ -2000,6 +2121,10 @@ CREATE INDEX "post_listens_user_id_idx" ON "public"."post_listens" USING "btree"
 
 
 CREATE INDEX "push_subscriptions_user_id_idx" ON "public"."push_subscriptions" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "spotify_open_days_day_idx" ON "public"."spotify_open_days" USING "btree" ("day");
 
 
 
@@ -2145,6 +2270,11 @@ ALTER TABLE ONLY "public"."push_subscriptions"
 
 
 
+ALTER TABLE ONLY "public"."spotify_open_days"
+    ADD CONSTRAINT "spotify_open_days_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."timings"
     ADD CONSTRAINT "timings_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
@@ -2287,6 +2417,9 @@ ALTER TABLE "public"."push_subscriptions" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."sent_notifications" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."spotify_open_days" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."timings" ENABLE ROW LEVEL SECURITY;
 
 
@@ -2318,6 +2451,11 @@ GRANT ALL ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) TO "authenticated";
 
@@ -2325,6 +2463,11 @@ GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with ti
 
 REVOKE ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") TO "authenticated";
 
 
 
@@ -2463,6 +2606,11 @@ GRANT ALL ON FUNCTION "public"."record_playback"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."record_post_listen"("pick_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."record_post_listen"("pick_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."record_spotify_open"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."record_spotify_open"() TO "authenticated";
 
 
 
@@ -2617,6 +2765,10 @@ GRANT SELECT ON TABLE "public"."push_subscriptions" TO "authenticated";
 
 
 GRANT ALL ON TABLE "public"."sent_notifications" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."spotify_open_days" TO "service_role";
 
 
 
