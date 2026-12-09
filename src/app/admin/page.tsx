@@ -55,7 +55,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       </>
     );
   }
-  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks } = overview;
+  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks, spotifyOpens } = overview;
 
   // Complete days only: yesterday against the same weekday a week earlier,
   // so a morning's partial count never shows as a drop.
@@ -74,6 +74,10 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
     totals.newUsers7d > totals.newUsersPrevious7d ? "better" : totals.newUsers7d < totals.newUsersPrevious7d ? "worse" : "neutral";
   const pickTrend = [...pickHistory.map((week) => week.percent), thisPercent].filter((value): value is number => value !== null);
   const playsTotal = plays.reduce((sum, value) => sum + value, 0);
+  const opens = spotifyOpens.daily.map((day) => day.opens);
+  const opensLastWeek = sumWindow(opens, 1, 7);
+  const opensWeekBefore = sumWindow(opens, 8, 7);
+  const opensTotal = opens.reduce((sum, value) => sum + value, 0);
 
   return (
     <>
@@ -142,6 +146,19 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
           detail={`${describeCount(playbacks.thisMonth)} this month · ${describeCount(playbacks.lastMonth)} in all of last month`}
           trend={{ values: plays, label: `Playbacks per day over ${RANGE_WORDS[range]}` }}
         />
+
+        <KpiCard
+          label="Spotify opens · last 7 days"
+          value={opensLastWeek === null ? "–" : describeCount(opensLastWeek)}
+          unit="to yesterday"
+          change={
+            opensLastWeek !== null && opensWeekBefore !== null
+              ? { ...describeChange(opensLastWeek - opensWeekBefore), against: `vs the 7 days before (${describeCount(opensWeekBefore)})` }
+              : undefined
+          }
+          detail={`${describeCount(spotifyOpens.thisMonth)} this month · ${describeCount(spotifyOpens.lastMonth)} in all of last month`}
+          trend={{ values: opens, label: `Spotify opens per day over ${RANGE_WORDS[range]}` }}
+        />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
@@ -169,6 +186,17 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
             valueName="playbacks"
             emptyText="No playbacks recorded yet"
             days={playbacks.daily.map((day) => ({ day: day.day, value: day.plays }))}
+          />
+        </Panel>
+        <Panel
+          title="Spotify opens per day"
+          subtitle={`“Open in Spotify” taps on posts · ${describeCount(opensTotal)} over ${RANGE_WORDS[range]}`}
+        >
+          <DailyLineChart
+            title="Spotify opens per day"
+            valueName="Spotify opens"
+            emptyText="No Spotify opens recorded yet"
+            days={spotifyOpens.daily.map((day) => ({ day: day.day, value: day.opens }))}
           />
         </Panel>
       </div>
