@@ -40,6 +40,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
   - **The song is final.** Column grants let people change only `caption` (at any time), and a trigger stops even the secret key changing `spotify_track_id`, `prompt_id` or `user_id`.
   - **`mix_answerers(p_prompt_id)`** says which of the caller's connections have answered, before the caller has: ID, name and photo only, never the song, caption or time. Don't loosen the rules on `mix_answers` for this.
   - **Comments** follow the answer's rule, plus being connected to the commenter. **Views** are readable only by the viewer.
+  - `mix_views` also links answers and profiles. As with `likes`, embeds must name the foreign key (`profiles!mix_answers_user_id_fkey`), or Supabase refuses the request as ambiguous.
   - Inserts may name only the columns people fill in. `created_at`, `updated_at` and `viewed_at` are refused.
   - `npm run mix:test-prompt` adds a prompt to the test project that's open for a few minutes. It has no `--live`.
 - **`profiles`.**

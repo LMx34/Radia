@@ -21,6 +21,7 @@ const PROJECT_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const MINUTE = 60 * 1000;
 const WEEK = 7 * 24 * 60 * MINUTE;
 const LONGEST = 1440; // minutes: a day
+const LEAST = { "--minutes": 1, "--opens-in": 0 };
 
 // Every prompt needs a Tuesday of its own. Test prompts use the ones up to
 // this date, before Radia launched, so they never take a real prompt's.
@@ -60,8 +61,8 @@ function hostOf(url) {
  * @returns {{ opens_on: string, prompt: string, opens_at: string, closes_at: string }}
  */
 export function testPromptRow({ now, minutes = 10, opensIn = 0, prompt = "Test prompt: a song for driving home at 2am", taken }) {
-  checkMinutes("--minutes", minutes, 1);
-  checkMinutes("--opens-in", opensIn, 0);
+  checkMinutes("--minutes", minutes);
+  checkMinutes("--opens-in", opensIn);
   const opensAt = now.getTime() + opensIn * MINUTE;
   return {
     opens_on: freeTuesday(taken),
@@ -71,10 +72,10 @@ export function testPromptRow({ now, minutes = 10, opensIn = 0, prompt = "Test p
   };
 }
 
-/** @param {string} option @param {number} value @param {number} least */
-function checkMinutes(option, value, least) {
-  if (!Number.isInteger(value) || value < least || value > LONGEST) {
-    throw new Error(`${option} must be a whole number of minutes from ${least} to ${LONGEST}.`);
+/** @param {keyof typeof LEAST} option @param {number} value */
+function checkMinutes(option, value) {
+  if (!Number.isInteger(value) || value < LEAST[option] || value > LONGEST) {
+    throw new Error(`${option} must be a whole number of minutes from ${LEAST[option]} to ${LONGEST}.`);
   }
 }
 
@@ -93,15 +94,28 @@ function minutesFrom(text) {
   return /^\d+$/.test(text) ? Number(text) : NaN;
 }
 
+/** @param {string[]} args */
+function readOptions(args) {
+  try {
+    return parseArgs({
+      args,
+      options: { minutes: { type: "string" }, "opens-in": { type: "string" }, prompt: { type: "string" } },
+    }).values;
+  } catch (error) {
+    // Node stops "--minutes -5" and "--minutes" with no number itself, with a
+    // message about its own syntax. Give the limits instead.
+    checkMinutes("--minutes", error.message.includes("'--minutes") ? NaN : LONGEST);
+    checkMinutes("--opens-in", error.message.includes("'--opens-in") ? NaN : LONGEST);
+    throw error;
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const problem = whyNotTestOnly(args);
   if (problem) throw new Error(problem);
 
-  const { values: options } = parseArgs({
-    args,
-    options: { minutes: { type: "string" }, "opens-in": { type: "string" }, prompt: { type: "string" } },
-  });
+  const options = readOptions(args);
   const wanted = {
     minutes: minutesFrom(options.minutes),
     opensIn: minutesFrom(options["opens-in"]),
@@ -125,10 +139,16 @@ async function main() {
   if (error) throw new Error(`couldn't add the prompt: ${error.message}`);
 
   const time = (/** @type {string} */ iso) =>
-    new Date(iso).toLocaleTimeString("en-AU", { timeZone: "Australia/Brisbane", timeStyle: "medium" });
+    new Date(iso).toLocaleString("en-AU", {
+      timeZone: "Australia/Brisbane",
+      weekday: "long",
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit",
+    });
   console.log(`Added to the TEST project: "${row.prompt}"`);
   console.log(
-    `${wanted.opensIn ? `It opens at ${time(row.opens_at)}` : "It's open now"} and closes at ${time(row.closes_at)} (Brisbane time).`,
+    `${wanted.opensIn ? `It opens on ${time(row.opens_at)}` : "It's open now"} and closes on ${time(row.closes_at)} (Brisbane time).`,
   );
 }
 
