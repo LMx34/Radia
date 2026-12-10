@@ -9,6 +9,7 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: '17.1'
   }
+  
   "public": {
           Tables: {
             "activity_days": {
@@ -215,6 +216,98 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "likes_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mix_answers": {
+                  Row: {
+                    "album_art_url": string | null,"album_colour": string | null,"album_name": string,"artist_name": string,"caption": string | null,"created_at": string,"id": string,"music": Json | null,"preview_url": string | null,"prompt_id": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name": string,"artist_name": string,"caption"?: string | null,"created_at"?: string,"id"?: string,"music"?: Json | null,"preview_url"?: string | null,"prompt_id": string,"spotify_track_id": string,"spotify_url": string,"track_name": string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "album_art_url"?: string | null,"album_colour"?: string | null,"album_name"?: string,"artist_name"?: string,"caption"?: string | null,"created_at"?: string,"id"?: string,"music"?: Json | null,"preview_url"?: string | null,"prompt_id"?: string,"spotify_track_id"?: string,"spotify_url"?: string,"track_name"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mix_answers_prompt_id_fkey"
+      columns: ["prompt_id"]
+isOneToOne: false
+      referencedRelation: "mix_prompts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mix_answers_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mix_comments": {
+                  Row: {
+                    "answer_id": string,"body": string,"created_at": string,"id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer_id": string,"body": string,"created_at"?: string,"id"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "answer_id"?: string,"body"?: string,"created_at"?: string,"id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mix_comments_answer_id_fkey"
+      columns: ["answer_id"]
+isOneToOne: false
+      referencedRelation: "mix_answers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mix_comments_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mix_prompts": {
+                  Row: {
+                    "closes_at": string | null,"created_at": string,"id": string,"opens_at": string | null,"opens_on": string,"prompt": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "closes_at"?: string | null,"created_at"?: string,"id"?: string,"opens_at"?: string | null,"opens_on": string,"prompt": string
+                  }
+                  Update: {
+                    "closes_at"?: string | null,"created_at"?: string,"id"?: string,"opens_at"?: string | null,"opens_on"?: string,"prompt"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"mix_views": {
+                  Row: {
+                    "answer_id": string,"user_id": string,"viewed_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer_id": string,"user_id"?: string,"viewed_at"?: string
+                  }
+                  Update: {
+                    "answer_id"?: string,"user_id"?: string,"viewed_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mix_views_answer_id_fkey"
+      columns: ["answer_id"]
+isOneToOne: false
+      referencedRelation: "mix_answers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mix_views_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
@@ -526,6 +619,11 @@ isOneToOne: false
                            },
 "leave_group":
 { Args: { "p_group_id": string }; Returns: undefined
+                           },
+"mix_answerers":
+{ Args: { "p_prompt_id": string }; Returns: {
+              "person_id": string,"person_name": string,"person_photo": string
+            }[]
                            },
 "my_friend_requests":
 { Args: Record<PropertyKey, never>; Returns: {

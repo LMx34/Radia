@@ -848,6 +848,34 @@ $$;
 ALTER FUNCTION "public"."leave_group"("p_group_id" "uuid") OWNER TO "postgres";
 
 
+
+CREATE OR REPLACE FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text")
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select
+    profiles.id,
+    profiles.display_name,
+    profiles.avatar_url
+  from public.mix_answers
+  join public.mix_prompts on mix_prompts.id = mix_answers.prompt_id
+  join public.profiles on profiles.id = mix_answers.user_id
+  where mix_answers.prompt_id = mix_answerers.p_prompt_id
+    and mix_prompts.opens_at <= now()
+    and mix_answers.user_id in (select private.my_people())
+    and mix_answers.user_id <> (select auth.uid())
+  order by mix_answers.created_at, mix_answers.id;
+$$;
+
+
+
+ALTER FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") OWNER TO "postgres";
+
+
+
+COMMENT ON FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") IS 'The caller''s connections who have answered a Midweek Mix prompt, earliest first: ID, name and photo only, never the song. Nothing for a prompt that hasn''t opened.';
+
+
 CREATE OR REPLACE FUNCTION "public"."my_friend_requests"() RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text", "requested_at" timestamp with time zone, "connected" boolean)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1745,6 +1773,117 @@ COMMENT ON TABLE "public"."likes" IS 'Likes on picks: one per person per pick.';
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."mix_answers" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "prompt_id" "uuid" NOT NULL,
+    "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
+    "spotify_track_id" "text" NOT NULL,
+    "track_name" "text" NOT NULL,
+    "artist_name" "text" NOT NULL,
+    "album_name" "text" NOT NULL,
+    "album_art_url" "text",
+    "spotify_url" "text" NOT NULL,
+    "preview_url" "text",
+    "album_colour" "text",
+    "music" "jsonb",
+    "caption" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "mix_answers_album_art_url_from_spotify" CHECK ((("char_length"("album_art_url") <= 1000) AND ("album_art_url" ~ '^https://([a-z0-9-]+\.)*(scdn\.co|spotifycdn\.com)/'::"text"))),
+    CONSTRAINT "mix_answers_album_colour_hex" CHECK ((("album_colour" IS NULL) OR ("album_colour" ~ '^#[0-9a-f]{6}$'::"text"))),
+    CONSTRAINT "mix_answers_album_name_length" CHECK (("char_length"("album_name") <= 500)),
+    CONSTRAINT "mix_answers_artist_name_length" CHECK ((("char_length"("artist_name") >= 1) AND ("char_length"("artist_name") <= 1000))),
+    CONSTRAINT "mix_answers_caption_length" CHECK (("char_length"("caption") <= 150)),
+    CONSTRAINT "mix_answers_music_versioned_object" CHECK ((("music" IS NULL) OR (("jsonb_typeof"("music") = 'object'::"text") AND ("music" ? 'v'::"text") AND ("octet_length"(("music")::"text") <= 8192)))),
+    CONSTRAINT "mix_answers_preview_url_from_apple" CHECK ((("preview_url" IS NULL) OR (("char_length"("preview_url") <= 1000) AND ("preview_url" ~ '^https://audio-ssl\.itunes\.apple\.com/'::"text")))),
+    CONSTRAINT "mix_answers_spotify_track_id_format" CHECK (("spotify_track_id" ~ '^[0-9A-Za-z]{1,64}$'::"text")),
+    CONSTRAINT "mix_answers_spotify_url_from_spotify" CHECK (("spotify_url" ~ '^https://open\.spotify\.com/track/[0-9A-Za-z]{1,64}$'::"text")),
+    CONSTRAINT "mix_answers_track_name_length" CHECK ((("char_length"("track_name") >= 1) AND ("char_length"("track_name") <= 500)))
+);
+
+
+
+ALTER TABLE "public"."mix_answers" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. While the prompt is open, only people who have answered it can read their connections'' answers.';
+
+
+
+COMMENT ON COLUMN "public"."mix_answers"."music" IS 'The song''s details as versioned JSON, as in picks.music (see SongDetails in src/lib/music/schema.ts).';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."mix_comments" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "answer_id" "uuid" NOT NULL,
+    "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
+    "body" "text" NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "mix_comments_body_length" CHECK ((("char_length"("body") <= 500) AND ("body" ~ '\S'::"text")))
+);
+
+
+
+ALTER TABLE "public"."mix_comments" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."mix_comments" IS 'Comments on Midweek Mix answers. Readable if you can read the answer and are connected to the commenter.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."mix_prompts" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "opens_on" "date" NOT NULL,
+    "prompt" "text" NOT NULL,
+    "opens_at" timestamp with time zone,
+    "closes_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "mix_prompts_closes_after_it_opens" CHECK ((("opens_at" IS NOT NULL) AND ("closes_at" IS NOT NULL) AND ("closes_at" > "opens_at"))),
+    CONSTRAINT "mix_prompts_opens_on_is_a_tuesday" CHECK (("isfinite"("opens_on") AND (EXTRACT("isodow" FROM "opens_on") = (2)::numeric))),
+    CONSTRAINT "mix_prompts_prompt_length" CHECK ((("char_length"("prompt") <= 200) AND ("prompt" ~ '\S'::"text")))
+);
+
+
+
+ALTER TABLE "public"."mix_prompts" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."mix_prompts" IS 'Midweek Mix prompts, one per week. To add one, fill in only opens_on (a Tuesday) and prompt. Hidden from everyone until opens_at.';
+
+
+
+COMMENT ON COLUMN "public"."mix_prompts"."opens_on" IS 'The Tuesday it opens, Brisbane time.';
+
+
+
+COMMENT ON COLUMN "public"."mix_prompts"."opens_at" IS 'Leave empty: worked out from opens_on (Tuesday 00:00:00, Brisbane time).';
+
+
+
+COMMENT ON COLUMN "public"."mix_prompts"."closes_at" IS 'Leave empty: worked out from opens_on (Thursday 23:59:59, Brisbane time). Answers are refused from this moment.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."mix_views" (
+    "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
+    "answer_id" "uuid" NOT NULL,
+    "viewed_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+
+ALTER TABLE "public"."mix_views" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."mix_views" IS 'Which Midweek Mix answers each person has viewed, and when they first did. Readable only by that person.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."notification_settings" (
     "user_id" "uuid" NOT NULL,
     "reminder" boolean DEFAULT true NOT NULL,
@@ -2012,6 +2151,36 @@ ALTER TABLE ONLY "public"."likes"
 
 
 
+ALTER TABLE ONLY "public"."mix_answers"
+    ADD CONSTRAINT "mix_answers_one_per_person_per_prompt" UNIQUE ("prompt_id", "user_id");
+
+
+
+ALTER TABLE ONLY "public"."mix_answers"
+    ADD CONSTRAINT "mix_answers_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."mix_comments"
+    ADD CONSTRAINT "mix_comments_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."mix_prompts"
+    ADD CONSTRAINT "mix_prompts_one_per_date" UNIQUE ("opens_on");
+
+
+
+ALTER TABLE ONLY "public"."mix_prompts"
+    ADD CONSTRAINT "mix_prompts_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."mix_views"
+    ADD CONSTRAINT "mix_views_pkey" PRIMARY KEY ("user_id", "answer_id");
+
+
+
 ALTER TABLE ONLY "public"."notification_settings"
     ADD CONSTRAINT "notification_settings_pkey" PRIMARY KEY ("user_id");
 
@@ -2104,6 +2273,26 @@ CREATE INDEX "likes_user_id_idx" ON "public"."likes" USING "btree" ("user_id");
 
 
 
+CREATE INDEX "mix_answers_user_id_idx" ON "public"."mix_answers" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "mix_comments_answer_id_created_at_idx" ON "public"."mix_comments" USING "btree" ("answer_id", "created_at");
+
+
+
+CREATE INDEX "mix_comments_user_id_idx" ON "public"."mix_comments" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "mix_prompts_opens_at_idx" ON "public"."mix_prompts" USING "btree" ("opens_at");
+
+
+
+CREATE INDEX "mix_views_answer_id_idx" ON "public"."mix_views" USING "btree" ("answer_id");
+
+
+
 CREATE INDEX "picks_reveal_at_idx" ON "public"."picks" USING "btree" ("reveal_at");
 
 
@@ -2149,6 +2338,18 @@ CREATE OR REPLACE TRIGGER "friendships_after_insert" AFTER INSERT ON "public"."f
 
 
 CREATE OR REPLACE TRIGGER "group_members_after_leave" AFTER DELETE ON "public"."group_members" FOR EACH ROW EXECUTE FUNCTION "private"."after_group_member_leaves"();
+
+
+
+CREATE OR REPLACE TRIGGER "mix_answers_keep_song" BEFORE UPDATE ON "public"."mix_answers" FOR EACH ROW EXECUTE FUNCTION "private"."keep_mix_answer_song"();
+
+
+
+CREATE OR REPLACE TRIGGER "mix_answers_set_updated_at" BEFORE UPDATE ON "public"."mix_answers" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE OR REPLACE TRIGGER "mix_prompts_fill_times" BEFORE INSERT OR UPDATE ON "public"."mix_prompts" FOR EACH ROW EXECUTE FUNCTION "private"."fill_mix_prompt_times"();
 
 
 
@@ -2230,6 +2431,36 @@ ALTER TABLE ONLY "public"."likes"
 
 
 
+ALTER TABLE ONLY "public"."mix_answers"
+    ADD CONSTRAINT "mix_answers_prompt_id_fkey" FOREIGN KEY ("prompt_id") REFERENCES "public"."mix_prompts"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."mix_answers"
+    ADD CONSTRAINT "mix_answers_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_comments"
+    ADD CONSTRAINT "mix_comments_answer_id_fkey" FOREIGN KEY ("answer_id") REFERENCES "public"."mix_answers"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_comments"
+    ADD CONSTRAINT "mix_comments_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_views"
+    ADD CONSTRAINT "mix_views_answer_id_fkey" FOREIGN KEY ("answer_id") REFERENCES "public"."mix_answers"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_views"
+    ADD CONSTRAINT "mix_views_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."notification_settings"
     ADD CONSTRAINT "notification_settings_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
@@ -2284,7 +2515,19 @@ CREATE POLICY "Add your own pick before the reveal" ON "public"."picks" FOR INSE
 
 
 
+CREATE POLICY "Answer as yourself, while the prompt is open" ON "public"."mix_answers" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."mix_prompts"
+  WHERE (("mix_prompts"."id" = "mix_answers"."prompt_id") AND ("mix_prompts"."opens_at" <= "now"()) AND ("mix_prompts"."closes_at" > "now"()))))));
+
+
+
 CREATE POLICY "Change your own pick before the reveal" ON "public"."picks" FOR UPDATE TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"()))) WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"())));
+
+
+
+CREATE POLICY "Comment as yourself, on answers you can see" ON "public"."mix_comments" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."mix_answers"
+  WHERE ("mix_answers"."id" = "mix_comments"."answer_id")))));
 
 
 
@@ -2300,6 +2543,10 @@ CREATE POLICY "Delete your own comments, or any on your own pick" ON "public"."c
 
 
 
+CREATE POLICY "Edit the caption of your own answer" ON "public"."mix_answers" FOR UPDATE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
 CREATE POLICY "Like revealed picks you can see, as yourself, except your own" ON "public"."likes" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
    FROM "public"."picks"
   WHERE (("picks"."id" = "likes"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" <> ( SELECT "auth"."uid"() AS "uid")) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
@@ -2310,7 +2557,21 @@ CREATE POLICY "People can update their own profile" ON "public"."profiles" FOR U
 
 
 
+CREATE POLICY "Record your own views, of answers you can see" ON "public"."mix_views" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."mix_answers"
+  WHERE ("mix_answers"."id" = "mix_views"."answer_id")))));
+
+
+
 CREATE POLICY "Remove your own pick before the reveal" ON "public"."picks" FOR DELETE TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"())));
+
+
+
+CREATE POLICY "See only your own views" ON "public"."mix_views" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "See prompts once they've opened" ON "public"."mix_prompts" FOR SELECT TO "authenticated" USING (("opens_at" <= "now"()));
 
 
 
@@ -2327,6 +2588,10 @@ CREATE POLICY "See the profiles of people you're connected to" ON "public"."prof
 
 
 CREATE POLICY "See who's in your groups" ON "public"."group_members" FOR SELECT TO "authenticated" USING (("group_id" IN ( SELECT "private"."my_group_ids"() AS "my_group_ids")));
+
+
+
+CREATE POLICY "See your own answers, and your people's once you may" ON "public"."mix_answers" FOR SELECT TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND ("prompt_id" IN ( SELECT "private"."my_mix_prompt_ids"() AS "my_mix_prompt_ids")))));
 
 
 
@@ -2347,6 +2612,12 @@ CREATE POLICY "See your own personal code" ON "public"."personal_codes" FOR SELE
 
 
 CREATE POLICY "See your own pick, and your people's once revealed" ON "public"."picks" FOR SELECT TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("reveal_at" <= "now"()) AND ("user_id" IN ( SELECT "private"."my_people"() AS "my_people")))));
+
+
+
+CREATE POLICY "See your people's comments on answers you can see" ON "public"."mix_comments" FOR SELECT TO "authenticated" USING ((("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND (EXISTS ( SELECT 1
+   FROM "public"."mix_answers"
+  WHERE ("mix_answers"."id" = "mix_comments"."answer_id")))));
 
 
 
@@ -2391,6 +2662,22 @@ ALTER TABLE "public"."groups" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."likes" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."mix_answers" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."mix_comments" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."mix_prompts" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."mix_views" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."notification_settings" ENABLE ROW LEVEL SECURITY;
@@ -2559,6 +2846,11 @@ GRANT ALL ON FUNCTION "public"."leave_group"("p_group_id" "uuid") TO "authentica
 
 
 
+REVOKE ALL ON FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."my_friend_requests"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."my_friend_requests"() TO "authenticated";
 
@@ -2683,6 +2975,94 @@ GRANT ALL ON TABLE "public"."admins" TO "service_role";
 
 
 GRANT ALL ON TABLE "public"."app_settings" TO "service_role";
+
+
+
+GRANT SELECT ON TABLE "public"."mix_answers" TO "authenticated";
+GRANT ALL ON TABLE "public"."mix_answers" TO "service_role";
+
+
+
+GRANT INSERT("prompt_id") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("user_id") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("spotify_track_id") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("track_name") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("artist_name") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("album_name") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("album_art_url") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("spotify_url") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("preview_url") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("album_colour") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("music") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT INSERT("caption"),UPDATE("caption") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "public"."mix_comments" TO "authenticated";
+GRANT ALL ON TABLE "public"."mix_comments" TO "service_role";
+
+
+
+GRANT INSERT("answer_id") ON TABLE "public"."mix_comments" TO "authenticated";
+
+
+
+GRANT INSERT("user_id") ON TABLE "public"."mix_comments" TO "authenticated";
+
+
+
+GRANT INSERT("body") ON TABLE "public"."mix_comments" TO "authenticated";
+
+
+
+GRANT SELECT ON TABLE "public"."mix_prompts" TO "authenticated";
+GRANT ALL ON TABLE "public"."mix_prompts" TO "service_role";
+
+
+
+GRANT SELECT ON TABLE "public"."mix_views" TO "authenticated";
+GRANT ALL ON TABLE "public"."mix_views" TO "service_role";
+
+
+
+GRANT INSERT("user_id") ON TABLE "public"."mix_views" TO "authenticated";
+
+
+
+GRANT INSERT("answer_id") ON TABLE "public"."mix_views" TO "authenticated";
 
 
 
