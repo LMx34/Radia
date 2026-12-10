@@ -10,5 +10,4 @@ export { likePick, unlikePick, listLikes } from "./likes";
 export { listFriendIds } from "./friends";
 export { getGroup, listGroupsOf, listGroupMemberIds } from "./groups";
 export { callRpc } from "./rpc";
-// Stub for /feature midweek-mix-home: replaced by the implementation.
 export { getCurrentMixPrompt } from "./mix";

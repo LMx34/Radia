@@ -40,6 +40,18 @@
   --color-rose-tint: #3a2530;
   --color-rose-tint-text: #f5bccb;
   --color-rose-tint-line: #57374a;
+
+  /* The Midweek Mix CD (src/features/mix/cd.tsx): a rainbow shimmer while the
+     mix is open, plain silver once it's closed, and its masking tape with
+     dark marker ink. */
+  --color-shimmer-pink: #f0c3d3;
+  --color-shimmer-lilac: #c4a6e6;
+  --color-shimmer-sky: #9fd8e6;
+  --color-shimmer-butter: #e8e0a6;
+  --color-silver-light: #e6e3ea;
+  --color-silver-dark: #9c97a3;
+  --color-tape: #e3d6bf;
+  --color-tape-ink: #2a1f2e;
 }
 
 /* The admin centre's own look (/admin only): a neutral slate dashboard in the
@@ -93,6 +105,18 @@
   --animate-heart-fade: heart-fade 0.8s ease-out both;
   --animate-heart-spark: heart-spark 0.75s cubic-bezier(0.15, 0.75, 0.3, 1) 0.08s both;
   --animate-heart-pop: heart-pop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-mix-glow: mix-glow 3.2s ease-in-out infinite;
+
+  /* The open Midweek Mix CD's glow, swelling and settling slowly. */
+  @keyframes mix-glow {
+    0%,
+    100% {
+      box-shadow: 0 0 14px 2px color-mix(in srgb, var(--color-shimmer-lilac) 32%, transparent);
+    }
+    50% {
+      box-shadow: 0 0 28px 7px color-mix(in srgb, var(--color-shimmer-pink) 50%, transparent);
+    }
+  }
 
   /* A number arriving from above, like a flip clock. */
   @keyframes digit-in {
@@ -248,13 +272,15 @@
 
 /* Fonts come from next/font in layout.tsx: Outfit for everything, Damion
    (font-script) for the "Radia" name, Share Tech Mono (font-mono) for the
-   countdown and codes, and Barlow Condensed (font-stereo) only for the
-   printing on the stereo. */
+   countdown and codes, Barlow Condensed (font-stereo) only for the printing
+   on the stereo, and Permanent Marker (font-marker) only for the words
+   "Midweek Mix". */
 @theme inline {
   --font-sans: var(--font-outfit);
   --font-mono: var(--font-share-tech-mono);
   --font-script: var(--font-damion);
   --font-stereo: var(--font-barlow-condensed);
+  --font-marker: var(--font-permanent-marker);
 }
 
 :root {

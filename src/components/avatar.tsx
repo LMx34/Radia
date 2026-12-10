@@ -7,7 +7,7 @@ const SIZES = {
   xs: { className: "size-5 text-[0.625rem]", pixels: 20 },
   sm: { className: "size-8 text-sm", pixels: 32 },
   header: { className: "size-9 text-sm", pixels: 36 },
-  homeHeader: { className: "", pixels: 0 }, // Stub for /feature midweek-mix-home: replaced by the implementation.
+  homeHeader: { className: "size-12 text-lg", pixels: 48 }, // Home's header, beside the Midweek Mix CD
   md: { className: "size-10 text-base", pixels: 40 },
   lg: { className: "size-21 text-3xl", pixels: 84 },
 };
