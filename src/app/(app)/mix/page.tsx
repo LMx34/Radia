@@ -33,9 +33,11 @@ async function CurrentPrompt() {
   return (
     <div className="mt-3">
       <p className="text-[19px] leading-snug font-semibold text-balance">{prompt.prompt}</p>
-      <p className={`mt-2 ${open ? CAPS_LABEL : CAPS_LABEL.replace("text-lilac", "text-text-muted")}`}>
-        {open ? "Open now" : "Closed"}
-      </p>
+      {open ? (
+        <p className={`mt-2 ${CAPS_LABEL}`}>Open now</p>
+      ) : (
+        <p className="mt-2 text-[11px] font-semibold tracking-[1px] text-text-muted uppercase">Closed</p>
+      )}
     </div>
   );
 }

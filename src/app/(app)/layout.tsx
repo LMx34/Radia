@@ -12,8 +12,8 @@ import { createClient } from "@/lib/supabase/server";
 // The frame around every logged-in page: the name at the top, your avatar in
 // the top-right corner, and the bar along the bottom (with a dot on the
 // planet when a friend request is waiting). Home has its own header, with the
-// Midweek Mix CD (HomeHeader), so this one steps aside there (data-site-header
-// in globals.css).
+// Midweek Mix CD (HomeHeader), so this one steps aside there
+// (HideSiteHeader hides [data-site-header]).
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
