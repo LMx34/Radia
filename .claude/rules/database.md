@@ -32,6 +32,16 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
   - You see likes from your connections on picks you can see, and every like on your own picks.
   - If someone who liked your pick later unfriends you, their like stays but shows as "Someone".
   - `likes` also links picks and profiles. Embeds must name the foreign key (`profiles!picks_user_id_fkey`), or Supabase refuses the request as ambiguous.
+- **Midweek Mix** (`mix_prompts`, `mix_answers`, `mix_comments`, `mix_views`; the plan is `docs/specs/midweek-mix.md`).
+  - **Nothing is ever deleted.** Signed-in people can't delete anything, their own comments included, and a prompt with answers can't be deleted even with the secret key.
+  - **Prompts** are added by hand in the Table Editor: only `opens_on` (a Tuesday) and `prompt`. A trigger fills in `opens_at` (Tuesday 00:00:00) and `closes_at` (Thursday 23:59:59), Brisbane time, and works them out again if the date is corrected. They can be null only in the generated types, never in the table. Nobody signed in can read a prompt before `opens_at`, so the current mix is the readable prompt with the latest `opens_at`.
+  - **Answers** have the same song columns and limits as `picks`, so a new song column on one needs adding to both. There's one per person per prompt, added only while it's open.
+  - **Answer to see.** You read a connection's answer if its prompt has closed, or if you've answered that prompt too (`private.my_mix_prompt_ids()`).
+  - **The song is final.** Column grants let people change only `caption` (at any time), and a trigger stops even the secret key changing `spotify_track_id`, `prompt_id` or `user_id`.
+  - **`mix_answerers(p_prompt_id)`** says which of the caller's connections have answered, before the caller has: ID, name and photo only, never the song, caption or time. Don't loosen the rules on `mix_answers` for this.
+  - **Comments** follow the answer's rule, plus being connected to the commenter. **Views** are readable only by the viewer.
+  - Inserts may name only the columns people fill in. `created_at`, `updated_at` and `viewed_at` are refused.
+  - `npm run mix:test-prompt` adds a prompt to the test project that's open for a few minutes. It has no `--live`.
 - **`profiles`.**
   - `preferences` is the owner's settings as a JSON object (`{}` by default, at most 4 KB). Only the owner reads or changes it, through `my_preferences()` and `set_my_preference(key, value)` (one key at a time, keeping the rest). The app reads it through `readPreferences` (`src/features/first-run/preferences.ts`), where a missing or unexpected value means "not decided".
   - It's hidden with column grants, so **never select every column of `profiles`**: `select("*")`, `profiles(*)` or `.update(…).select()` with no columns is refused for everyone, the owner included. Name the columns (`id, display_name, avatar_url, created_at`).
