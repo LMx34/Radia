@@ -9,6 +9,7 @@ import { Countdown, CountdownFace } from "@/features/stereo/countdown";
 import { FirstFriends } from "@/features/first-friends/card";
 import { FirstRunSetup } from "@/features/first-run/setup";
 import { FriendsLockedIn } from "@/features/lock-ins/friends-line";
+import { HomeHeader } from "@/features/navigation/home-header";
 import { PreviewButton } from "@/features/pick/preview-button";
 import { previewSourcesForPick } from "@/lib/music/schema";
 import { RevealBanner } from "@/features/reveal/banner";
@@ -21,7 +22,8 @@ import { REVEAL_SCHEDULE } from "@/config";
 
 const STEREO_LABEL = "Choose your song for the next reveal";
 
-// Home: the stereo counting down to the next reveal, "The picks are in!"
+// Home: its own header (the Midweek Mix CD, "Radia" and your avatar), then
+// the stereo counting down to the next reveal, "The picks are in!"
 // after a reveal, and your pick for the next one. Also where the first-run
 // setup appears (Home Screen and notifications), since Radia opens here and
 // sign-up lands here. Someone new, with no connections yet, gets "Add your
@@ -31,7 +33,8 @@ const STEREO_LABEL = "Choose your song for the next reveal";
 // the stereo.
 export default function HomePage() {
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
+      <HomeHeader />
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 bg-sky" />
       <PullToRefresh />
       <FirstRunSetup />
@@ -50,11 +53,9 @@ export default function HomePage() {
       <Suspense fallback={null}>
         <LatestReveal />
       </Suspense>
-      <div className="flex flex-col items-center gap-3 text-center">
-        <div>
-          <h1 className="text-[22px] font-semibold text-balance">What’s your song of the week?</h1>
-          <p className="mt-1 text-sm text-text-muted italic">pick a songgg, any songgg</p>
-        </div>
+      {/* Tucked under the stereo, whose box ends in its own soft shadow. */}
+      <div className="-mt-2 flex flex-col items-center gap-2 text-center">
+        <h1 className="text-[22px] font-semibold text-balance">What’s your song of the week?</h1>
         <Suspense fallback={<p className="h-5" />}>
           <NextReveal />
         </Suspense>

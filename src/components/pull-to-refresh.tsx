@@ -12,6 +12,18 @@ const RESISTANCE = 0.5; // the dial moves half as far as your finger
 // Spin for at least this long, so a quick refresh still reads as one.
 const MIN_SPIN_MS = 650;
 
+// Other parts of the page can ask for the same refresh, with the same dial
+// (tapping "Radia" at the top of Home): requestRefresh() sends this event.
+const REFRESH_EVENT = "radia:refresh";
+
+// Refreshes the page as pulling down does. If the page has no pull to
+// refresh to show the dial, it refreshes anyway, just without it.
+export function requestRefresh(refresh: () => void) {
+  const event = new Event(REFRESH_EVENT, { cancelable: true });
+  const unhandled = window.dispatchEvent(event);
+  if (unhandled) refresh();
+}
+
 // Pull down from the top of the page to refresh it, like Instagram: a small
 // stereo dial drops in from the top, turns as you pull, and spins while the
 // page fetches its data again. It refreshes the data (new posts, likes,
@@ -89,24 +101,36 @@ export function PullToRefresh() {
       setPull(distance);
     }
 
-    function onEnd() {
-      const refresh = pulling && distance >= TRIGGER;
-      reset();
-      if (!refresh) return;
+    function refresh() {
       startedAt.current = performance.now();
       setRefreshing(true);
       startTransition(() => router.refresh());
+    }
+
+    function onEnd() {
+      const ready = pulling && distance >= TRIGGER;
+      reset();
+      if (ready) refresh();
+    }
+
+    // Asked for elsewhere on the page (requestRefresh): handled here, so the
+    // dial shows. A refresh already under way is enough.
+    function onRequest(event: Event) {
+      event.preventDefault();
+      if (!refreshingRef.current) refresh();
     }
 
     window.addEventListener("touchstart", onStart, { passive: true });
     window.addEventListener("touchmove", onMove, { passive: false });
     window.addEventListener("touchend", onEnd);
     window.addEventListener("touchcancel", reset);
+    window.addEventListener(REFRESH_EVENT, onRequest);
     return () => {
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onEnd);
       window.removeEventListener("touchcancel", reset);
+      window.removeEventListener(REFRESH_EVENT, onRequest);
     };
   }, [router]);
 

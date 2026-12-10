@@ -108,7 +108,9 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - A new Google account confirms its name once, on `/welcome`.
    - Invite links show who invited you, and shared in a chat app they show a preview card naming them.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
-2. **Home.** A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
+2. **Home.**
+   - Its own header: the Midweek Mix CD on the left (rainbow and glowing while the mix is open, Tuesday to Thursday; silver otherwise), "Radia" in the middle (tap it to go back to the top or refresh) and your photo on the right.
+   - A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
 3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same.
 4. **Feed.**
    - The latest revealed week, as compact, Instagram-style posts.
@@ -138,7 +140,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
   - **Rose means "people and urgency":** streaks, the friend-request dot, your own avatar, the countdown digits and the last seconds before the reveal.
   - **Jade (`#5FD3A0`) means "locked in", and nothing else:** the ring around friends and group members who've picked, and the number in Home's "X of your friends have locked in" line.
   - Keep the jobs apart. Group colours are soft tones that sit with the palette.
-- **Fonts:** Outfit for everything, Damion for the "Radia" name, Share Tech Mono for the countdown and codes, and Barlow Condensed only for the printing on the stereo.
+- **Fonts:** Outfit for everything, Damion for the "Radia" name, Share Tech Mono for the countdown and codes, Barlow Condensed only for the printing on the stereo, and Permanent Marker only for the words "Midweek Mix".
 - **Shared looks:** `PRIMARY_BUTTON` (one lilac pill per screen), `SECONDARY_BUTTON` and `CAPS_LABEL` in `src/components/buttons.ts`; cards (`src/components/card.tsx`) are rounded 18px on `surface` with a `line` border.
 - Playful but uncluttered, with text contrast of at least 4.5:1 and touch targets of at least 44px.
 - Animations respect "reduce motion".
