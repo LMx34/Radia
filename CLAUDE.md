@@ -235,6 +235,7 @@ npm run typecheck                    # TypeScript, without a full build
 npx next build
 npm run gate                         # every check above, as CI runs them (-- --fast, --no-build, --db)
 npm run test:db                      # database rules, with temporary accounts
+npm run mix:test-prompt               # a Midweek Mix prompt open for 10 minutes, test project only (-- --minutes 3 --opens-in 2 --prompt "…")
 npm run test:device | test:notifications | test:time | test:previews
 npm run test:feed-position              # the Feed remembering your place, in a headless browser (needs npm run dev)
 npm run test:link-previews [-- <preview address>]   # invite links' preview cards, logged out (dev server by default)
