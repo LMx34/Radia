@@ -1,7 +1,7 @@
 import { Suspense, type ReactNode } from "react";
+import Link from "next/link";
 import { TrackNavigation } from "@/features/navigation/back-link";
 import { HeaderAvatar } from "@/features/navigation/header-avatar";
-import { SiteHeader } from "@/features/navigation/site-header";
 import { BottomNav, BottomNavPlaceholder } from "@/features/navigation/bottom-nav";
 import { NotificationsSync } from "@/features/notifications/sync";
 import { ResumeTracker } from "@/features/navigation/resume-tracker";
@@ -12,17 +12,19 @@ import { createClient } from "@/lib/supabase/server";
 // The frame around every logged-in page: the name at the top, your avatar in
 // the top-right corner, and the bar along the bottom (with a dot on the
 // planet when a friend request is waiting). Home has its own header, with the
-// Midweek Mix CD (HomeHeader), so SiteHeader leaves it out there.
+// Midweek Mix CD (HomeHeader), so this one steps aside there (data-site-header
+// in globals.css).
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
-      <SiteHeader
-        avatar={
-          <Suspense fallback={<span className="size-9 rounded-full bg-avatar" />}>
-            <HeaderAvatar />
-          </Suspense>
-        }
-      />
+      <header data-site-header className="flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-1">
+        <Link href="/" className="font-script text-[34px] leading-normal text-wordmark">
+          Radia
+        </Link>
+        <Suspense fallback={<span className="size-9 rounded-full bg-avatar" />}>
+          <HeaderAvatar />
+        </Suspense>
+      </header>
       {/* Clear of the bottom bar (53px plus the home bar's space) and 12px more. */}
       <main className="flex-1 px-4 pt-2 pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.0625rem)]">{children}</main>
       <Suspense fallback={<BottomNavPlaceholder />}>

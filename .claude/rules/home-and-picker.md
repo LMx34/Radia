@@ -26,7 +26,7 @@ paths:
 
 This is the landing page after login.
 
-- **Its own header** (`src/features/navigation/home-header.tsx`), in one row with everything on the same centre line. Every other page keeps the layout's header (`site-header.tsx`): "Radia" on the left and a 36px avatar.
+- **Its own header** (`src/features/navigation/home-header.tsx`), in one row with everything on the same centre line. Every other page keeps the layout's header: "Radia" on the left and a 36px avatar. It hides while Home's is on the page (a CSS rule in `globals.css`, `data-home-header`), so no page code needs to know the address.
   - **Left: the Midweek Mix CD** (80px, `src/features/mix/cd.tsx`), a link to the mix. It looks like a real CD (a rim, faint rings, a shine, a silver band, a see-through ring and a centre hole cut right through), with masking tape saying "Midweek Mix" in Permanent Marker, at about −7°, whose top edge runs through the middle of the hole.
     - **Open** (the current prompt's `opens_at` to `closes_at`, so Tuesday 00:00 to Thursday 23:59:59 Brisbane time): a rainbow shimmer and a glow that pulses every 3.2s (still for "reduce motion"). **Closed**, or no prompt yet: silver, with a slight shadow. `mixState` in `src/features/mix/state.ts` decides, and the CD turns silver by itself if Home is on screen when the mix closes. While loading, or if the prompt can't be read, it shows silver.
     - Its sizes are one block in `src/features/mix/cd-sizes.ts`, to tune by hand like the stereo's; the tape's height on the disc is worked out from them. The tests check how the sizes relate, not the numbers.

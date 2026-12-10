@@ -80,6 +80,12 @@
   --font-admin: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* Home has its own header, with the Midweek Mix CD (HomeHeader), so the
+   layout's usual one steps aside while it's on the page. */
+body:has([data-home-header]) [data-site-header] {
+  display: none;
+}
+
 /* The "dusk sky" behind Home and profiles, and the soft lilac glow behind
    the stereo. */
 @utility bg-sky {
