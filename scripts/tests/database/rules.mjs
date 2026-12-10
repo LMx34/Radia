@@ -5,7 +5,8 @@
 // comments, likes, photos, friendships, friend requests and groups), even if a
 // check fails. On the
 // test database it also borrows the app_settings row to check the owner
-// switch, and puts it back afterwards. Nothing else is changed.
+// switch, and puts it back afterwards, and adds Midweek Mix prompts ("DB test
+// …"), which it removes again. Nothing else is changed.
 //
 // Run it with: npm run test:db          (the TEST database, like npm run dev)
 //         or:  npm run test:db -- --live (the live database)
@@ -41,6 +42,7 @@ console.log(`Checking the ${IS_LIVE ? "LIVE" : "TEST"} database.\n`);
 const TEST_EMAIL_PREFIX = "radia-db-test-";
 const TEST_EMAIL_DOMAIN = "example.com";
 const TEST_GROUP_PREFIX = "DB test";
+const TEST_PROMPT_PREFIX = "DB test";
 const DAY = 24 * 60 * 60 * 1000;
 const CODE_FORMAT = /^[A-HJKMNP-Z2-9]{8}$/;
 const COLOURS = ["coral", "tangerine", "amber", "lime", "mint", "sky", "blue", "pink"];
@@ -53,6 +55,7 @@ const loggedOut = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
 });
 
 const createdUserIds = [];
+const createdPromptIds = []; // Midweek Mix prompts, removed at the end
 let failures = 0;
 let clockOffset = 0;
 let ownerId = null; // the app owner, who every new account may be friends with
@@ -102,11 +105,34 @@ async function removeLeftovers() {
     .like("name", `${TEST_GROUP_PREFIX}%`)
     .lt("created_at", anHourAgo);
   if (groups?.length) await admin.from("groups").delete().in("id", groups.map((group) => group.id));
-  if (leftovers.length > 0 || groups?.length) {
+  // Midweek Mix prompts, after the accounts: one with answers can't be deleted.
+  // (They're only ever made on the test database.)
+  let promptsRemoved = 0;
+  if (!IS_LIVE) {
+    const { data: prompts } = await admin
+      .from("mix_prompts")
+      .select("id")
+      .like("prompt", `${TEST_PROMPT_PREFIX}%`)
+      .lt("created_at", anHourAgo);
+    promptsRemoved = await removePrompts((prompts ?? []).map((prompt) => prompt.id));
+  }
+  if (leftovers.length > 0 || groups?.length || promptsRemoved > 0) {
     console.log(
-      `Removed ${leftovers.length} test account(s) and ${groups?.length ?? 0} test group(s) left over from an earlier run.`,
+      `Removed ${leftovers.length} test account(s), ${groups?.length ?? 0} test group(s) and ${promptsRemoved} test prompt(s) left over from an earlier run.`,
     );
   }
+}
+
+// Deletes Midweek Mix prompts one at a time, so one that can't go doesn't keep
+// the others. Returns how many went.
+async function removePrompts(ids) {
+  let removed = 0;
+  for (const id of ids) {
+    const { error } = await admin.from("mix_prompts").delete().eq("id", id);
+    if (error) console.log(`Couldn't delete test prompt ${id}: ${error.message}`);
+    else removed += 1;
+  }
+  return removed;
 }
 
 async function removePhotos(userId) {
@@ -869,6 +895,11 @@ async function run() {
   }
 
   const seeing = await whoCanSeeWhat();
+  if (IS_LIVE) {
+    console.log("\nMidweek Mix: skipped on the live database (everyone signed in could read its test prompts).");
+  } else {
+    await midweekMix(seeing);
+  }
   await preferences(seeing);
   await signUpCodes(a);
   await whoCreatesAccounts(a);
@@ -1151,6 +1182,1180 @@ async function whoCanSeeWhat() {
     );
   }
   return { sam, friend, groupMate, stranger };
+}
+
+// Midweek Mix (mix_prompts, mix_answers, mix_comments, mix_views and
+// mix_answerers): one prompt a week for everyone, answered with one song. The
+// heart of it is "answer to see": while a prompt is open, you see your
+// people's answers only once you've answered it yourself.
+//
+// It reuses whoCanSeeWhat()'s Sam, Sam's friend, Sam's group-mate (not
+// connected to the friend) and a stranger to Sam, plus one new account (a
+// friend who disconnects, connects again and is then deleted), to keep logins
+// down.
+//
+// Everyone signed in can read a prompt once it opens, and the test project is
+// shared, so these prompts must never be anyone's current mix: they're filed
+// under free Tuesdays from 1996 to 2015 and opened then, and only their
+// closes_at moves, to open or close them. The one that hasn't opened yet opens
+// in 2090. They're removed at the end (cleanUp), after the accounts.
+async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nMidweek Mix");
+  const WEEK = 7 * DAY;
+  const MINUTE = 60 * 1000;
+  const PROMPT_COLUMNS = "id, opens_on, prompt, opens_at, closes_at";
+  const text = (label) => `${TEST_PROMPT_PREFIX} ${runId} ${label}`;
+  const iso = (time) => new Date(time).toISOString();
+  const tomorrow = () => iso(serverNow() + DAY);
+  const aMinuteAgo = () => iso(serverNow() - MINUTE);
+  const sameJson = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+
+  // Turned away by the rules, rather than because the table, column or
+  // function doesn't exist.
+  const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+  const refused = (error) => Boolean(error) && !NOT_THERE.includes(error.code);
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+
+  // Free Tuesdays, in order, from a random one on (so two runs at once are
+  // unlikely to want the same ones).
+  const { data: usedDates } = await admin.from("mix_prompts").select("opens_on");
+  const used = new Set((usedDates ?? []).map((row) => row.opens_on));
+  const freeTuesdays = Array.from({ length: 1000 }, (_, week) =>
+    iso(Date.UTC(1996, 0, 2) + week * WEEK).slice(0, 10),
+  ).filter((date) => !used.has(date));
+  freeTuesdays.splice(0, randomBytes(2).readUInt16BE() % (freeTuesdays.length - 40));
+  const nextTuesday = () => freeTuesdays.shift();
+  const daysAfter = (date, days) => iso(Date.parse(`${date}T00:00:00Z`) + days * DAY).slice(0, 10);
+
+  // Brisbane is always UTC+10: Tuesday 00:00:00 to Thursday 23:59:59.
+  const tuesdayMidnight = (date) => Date.parse(`${date}T00:00:00+10:00`);
+  const thursdayNight = (date) => Date.parse(`${daysAfter(date, 2)}T23:59:59+10:00`);
+  const hasTimes = (row, opens, closes) =>
+    Boolean(row) && Date.parse(row.opens_at) === opens && Date.parse(row.closes_at) === closes;
+
+  const addPrompt = async (row) => {
+    const { data, error } = await admin.from("mix_prompts").insert(row).select(PROMPT_COLUMNS).maybeSingle();
+    if (data) createdPromptIds.push(data.id);
+    return { row: data, id: data?.id, error };
+  };
+  const changePrompt = async (id, changes) =>
+    (await admin.from("mix_prompts").update(changes).eq("id", id)).error;
+  // What's really stored, read as the server (ignoring the rules).
+  const storedPrompt = async (id) =>
+    (await admin.from("mix_prompts").select(PROMPT_COLUMNS).eq("id", id).maybeSingle()).data;
+  // An open prompt, opened on its own Tuesday many years ago.
+  const addOpenPrompt = async (label) => {
+    const date = nextTuesday();
+    return addPrompt({
+      opens_on: date,
+      prompt: text(label),
+      opens_at: iso(tuesdayMidnight(date)),
+      closes_at: tomorrow(),
+    });
+  };
+
+  // --- Prompts: adding them with the secret key ----------------------------------------
+  const plainDate = nextTuesday();
+  const plain = await addPrompt({ opens_on: plainDate, prompt: text("plain") });
+  check("A prompt can be added with only its date and text", !plain.error && Boolean(plain.row), why(plain.error));
+  check(
+    "...and opens that Tuesday at 00:00:00 and closes that Thursday at 23:59:59, Brisbane time",
+    hasTimes(plain.row, tuesdayMidnight(plainDate), thursdayNight(plainDate)),
+    JSON.stringify(plain.row),
+  );
+  {
+    const date = nextTuesday();
+    const { row, error } = await addPrompt({ opens_on: date, prompt: text("nulls"), opens_at: null, closes_at: null });
+    check(
+      "Sending both times as null works them out in the same way",
+      hasTimes(row, tuesdayMidnight(date), thursdayNight(date)),
+      error ? why(error) : JSON.stringify(row),
+    );
+  }
+  {
+    const tuesday = nextTuesday();
+    const allowed = [];
+    for (let day = 1; day <= 6; day += 1) {
+      const { error } = await addPrompt({ opens_on: daysAfter(tuesday, day), prompt: text(`day ${day}`) });
+      if (!refused(error)) allowed.push(`${day} day(s) after a Tuesday: ${why(error)}`);
+    }
+    check("A prompt dated any other day of the week is refused", allowed.length === 0, allowed.join("; "));
+  }
+  {
+    const { error } = await addPrompt({ opens_on: plainDate, prompt: text("same date") });
+    check("A second prompt for the same date is refused", refused(error), why(error));
+  }
+  {
+    const date = nextTuesday();
+    for (const [label, row] of [
+      ["no text", { opens_on: date }],
+      ["null text", { opens_on: date, prompt: null }],
+      ["empty text", { opens_on: date, prompt: "" }],
+      ["only spaces", { opens_on: date, prompt: "    " }],
+      ["only spaces and line breaks", { opens_on: date, prompt: " \n \r\n " }],
+      ["201 characters", { opens_on: date, prompt: text("long ").padEnd(201, "x") }],
+    ]) {
+      const { id, error } = await addPrompt(row);
+      check(`A prompt with ${label} is refused`, refused(error), why(error));
+      if (id) await changePrompt(id, { opens_on: nextTuesday() }); // so the next one is judged on its text
+    }
+    const longest = text("long ").padEnd(200, "x");
+    const { row, error } = await addPrompt({ opens_on: date, prompt: longest });
+    check("A prompt of exactly 200 characters is fine", !error && row?.prompt === longest, why(error));
+  }
+  {
+    const { id } = await addPrompt({ opens_on: nextTuesday(), prompt: text("wrong date") });
+    const corrected = nextTuesday();
+    const error = await changePrompt(id, { opens_on: corrected });
+    const row = await storedPrompt(id);
+    check(
+      "Correcting a prompt's date to another Tuesday works out both times again",
+      !error && row?.opens_on === corrected && hasTimes(row, tuesdayMidnight(corrected), thursdayNight(corrected)),
+      error ? why(error) : JSON.stringify(row),
+    );
+    const wrongDay = await changePrompt(id, { opens_on: daysAfter(corrected, 1) });
+    check(
+      "...but not to a Wednesday",
+      refused(wrongDay) && (await storedPrompt(id))?.opens_on === corrected,
+      why(wrongDay),
+    );
+  }
+  {
+    const date = nextTuesday();
+    const opens = tuesdayMidnight(date) + 5 * MINUTE;
+    const closes = opens + 10 * MINUTE;
+    const { row, id, error } = await addPrompt({
+      opens_on: date,
+      prompt: text("own times"),
+      opens_at: iso(opens),
+      closes_at: iso(closes),
+    });
+    check("The secret key can set both times itself", hasTimes(row, opens, closes), error ? why(error) : JSON.stringify(row));
+    const textError = await changePrompt(id, { prompt: text("own times, reworded") });
+    check(
+      "...and they stay when only the text changes",
+      !textError && hasTimes(await storedPrompt(id), opens, closes),
+      textError ? why(textError) : JSON.stringify(await storedPrompt(id)),
+    );
+    const moveError = await changePrompt(id, { opens_at: iso(opens + MINUTE), closes_at: iso(closes + MINUTE) });
+    check(
+      "...and it can move them later on",
+      !moveError && hasTimes(await storedPrompt(id), opens + MINUTE, closes + MINUTE),
+      moveError ? why(moveError) : JSON.stringify(await storedPrompt(id)),
+    );
+    const backwards = await changePrompt(id, { closes_at: iso(opens - MINUTE) });
+    check(
+      "Moving the closing time to before the opening time is refused",
+      refused(backwards) && hasTimes(await storedPrompt(id), opens + MINUTE, closes + MINUTE),
+      why(backwards),
+    );
+  }
+  {
+    const date = nextTuesday();
+    for (const [label, length] of [
+      ["the same moment it opens", 0],
+      ["before it opens", -MINUTE],
+    ]) {
+      const { id, error } = await addPrompt({
+        opens_on: date,
+        prompt: text(`closes ${length}`),
+        opens_at: iso(tuesdayMidnight(date)),
+        closes_at: iso(tuesdayMidnight(date) + length),
+      });
+      check(`A prompt that closes ${label} is refused`, refused(error), why(error));
+      if (id) await changePrompt(id, { opens_on: nextTuesday() });
+    }
+  }
+
+  // --- Prompts: who can read them ------------------------------------------------------
+  // `early` is the first one people answer, `spare` is open but never answered,
+  // and `later` hasn't opened yet.
+  const early = await addOpenPrompt("early");
+  const spare = await addOpenPrompt("spare");
+  const laterDate = nextTuesday();
+  const unopened = { opens_at: "2090-01-02T14:00:00Z", closes_at: "2090-01-05T13:59:59Z" };
+  const later = await addPrompt({ opens_on: laterDate, prompt: text("later"), ...unopened });
+  check(
+    "(Set-up) An open, an unanswered and an unopened prompt are added",
+    Boolean(early.id && spare.id && later.id),
+    why(early.error ?? spare.error ?? later.error),
+  );
+
+  const promptsSeen = async (client, column, value) => {
+    const query = client.from("mix_prompts").select("id");
+    const { data, error } = await (column ? query.eq(column, value) : query.order("opens_at", { ascending: false }));
+    return { ids: (data ?? []).map((row) => row.id), error };
+  };
+  const everyone = [
+    ["Sam", sam],
+    ["Sam's friend", friend],
+    ["Sam's group-mate", mate],
+    ["a stranger", stranger],
+  ];
+  for (const [who, person] of everyone) {
+    const list = await promptsSeen(person.client);
+    check(
+      `Open and closed prompts can be read by anyone signed in (${who})`,
+      Boolean(early.id && plain.id) && list.ids.includes(early.id) && list.ids.includes(plain.id),
+      list.error ? why(list.error) : `${list.ids.length} listed`,
+    );
+    const byId = await promptsSeen(person.client, "id", later.id);
+    const byDate = await promptsSeen(person.client, "opens_on", laterDate);
+    check(
+      `...but not one that hasn't opened, by listing, by ID or by date (${who})`,
+      Boolean(later.id) && list.ids.length > 0 && !list.ids.includes(later.id) && byId.ids.length === 0 && byDate.ids.length === 0,
+      JSON.stringify({ listed: list.ids.includes(later.id), byId: byId.ids.length, byDate: byDate.ids.length }),
+    );
+  }
+
+  // --- Prompts: signed-in people can't write them --------------------------------------
+  {
+    const { error } = await sam.client
+      .from("mix_prompts")
+      .insert({ opens_on: nextTuesday(), prompt: text("by Sam"), opens_at: iso(tuesdayMidnight(plainDate)), closes_at: tomorrow() });
+    const { data: made } = await admin.from("mix_prompts").select("id").eq("prompt", text("by Sam"));
+    createdPromptIds.push(...(made ?? []).map((row) => row.id));
+    check("Signed-in people can't add prompts", refused(error) && made?.length === 0, why(error));
+  }
+  {
+    const before = await storedPrompt(plain.id);
+    for (const changes of [{ prompt: text("hacked") }, { closes_at: tomorrow() }, { opens_on: nextTuesday() }]) {
+      await sam.client.from("mix_prompts").update(changes).eq("id", plain.id);
+    }
+    const after = await storedPrompt(plain.id);
+    check("...or change them", Boolean(before) && sameJson(after, before), JSON.stringify(after));
+    await sam.client.from("mix_prompts").delete().eq("id", plain.id);
+    check("...or delete them (even one nobody has answered)", Boolean(before) && Boolean(await storedPrompt(plain.id)));
+  }
+
+  // --- Helpers for answers, comments and views -----------------------------------------
+  const track = `Mix${runId}Song`;
+  const song = (trackId = track) => ({
+    spotify_track_id: trackId,
+    track_name: "Mix test song",
+    artist_name: "Mix test artist",
+    album_name: "Mix test album",
+    album_art_url: "https://i.scdn.co/image/mixtest",
+    spotify_url: `https://open.spotify.com/track/${trackId}`,
+    preview_url: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/mix.m4a",
+    album_colour: "#3a86ff",
+    music: { v: 2, title: "Mix test song", explicit: false },
+  });
+  const answer = async (person, promptId, changes = {}) => {
+    const { data, error } = await person.client
+      .from("mix_answers")
+      .insert({ prompt_id: promptId, ...song(), ...changes })
+      .select("id")
+      .maybeSingle();
+    return { id: data?.id, error };
+  };
+  // For answers and comments that should be refused: these don't ask for the
+  // new row back, as not being allowed to read it would look like a refusal.
+  const tryToAnswer = async (person, promptId, changes = {}) =>
+    (await person.client.from("mix_answers").insert({ prompt_id: promptId, ...song(), ...changes })).error;
+  const tryToComment = async (person, answerId, body, extra = {}) =>
+    (await person.client.from("mix_comments").insert({ answer_id: answerId, body, ...extra })).error;
+  const storedAnswer = async (id) => (await admin.from("mix_answers").select("*").eq("id", id).maybeSingle()).data;
+  const storedAnswers = async (promptId, person) =>
+    (await admin.from("mix_answers").select("*").eq("prompt_id", promptId).eq("user_id", person.id)).data;
+  const canRead = async (client, answerId) => {
+    const { data, error } = await client.from("mix_answers").select("id, spotify_track_id, caption").eq("id", answerId);
+    return !error && data.length === 1;
+  };
+  // The answer exists, and this person gets nothing of it.
+  const hiddenFrom = async (client, answerId) => Boolean(await storedAnswer(answerId)) && !(await canRead(client, answerId));
+
+  const answerers = async (client, promptId) => {
+    const { data, error } = await client.rpc("mix_answerers", { p_prompt_id: promptId });
+    return { rows: data ?? [], ids: (data ?? []).map((row) => row.person_id), error };
+  };
+  // Exactly these people, in this order.
+  const answerersAre = async (person, promptId, people) => {
+    const { ids, error } = await answerers(person.client, promptId);
+    return !error && sameJson(ids, people.map((expected) => expected.id));
+  };
+
+  const comment = async (person, answerId, body, extra = {}) => {
+    const { data, error } = await person.client
+      .from("mix_comments")
+      .insert({ answer_id: answerId, body, ...extra })
+      .select("id")
+      .maybeSingle();
+    return { id: data?.id, error };
+  };
+  const storedComment = async (id) => (await admin.from("mix_comments").select("*").eq("id", id).maybeSingle()).data;
+  const commentsBy = async (person, answerId) =>
+    (await admin.from("mix_comments").select("id").eq("answer_id", answerId).eq("user_id", person.id)).data;
+  const canReadComment = async (client, commentId) => {
+    const { data, error } = await client.from("mix_comments").select("id, body").eq("id", commentId);
+    return !error && data.length === 1;
+  };
+  const commentHiddenFrom = async (client, commentId) =>
+    Boolean(await storedComment(commentId)) && !(await canReadComment(client, commentId));
+
+  const view = async (person, answerId, extra = {}) =>
+    (await person.client.from("mix_views").insert({ answer_id: answerId, ...extra })).error;
+  const viewAgain = async (person, answerId) =>
+    (
+      await person.client
+        .from("mix_views")
+        .upsert({ answer_id: answerId }, { onConflict: "user_id,answer_id", ignoreDuplicates: true })
+    ).error;
+  const storedViews = async (person, answerId) =>
+    (await admin.from("mix_views").select("*").eq("answer_id", answerId).eq("user_id", person.id)).data;
+
+  // --- An open prompt only Sam has answered --------------------------------------------
+  const samsEarly = await answer(sam, early.id, { caption: "Windows down" });
+  {
+    const row = await storedAnswer(samsEarly.id);
+    check("A signed-in person can answer an open prompt, with a caption", !samsEarly.error && Boolean(row), why(samsEarly.error));
+    check(
+      "...as themselves, with every song field and the caption kept",
+      row?.user_id === sam.id &&
+        row.prompt_id === early.id &&
+        row.caption === "Windows down" &&
+        Object.entries(song()).every(([field, value]) => isDeepStrictEqual(row[field], value)),
+      JSON.stringify(row),
+    );
+  }
+  check("While it's open, the person who answered reads their own answer", await canRead(sam.client, samsEarly.id));
+  check("...but a friend who hasn't answered can't", await hiddenFrom(friend.client, samsEarly.id));
+  check("...nor a group-mate who hasn't answered", await hiddenFrom(mate.client, samsEarly.id));
+  check("...nor a stranger", await hiddenFrom(stranger.client, samsEarly.id));
+  check("...nor a logged-out visitor", await hiddenFrom(loggedOut, samsEarly.id));
+  {
+    const { count, error } = await friend.client
+      .from("mix_answers")
+      .select("id", { count: "exact" })
+      .eq("prompt_id", early.id);
+    check("...and a friend who hasn't answered can't even count the answers", !error && count === 0, error ? why(error) : `counted ${count}`);
+  }
+
+  // Who has answered, while it's open.
+  {
+    const { data: profile } = await admin.from("profiles").select("display_name, avatar_url").eq("id", sam.id).single();
+    for (const [who, person] of [
+      ["friend", friend],
+      ["group-mate", mate],
+    ]) {
+      const { rows, error } = await answerers(person.client, early.id);
+      check(
+        `A ${who} who hasn't answered sees that Sam has: their ID, name and photo`,
+        !error &&
+          rows.length === 1 &&
+          rows[0].person_id === sam.id &&
+          rows[0].person_name === profile.display_name &&
+          Boolean(profile.avatar_url) &&
+          rows[0].person_photo === profile.avatar_url,
+        error ? why(error) : JSON.stringify(rows),
+      );
+      check(
+        `...and nothing else about the answer (${who})`,
+        rows.length === 1 && Object.keys(rows[0]).sort().join() === "person_id,person_name,person_photo",
+        JSON.stringify(rows[0]),
+      );
+    }
+    check("A stranger isn't told that Sam has answered", await answerersAre(stranger, early.id, []));
+    check("Sam isn't listed to themselves", await answerersAre(sam, early.id, []));
+    const { error } = await answerers(loggedOut, early.id);
+    check("Logged-out visitors can't ask who has answered", refused(error), why(error));
+  }
+
+  // Comments and views, while it's open.
+  const samsOwnComment = await comment(sam, samsEarly.id, "Mine, for once");
+  {
+    const row = await storedComment(samsOwnComment.id);
+    check(
+      "People can comment on their own answer while it's open, as themselves",
+      !samsOwnComment.error && row?.user_id === sam.id && row.body === "Mine, for once",
+      why(samsOwnComment.error),
+    );
+  }
+  for (const [who, person] of [
+    ["A friend who hasn't answered", friend],
+    ["A group-mate who hasn't answered", mate],
+    ["A stranger", stranger],
+  ]) {
+    const error = await tryToComment(person, samsEarly.id, "Let me in");
+    check(
+      `${who} can't comment on an answer while the prompt is open`,
+      refused(error) && (await commentsBy(person, samsEarly.id))?.length === 0,
+      why(error),
+    );
+    check("...or read the comments on it", await commentHiddenFrom(person.client, samsOwnComment.id));
+    const viewError = await view(person, samsEarly.id);
+    check(
+      "...or record a view of it",
+      refused(viewError) && (await storedViews(person, samsEarly.id))?.length === 0,
+      why(viewError),
+    );
+  }
+
+  // --- The same prompt, closed ---------------------------------------------------------
+  {
+    const error = await changePrompt(early.id, { closes_at: aMinuteAgo() });
+    check("(Set-up) The prompt is closed", !error && Date.parse((await storedPrompt(early.id))?.closes_at) < serverNow(), why(error));
+  }
+  check("Once it has closed, a friend who never answered can read the answer", await canRead(friend.client, samsEarly.id));
+  check("...and so can a group-mate who never answered", await canRead(mate.client, samsEarly.id));
+  check("...and the person who wrote it", await canRead(sam.client, samsEarly.id));
+  check("...but not a stranger", await hiddenFrom(stranger.client, samsEarly.id));
+  check("...or a logged-out visitor", await hiddenFrom(loggedOut, samsEarly.id));
+  for (const [who, person] of everyone) {
+    const { ids } = await promptsSeen(person.client, "id", early.id);
+    check(`The prompt itself can still be read after it closes (${who})`, ids.length === 1);
+  }
+  {
+    const error = await tryToAnswer(friend, early.id);
+    check(
+      "Nobody can answer a prompt that has closed",
+      refused(error) && (await storedAnswers(early.id, friend))?.length === 0,
+      why(error),
+    );
+  }
+  check("After it closes, a friend who never answered still sees who has", await answerersAre(friend, early.id, [sam]));
+  check("...and so does a group-mate", await answerersAre(mate, early.id, [sam]));
+  check("...but not a stranger", (await answerersAre(stranger, early.id, [])) && Boolean(await storedAnswer(samsEarly.id)));
+
+  // Comments on it. The friend and the group-mate aren't connected.
+  const friendsComment = await comment(friend, samsEarly.id, "Great one");
+  const matesComment = await comment(mate, samsEarly.id, "Never heard it");
+  check("A friend who never answered can comment after it closes", Boolean(await storedComment(friendsComment.id)), why(friendsComment.error));
+  check("...and so can a group-mate", Boolean(await storedComment(matesComment.id)), why(matesComment.error));
+  check(
+    "The person who wrote the answer reads all their people's comments on it",
+    (await canReadComment(sam.client, samsOwnComment.id)) &&
+      (await canReadComment(sam.client, friendsComment.id)) &&
+      (await canReadComment(sam.client, matesComment.id)),
+  );
+  check(
+    "A friend reads Sam's comment and their own, but not one from someone they aren't connected to",
+    (await canReadComment(friend.client, samsOwnComment.id)) &&
+      (await canReadComment(friend.client, friendsComment.id)) &&
+      (await commentHiddenFrom(friend.client, matesComment.id)),
+  );
+  check(
+    "...and it's the same for a group-mate",
+    (await canReadComment(mate.client, samsOwnComment.id)) &&
+      (await canReadComment(mate.client, matesComment.id)) &&
+      (await commentHiddenFrom(mate.client, friendsComment.id)),
+  );
+  {
+    const error = await tryToComment(stranger, samsEarly.id, "Hello stranger");
+    check(
+      "A stranger can't comment after it closes",
+      refused(error) && (await commentsBy(stranger, samsEarly.id))?.length === 0,
+      why(error),
+    );
+    check("...or read any of the comments", await commentHiddenFrom(stranger.client, samsOwnComment.id));
+    const viewError = await view(stranger, samsEarly.id);
+    check("...or record a view", refused(viewError) && (await storedViews(stranger, samsEarly.id))?.length === 0, why(viewError));
+  }
+
+  // --- The owner can change the caption, and only the caption --------------------------
+  const setCaption = async (person, answerId, caption) =>
+    (await person.client.from("mix_answers").update({ caption }).eq("id", answerId)).error;
+  const changesToTry = () => ({
+    spotify_track_id: `Mix${runId}Other`,
+    track_name: "Another song",
+    artist_name: "Another artist",
+    album_name: "Another album",
+    album_art_url: "https://i.scdn.co/image/another",
+    spotify_url: `https://open.spotify.com/track/Mix${runId}Other`,
+    preview_url: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/another.m4a",
+    album_colour: "#ffaa00",
+    music: { v: 2, title: "Another song" },
+    prompt_id: spare.id, // open, and Sam hasn't answered it
+    user_id: stranger.id, // who hasn't answered either prompt yet
+    created_at: "2001-01-01T00:00:00Z",
+    updated_at: "2001-01-01T00:00:00Z",
+    id: randomUUID(),
+  });
+  const captionAndSongChecks = async (answerId, when) => {
+    const original = await storedAnswer(answerId);
+    {
+      const error = await setCaption(sam, answerId, `Edited ${when}`);
+      const row = await storedAnswer(answerId);
+      check(`The owner can change their caption ${when}`, !error && row?.caption === `Edited ${when}`, why(error));
+      check(
+        "...which moves updated_at on, and leaves created_at alone",
+        Boolean(original && row) &&
+          Date.parse(row.updated_at) > Date.parse(original.updated_at) &&
+          row.created_at === original.created_at,
+        JSON.stringify({ before: original?.updated_at, after: row?.updated_at }),
+      );
+    }
+    {
+      const error = await setCaption(sam, answerId, null);
+      const row = await storedAnswer(answerId);
+      check(`The owner can clear their caption ${when}`, !error && Boolean(row) && row.caption === null, why(error));
+      await setCaption(sam, answerId, "Windows down");
+    }
+    {
+      const changed = [];
+      let before = await storedAnswer(answerId);
+      for (const [field, value] of Object.entries(changesToTry())) {
+        await sam.client.from("mix_answers").update({ [field]: value }).eq("id", answerId);
+        const after = await storedAnswer(answerId);
+        if (!sameJson(after, before)) changed.push(field);
+        before = after;
+      }
+      check(
+        `The owner can't change anything else about their answer ${when}`,
+        Boolean(original) && changed.length === 0,
+        original ? `changed: ${changed.join(", ")}` : "there's no answer",
+      );
+    }
+    {
+      const before = await storedAnswer(answerId);
+      await sam.client
+        .from("mix_answers")
+        .update({ caption: "Sneaky", ...song(`Mix${runId}Other`) })
+        .eq("id", answerId);
+      const after = await storedAnswer(answerId);
+      check(
+        `A new caption sent together with a new song is refused as a whole ${when}`,
+        before?.caption === "Windows down" && sameJson(after, before),
+        JSON.stringify({ caption: after?.caption, track: after?.spotify_track_id }),
+      );
+    }
+    {
+      for (const person of [friend, mate, stranger]) await setCaption(person, answerId, "Hacked");
+      await setCaption({ client: loggedOut }, answerId, "Hacked");
+      const row = await storedAnswer(answerId);
+      check(
+        `Nobody else can change the caption ${when} (a friend, a group-mate, a stranger or a logged-out visitor)`,
+        row?.caption === "Windows down",
+        row?.caption,
+      );
+    }
+    {
+      for (const person of [sam, friend, mate, stranger]) {
+        await person.client.from("mix_answers").delete().eq("id", answerId);
+      }
+      await loggedOut.from("mix_answers").delete().eq("id", answerId);
+      check(`Nobody can delete an answer ${when}, the person who wrote it included`, Boolean(await storedAnswer(answerId)));
+    }
+  };
+  await captionAndSongChecks(samsEarly.id, "after the prompt closes");
+
+  // --- The next prompts open -----------------------------------------------------------
+  // `main` and `other` open after `early` did, and are open at the same time.
+  const main = await addOpenPrompt("main");
+  const other = await addOpenPrompt("other");
+  check("(Set-up) Two later prompts are open", Boolean(main.id && other.id), why(main.error ?? other.error));
+  check(
+    "When a later prompt opens, the earlier one's answers and comments are all still there",
+    Boolean(main.id) &&
+      (await storedAnswers(early.id, sam))?.length === 1 &&
+      Boolean(await storedComment(samsOwnComment.id)) &&
+      Boolean(await storedComment(friendsComment.id)) &&
+      Boolean(await storedComment(matesComment.id)),
+  );
+  check(
+    "...and a friend and a group-mate who never answered can still read them",
+    Boolean(main.id) &&
+      (await canRead(friend.client, samsEarly.id)) &&
+      (await canRead(mate.client, samsEarly.id)) &&
+      (await canReadComment(friend.client, samsOwnComment.id)) &&
+      (await canReadComment(mate.client, samsOwnComment.id)),
+  );
+
+  // --- Answers that are refused --------------------------------------------------------
+  {
+    const error = await tryToAnswer(sam, later.id);
+    check(
+      "Nobody can answer a prompt that hasn't opened",
+      refused(error) && (await storedAnswers(later.id, sam))?.length === 0,
+      why(error),
+    );
+  }
+  {
+    const error = await tryToAnswer(friend, main.id, { user_id: sam.id });
+    check(
+      "Nobody can answer in someone else's name",
+      refused(error) && (await storedAnswers(main.id, sam))?.length === 0,
+      why(error),
+    );
+  }
+  for (const field of ["created_at", "updated_at"]) {
+    const error = await tryToAnswer(sam, main.id, { [field]: "2001-01-01T00:00:00Z" });
+    check(
+      `Nobody can choose an answer's ${field}`,
+      refused(error) && (await storedAnswers(main.id, sam))?.length === 0,
+      why(error),
+    );
+  }
+  const samsMain = await answer(sam, main.id, { caption: "Windows down" });
+  check("(Set-up) Sam answers the main prompt", Boolean(samsMain.id), why(samsMain.error));
+  {
+    const error = await tryToAnswer(sam, main.id, song(`Mix${runId}Second`));
+    const rows = await storedAnswers(main.id, sam);
+    check(
+      "A second answer to the same prompt is refused, and the first stays",
+      refused(error) && rows?.length === 1 && rows[0].spotify_track_id === track,
+      why(error),
+    );
+    await sam.client
+      .from("mix_answers")
+      .upsert({ prompt_id: main.id, ...song(`Mix${runId}Second`), caption: "Swapped" }, { onConflict: "user_id,prompt_id" });
+    const after = await storedAnswers(main.id, sam);
+    check("...and saving over it doesn't change it either", Boolean(rows?.length) && sameJson(after, rows), JSON.stringify(after));
+  }
+
+  // --- Answer to see -------------------------------------------------------------------
+  // The friend and the group-mate answer the other prompt first, the friend
+  // before the group-mate.
+  const samsMainComment = await comment(sam, samsMain.id, "On repeat");
+  const friendsOther = await answer(friend, other.id);
+  const matesOther = await answer(mate, other.id);
+  {
+    const row = await storedAnswer(friendsOther.id);
+    check("An answer doesn't need a caption", !friendsOther.error && Boolean(row) && row.caption === null, why(friendsOther.error));
+  }
+  check(
+    "Having answered a different prompt doesn't show a friend the answers to this one",
+    Boolean(friendsOther.id) && (await hiddenFrom(friend.client, samsMain.id)),
+  );
+  check("...or a group-mate", Boolean(matesOther.id) && (await hiddenFrom(mate.client, samsMain.id)));
+  check(
+    "...or the comments on them",
+    (await commentHiddenFrom(friend.client, samsMainComment.id)) && (await commentHiddenFrom(mate.client, samsMainComment.id)),
+  );
+  check(
+    "Sam, who hasn't answered the other prompt, can't see their friend's or group-mate's answers to it",
+    (await hiddenFrom(sam.client, friendsOther.id)) && (await hiddenFrom(sam.client, matesOther.id)),
+  );
+  check(
+    "...but sees who has answered it, earliest first (the friend, then the group-mate)",
+    await answerersAre(sam, other.id, [friend, mate]),
+    JSON.stringify((await answerers(sam.client, other.id)).rows.map((row) => row.person_name)),
+  );
+  const samsOther = await answer(sam, other.id);
+  check(
+    "Once Sam answers it too, Sam sees both of theirs",
+    Boolean(samsOther.id) && (await canRead(sam.client, friendsOther.id)) && (await canRead(sam.client, matesOther.id)),
+    why(samsOther.error),
+  );
+  check(
+    "One person's answers to two different prompts are both kept",
+    (await storedAnswers(main.id, sam))?.length === 1 && (await storedAnswers(other.id, sam))?.length === 1,
+  );
+
+  // The owner's checks again, on an open prompt nobody else has answered yet.
+  await captionAndSongChecks(samsMain.id, "while the prompt is open");
+  {
+    const error = await setCaption(sam, samsMain.id, "x".repeat(151));
+    check(
+      "Captions over 150 characters are refused",
+      refused(error) && (await storedAnswer(samsMain.id))?.caption === "Windows down",
+      why(error),
+    );
+    const fits = await setCaption(sam, samsMain.id, "x".repeat(150));
+    check("Captions of exactly 150 characters are fine", !fits && (await storedAnswer(samsMain.id))?.caption === "x".repeat(150), why(fits));
+    await setCaption(sam, samsMain.id, "Windows down");
+  }
+
+  // What the secret key can and can't change.
+  for (const [field, value] of [
+    ["spotify_track_id", `Mix${runId}Other`],
+    ["prompt_id", spare.id],
+    ["user_id", stranger.id],
+  ]) {
+    const before = await storedAnswer(samsMain.id);
+    await admin.from("mix_answers").update({ [field]: value }).eq("id", samsMain.id);
+    const after = await storedAnswer(samsMain.id);
+    check(
+      `Not even the secret key can change an answer's ${field}`,
+      Boolean(before) && after?.[field] === before[field],
+      JSON.stringify(after?.[field]),
+    );
+  }
+  {
+    const details = {
+      preview_url: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/filled.m4a",
+      album_colour: "#112233",
+      music: { v: 2, title: "Filled in later" },
+    };
+    const { error } = await admin.from("mix_answers").update(details).eq("id", samsMain.id);
+    const row = await storedAnswer(samsMain.id);
+    check(
+      "...but it can fill in the other song details, as the maintenance scripts do",
+      !error && Boolean(row) && Object.entries(details).every(([field, value]) => isDeepStrictEqual(row[field], value)),
+      why(error),
+    );
+  }
+
+  // Now they answer the main prompt: the group-mate first this time, then the
+  // friend, with the same song as Sam.
+  const matesMain = await answer(mate, main.id, song(`Mix${runId}Mate`));
+  check("Once a group-mate has answered, they can read Sam's answer", Boolean(matesMain.id) && (await canRead(mate.client, samsMain.id)), why(matesMain.error));
+  check("...while a friend who hasn't still can't", await hiddenFrom(friend.client, samsMain.id));
+  const friendsMain = await answer(friend, main.id);
+  check("Once the friend has answered, they can read it too", Boolean(friendsMain.id) && (await canRead(friend.client, samsMain.id)), why(friendsMain.error));
+  {
+    const [samsRow, friendsRow] = [await storedAnswer(samsMain.id), await storedAnswer(friendsMain.id)];
+    check(
+      "Two people answering with the same song are both kept",
+      Boolean(samsRow && friendsRow) && samsRow.spotify_track_id === track && friendsRow.spotify_track_id === track,
+    );
+  }
+  check(
+    "Sam reads their friend's and their group-mate's answers",
+    (await canRead(sam.client, friendsMain.id)) && (await canRead(sam.client, matesMain.id)),
+  );
+  check(
+    "The friend and the group-mate, who aren't connected, can't read each other's",
+    (await hiddenFrom(friend.client, matesMain.id)) && (await hiddenFrom(mate.client, friendsMain.id)),
+  );
+  const strangersMain = await answer(stranger, main.id);
+  check(
+    "A stranger can answer, but still can't read Sam's answer",
+    Boolean(strangersMain.id) && (await hiddenFrom(stranger.client, samsMain.id)),
+    why(strangersMain.error),
+  );
+  check("...and Sam can't read the stranger's", await hiddenFrom(sam.client, strangersMain.id));
+  check(
+    "Sam sees who has answered, earliest first (the group-mate, then the friend), without themselves or the stranger",
+    await answerersAre(sam, main.id, [mate, friend]),
+    JSON.stringify((await answerers(sam.client, main.id)).rows.map((row) => row.person_name)),
+  );
+  check(
+    "The friend and the group-mate, having answered, see only Sam there",
+    (await answerersAre(friend, main.id, [sam])) && (await answerersAre(mate, main.id, [sam])),
+  );
+  check("The stranger, having answered, sees nobody there", Boolean(strangersMain.id) && (await answerersAre(stranger, main.id, [])));
+
+  // --- Who has answered a prompt that hasn't opened ------------------------------------
+  {
+    // Opened for a moment so that someone can answer it, then not open again.
+    await changePrompt(later.id, { opens_at: iso(tuesdayMidnight(laterDate)), closes_at: tomorrow() });
+    const { ids } = await promptsSeen(stranger.client, "id", later.id);
+    check("Once a prompt opens, anyone signed in can read it", Boolean(later.id) && ids.length === 1);
+    const friendsLater = await answer(friend, later.id);
+    const whileOpen = await answerersAre(sam, later.id, [friend]);
+    await changePrompt(later.id, unopened);
+    const { rows, error } = await answerers(sam.client, later.id);
+    check(
+      "Nobody is listed for a prompt that hasn't opened",
+      Boolean(friendsLater.id) && whileOpen && !error && rows.length === 0,
+      error ? why(error) : JSON.stringify({ answered: Boolean(friendsLater.id), whileOpen, rows: rows.length }),
+    );
+    const unknown = await answerers(sam.client, randomUUID());
+    check("...or for one that doesn't exist", !unknown.error && unknown.rows.length === 0, why(unknown.error));
+  }
+
+  // --- The limits on each song field (the same as picks) -------------------------------
+  {
+    const limits = await addOpenPrompt("limits");
+    // {"p": "…", "v": 1} is how the database writes it: 17 bytes round the text.
+    const musicOfSize = (bytes) => ({ p: "x".repeat(bytes - 17), v: 1 });
+    const cover = "https://i.scdn.co/image/";
+    const preview = "https://audio-ssl.itunes.apple.com/";
+    for (const [label, changes] of [
+      ["no track ID", { spotify_track_id: null }],
+      ["an empty track ID", { spotify_track_id: "" }],
+      ["a track ID with other characters in it", { spotify_track_id: "Mix-test!" }],
+      ["a track ID over 64 characters", { spotify_track_id: "x".repeat(65) }],
+      ["no title", { track_name: null }],
+      ["an empty title", { track_name: "" }],
+      ["a title over 500 characters", { track_name: "x".repeat(501) }],
+      ["no artist", { artist_name: null }],
+      ["an empty artist", { artist_name: "" }],
+      ["an artist over 1000 characters", { artist_name: "x".repeat(1001) }],
+      ["no album", { album_name: null }],
+      ["an album over 500 characters", { album_name: "x".repeat(501) }],
+      ["album art from somewhere other than Spotify", { album_art_url: "https://example.com/cover.jpg" }],
+      ["an album art address over 1000 characters", { album_art_url: cover.padEnd(1001, "x") }],
+      ["no Spotify link", { spotify_url: null }],
+      ["a Spotify link that goes elsewhere", { spotify_url: `https://example.com/track/${track}` }],
+      ["a preview from somewhere other than Apple", { preview_url: "https://example.com/song.m4a" }],
+      ["a preview address over 1000 characters", { preview_url: preview.padEnd(1001, "x") }],
+      ["an album colour in words", { album_colour: "red" }],
+      ["an album colour in capitals", { album_colour: "#FFAA00" }],
+      ["song details that are a list", { music: [{ v: 2 }] }],
+      ["song details without a version", { music: { title: "Mix test song" } }],
+      ["song details over 8 KB", { music: musicOfSize(8193) }],
+      ["a caption over 150 characters", { caption: "x".repeat(151) }],
+    ]) {
+      const { id, error } = await answer(sam, limits.id, changes);
+      check(`An answer with ${label} is refused`, refused(error), why(error));
+      if (id) await admin.from("mix_answers").delete().eq("id", id); // so the next one is judged on its own field
+    }
+    const longest = {
+      spotify_track_id: "x".repeat(64),
+      track_name: "x".repeat(500),
+      artist_name: "x".repeat(1000),
+      album_name: "x".repeat(500),
+      album_art_url: cover.padEnd(1000, "x"),
+      spotify_url: `https://open.spotify.com/track/${"x".repeat(64)}`,
+      preview_url: preview.padEnd(1000, "x"),
+      music: musicOfSize(8192),
+      caption: "x".repeat(150),
+    };
+    const { id, error } = await answer(sam, limits.id, longest);
+    const row = await storedAnswer(id);
+    check(
+      "An answer with every field at its longest is fine",
+      !error && Boolean(row) && Object.entries(longest).every(([field, value]) => isDeepStrictEqual(row[field], value)),
+      why(error),
+    );
+    const bare = { album_name: "", album_art_url: null, preview_url: null, album_colour: null, music: null };
+    const second = await answer(friend, limits.id, bare);
+    const bareRow = await storedAnswer(second.id);
+    check(
+      "...and so is one with no album name, cover, preview, colour or song details",
+      !second.error && Boolean(bareRow) && Object.entries(bare).every(([field, value]) => bareRow[field] === value),
+      why(second.error),
+    );
+  }
+
+  // --- Comments ------------------------------------------------------------------------
+  const friendsMainComment = await comment(friend, samsMain.id, "Snap!");
+  const matesMainComment = await comment(mate, samsMain.id, "New to me");
+  const samOnFriends = await comment(sam, friendsMain.id, "Snap to you too");
+  check(
+    "While the prompt is open, people who have answered can comment on the answers they can read",
+    Boolean(
+      (await storedComment(friendsMainComment.id)) &&
+        (await storedComment(matesMainComment.id)) &&
+        (await storedComment(samOnFriends.id)),
+    ),
+    why(friendsMainComment.error ?? matesMainComment.error ?? samOnFriends.error),
+  );
+  check(
+    "...and now read Sam's comment on Sam's answer",
+    (await canReadComment(friend.client, samsMainComment.id)) && (await canReadComment(mate.client, samsMainComment.id)),
+  );
+  check(
+    "A comment by someone you're connected to is hidden if you can't read the answer it's on",
+    (await canReadComment(friend.client, samOnFriends.id)) && (await commentHiddenFrom(mate.client, samOnFriends.id)),
+  );
+  check(
+    "A comment by someone you aren't connected to is hidden, even on an answer you can read",
+    (await canReadComment(sam.client, matesMainComment.id)) &&
+      (await commentHiddenFrom(friend.client, matesMainComment.id)) &&
+      (await commentHiddenFrom(mate.client, friendsMainComment.id)),
+  );
+  {
+    const error = await tryToComment(stranger, samsMain.id, "I answered too");
+    check(
+      "A stranger who has answered still can't comment on Sam's answer",
+      refused(error) && (await commentsBy(stranger, samsMain.id))?.length === 0,
+      why(error),
+    );
+    check("...or read the comments on it", await commentHiddenFrom(stranger.client, samsMainComment.id));
+  }
+  {
+    const before = await commentsBy(sam, samsMain.id);
+    const error = await tryToComment(friend, samsMain.id, "Pretending to be Sam", { user_id: sam.id });
+    check(
+      "Nobody can comment in someone else's name",
+      refused(error) && before?.length === 1 && (await commentsBy(sam, samsMain.id))?.length === 1,
+      why(error),
+    );
+  }
+  {
+    const before = await commentsBy(friend, samsMain.id);
+    for (const [label, body, extra] of [
+      ["over 500 characters", "x".repeat(501), {}],
+      ["that's empty", "", {}],
+      ["that's blank", " \n\t ", {}],
+      ["with a chosen created_at", "Backdated", { created_at: "2001-01-01T00:00:00Z" }],
+    ]) {
+      const error = await tryToComment(friend, samsMain.id, body, extra);
+      check(`A comment ${label} is refused`, refused(error), why(error));
+    }
+    check("...and none of those were kept", before?.length === 1 && (await commentsBy(friend, samsMain.id))?.length === 1);
+    const { id, error } = await comment(friend, samsMain.id, "x".repeat(500));
+    check("A comment of exactly 500 characters is fine", !error && (await storedComment(id))?.body === "x".repeat(500), why(error));
+  }
+  {
+    const before = await storedComment(friendsMainComment.id);
+    for (const person of [friend, sam, mate, stranger]) {
+      await person.client.from("mix_comments").update({ body: "Edited" }).eq("id", friendsMainComment.id);
+      await person.client.from("mix_comments").update({ created_at: "2001-01-01T00:00:00Z" }).eq("id", friendsMainComment.id);
+    }
+    check(
+      "Nobody can change a comment, the person who wrote it included",
+      Boolean(before) && sameJson(await storedComment(friendsMainComment.id), before),
+    );
+    for (const person of [friend, sam, mate, stranger]) {
+      await person.client.from("mix_comments").delete().eq("id", friendsMainComment.id);
+    }
+    check(
+      "...or delete it, nor can the person whose answer it's on",
+      Boolean(before) && Boolean(await storedComment(friendsMainComment.id)),
+    );
+  }
+
+  // --- Views ---------------------------------------------------------------------------
+  {
+    const error = await view(friend, samsMain.id);
+    const first = await storedViews(friend, samsMain.id);
+    check("A friend can record that they've viewed an answer they can read", !error && first?.length === 1, why(error));
+    const again = await viewAgain(friend, samsMain.id);
+    check(
+      "Recording it again, ignoring duplicates, succeeds and keeps the first viewed_at",
+      !again && first?.length === 1 && sameJson(await storedViews(friend, samsMain.id), first),
+      why(again),
+    );
+    const twice = await view(friend, samsMain.id);
+    check(
+      "There's only ever one row per person per answer",
+      refused(twice) && (await storedViews(friend, samsMain.id))?.length === 1,
+      why(twice),
+    );
+  }
+  {
+    const error = await view(friend, samsMain.id, { user_id: mate.id });
+    check(
+      "Nobody can record a view in someone else's name",
+      refused(error) && (await storedViews(mate, samsMain.id))?.length === 0,
+      why(error),
+    );
+    const chosen = await view(mate, samsMain.id, { viewed_at: "2001-01-01T00:00:00Z" });
+    check("Nobody can choose viewed_at", refused(chosen) && (await storedViews(mate, samsMain.id))?.length === 0, why(chosen));
+    // As the app will: ignoring duplicates from the start.
+    const first = await viewAgain(mate, samsMain.id);
+    check("A group-mate can record a view too", !first && (await storedViews(mate, samsMain.id))?.length === 1, why(first));
+    const own = await view(sam, samsMain.id);
+    check("...and so can the person who wrote the answer", !own && (await storedViews(sam, samsMain.id))?.length === 1, why(own));
+    const closed = await view(friend, samsEarly.id);
+    check(
+      "An answer to a closed prompt can be viewed by a friend who never answered it",
+      !closed && (await storedViews(friend, samsEarly.id))?.length === 1,
+      why(closed),
+    );
+  }
+  {
+    const error = await view(stranger, samsMain.id);
+    check(
+      "A stranger who has answered still can't record a view of Sam's answer",
+      refused(error) && (await storedViews(stranger, samsMain.id))?.length === 0,
+      why(error),
+    );
+    const crossed = await view(friend, matesMain.id);
+    check(
+      "...nor can Sam's friend of Sam's group-mate's answer",
+      refused(crossed) && (await storedViews(friend, matesMain.id))?.length === 0,
+      why(crossed),
+    );
+  }
+  for (const [who, person, expected] of [
+    ["The person who wrote the answer", sam, [sam]],
+    ["A friend", friend, [friend]],
+    ["A group-mate", mate, [mate]],
+    ["A stranger", stranger, []],
+  ]) {
+    const { data, error } = await person.client.from("mix_views").select("user_id").eq("answer_id", samsMain.id);
+    const { data: all } = await admin.from("mix_views").select("user_id").eq("answer_id", samsMain.id);
+    check(
+      `${who} reads only their own views of it (3 people have viewed it)`,
+      !error && all?.length === 3 && sameJson(data.map((row) => row.user_id), expected.map((viewer) => viewer.id)),
+      error ? why(error) : JSON.stringify({ read: data.length, stored: all?.length }),
+    );
+  }
+  {
+    const before = await storedViews(friend, samsMain.id);
+    for (const person of [friend, sam]) {
+      await person.client
+        .from("mix_views")
+        .update({ viewed_at: "2001-01-01T00:00:00Z" })
+        .eq("answer_id", samsMain.id)
+        .eq("user_id", friend.id);
+    }
+    await friend.client
+      .from("mix_views")
+      .upsert({ answer_id: samsMain.id, viewed_at: "2001-01-01T00:00:00Z" }, { onConflict: "user_id,answer_id" });
+    check("Nobody can change a view, their own included", before?.length === 1 && sameJson(await storedViews(friend, samsMain.id), before));
+    for (const person of [friend, sam]) {
+      await person.client.from("mix_views").delete().eq("answer_id", samsMain.id).eq("user_id", friend.id);
+    }
+    check("...or delete one", before?.length === 1 && (await storedViews(friend, samsMain.id))?.length === 1);
+  }
+
+  // --- Logged-out visitors -------------------------------------------------------------
+  for (const table of ["mix_prompts", "mix_answers", "mix_comments", "mix_views"]) {
+    const { data: stored } = await admin.from(table).select("*").limit(1);
+    const { data, error } = await loggedOut.from(table).select("*");
+    check(`Logged-out visitors can't read ${table}`, stored?.length === 1 && (Boolean(error) || data.length === 0), `${data?.length} read`);
+  }
+  {
+    const { error } = await loggedOut
+      .from("mix_prompts")
+      .insert({ opens_on: nextTuesday(), prompt: text("logged out"), opens_at: iso(tuesdayMidnight(plainDate)), closes_at: tomorrow() });
+    const { data: made } = await admin.from("mix_prompts").select("id").eq("prompt", text("logged out"));
+    createdPromptIds.push(...(made ?? []).map((row) => row.id));
+    const before = await storedPrompt(spare.id);
+    await loggedOut.from("mix_prompts").update({ prompt: text("hacked") }).eq("id", spare.id);
+    await loggedOut.from("mix_prompts").delete().eq("id", spare.id);
+    check(
+      "...or add, change or delete prompts",
+      refused(error) && made?.length === 0 && Boolean(before) && sameJson(await storedPrompt(spare.id), before),
+      why(error),
+    );
+  }
+  {
+    const error = await tryToAnswer({ client: loggedOut }, spare.id, { user_id: sam.id });
+    check("...or answer one", refused(error) && (await storedAnswers(spare.id, sam))?.length === 0, why(error));
+  }
+  {
+    const commentBefore = await storedComment(samsOwnComment.id);
+    const error = await tryToComment({ client: loggedOut }, samsEarly.id, "Logged out", { user_id: stranger.id });
+    await loggedOut.from("mix_comments").update({ body: "Hacked" }).eq("id", samsOwnComment.id);
+    await loggedOut.from("mix_comments").delete().eq("id", samsOwnComment.id);
+    check(
+      "...or add, change or delete comments",
+      refused(error) &&
+        (await commentsBy(stranger, samsEarly.id))?.length === 0 &&
+        Boolean(commentBefore) &&
+        sameJson(await storedComment(samsOwnComment.id), commentBefore),
+      why(error),
+    );
+    const viewBefore = await storedViews(friend, samsEarly.id);
+    const viewError = await view({ client: loggedOut }, samsEarly.id, { user_id: stranger.id });
+    await loggedOut.from("mix_views").update({ viewed_at: "2001-01-01T00:00:00Z" }).eq("answer_id", samsEarly.id);
+    await loggedOut.from("mix_views").delete().eq("answer_id", samsEarly.id);
+    check(
+      "...or add, change or delete views",
+      refused(viewError) &&
+        (await storedViews(stranger, samsEarly.id))?.length === 0 &&
+        viewBefore?.length === 1 &&
+        sameJson(await storedViews(friend, samsEarly.id), viewBefore),
+      why(viewError),
+    );
+  }
+
+  // --- Disconnecting, connecting again, and deleting an account ------------------------
+  {
+    const leaver = await createTestPerson("MixLeaver");
+    await addFriend(leaver, sam.code);
+    const leaversMain = await answer(leaver, main.id, song(`Mix${runId}Leaver`));
+    const leaversComment = await comment(leaver, samsMain.id, "From the leaver");
+    const samOnLeavers = await comment(sam, leaversMain.id, "Nice, leaver");
+    const viewErrors = [await view(leaver, samsMain.id), await view(sam, leaversMain.id)];
+    // What each of them sees of the other: answers, comments (on both
+    // answers) and who has answered.
+    const seen = async () => [
+      await canRead(sam.client, leaversMain.id),
+      await canRead(leaver.client, samsMain.id),
+      await canReadComment(sam.client, leaversComment.id),
+      await canReadComment(sam.client, samOnLeavers.id),
+      await canReadComment(leaver.client, samsMainComment.id),
+      await canReadComment(leaver.client, leaversComment.id),
+      await canReadComment(leaver.client, samOnLeavers.id),
+      (await answerers(sam.client, main.id)).ids.includes(leaver.id),
+      (await answerers(leaver.client, main.id)).ids.includes(sam.id),
+    ];
+    const asFriends = await seen();
+    check(
+      "Two friends who have both answered see each other's answers and comments, and that the other has answered",
+      viewErrors.every((error) => !error) && asFriends.every(Boolean),
+      JSON.stringify(asFriends),
+    );
+    check("...with the newest answer listed last", await answerersAre(sam, main.id, [mate, friend, leaver]));
+
+    await leaver.client.rpc("remove_friend", { p_friend_id: sam.id });
+    const apart = await seen();
+    check(
+      "Once they're no longer connected, they see none of it (nor their own comments on the other's answer)",
+      asFriends.every(Boolean) && !(await areFriends(sam.id, leaver.id)) && apart.every((visible) => !visible),
+      JSON.stringify(apart),
+    );
+    check(
+      "...though nothing was removed",
+      Boolean(
+        (await storedAnswer(leaversMain.id)) && (await storedComment(leaversComment.id)) && (await storedComment(samOnLeavers.id)),
+      ) && (await storedViews(leaver, samsMain.id))?.length === 1,
+    );
+
+    // Connected again, through Sam's group this time.
+    const { data: samsGroup } = await admin
+      .from("groups")
+      .select("id, invite_code")
+      .eq("name", `${TEST_GROUP_PREFIX} ${runId} Sam`)
+      .single();
+    await joinGroup(leaver, samsGroup.invite_code);
+    const asGroupMates = await seen();
+    check(
+      "Connecting again (through a group this time) brings it all back",
+      (await isMember(samsGroup.id, leaver.id)) && asGroupMates.every(Boolean),
+      JSON.stringify(asGroupMates),
+    );
+
+    await deletePerson(leaver);
+    const { data: answersLeft } = await admin.from("mix_answers").select("id").eq("user_id", leaver.id);
+    const { data: commentsLeft } = await admin.from("mix_comments").select("id").eq("user_id", leaver.id);
+    const { data: viewsLeft } = await admin.from("mix_views").select("answer_id").eq("user_id", leaver.id);
+    check(
+      "Deleting an account deletes its answers, comments and views, even when others have commented on them",
+      Boolean(leaversMain.id && leaversComment.id) &&
+        (await actualName(leaver.id)) === null &&
+        answersLeft?.length === 0 &&
+        commentsLeft?.length === 0 &&
+        viewsLeft?.length === 0,
+      JSON.stringify({ answers: answersLeft?.length, comments: commentsLeft?.length, views: viewsLeft?.length }),
+    );
+    check(
+      "...and leaves everyone else's alone",
+      Boolean(
+        (await storedAnswer(samsMain.id)) &&
+          (await storedAnswer(friendsMain.id)) &&
+          (await storedComment(samsMainComment.id)) &&
+          (await storedComment(friendsMainComment.id)),
+      ) && (await storedViews(friend, samsMain.id))?.length === 1,
+    );
+  }
+
+  // --- A closed prompt, for people who answered it ------------------------------------------
+  {
+    const everything = async () => ({
+      answers: (await admin.from("mix_answers").select("id").eq("prompt_id", main.id).order("id")).data,
+      comments: (await admin.from("mix_comments").select("id").eq("answer_id", samsMain.id).order("id")).data,
+      views: (await admin.from("mix_views").select("user_id").eq("answer_id", samsMain.id).order("user_id")).data,
+    });
+    const before = await everything();
+    const error = await changePrompt(main.id, { closes_at: aMinuteAgo() });
+    check(
+      "Nothing is removed when a prompt closes",
+      !error && before.answers?.length === 4 && before.comments?.length === 4 && before.views?.length === 3 && sameJson(await everything(), before),
+      error ? why(error) : JSON.stringify(Object.values(before).map((rows) => rows?.length)),
+    );
+    check(
+      "After it closes, a friend and a group-mate who answered can still read Sam's answer, and Sam theirs",
+      (await canRead(friend.client, samsMain.id)) &&
+        (await canRead(mate.client, samsMain.id)) &&
+        (await canRead(sam.client, friendsMain.id)) &&
+        (await canRead(sam.client, matesMain.id)),
+    );
+    check(
+      "...but people who aren't connected still can't read each other's",
+      (await hiddenFrom(stranger.client, samsMain.id)) &&
+        (await hiddenFrom(sam.client, strangersMain.id)) &&
+        (await hiddenFrom(friend.client, matesMain.id)) &&
+        (await hiddenFrom(mate.client, friendsMain.id)),
+    );
+    check(
+      "...and everyone who answered still sees which of their people have",
+      (await answerersAre(sam, main.id, [mate, friend])) &&
+        (await answerersAre(friend, main.id, [sam])) &&
+        (await answerersAre(mate, main.id, [sam])) &&
+        (await answerersAre(stranger, main.id, [])),
+    );
+  }
+
+  // --- Deleting a prompt ---------------------------------------------------------------
+  {
+    const { error } = await admin.from("mix_prompts").delete().eq("id", main.id);
+    check(
+      "A prompt with answers can't be deleted, even with the secret key, and its answers stay",
+      refused(error) &&
+        Boolean(await storedPrompt(main.id)) &&
+        Boolean((await storedAnswer(samsMain.id)) && (await storedAnswer(friendsMain.id)) && (await storedAnswer(matesMain.id))),
+      why(error),
+    );
+  }
 }
 
 // Sign-up: the app's server connects each new account using the code it
@@ -4736,6 +5941,8 @@ async function cleanUp() {
     const { error } = await admin.auth.admin.deleteUser(id);
     if (error) console.log(`Couldn't delete test account ${id}: ${error.message}`);
   }
+  // After the accounts, as a prompt with answers can't be deleted.
+  const promptsLeft = createdPromptIds.length - (await removePrompts(createdPromptIds));
   if (createdUserIds.length === 0) return;
   const count = async (table, column) =>
     (await admin.from(table).select("*", { count: "exact", head: true }).in(column, createdUserIds)).count;
@@ -4744,7 +5951,7 @@ async function cleanUp() {
     .select("*", { count: "exact", head: true })
     .like("name", `${TEST_GROUP_PREFIX}%`);
   console.log(
-    `\nTidied up: test accounts deleted (profiles left: ${await count("profiles", "id")}, picks left: ${await count("picks", "user_id")}, friendships left: ${await count("friendships", "user_id")}, friend requests left: ${await count("friend_requests", "from_id")}, notification devices left: ${await count("push_subscriptions", "user_id")}, test groups left: ${groupsLeft}).`,
+    `\nTidied up: test accounts deleted (profiles left: ${await count("profiles", "id")}, picks left: ${await count("picks", "user_id")}, friendships left: ${await count("friendships", "user_id")}, friend requests left: ${await count("friend_requests", "from_id")}, notification devices left: ${await count("push_subscriptions", "user_id")}, test groups left: ${groupsLeft}, test prompts left: ${promptsLeft}).`,
   );
 }
 
