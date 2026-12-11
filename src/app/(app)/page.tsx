@@ -39,7 +39,10 @@ export default function HomePage() {
       <PullToRefresh />
       <FirstRunSetup />
       <div className="relative">
-        <div aria-hidden="true" className="pointer-events-none absolute -inset-x-6 -inset-y-4 bg-stereo-glow" />
+        {/* Out to the page's side padding (16px) and no further, so on a phone it's
+            exactly as wide as the screen. Any wider made Home wider than the
+            screen, so it could slide sideways. It fades out before its sides. */}
+        <div aria-hidden="true" className="pointer-events-none absolute -inset-x-4 -inset-y-4 bg-stereo-glow" />
         <Suspense
           fallback={
             <Stereo label={STEREO_LABEL}>
