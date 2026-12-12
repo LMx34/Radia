@@ -84,7 +84,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down (or tapping the dimmed page) always closes it, straight to Home.
 - Give it its own address, so the phone's back gesture closes it and links work.
 - The title is "Midweek Mix" in handwriting.
-- **This week's prompt is pinned at the top** of every view in the pop-out except the stories, where it's on a strip of masking tape under the answerer's name and scrolls with the story.
+- **This week's prompt is pinned at the top** of every view in the pop-out except the stories, on a card with a small strip of masking tape on its top edge. In the stories it's on a strip of masking tape under the answerer's name and scrolls with the story.
 - Comments are part of the stories, under each answer on the same screen. Never open a second pop-out or a separate comments screen.
 
 ### Answering (open, and you haven't answered)
@@ -114,6 +114,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - the name or names underneath, then the song title.
 - **Matching picks** stack into one CD: avatars overlapping, a "×2" (or "×3") badge, and names like "Sam & Riley" or "Sam, Riley & 1 other".
 - **Order:** your own first, then CDs with unviewed answers, then the earliest answers.
+- **The CDs deal in** one after another (a short rise and fade) the first time the rack shows in the pop-out, not again when you come back from the stories, and not at all under reduced motion. With a mouse, a CD lifts 2px on hover; every CD presses in when tapped.
 - **Tapping a CD** opens the player at that answer.
 - **The button at the bottom:** "Play the 4 new ones" if there are unviewed answers, otherwise "Play all".
 
@@ -123,12 +124,15 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - progress bars, one per answer in the queue (the current one bright, the ones you've passed dimmer);
   - the answerer's avatar, name and when they answered;
   - the prompt, bold and dark on a strip of cream masking tape (one line, cut off with "…" if too long);
-  - the album cover as a sleeve (up to about 260px), with a generic shiny silver CD sliding out from behind it on the right, once, as the stories open;
+  - the album cover as a sleeve (up to about 260px), with a generic shiny silver CD sliding out from behind it on the right, once, as the stories open; a small mute button sits in the corner below and to the right of the CD;
   - the song title and artist, with "Open in Spotify";
   - the caption;
   - then that answer's comments, and the comment box pinned at the bottom. The screen scrolls when there's more than fits.
 - **Navigation:** tap the right half of the story for the next answer and the left half to go back (taps in the comments, and on buttons and links, don't). After the last one, return to the rack. Each new answer starts at the top. Moving on is instant: every cover in the queue is fetched as the stories open.
-- **Previews:** nothing plays by itself. A faint, see-through play button sits over the middle of the sleeve (the Sunday reveal's preview button, with its progress ring, in a see-through look): tap it to play the 30-second preview, tap again to pause. It stops when you move to another answer or leave the stories. If it can't play (offline, say), it goes back to play and can be tried again. With no preview at all, there's no button and a small line says "No preview for this one".
+- **Previews, as on Instagram:** each answer's 30-second preview plays by itself, from the start, as soon as it's shown (the tap that opens the stories or moves on starts it, so phones allow the sound). There's no progress bar.
+  - A faint, see-through play button over the middle of the sleeve pauses and plays it, with a thin ring that fills as it plays (like the Sunday reveal's button). If the phone won't start it by itself, or it can't play (offline, say), the button shows play and can be tried again.
+  - A small mute button (a 32px faint circle in the same see-through style, 44px to tap) sits in the corner below and to the right of the CD, above "Open in Spotify". Muted, the preview keeps playing silently, so unmuting picks it up. The choice is remembered on the device for every answer.
+  - It stops when you go back to the rack or leave the pop-out. With no preview at all, there's no play or mute button and a small line says "No preview for this one".
 - **Comments:** same rules as comments on picks (up to 500 characters, any time, no notifications). Posting scrolls to your comment. Each answer's box keeps its own words, so a draft (or a comment that couldn't be posted) never follows you to another answer. While you're typing, a tap on the story only puts the keyboard away.
 - **An answer counts as viewed once it's shown in the player.** That's when it turns from rainbow to silver. Opening the rack alone doesn't mark anything as viewed.
 
@@ -186,7 +190,7 @@ The pull request is opened only after run 5, so friends never see a half-built f
    - The "missed it" and empty states.
 4. **`midweek-mix-view`: viewing.**
    - The rack, including matching picks.
-   - The player (stories), with a tap-to-play preview on the sleeve (changed after the run: no autoplay or mute).
+   - The player (stories), with previews that play by themselves and a small mute button (changed after the run: no progress bar).
    - Viewed records.
    - Comments under each answer in the stories.
 5. **`midweek-mix-story-bar`: the Feed story bar.**
