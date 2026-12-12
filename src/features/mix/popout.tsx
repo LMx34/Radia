@@ -1,9 +1,10 @@
 "use client";
 
-import { useId, useRef, type ReactNode } from "react";
+import { useCallback, useId, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { useSlidingDialog } from "@/components/sliding-dialog";
+import { MixBackContext, type StepBack } from "./back";
 
 // The Midweek Mix pop-out, at /mix: a panel that nearly fills the screen over
 // the dimmed page (about 56px shows above it, 8px at the sides and below),
@@ -15,12 +16,13 @@ import { useSlidingDialog } from "@/components/sliding-dialog";
 // - Opened `direct`ly (a link, a refresh, the Home Screen app reopening on
 //   it), it sits over the empty app, and closing goes to Home.
 //
-// It closes with the back arrow, Esc, tapping the dimmed page, or swiping
-// down on its top part (the top bar and the pinned prompt, marked
-// data-drag-handle), sliding away first; the phone's back gesture closes it
-// at once. Pulling down in its scrolling part refreshes it. While it's open,
-// the page behind can't be scrolled or tapped, and it fits the part of the
-// screen above the phone's keyboard.
+// The back arrow, Esc and Android's back button go back one layer (from the
+// stories to the rack, see back.ts), and from the rack close it. Tapping the
+// dimmed page or swiping down on its top part (the top bar and the pinned
+// prompt, marked data-drag-handle) always closes it, sliding away first; the
+// phone's back gesture closes it at once. Pulling down in its scrolling part
+// refreshes it. While it's open, the page behind can't be scrolled or tapped,
+// and it fits the part of the screen above the phone's keyboard.
 export function MixPopout({ children, direct = false }: { children: ReactNode; direct?: boolean }) {
   const router = useRouter();
   // Next.js keeps a pop-out slot as it was when moving to a page that has no
@@ -28,6 +30,12 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
   const away = usePathname() !== "/mix";
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  // What's open inside (the stories) can step back a layer before the
+  // pop-out itself closes: see back.ts.
+  const stepBackRef = useRef<StepBack | null>(null);
+  const setStepBack = useCallback((stepBack: StepBack | null) => {
+    stepBackRef.current = stepBack;
+  }, []);
   const { dialogRef, shown, dragging, offset, close, dialogProps, dragProps } = useSlidingDialog({
     titleId,
     // Its clean-up runs when the back gesture takes the page back (or Next
@@ -41,12 +49,26 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
 
   if (away) return null;
 
+  // The back arrow, Esc and Android's back button go back one layer:
+  // stories to the rack, and the rack to the page underneath.
+  function back() {
+    if (stepBackRef.current?.()) return;
+    close();
+  }
+
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
       data-mix-popout
       {...dialogProps}
+      onCancel={(event) => {
+        if (stepBackRef.current?.()) {
+          event.preventDefault();
+          return;
+        }
+        dialogProps.onCancel(event);
+      }}
       className="group/popout fixed inset-x-0 top-[var(--dialog-top,0px)] m-0 h-[var(--dialog-height,100dvh)] max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-text backdrop:bg-transparent"
     >
       {/* The dimmed page behind: tapping it closes the pop-out. */}
@@ -65,7 +87,7 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
         <div data-drag-handle className="grid shrink-0 cursor-grab touch-none grid-cols-[2.75rem_1fr_2.75rem] items-center px-2 pt-2 pb-2 select-none active:cursor-grabbing">
           <button
             type="button"
-            onClick={close}
+            onClick={back}
             aria-label="Back"
             className="grid size-11 place-items-center rounded-full text-text transition hover:bg-surface-raised active:scale-90"
           >
@@ -86,7 +108,7 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
             Midweek Mix
           </h2>
         </div>
-        {children}
+        <MixBackContext value={setStepBack}>{children}</MixBackContext>
       </div>
     </dialog>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { CAPS_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
@@ -15,9 +15,9 @@ import { isExplicitPick } from "@/lib/music/schema";
 import type { SongSummary } from "@/lib/music/service";
 import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
 import { answerersLine } from "./answerers";
+import { useMixBack } from "./back";
 import { closesLabel } from "./closes";
 import type { LoadedMix } from "./load";
-import { CommentsView } from "./comments-view";
 import type { AnswerDetails, LoadedRack } from "./load-rack";
 import { PlayerView } from "./player-view";
 import { buildRack, newCount, playLabel, playQueue, type RackAnswer } from "./rack";
@@ -85,10 +85,8 @@ export function MixPanel({
 }
 
 // What the pop-out is showing in the "answered" and "missed" views: the rack,
-// the player at one of its answers, or that answer's comments.
-type Mode =
-  | { kind: "rack" }
-  | { kind: "player" | "comments"; queue: RackAnswer[]; index: number };
+// or the stories at one of their answers (its comments are underneath).
+type Mode = { kind: "rack" } | { kind: "player"; queue: RackAnswer[]; index: number };
 
 function ReadyPanel({
   mix,
@@ -151,9 +149,17 @@ function ReadyPanel({
   const fresh = newCount(answers);
   const racked = inRack && rack;
 
+  // In the stories, the pop-out's back arrow (and Esc) steps back to the
+  // rack rather than closing the pop-out.
+  const toRack = useCallback(() => {
+    setMode({ kind: "rack" });
+    return true;
+  }, []);
+  useMixBack(stage ? toRack : null);
+
   return (
     <div data-view={view} className={PANEL}>
-      {stage?.kind === "player" ? null : <PromptCard prompt={mix.prompt} now={now} />}
+      {stage ? null : <PromptCard prompt={mix.prompt} now={now} />}
       {view === "answer" ? (
         <Answering
           promptId={mix.prompt.id}
@@ -162,26 +168,18 @@ function ReadyPanel({
           submit={submit}
           submitting={submitting}
         />
-      ) : stage?.kind === "player" ? (
+      ) : stage && ready ? (
         <PlayerView
           queue={stage.queue}
           index={stage.index}
           details={details}
-          commentCount={(id) => ready?.comments.filter((comment) => comment.answerId === id).length ?? 0}
+          comments={ready.comments}
+          you={ready.you}
           prompt={mix.prompt.prompt}
           now={now}
           onIndex={(index) => setMode({ ...stage, index })}
-          onRack={() => setMode({ kind: "rack" })}
-          onComments={() => setMode({ ...stage, kind: "comments" })}
+          onRack={toRack}
           onShown={shown}
-        />
-      ) : stage?.kind === "comments" && ready && stage.queue[stage.index] ? (
-        <CommentsView
-          answer={stage.queue[stage.index]}
-          comments={ready.comments.filter((comment) => comment.answerId === stage.queue[stage.index].id)}
-          you={ready.you}
-          now={now}
-          onBack={() => setMode({ ...stage, kind: "player" })}
         />
       ) : view === "answered" && mix.answer ? (
         <>

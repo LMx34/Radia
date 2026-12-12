@@ -33,6 +33,49 @@ const RIMS: Record<Rim, string> = {
     "conic-gradient(from 30deg, var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light))",
 };
 
+// A plain CD with no label, for the player, where the sleeve beside it shows
+// the cover: a shiny silver face with faint rings and a diagonal shine, a
+// black hub round the middle, a see-through plastic ring and the hole. Like
+// Disc, it fills the box it's put in.
+const PLAIN_FACE =
+  "conic-gradient(from 30deg, var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light))";
+
+export function PlainDisc({ className = "" }: { className?: string }) {
+  return (
+    <span
+      data-part="plain-disc"
+      aria-hidden="true"
+      className={`relative block aspect-square overflow-hidden rounded-full shadow-lg shadow-black/50 ${className}`}
+      style={{ backgroundImage: PLAIN_FACE }}
+    >
+      <span
+        className="absolute inset-0 rounded-full"
+        style={{ backgroundImage: "repeating-radial-gradient(circle at center, rgb(255 255 255 / 0.1) 0 1px, transparent 1px 3px)" }}
+      />
+      <span
+        className="absolute inset-0 rounded-full"
+        style={{ backgroundImage: "linear-gradient(135deg, transparent 30%, rgb(255 255 255 / 0.55) 47%, transparent 62%)" }}
+      />
+      {/* The black hub, the plastic ring and the hole. */}
+      <span
+        className="absolute top-1/2 left-1/2 size-[36%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{
+          backgroundImage: "radial-gradient(circle at 35% 30%, #3a3540, #0d0b10 70%)",
+          boxShadow: "0 0 0 1px rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.12)",
+        }}
+      />
+      <span
+        className="absolute top-1/2 left-1/2 size-[20%] -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{ backgroundColor: "rgb(230 227 234 / 0.28)", boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.45)" }}
+      />
+      <span
+        className="absolute top-1/2 left-1/2 size-[9%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface"
+        style={{ boxShadow: "0 0 0 1px rgb(255 255 255 / 0.5)" }}
+      />
+    </span>
+  );
+}
+
 export function Disc({ art, rim, className = "" }: { art: string | null; rim: Rim; className?: string }) {
   return (
     <span
