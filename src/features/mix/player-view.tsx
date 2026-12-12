@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { Avatar } from "@/components/avatar";
 import { SECONDARY_BUTTON } from "@/components/buttons";
 import { ExplicitBadge } from "@/components/explicit-badge";
@@ -112,7 +112,8 @@ function Stage({
   onComments: () => void;
   onShown: (answer: RackAnswer) => void;
 }) {
-  const preview = usePreview(detail.previewSources, muted);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const preview = usePreview(audioRef, detail.previewSources, muted);
   // The rim as it was in the rack (it turns silver once it's been shown).
   const rim = answer.mine ? "mine" : answer.viewed ? "viewed" : "new";
   const spotify = detail.spotifyUrl || `https://open.spotify.com/track/${answer.trackId}`;
@@ -132,7 +133,9 @@ function Stage({
 
   // Desktop: arrows move between answers, the space bar plays or pauses.
   const toggle = useRef(preview.toggle);
-  toggle.current = preview.toggle;
+  useEffect(() => {
+    toggle.current = preview.toggle;
+  });
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
@@ -228,7 +231,7 @@ function Stage({
       </button>
 
       <audio
-        ref={preview.audioRef}
+        ref={audioRef}
         preload="auto"
         onPlaying={preview.onPlaying}
         onWaiting={preview.onWaiting}
@@ -294,12 +297,13 @@ function Controls({
 // The preview for this answer: starts by itself, tries the next source if
 // one won't play, and stops when the answer goes away. A browser that won't
 // start it without a tap leaves it paused, ready for the play button.
-function usePreview(sources: string[], muted: boolean) {
-  const audioRef = useRef<HTMLAudioElement>(null);
+function usePreview(audioRef: RefObject<HTMLAudioElement | null>, sources: string[], muted: boolean) {
   const [status, setStatus] = useState<"loading" | "playing" | "paused" | "failed">("loading");
   const [progress, setProgress] = useState(0);
   const mutedNow = useRef(muted);
-  mutedNow.current = muted;
+  useEffect(() => {
+    mutedNow.current = muted;
+  });
   const key = sources.join(" ");
   const available = sources.length > 0 && status !== "failed";
 
@@ -331,11 +335,11 @@ function usePreview(sources: string[], muted: boolean) {
       cancelled = true;
       audio.pause();
     };
-  }, [key]);
+  }, [audioRef, key]);
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.muted = muted;
-  }, [muted]);
+  }, [audioRef, muted]);
 
   function toggle() {
     const audio = audioRef.current;
@@ -350,7 +354,6 @@ function usePreview(sources: string[], muted: boolean) {
   }
 
   return {
-    audioRef,
     available,
     status,
     progress,
