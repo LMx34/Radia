@@ -285,7 +285,7 @@ describe("the CDs", () => {
   });
 
   it("show the \"E\" badge for an explicit song only", () => {
-    const explicit = { ...ALEX, explicit: true };
+    const explicit = { ...ALEX, explicit: true, viewed: false };
     const markup = render(missed, rackOf([explicit, { ...SAM, trackId: "T-CLEAN" }]));
     const [first, second] = cds(markup);
     expect(first && regionOf(markup, first)).toContain("Explicit");
