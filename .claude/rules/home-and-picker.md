@@ -30,7 +30,7 @@ This is the landing page after login.
   - **Left: the Midweek Mix CD** (80px, `src/features/mix/cd.tsx`), a link to the mix. It looks like a real CD (a rim, faint rings, a shine, a silver band, a see-through ring and a centre hole cut right through), with masking tape saying "Midweek Mix" in Permanent Marker, at about −7°, whose top edge runs through the middle of the hole.
     - **Open** (the current prompt's `opens_at` to `closes_at`, so Tuesday 00:00 to Thursday 23:59:59 Brisbane time): a rainbow shimmer and a glow that pulses every 3.2s (still for "reduce motion"). **Closed**, or no prompt yet: silver, with a slight shadow. `mixState` in `src/features/mix/state.ts` decides, and the CD turns silver by itself if Home is on screen when the mix closes. While loading, or if the prompt can't be read, it shows silver.
     - Its sizes are one block in `src/features/mix/cd-sizes.ts`, to tune by hand like the stereo's; the tape's height on the disc is worked out from them. The tests check how the sizes relate, not the numbers.
-    - Until the pop-out is built (run 3 of `docs/specs/midweek-mix.md`), it opens a placeholder at `/mix`.
+    - It opens the Midweek Mix pop-out at `/mix` (`src/features/mix/popout.tsx` and `screen.tsx`; the full rules are in `docs/specs/midweek-mix.md`).
   - **Middle: "Radia"** in Damion. Tapping it scrolls Home back to the top if it's scrolled down at all, otherwise refreshes it with pull to refresh's dial (`requestRefresh` in `src/components/pull-to-refresh.tsx`).
   - **Right: your avatar,** 48px, opening your profile.
 - **The stereo.** A retro portable stereo in SVG, in the Mauve dusk design with the bigger countdown (`docs/design/stereo-option-d.svg`):

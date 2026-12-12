@@ -446,8 +446,10 @@ function Answerers({ people }: { people: MixAnswerer[] }) {
 }
 
 // You've answered (open or closed): your song, which can't change, and your
-// caption, which you can add or edit at any time. The rack comes in run 4.
-// `notice` says why an answer just sent wasn't saved (you'd already answered).
+// caption, which you can add or edit at any time. `above` is the rack, shown
+// first; without one, `placeholder` says everyone's answers will show here
+// soon. `notice` says why an answer just sent wasn't saved (you'd already
+// answered).
 function YourAnswer({
   answer,
   notice,

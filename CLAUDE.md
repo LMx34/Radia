@@ -90,7 +90,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 
 - **`src/app/`** holds routes only: pages, layouts and API routes.
 - **`src/features/<area>/`** holds everything for one area: its components, its logic and its server actions (`actions.ts`).
-  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run`, `settings`, `analytics` (recording visits and timings) and `admin` (the admin centre).
+  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run`, `settings`, `mix` (the Midweek Mix), `analytics` (recording visits and timings) and `admin` (the admin centre).
   - File names don't repeat the folder's name, so it's `features/posts/card.tsx`, not `post-card.tsx`.
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`). `src/lib/db/` is a typed data layer (`getPick`, `listComments`, `callRpc`…): each function takes the client to use, so row-level security still applies, and throws `DbError` on errors.
