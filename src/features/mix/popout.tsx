@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 
 // How far (px) the pop-out must be dragged down, or how fast (px per ms), to
@@ -30,6 +30,9 @@ const KEYBOARD_MIN = 120;
 // screen above the phone's keyboard.
 export function MixPopout({ children, direct = false }: { children: ReactNode; direct?: boolean }) {
   const router = useRouter();
+  // Next.js keeps a pop-out slot as it was when moving to a page that has no
+  // pop-out of its own, so it stays out of the way anywhere but /mix.
+  const away = usePathname() !== "/mix";
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -48,7 +51,7 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
   // left locked behind.
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
+    if (!dialog || away) return;
     if (!dialog.open) dialog.showModal();
     // Not the search box, so the keyboard stays down.
     document.getElementById(titleId)?.focus({ preventScroll: true });
@@ -64,13 +67,13 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
       setShown(false);
       setDrag(null);
     };
-  }, [titleId]);
+  }, [titleId, away]);
 
   // Fit the visible part of the screen (above the keyboard, if it's up).
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     const viewport = window.visualViewport;
-    if (!dialog || !viewport) return;
+    if (!dialog || !viewport || away) return;
     const fit = () => {
       dialog.style.setProperty("--popout-top", `${viewport.offsetTop}px`);
       dialog.style.setProperty("--popout-height", `${viewport.height}px`);
@@ -83,7 +86,7 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
       viewport.removeEventListener("resize", fit);
       viewport.removeEventListener("scroll", fit);
     };
-  }, []);
+  }, [away]);
 
   function close() {
     if (closing.current) return;
@@ -118,6 +121,7 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
     else setDrag(null); // spring back
   }
 
+  if (away) return null;
   const offset = !shown ? "100%" : `${drag ?? 0}px`;
 
   return (
