@@ -876,6 +876,7 @@ async function run() {
   await notifications();
   await commentNotificationSwitch(seeing);
   await streaks();
+  await groupStreaks();
   await lockIns();
   await friendLockIns();
   await songPickCounts(seeing);
@@ -1650,6 +1651,178 @@ async function streaks() {
     await viewer.client.rpc("remove_friend", { p_friend_id: steady.id });
     const after = await streaksFor(viewer.client);
     check("Once unfriended, their streak disappears", !(steady.id in after), JSON.stringify(after[steady.id]));
+  }
+}
+
+// Group streaks (group_streak): the revealed weeks in a row, back from the
+// latest reveal, in which every member of the group at that reveal (joined at
+// or before its reveal_at, and not since left) picked. A reveal with no
+// members ends it, a pick for the upcoming reveal never counts, and only the
+// group's own members get a number: everyone else gets 0. Join times are set
+// by the server, to put people in the group at past reveals.
+async function groupStreaks() {
+  console.log("\nGroup streaks");
+  const WEEK = 7 * DAY;
+  const MINUTE = 60 * 1000;
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const longAgo = new Date(latest - 10 * WEEK);
+
+  const alpha = await createTestPerson("GsAlpha"); // Steady: the last 4 reveals, and the next one
+  const beta = await createTestPerson("GsBeta"); // Steady: the last 3, and the next one
+  const solo = await createTestPerson("GsSolo"); // alone in Solo: 0, 1 and 3 weeks ago
+  const gamma = await createTestPerson("GsGamma"); // Late: the last 5
+  const delta = await createTestPerson("GsDelta"); // joins Late after the reveal 2 weeks ago: the last 2
+  const epsilon = await createTestPerson("GsEpsilon"); // joins Late, never picks, then leaves
+  const zeta = await createTestPerson("GsZeta"); // alone in Lapsed: 1 and 2 weeks ago and the next one, not the latest
+  const eta = await createTestPerson("GsEta"); // alone in Fresh: the last 4
+  const friend = await createTestPerson("GsFriend"); // Alpha's friend, in none of these groups
+  const stranger = await createTestPerson("GsStranger");
+
+  const revealed = (person, at) => ({ ...testPick(new Date(at)), user_id: person.id });
+  const weeksAgo = (person, ...weeks) => weeks.map((w) => revealed(person, latest - w * WEEK));
+  const { error: picksError } = await admin
+    .from("picks")
+    .insert([
+      ...weeksAgo(alpha, 0, 1, 2, 3),
+      ...weeksAgo(beta, 0, 1, 2),
+      ...weeksAgo(solo, 0, 1, 3),
+      ...weeksAgo(gamma, 0, 1, 2, 3, 4),
+      ...weeksAgo(delta, 0, 1),
+      ...weeksAgo(zeta, 1, 2),
+      ...weeksAgo(eta, 0, 1, 2, 3),
+      // The dev server's test mode: reveals 2 minutes apart, before the latest.
+      revealed(solo, latest - 2 * MINUTE),
+      revealed(solo, latest - 4 * MINUTE),
+    ]);
+  if (picksError) throw new Error(`Couldn't add the group streak picks: ${picksError.message}`);
+  // Alpha and Beta have already picked for the upcoming reveal (it mustn't
+  // make Steady's streak 4), and so has Zeta (it mustn't rescue Lapsed's
+  // missed latest week).
+  for (const person of [alpha, beta, zeta]) {
+    const { error } = await person.client.from("picks").insert(testPick(new Date(next)));
+    if (error) throw new Error(`Couldn't add ${person.label}'s upcoming pick: ${error.message}`);
+  }
+
+  const makeGroup = async (creator, label, members = []) => {
+    const { data: groupId, error } = await creator.client.rpc("create_group", {
+      p_name: `${TEST_GROUP_PREFIX} ${runId} GS ${label}`,
+    });
+    if (error) throw new Error(`Couldn't create the ${label} group: ${error.message}`);
+    const { invite_code: code } = await groupRow(groupId);
+    for (const member of members) await joinGroup(member, code);
+    return { id: groupId, code };
+  };
+  const setJoined = async (group, person, at) => {
+    const { error } = await admin
+      .from("group_members")
+      .update({ joined_at: new Date(at).toISOString() })
+      .eq("group_id", group.id)
+      .eq("user_id", person.id);
+    if (error) throw new Error(`Couldn't set ${person.label}'s join time: ${error.message}`);
+  };
+
+  const steady = await makeGroup(alpha, "Steady", [beta]);
+  const soloGroup = await makeGroup(solo, "Solo");
+  const late = await makeGroup(gamma, "Late", [delta]);
+  const lapsed = await makeGroup(zeta, "Lapsed");
+  const fresh = await makeGroup(eta, "Fresh");
+  for (const [group, people] of [
+    [steady, [alpha, beta]],
+    [soloGroup, [solo]],
+    [late, [gamma]],
+    [lapsed, [zeta]],
+  ]) {
+    for (const person of people) await setJoined(group, person, longAgo);
+  }
+  // Delta joined on the Monday after the reveal 2 weeks ago.
+  await setJoined(late, delta, latest - 2 * WEEK + DAY);
+  // Eta's group had nobody in it until after the reveal 2 weeks ago.
+  await setJoined(fresh, eta, latest - 2 * WEEK + DAY);
+  await addFriend(friend, alpha.code);
+
+  const streakOf = async (client, group, { at = latest, step } = {}) => {
+    const { data, error } = await client.rpc("group_streak", {
+      p_group: group,
+      latest: new Date(at).toISOString(),
+      ...(step ? { step } : {}),
+    });
+    return { streak: data, error };
+  };
+  const is = ({ streak, error }, expected) => !error && streak === expected;
+  const show = ({ streak, error }) => error?.message ?? JSON.stringify(streak);
+
+  // Counting.
+  {
+    const result = await streakOf(alpha.client, steady.id);
+    check("Every member picking for 3 reveals in a row is a group streak of 3", is(result, 3), show(result));
+    check("...and their picks for the upcoming reveal don't make it 4", is(result, 3), show(result));
+    check("...one number, with nothing about songs or who picked", typeof result.streak === "number", show(result));
+    const weekly = await streakOf(alpha.client, steady.id, { step: "7 days" });
+    check("...the same when the week is given as the step", is(weekly, 3), show(weekly));
+    const fromBeta = await streakOf(beta.client, steady.id);
+    check("...and every member gets the same number", is(fromBeta, 3), show(fromBeta));
+  }
+  {
+    const result = await streakOf(solo.client, soloGroup.id);
+    check("A one-person group's streak is that person's picks, and a week nobody picked ends it (2, not 3)", is(result, 2), show(result));
+    const minutes = await streakOf(solo.client, soloGroup.id, { step: "2 minutes" });
+    check("In test mode, it steps back by the given minutes", is(minutes, 3), show(minutes));
+  }
+  {
+    const result = await streakOf(zeta.client, lapsed.id);
+    check("Nobody picking for the latest reveal makes it 0", is(result, 0), show(result));
+    check("...even though they've already picked for the upcoming reveal", is(result, 0), show(result));
+  }
+  {
+    const result = await streakOf(gamma.client, late.id);
+    check("Someone who joined after a reveal doesn't break that week or earlier ones (5)", is(result, 5), show(result));
+  }
+  {
+    await setJoined(late, delta, latest - 2 * WEEK);
+    const result = await streakOf(gamma.client, late.id);
+    check("Joining exactly at a reveal counts you for that reveal (so missing it ends the streak at 2)", is(result, 2), show(result));
+    await setJoined(late, delta, latest - 2 * WEEK + DAY);
+  }
+  {
+    // Epsilon joins now, after the latest reveal, and hasn't picked.
+    await joinGroup(epsilon, late.code);
+    const now = await streakOf(gamma.client, late.id);
+    check("Joining after the latest reveal changes nothing yet", is(now, 5), show(now));
+    // As if they'd joined on the Saturday before the latest reveal.
+    await setJoined(late, epsilon, latest - DAY);
+    const saturday = await streakOf(gamma.client, late.id);
+    check("A member who joined before the latest reveal and didn't pick makes it 0", is(saturday, 0), show(saturday));
+    const { error: leaveError } = await epsilon.client.rpc("leave_group", { p_group_id: late.id });
+    if (leaveError) throw new Error(`Couldn't take Epsilon out of the group: ${leaveError.message}`);
+    const after = await streakOf(gamma.client, late.id);
+    check("Once that member leaves, they don't count for any week (back to 5)", is(after, 5), show(after));
+    const theirs = await streakOf(epsilon.client, late.id);
+    check("Someone who has left the group gets 0", is(theirs, 0), show(theirs));
+  }
+  {
+    const result = await streakOf(eta.client, fresh.id);
+    check("A reveal at which the group had no members ends the streak (2, not 4)", is(result, 2), show(result));
+    await setJoined(fresh, eta, serverNow());
+    const thisWeek = await streakOf(eta.client, fresh.id);
+    check("A group whose members all joined after the latest reveal has 0", is(thisWeek, 0), show(thisWeek));
+  }
+
+  // Who can get it.
+  {
+    const result = await streakOf(friend.client, steady.id);
+    check("A friend of a member who isn't in the group gets 0", is(result, 0), show(result));
+  }
+  {
+    const result = await streakOf(stranger.client, steady.id);
+    check("A stranger gets 0", is(result, 0), show(result));
+  }
+  {
+    const result = await streakOf(alpha.client, globalThis.crypto.randomUUID());
+    check("A group that doesn't exist gives 0", is(result, 0), show(result));
+  }
+  {
+    const { error } = await loggedOut.rpc("group_streak", { p_group: steady.id, latest: new Date(latest).toISOString() });
+    check("Logged-out visitors can't ask at all", Boolean(error), "it answered");
   }
 }
 
