@@ -27,3 +27,9 @@ export async function getStreaks(people: string[]): Promise<Map<string, number>>
   for (const row of data ?? []) streaks.set(row.user_id, row.streak);
   return streaks;
 }
+
+// Stub for /feature group-streaks: replaced by the implementation.
+export async function getGroupStreak(groupId: string): Promise<number> {
+  void groupId;
+  return 0;
+}
