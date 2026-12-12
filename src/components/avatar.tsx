@@ -9,6 +9,7 @@ const SIZES = {
   header: { className: "size-9 text-sm", pixels: 36 },
   homeHeader: { className: "size-12 text-lg", pixels: 48 }, // Home's header, beside the Midweek Mix CD
   md: { className: "size-10 text-base", pixels: 40 },
+  story: { className: "size-11.5 text-lg", pixels: 46 }, // the middle of a CD on the Feed's Midweek Mix bar
   lg: { className: "size-21 text-3xl", pixels: 84 },
 };
 

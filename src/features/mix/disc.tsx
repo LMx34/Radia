@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { Avatar } from "@/components/avatar";
 import type { RackCd } from "./rack";
 
 // A CD in the rack and the player: the album art cropped to a circle as its
@@ -40,7 +41,9 @@ const RIMS: Record<Rim, string> = {
 const PLAIN_FACE =
   "conic-gradient(from 30deg, var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light))";
 
-export function PlainDisc({ className = "" }: { className?: string }) {
+// `hole` is the colour of what's behind it (the pop-out's surface, unless
+// it's drawn straight on the page).
+export function PlainDisc({ className = "", hole = "bg-surface" }: { className?: string; hole?: string }) {
   return (
     <span
       data-part="plain-disc"
@@ -72,9 +75,37 @@ export function PlainDisc({ className = "" }: { className?: string }) {
         }}
       />
       <span
-        className="absolute top-1/2 left-1/2 size-[9%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface"
+        className={`absolute top-1/2 left-1/2 size-[9%] -translate-x-1/2 -translate-y-1/2 rounded-full ${hole}`}
         style={{ boxShadow: "0 0 0 1px rgb(255 255 255 / 0.5)" }}
       />
+    </span>
+  );
+}
+
+// A small CD for the Feed's story bar (66px): the rainbow shimmer (an answer
+// you haven't viewed), silver (viewed) or rose-gold (yours), with faint
+// rings and a soft shine, and the person's photo as the label in the middle,
+// set off by a thin ring of the page's colour.
+export function FaceDisc({ name, photo, rim }: { name: string; photo: string | null; rim: Rim }) {
+  return (
+    <span
+      data-part="face-disc"
+      data-rim={rim}
+      aria-hidden="true"
+      className="relative grid size-[66px] shrink-0 place-items-center rounded-full shadow-md shadow-black/40"
+      style={{ backgroundImage: RIMS[rim] }}
+    >
+      <span
+        className="absolute inset-0 rounded-full"
+        style={{ backgroundImage: "repeating-radial-gradient(circle at center, rgb(255 255 255 / 0.12) 0 1px, transparent 1px 3px)" }}
+      />
+      <span
+        className="absolute inset-0 rounded-full"
+        style={{ backgroundImage: "linear-gradient(135deg, transparent 30%, rgb(255 255 255 / 0.5) 47%, transparent 62%)" }}
+      />
+      <span className="relative rounded-full bg-bg p-0.5">
+        <Avatar name={name} photo={photo} size="story" own={rim === "mine"} />
+      </span>
     </span>
   );
 }
