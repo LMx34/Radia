@@ -113,6 +113,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
 3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same.
 4. **Feed.**
+   - At the top, the Midweek Mix story bar: "Your mix", then a CD for each of your people who has answered (rainbow until you've viewed it, then silver). It scrolls away with the Feed, and hides during the reveal animation and before the first prompt.
    - The latest revealed week, as compact, Instagram-style posts.
    - Likes, and comments in a slide-up sheet.
    - A reveal animation on the first visit after a reveal.

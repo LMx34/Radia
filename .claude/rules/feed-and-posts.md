@@ -30,6 +30,10 @@ paths:
   8. then "View all N comments", or a quiet "Add a comment…" when there are none.
 - **Captions and comments must be easy to tell apart.** 
 - **Before the very first reveal,** the Feed shows a friendly empty state.
+- **The Midweek Mix story bar** sits above everything (`src/features/mix/feed-bar.tsx`, `bar-view.tsx`, `bar.ts`; the full rules are in `docs/specs/midweek-mix.md`, "Feed story bar").
+  - It loads in the same `<Suspense>` as the posts, so neither pushes the other down.
+  - It hides on `/feed?reveal=1` while the reveal plays (not under reduced motion), and when no prompt has opened.
+  - Tapping someone opens `/mix?person=<user ID>` (the stories at their answer). The tap readies the stories' sound for iPhones (`primeStoryAudio` in `src/features/mix/story-audio.ts`).
 
 ## Likes
 
