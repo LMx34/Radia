@@ -14,7 +14,10 @@ import { createClient } from "@/lib/supabase/server";
 // planet when a friend request is waiting). Home has its own header, with the
 // Midweek Mix CD (HomeHeader), so this one steps aside there
 // (HideSiteHeader hides [data-site-header]).
-export default function AppLayout({ children }: { children: ReactNode }) {
+//
+// `modal` is the pop-out slot (src/app/(app)/@modal): the Midweek Mix opens
+// there, over whichever page it was opened from.
+export default function AppLayout({ children, modal }: { children: ReactNode; modal: ReactNode }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col">
       <header data-site-header className="flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-1">
@@ -27,6 +30,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       </header>
       {/* Clear of the bottom bar (53px plus the home bar's space) and 12px more. */}
       <main className="flex-1 px-4 pt-2 pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.0625rem)]">{children}</main>
+      {modal}
       <Suspense fallback={<BottomNavPlaceholder />}>
         <BottomNavWithRequests />
         <TrackNavigation />

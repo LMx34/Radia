@@ -21,8 +21,9 @@ export async function readClock(): Promise<number> {
   return Date.now();
 }
 
-// The current prompt, or null if there isn't one or it couldn't be loaded.
-export async function loadCurrentPrompt(): Promise<Row<"mix_prompts"> | null> {
+// The current prompt, or null if there isn't one or it couldn't be loaded
+// (the CD then shows silver; the pop-out tells the two apart: loadMix).
+async function loadCurrentPrompt(): Promise<Row<"mix_prompts"> | null> {
   try {
     return await getCurrentMixPrompt(await createClient());
   } catch (error) {

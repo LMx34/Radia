@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 
 // How far (px, after the pull's resistance) you pull before letting go
@@ -34,7 +34,12 @@ export function requestRefresh(refresh: () => void) {
 // It only starts when the page is already at the very top as your finger
 // goes down (never partway through scrolling further down), and never while
 // a slide-up sheet or the first-run setup is open.
-export function PullToRefresh() {
+//
+// `within` puts it inside a panel instead of the page (the Midweek Mix
+// pop-out): pulls start in the panel's scrolling parts (marked
+// data-pull-scroll) when they're scrolled to their top, and the dial drops
+// in at the top of the panel, which must be positioned (relative, absolute…).
+export function PullToRefresh({ within }: { within?: RefObject<HTMLElement | null> } = {}) {
   const router = useRouter();
   const [pull, setPull] = useState(0); // px, while pulling
   const [refreshing, setRefreshing] = useState(false);
@@ -55,15 +60,20 @@ export function PullToRefresh() {
   }, [refreshing, pending]);
 
   useEffect(() => {
+    const area: HTMLElement | Window | null = within ? within.current : window;
+    if (!area) return;
     let start: { x: number; y: number } | null = null;
     let pulling = false;
     let distance = 0;
+    // Inside a panel: the scrolling part the pull started in.
+    let scroller: HTMLElement | null = null;
 
-    const atTop = () => window.scrollY <= 0;
+    const atTop = () => (within ? scroller !== null && scroller.scrollTop <= 0 : window.scrollY <= 0);
     const blocked = () =>
-      document.querySelector("dialog[open]") !== null ||
-      document.documentElement.style.overflow === "hidden" ||
-      (window.visualViewport?.scale ?? 1) > 1.01; // zoomed in
+      (window.visualViewport?.scale ?? 1) > 1.01 || // zoomed in
+      // The page's own pull waits while anything is open over it.
+      (!within &&
+        (document.querySelector("dialog[open]") !== null || document.documentElement.style.overflow === "hidden"));
 
     function reset() {
       start = null;
@@ -74,8 +84,9 @@ export function PullToRefresh() {
 
     function onStart(event: TouchEvent) {
       reset();
-      if (refreshingRef.current || event.touches.length !== 1 || !atTop() || blocked()) return;
       const target = event.target as Element | null;
+      scroller = within ? (target?.closest<HTMLElement>("[data-pull-scroll]") ?? null) : null;
+      if (refreshingRef.current || event.touches.length !== 1 || !atTop() || blocked()) return;
       if (target?.closest("input, textarea, select, [contenteditable]")) return;
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
     }
@@ -120,19 +131,23 @@ export function PullToRefresh() {
       if (!refreshingRef.current) refresh();
     }
 
-    window.addEventListener("touchstart", onStart, { passive: true });
-    window.addEventListener("touchmove", onMove, { passive: false });
-    window.addEventListener("touchend", onEnd);
-    window.addEventListener("touchcancel", reset);
-    window.addEventListener(REFRESH_EVENT, onRequest);
+    // Touch events, typed for whichever is listened to.
+    const listen = area.addEventListener.bind(area) as (type: string, listener: (event: TouchEvent) => void, options?: AddEventListenerOptions) => void;
+    const unlisten = area.removeEventListener.bind(area) as (type: string, listener: (event: TouchEvent) => void) => void;
+    listen("touchstart", onStart, { passive: true });
+    listen("touchmove", onMove, { passive: false });
+    listen("touchend", onEnd);
+    listen("touchcancel", reset);
+    // requestRefresh() is for the page's own pull.
+    if (!within) window.addEventListener(REFRESH_EVENT, onRequest);
     return () => {
-      window.removeEventListener("touchstart", onStart);
-      window.removeEventListener("touchmove", onMove);
-      window.removeEventListener("touchend", onEnd);
-      window.removeEventListener("touchcancel", reset);
-      window.removeEventListener(REFRESH_EVENT, onRequest);
+      unlisten("touchstart", onStart);
+      unlisten("touchmove", onMove);
+      unlisten("touchend", onEnd);
+      unlisten("touchcancel", reset);
+      if (!within) window.removeEventListener(REFRESH_EVENT, onRequest);
     };
-  }, [router]);
+  }, [router, within]);
 
   const ready = pull >= TRIGGER;
   const offset = refreshing ? RESTING : pull;
@@ -142,10 +157,12 @@ export function PullToRefresh() {
       <div
         aria-hidden="true"
         data-pull-refresh={refreshing ? "refreshing" : pull > 0 ? (ready ? "ready" : "pulling") : "idle"}
-        className={`pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center ${pull > 0 ? "" : "transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none"}`}
+        className={`pointer-events-none ${within ? "absolute z-10" : "fixed z-40"} inset-x-0 top-0 flex justify-center ${pull > 0 ? "" : "transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none"}`}
         style={{
-          // Tucked just above the screen until you pull.
-          transform: `translateY(calc(env(safe-area-inset-top) + ${offset - 48}px))`,
+          // Tucked just above the screen (or the panel) until you pull.
+          transform: within
+            ? `translateY(${offset - 48}px)`
+            : `translateY(calc(env(safe-area-inset-top) + ${offset - 48}px))`,
           opacity: refreshing ? 1 : pull > 0 ? Math.max(0.35, Math.min(1, pull / TRIGGER)) : 0,
         }}
       >
@@ -168,25 +185,29 @@ export function PullToRefresh() {
 }
 
 // A small version of the stereo's knobs: a dotted ring, the knurled
-// rose-gold knob with its dark cap, and its lilac pointer.
+// rose-gold knob with its dark cap, and its lilac pointer. (Its gradients
+// have their own names, as the page and a panel can each have a dial.)
 function DialKnob() {
+  const id = useId();
+  const metal = `${id}-metal`;
+  const cap = `${id}-cap`;
   return (
     <svg viewBox="0 0 40 40" className="size-8">
       <defs>
-        <linearGradient id="radia-pull-metal" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={metal} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#f1e2de" />
           <stop offset="0.55" stopColor="#ad918e" />
           <stop offset="1" stopColor="#e4d3cf" />
         </linearGradient>
-        <linearGradient id="radia-pull-cap" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={cap} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#382e3c" />
           <stop offset="1" stopColor="#0f0d11" />
         </linearGradient>
       </defs>
       <circle cx="20" cy="20" r="18.5" fill="none" stroke="#4a3f4f" strokeWidth="1.4" strokeDasharray="1 3" />
-      <circle cx="20" cy="20" r="14" fill="url(#radia-pull-metal)" stroke="#0a090c" strokeWidth="0.6" />
+      <circle cx="20" cy="20" r="14" fill={`url(#${metal})`} stroke="#0a090c" strokeWidth="0.6" />
       <circle cx="20" cy="20" r="13" fill="none" stroke="#ad918e" strokeWidth="1.6" strokeDasharray="1 1.2" opacity="0.8" />
-      <circle cx="20" cy="20" r="10" fill="url(#radia-pull-cap)" />
+      <circle cx="20" cy="20" r="10" fill={`url(#${cap})`} />
       <line x1="20" y1="11.5" x2="20" y2="15.5" stroke="var(--color-lilac)" strokeWidth="2" strokeLinecap="round" />
     </svg>
   );

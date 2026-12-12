@@ -1,7 +1,279 @@
-import type { LoadedMix } from "./load";
+"use client";
 
-// Stub for /feature midweek-mix-answer: replaced by the implementation.
+import { useActionState, useState } from "react";
+import { Avatar } from "@/components/avatar";
+import { CAPS_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
+import { ExplicitBadge } from "@/components/explicit-badge";
+import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
+import { Cover, SongResults, SongSearchBox, useSongSearch } from "@/features/pick/search";
+import { useNow } from "@/features/reveal/clock";
+import type { MixAnswerer } from "@/lib/db/mix";
+import type { Row } from "@/lib/db/types";
+import { isExplicitPick } from "@/lib/music/schema";
+import type { SongSummary } from "@/lib/music/service";
+import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
+import { answerersLine } from "./answerers";
+import { closesLabel } from "./closes";
+import type { LoadedMix } from "./load";
+import { mixView } from "./view";
+
+type Ready = Extract<LoadedMix, { status: "ready" }>;
+
+// The panel fills the pop-out under its top bar: the pinned prompt (which
+// never scrolls), then a scrolling part (where pulling down refreshes), and,
+// while answering, the caption and Submit pinned at the bottom.
+const PANEL = "flex min-h-0 flex-1 flex-col";
+const SCROLL = "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4";
+
+const RACK_SOON = "Everyone’s answers will show here soon.";
+
+// Everything in the Midweek Mix pop-out under its top bar, for the mix as
+// loaded (loadMix). Which view it shows is named by data-view:
+// - "error": it couldn't be loaded (pull down to try again);
+// - "empty": no prompt has opened yet;
+// - otherwise the prompt is pinned at the top, and mixView decides between
+//   "answer", "answered" and "missed" from your answer and the clock, which
+//   starts at the server's (mix.now) and keeps ticking, so the view changes
+//   by itself when the mix closes.
 export function MixPanel({ mix }: { mix: LoadedMix }) {
-  void mix;
-  return null;
+  if (mix.status === "error") {
+    return (
+      <div data-view="error" className={PANEL}>
+        <div data-pull-scroll className={SCROLL}>
+          <p className="px-4 pt-10 text-center text-balance text-text-2">
+            Couldn’t load the Midweek Mix. Pull down to try again.
+          </p>
+        </div>
+      </div>
+    );
+  }
+  if (mix.status === "empty") {
+    return (
+      <div data-view="empty" className={PANEL}>
+        <div data-pull-scroll className={SCROLL}>
+          <p className="rounded-[18px] bg-surface-raised p-4 text-[19px] leading-snug font-semibold text-balance">
+            The first Midweek Mix drops on Tuesday
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return <ReadyPanel mix={mix} />;
+}
+
+function ReadyPanel({ mix }: { mix: Ready }) {
+  const now = useNow(mix.now);
+  const view = mixView(mix.prompt, mix.answer !== null, now);
+  return (
+    <div data-view={view} className={PANEL}>
+      <PromptCard prompt={mix.prompt} now={now} />
+      {view === "answer" ? (
+        <Answering promptId={mix.prompt.id} answerers={mix.answerers} />
+      ) : view === "answered" && mix.answer ? (
+        <YourAnswer answer={mix.answer} />
+      ) : (
+        <div data-pull-scroll className={SCROLL}>
+          <p className="mt-8 text-center text-[17px] font-semibold">You missed this one.</p>
+          <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// This week's prompt, pinned at the top. Swiping down on it closes the
+// pop-out (data-drag-handle), so it doesn't scroll or pan.
+function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }) {
+  return (
+    <section
+      data-part="prompt"
+      data-drag-handle
+      className="mx-4 mb-1 shrink-0 touch-none rounded-[18px] bg-surface-raised p-4 select-none"
+    >
+      <p className={CAPS_LABEL}>This week’s prompt</p>
+      <p className="mt-1.5 text-[21px] leading-tight font-semibold text-balance break-words">{prompt.prompt}</p>
+      <p className="mt-2 text-sm text-text-muted">{closesLabel(prompt.closes_at, now)}</p>
+    </section>
+  );
+}
+
+// Open, and you haven't answered: who has, the search, and (pinned at the
+// bottom) the caption and Submit. Two taps: a result, then Submit.
+function Answering({ promptId, answerers }: { promptId: string; answerers: MixAnswerer[] }) {
+  const [selected, setSelected] = useState<SongSummary | null>(null);
+  const [caption, setCaption] = useState("");
+  // On a phone, while you type a search, the bottom part steps aside so the
+  // results have room above the keyboard.
+  const [searching, setSearching] = useState(false);
+  // A new search clears the song you'd selected.
+  const search = useSongSearch({ onQueryChange: () => setSelected(null) });
+  const [state, formAction, pending] = useActionState<MixFormState, FormData>(submitMixAnswer, {});
+  const length = captionLength(caption);
+
+  return (
+    <>
+      <div data-pull-scroll className={SCROLL}>
+        <Answerers people={answerers} />
+        <div className="mt-5">
+          <SongSearchBox
+            search={search}
+            id="mix-search"
+            label="Your answer"
+            onFocus={() => setSearching(window.matchMedia("(pointer: coarse)").matches)}
+            onBlur={() => setSearching(false)}
+          />
+        </div>
+        <SongResults search={search} onChoose={setSelected} selectedId={selected?.id ?? null} />
+      </div>
+
+      <form
+        action={formAction}
+        className={`shrink-0 flex-col gap-1.5 border-t border-divider px-4 pt-3 pb-3 ${searching ? "hidden" : "flex"}`}
+      >
+        <input type="hidden" name="promptId" value={promptId} />
+        <input type="hidden" name="trackId" value={selected?.id ?? ""} />
+        <div className="flex items-baseline justify-between gap-3">
+          <label htmlFor="mix-caption" className="text-sm font-medium text-text-2">
+            Why this one? <span className="font-normal text-text-muted">(optional)</span>
+          </label>
+          <CaptionCount id="mix-caption-count" length={length} />
+        </div>
+        <textarea
+          id="mix-caption"
+          name="caption"
+          rows={2}
+          value={caption}
+          onChange={(event) => setCaption(event.target.value)}
+          aria-describedby="mix-caption-count"
+          className={TEXTAREA}
+        />
+        <p aria-live="polite" className="text-sm font-medium text-rose-tint-text empty:hidden">
+          {state.error}
+        </p>
+        <button type="submit" disabled={!selected || pending} className={`mt-1 ${PRIMARY_BUTTON}`}>
+          {pending ? "One moment…" : "Submit · this one’s final"}
+        </button>
+        <p className="text-center text-xs text-text-muted">You can still edit your caption afterwards.</p>
+      </form>
+    </>
+  );
+}
+
+// Your people who have answered (up to five avatars, overlapping, earliest
+// first), and the line naming them. Never what they chose.
+function Answerers({ people }: { people: MixAnswerer[] }) {
+  const shown = people.slice(0, 5);
+  return (
+    <div className="mt-3 flex items-center gap-3">
+      {shown.length > 0 && (
+        <div className="flex shrink-0 -space-x-2.5">
+          {shown.map((person) => (
+            <span key={person.person_id} className="rounded-full ring-2 ring-surface">
+              <Avatar name={person.person_name} photo={person.person_photo} size="sm" />
+            </span>
+          ))}
+        </div>
+      )}
+      <p className="text-sm leading-snug text-text-2">{answerersLine(people.map((person) => person.person_name))}</p>
+    </div>
+  );
+}
+
+// You've answered (open or closed): your song, which can't change, and your
+// caption, which you can add or edit at any time. The rack comes in run 4.
+function YourAnswer({ answer }: { answer: Row<"mix_answers"> }) {
+  const [editing, setEditing] = useState(false);
+  return (
+    <div data-pull-scroll className={SCROLL}>
+      <p className={`mt-4 ${CAPS_LABEL}`}>Your answer</p>
+      <div className="mt-2 flex items-center gap-3 rounded-[14px] border border-line bg-surface-raised p-2">
+        <Cover
+          src={answer.album_art_url}
+          size={56}
+          alt={`Album cover for ${answer.album_name}`}
+          className="size-14 rounded-[10px]"
+        />
+        <div className="min-w-0">
+          <p className="flex min-w-0 items-center gap-1.5 font-semibold">
+            <span className="truncate">{answer.track_name}</span>
+            {isExplicitPick(answer) && <ExplicitBadge />}
+          </p>
+          <p className="truncate text-sm text-text-muted">{answer.artist_name}</p>
+        </div>
+      </div>
+
+      {editing ? (
+        <CaptionEditor answer={answer} onDone={() => setEditing(false)} />
+      ) : (
+        <>
+          {answer.caption && <p className="mt-3 px-1 text-sm break-words text-text-2">“{answer.caption}”</p>}
+          <button type="button" onClick={() => setEditing(true)} className={`mt-3 w-full ${SECONDARY_BUTTON}`}>
+            {answer.caption ? "Edit caption" : "Add caption"}
+          </button>
+        </>
+      )}
+
+      <p className="mt-8 text-center text-sm text-text-muted">{RACK_SOON}</p>
+    </div>
+  );
+}
+
+// The caption box, in place: Save caption (empty removes it) or Cancel.
+function CaptionEditor({ answer, onDone }: { answer: Row<"mix_answers">; onDone: () => void }) {
+  const [caption, setCaption] = useState(answer.caption ?? "");
+  const [state, formAction, pending] = useActionState<MixFormState, FormData>(async (previous, formData) => {
+    const result = await saveMixCaption(previous, formData);
+    if (result.saved) onDone();
+    return result;
+  }, {});
+  const length = captionLength(caption);
+
+  return (
+    <form action={formAction} className="mt-3 flex flex-col gap-1.5">
+      <input type="hidden" name="answerId" value={answer.id} />
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor="mix-caption-edit" className="text-sm font-medium text-text-2">
+          Why this one? <span className="font-normal text-text-muted">(optional)</span>
+        </label>
+        <CaptionCount id="mix-caption-edit-count" length={length} />
+      </div>
+      <textarea
+        id="mix-caption-edit"
+        name="caption"
+        rows={3}
+        value={caption}
+        onChange={(event) => setCaption(event.target.value)}
+        aria-describedby="mix-caption-edit-count"
+        autoFocus
+        className={TEXTAREA}
+      />
+      <p aria-live="polite" className="text-sm font-medium text-rose-tint-text empty:hidden">
+        {state.error}
+      </p>
+      <div className="mt-1 grid grid-cols-2 gap-2">
+        <button type="button" onClick={onDone} className={SECONDARY_BUTTON}>
+          Cancel
+        </button>
+        <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
+          {pending ? "One moment…" : "Save caption"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const TEXTAREA =
+  "resize-none rounded-[14px] border border-line-strong bg-surface px-4 py-2.5 text-base text-text outline-none transition placeholder:text-text-muted focus:border-focus focus:ring-2 focus:ring-lilac/20";
+
+// "N / 150", counted the way the server and database count (an emoji is
+// one), turning rose past the limit.
+function CaptionCount({ id, length }: { id: string; length: number }) {
+  return (
+    <p
+      id={id}
+      className={`text-xs ${length > MAX_CAPTION_LENGTH ? "font-semibold text-rose-tint-text" : "text-text-muted"}`}
+    >
+      {length} / {MAX_CAPTION_LENGTH}
+    </p>
+  );
 }
