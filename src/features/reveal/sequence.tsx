@@ -125,7 +125,7 @@ export function RevealSequence({
   );
 }
 
-// For the Feed with no posts: there's nothing to reveal, so what steps aside
+// For the Feed with no posts, or when they couldn't load: there's nothing to reveal, so what steps aside
 // while a reveal plays (the Midweek Mix bar) needn't (see playing.ts).
 export function NothingToReveal() {
   useLayoutEffect(() => {

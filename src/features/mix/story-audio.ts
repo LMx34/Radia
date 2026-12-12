@@ -29,9 +29,10 @@ export type StoryAudio = {
   muted: boolean;
   // Plays these sources from the start (the first that works), stopping
   // whatever was playing. An empty list just stops. `tapped` (true unless
-  // said otherwise): it comes from a tap, so if the phone refuses to play it
-  // that counts as a failed start for the admin centre. (The stories opened
-  // at someone's answer start without a tap of their own.)
+  // said otherwise): it comes from a tap, so the admin centre times it from
+  // here. The stories opened at someone's answer start without a tap of their
+  // own (the tap was on the Feed, before the pop-out loaded), so that start
+  // isn't timed at all, whether it plays or the phone refuses.
   start: (sources: string[], options?: { tapped?: boolean }) => void;
   // Pauses, or carries on (from the start once it's finished).
   toggle: () => void;
@@ -77,7 +78,10 @@ export function primeStoryAudio() {
   const audio = storyElement();
   if (!audio || !audio.paused) return;
   // Muted if you've muted the stories, so the silence doesn't interrupt
-  // anything else playing on the phone.
+  // anything else playing on the phone. Otherwise it may pause music playing
+  // in another app, as the stories' preview would a moment later. The bar
+  // can't know whether that answer has a preview (it's looked up when the
+  // stories load), so this happens even for one that turns out to have none.
   audio.muted = readMuted(storage());
   audio.src = SILENCE;
   void audio.play().catch(() => {});
@@ -101,20 +105,20 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
 
   // Tries the sources in turn from `from`. `counts`: this is a tap on play
   // from the beginning, a playback once it plays. `tapped`: it comes from a
-  // tap, so the phone refusing it is a failed start.
+  // tap, so it's timed (see `start`).
   const tryFrom = useCallback(
     async (audio: HTMLAudioElement, list: string[], from: number, mine: number, counts: boolean, tapped: boolean) => {
       starting.current = true;
       const started = performance.now();
       // Timed when it has to load: not enough of it loaded yet, or (below) a
       // different source, such as the next answer's song.
-      let timed = audio.readyState < HAVE_FUTURE_DATA;
+      let timed = tapped && audio.readyState < HAVE_FUTURE_DATA;
       try {
         for (let index = from; index < list.length; index += 1) {
           if (run.current !== mine) return;
           if (audio.getAttribute("src") !== list[index]) {
             audio.src = list[index];
-            timed = true;
+            timed = tapped;
           }
           try {
             await audio.play();
@@ -129,7 +133,7 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
             // can't be played: try the next.
             if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) {
               setStatus("stopped");
-              if (timed && tapped && error.name === "NotAllowedError") {
+              if (timed && error.name === "NotAllowedError") {
                 recordTiming("preview-start", performance.now() - started, false, previewProvider(list[index]));
               }
               return;

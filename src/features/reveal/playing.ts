@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
 //   posts down while you're reading them);
 // - "over": no reveal is playing.
 // The Feed says which: RevealSequence while it's on the page, or
-// NothingToReveal when there are no posts. Once you've been back at the top
+// NothingToReveal when there are no posts (or they couldn't load). Once you've been back at the top
 // after a reveal finished, it stays "over" for that reveal (coming back to
 // the Feed included), until "Replay the reveal" plays it again.
 //
@@ -51,7 +51,7 @@ export function setRevealPlaying(revealAt: number, next: RevealPlaying | null) {
   publish(next);
 }
 
-// From the Feed with no posts (NothingToReveal): there's no reveal to play
+// From the Feed with no posts, or none that loaded (NothingToReveal): there's no reveal to play
 // (`true`), or that Feed has left the page (`false`).
 export function setNothingToReveal(here: boolean) {
   stopWaiting?.();

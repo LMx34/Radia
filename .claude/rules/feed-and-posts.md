@@ -32,7 +32,7 @@ paths:
 - **Before the very first reveal,** the Feed shows a friendly empty state.
 - **The Midweek Mix story bar** sits above everything (`src/features/mix/feed-bar.tsx`, `bar-view.tsx`, `bar.ts`; the full rules are in `docs/specs/midweek-mix.md`, "Feed story bar").
   - It loads in the same `<Suspense>` as the posts, so neither pushes the other down.
-  - It hides while the reveal is unveiling posts, and comes back once you're at the top of the page afterwards (`src/features/reveal/playing.ts`, set by `RevealSequence`). It also hides when no prompt has opened.
+  - It hides while the reveal is unveiling posts, and comes back once you're at the top of the page afterwards (`src/features/reveal/playing.ts`, set by `RevealSequence`, or by `NothingToReveal` when there are no posts or they couldn't load). It also hides when no prompt has opened.
   - Tapping someone opens `/mix?person=<user ID>` (the stories at their answer). The tap readies the stories' sound for iPhones (`primeStoryAudio` in `src/features/mix/story-audio.ts`).
 
 ## Likes

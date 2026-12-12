@@ -75,10 +75,14 @@ async function Feed({ play }: { play: Promise<boolean> }) {
 
   if (error) {
     console.error("Loading the Feed failed:", error.code, error.message);
+    // Nothing will be revealed here, so the story bar needn't wait for it.
     return (
-      <Card>
-        <p className="text-rose-tint-text">We couldn’t load the Feed. Please refresh the page.</p>
-      </Card>
+      <>
+        <NothingToReveal />
+        <Card>
+          <p className="text-rose-tint-text">We couldn’t load the Feed. Please refresh the page.</p>
+        </Card>
+      </>
     );
   }
 
