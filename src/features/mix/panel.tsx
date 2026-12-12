@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { CAPS_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
 import { ExplicitBadge } from "@/components/explicit-badge";
+import { requestRefresh } from "@/components/pull-to-refresh";
 import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { Cover, SongResults, SongSearchBox, useSongSearch } from "@/features/pick/search";
 import { useNow } from "@/features/reveal/clock";
@@ -15,8 +17,14 @@ import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
 import { answerersLine } from "./answerers";
 import { closesLabel } from "./closes";
 import type { LoadedMix } from "./load";
-import type { LoadedRack } from "./load-rack";
+import { CommentsView } from "./comments-view";
+import type { AnswerDetails, LoadedRack } from "./load-rack";
+import { PlayerView } from "./player-view";
+import { buildRack, newCount, playLabel, playQueue, type RackAnswer } from "./rack";
+import { RackSection, UNLOADED } from "./rack-view";
+import { markMixViewed } from "./view-actions";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
+import { mixState } from "./state";
 import { mixView } from "./view";
 
 type Ready = Extract<LoadedMix, { status: "ready" }>;
@@ -37,8 +45,20 @@ const RACK_SOON = "Everyone’s answers will show here soon.";
 //   "answer", "answered" and "missed" from your answer and the clock, which
 //   starts at the server's (mix.now) and keeps ticking, so the view changes
 //   by itself when the mix closes.
-// (The `rack` prop is a stub for /feature midweek-mix-view: ignored until implemented.)
-export function MixPanel({ mix }: { mix: LoadedMix; rack?: LoadedRack }) {
+//
+// `rack` is everyone's answers (loadRack), shown in the "answered" and
+// "missed" views; without it those views keep a line saying they're coming
+// (and the panel asks the page to load them). `details` is what the player
+// needs about each answer (caption, previews, Spotify link).
+export function MixPanel({
+  mix,
+  rack,
+  details = {},
+}: {
+  mix: LoadedMix;
+  rack?: LoadedRack;
+  details?: Record<string, AnswerDetails>;
+}) {
   if (mix.status === "error") {
     return (
       <div data-view="error" className={PANEL}>
@@ -61,11 +81,26 @@ export function MixPanel({ mix }: { mix: LoadedMix; rack?: LoadedRack }) {
       </div>
     );
   }
-  return <ReadyPanel mix={mix} />;
+  return <ReadyPanel mix={mix} rack={rack} details={details} />;
 }
 
-function ReadyPanel({ mix }: { mix: Ready }) {
+// What the pop-out is showing in the "answered" and "missed" views: the rack,
+// the player at one of its answers, or that answer's comments.
+type Mode =
+  | { kind: "rack" }
+  | { kind: "player" | "comments"; queue: RackAnswer[]; index: number };
+
+function ReadyPanel({
+  mix,
+  rack,
+  details,
+}: {
+  mix: Ready;
+  rack?: LoadedRack;
+  details: Record<string, AnswerDetails>;
+}) {
   const now = useNow(mix.now);
+  const router = useRouter();
   const view = mixView(mix.prompt, mix.answer !== null, now);
   // Submit's result is kept here, above the views: when the database refuses
   // an answer because the mix has closed or you'd already answered, the page
@@ -73,9 +108,52 @@ function ReadyPanel({ mix }: { mix: Ready }) {
   // has to outlive the answering view to be seen. Only those two carry over:
   // any other message belongs to the answering view.
   const [submitted, submit, submitting] = useActionState<MixFormState, FormData>(submitMixAnswer, {});
+
+  const [mode, setMode] = useState<Mode>({ kind: "rack" });
+  // Answers the player has shown you, on top of what the page says you'd
+  // viewed, so the rack is up to date when you come back to it.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  const marked = useRef(new Set<string>());
+
+  const ready = rack?.status === "ready" ? rack : null;
+  const answers = useMemo(
+    () => (ready ? ready.answers.map((answer) => (seen.has(answer.id) ? { ...answer, viewed: true } : answer)) : []),
+    [ready, seen],
+  );
+  const cds = useMemo(() => buildRack(answers), [answers]);
+
+  // The mix closed while you were on the answering view: its answers were
+  // never loaded, so ask the page for them (once).
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!rack && view !== "answer" && !asked.current) {
+      asked.current = true;
+      requestRefresh(() => router.refresh());
+    }
+  }, [rack, view, router]);
+
+  function shown(answer: RackAnswer) {
+    if (answer.mine || answer.viewed || marked.current.has(answer.id)) return;
+    marked.current.add(answer.id);
+    setSeen((current) => new Set(current).add(answer.id));
+    void markMixViewed(answer.id).catch(() => {});
+  }
+
+  function openPlayer(choice: "new" | "all" | { cd: string }) {
+    const { queue, start } = playQueue(cds, choice);
+    if (queue.length > 0) setMode({ kind: "player", queue, index: start });
+  }
+
+  const inRack = view === "answered" || view === "missed";
+  const stage = inRack && ready && mode.kind !== "rack" ? mode : null;
+  const closes = closesLabel(mix.prompt.closes_at, now);
+  const open = mixState(mix.prompt, now) === "open";
+  const fresh = newCount(answers);
+  const racked = inRack && rack;
+
   return (
     <div data-view={view} className={PANEL}>
-      <PromptCard prompt={mix.prompt} now={now} />
+      {stage?.kind === "player" ? null : <PromptCard prompt={mix.prompt} now={now} />}
       {view === "answer" ? (
         <Answering
           promptId={mix.prompt.id}
@@ -84,15 +162,106 @@ function ReadyPanel({ mix }: { mix: Ready }) {
           submit={submit}
           submitting={submitting}
         />
+      ) : stage?.kind === "player" ? (
+        <PlayerView
+          queue={stage.queue}
+          index={stage.index}
+          details={details}
+          commentCount={(id) => ready?.comments.filter((comment) => comment.answerId === id).length ?? 0}
+          prompt={mix.prompt.prompt}
+          now={now}
+          onIndex={(index) => setMode({ ...stage, index })}
+          onRack={() => setMode({ kind: "rack" })}
+          onComments={() => setMode({ ...stage, kind: "comments" })}
+          onShown={shown}
+        />
+      ) : stage?.kind === "comments" && ready && stage.queue[stage.index] ? (
+        <CommentsView
+          answer={stage.queue[stage.index]}
+          comments={ready.comments.filter((comment) => comment.answerId === stage.queue[stage.index].id)}
+          you={ready.you}
+          now={now}
+          onBack={() => setMode({ ...stage, kind: "player" })}
+        />
       ) : view === "answered" && mix.answer ? (
-        <YourAnswer answer={mix.answer} notice={submitted.error === ALREADY_ANSWERED ? submitted.error : undefined} />
+        <>
+          <YourAnswer
+            answer={mix.answer}
+            notice={submitted.error === ALREADY_ANSWERED ? submitted.error : undefined}
+            placeholder={!racked}
+            above={
+              racked && (
+                <RackOrError
+                  rack={rack}
+                  cds={cds}
+                  answers={answers}
+                  closes={closes}
+                  open={open}
+                  onOpen={(key) => openPlayer({ cd: key })}
+                />
+              )
+            }
+          />
+          {ready && answers.length > 0 && <PlayBar label={playLabel(fresh)} onPlay={() => openPlayer(fresh > 0 ? "new" : "all")} />}
+        </>
       ) : (
-        <div data-pull-scroll className={SCROLL}>
-          <Notice text={submitted.error === MIX_CLOSED ? submitted.error : undefined} />
-          <p className="mt-8 text-center text-[17px] font-semibold">You missed this one.</p>
-          <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>
-        </div>
+        <>
+          <div data-pull-scroll className={SCROLL}>
+            <Notice text={submitted.error === MIX_CLOSED ? submitted.error : undefined} />
+            <p className="mt-8 text-center text-[17px] font-semibold">You missed this one.</p>
+            {racked ? (
+              <RackOrError
+                rack={rack}
+                cds={cds}
+                answers={answers}
+                closes={closes}
+                open={open}
+                onOpen={(key) => openPlayer({ cd: key })}
+              />
+            ) : (
+              <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>
+            )}
+          </div>
+          {ready && answers.length > 0 && <PlayBar label={playLabel(fresh)} onPlay={() => openPlayer(fresh > 0 ? "new" : "all")} />}
+        </>
       )}
+    </div>
+  );
+}
+
+// The rack, or a line saying it couldn't be loaded.
+function RackOrError({
+  rack,
+  cds,
+  answers,
+  closes,
+  open,
+  onOpen,
+}: {
+  rack: LoadedRack;
+  cds: ReturnType<typeof buildRack>;
+  answers: RackAnswer[];
+  closes: string;
+  open: boolean;
+  onOpen: (key: string) => void;
+}) {
+  if (rack.status === "error") {
+    return (
+      <p role="status" className="mt-6 text-center text-sm text-text-muted">
+        {UNLOADED}
+      </p>
+    );
+  }
+  return <RackSection cds={cds} answers={answers} closes={closes} open={open} onOpen={onOpen} />;
+}
+
+// The one lilac button of the view, pinned under the rack.
+function PlayBar({ label, onPlay }: { label: string; onPlay: () => void }) {
+  return (
+    <div className="shrink-0 border-t border-divider px-4 pt-3 pb-3">
+      <button type="button" onClick={onPlay} className={`w-full ${PRIMARY_BUTTON}`}>
+        {label}
+      </button>
     </div>
   );
 }
@@ -219,12 +388,23 @@ function Answerers({ people }: { people: MixAnswerer[] }) {
 // You've answered (open or closed): your song, which can't change, and your
 // caption, which you can add or edit at any time. The rack comes in run 4.
 // `notice` says why an answer just sent wasn't saved (you'd already answered).
-function YourAnswer({ answer, notice }: { answer: Row<"mix_answers">; notice?: string }) {
+function YourAnswer({
+  answer,
+  notice,
+  above,
+  placeholder = true,
+}: {
+  answer: Row<"mix_answers">;
+  notice?: string;
+  above?: ReactNode; // the rack, which comes first
+  placeholder?: boolean; // "answers will show here soon", while there's no rack
+}) {
   const [editing, setEditing] = useState(false);
   return (
     <div data-pull-scroll className={SCROLL}>
       <Notice text={notice} />
-      <p className={`mt-4 ${CAPS_LABEL}`}>Your answer</p>
+      {above}
+      <p className={`mt-6 ${CAPS_LABEL}`}>Your answer</p>
       <div className="mt-2 flex items-center gap-3 rounded-[14px] border border-line bg-surface-raised p-2">
         <Cover
           src={answer.album_art_url}
@@ -252,7 +432,7 @@ function YourAnswer({ answer, notice }: { answer: Row<"mix_answers">; notice?: s
         </>
       )}
 
-      <p className="mt-8 text-center text-sm text-text-muted">{RACK_SOON}</p>
+      {placeholder && <p className="mt-8 text-center text-sm text-text-muted">{RACK_SOON}</p>}
     </div>
   );
 }

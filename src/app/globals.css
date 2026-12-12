@@ -50,6 +50,9 @@
   --color-shimmer-butter: #e8e0a6;
   --color-silver-light: #e6e3ea;
   --color-silver-dark: #9c97a3;
+  /* The rim of your own CD in the rack (src/features/mix/disc.tsx). */
+  --color-rose-gold-light: #f6d2c2;
+  --color-rose-gold-dark: #b9707c;
   --color-tape: #e3d6bf;
   --color-tape-ink: #2a1f2e;
 }

@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { loadMix } from "./load";
+import { loadRackAndDetails } from "./load-rack";
 import { MixPanel } from "./panel";
 import { MixPopout } from "./popout";
+import { mixState } from "./state";
 
 // The Midweek Mix pop-out with the mix loaded into it, for both ways of
 // opening /mix (over a page, or `direct`ly). While it loads, the top bar
@@ -17,5 +19,13 @@ export function MixScreen({ direct = false }: { direct?: boolean }) {
 }
 
 async function LoadedPanel() {
-  return <MixPanel mix={await loadMix()} />;
+  const mix = await loadMix();
+  // Everyone's answers are only worth reading once you can see them: you've
+  // answered, or it has closed. (While it's open and you haven't answered,
+  // the database would only give back nothing.)
+  if (mix.status !== "ready" || (!mix.answer && mixState(mix.prompt, mix.now) === "open")) {
+    return <MixPanel mix={mix} />;
+  }
+  const { rack, details } = await loadRackAndDetails(mix.prompt.id);
+  return <MixPanel mix={mix} rack={rack} details={details} />;
 }

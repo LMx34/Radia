@@ -1,15 +1,15 @@
-// Stub for /feature midweek-mix-view: replaced by the implementation.
+// Tapping through the Midweek Mix's player, like stories: the right half goes
+// on, the left half goes back.
+
+// Which half of the player (the box starting at `left`, `width` wide) a tap
+// at `x` landed on. The middle counts as the right half.
 export function tapSide(x: number, left: number, width: number): "back" | "next" {
-  void x;
-  void left;
-  void width;
-  return undefined as unknown as "back" | "next";
+  return x - left >= width / 2 ? "next" : "back";
 }
 
-// Stub for /feature midweek-mix-view: replaced by the implementation.
+// Where a tap leads from answer `index` of `length`: another answer, or
+// "rack" after the last one. Going back from the first stays on it.
 export function stepFrom(index: number, length: number, side: "back" | "next"): number | "rack" {
-  void index;
-  void length;
-  void side;
-  return undefined as unknown as number;
+  if (side === "back") return Math.max(0, index - 1);
+  return index + 1 >= length ? "rack" : index + 1;
 }

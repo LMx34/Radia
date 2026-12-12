@@ -1,4 +1,4 @@
-import { one } from "./errors";
+import { done, many, one } from "./errors";
 import { callRpc } from "./rpc";
 import type { Db, Row } from "./types";
 
@@ -37,42 +37,63 @@ export async function listMixAnswerers(db: Db, promptId: string): Promise<MixAns
   return (await callRpc(db, "mix_answerers", { p_prompt_id: promptId })) ?? [];
 }
 
-export type MixAnswerRow = Row<"mix_answers"> & { author: { display_name: string; avatar_url: string | null } | null };
-export type MixCommentRow = Row<"mix_comments"> & { author: { display_name: string; avatar_url: string | null } | null };
+// An answer or a comment with who wrote it: their name and photo (null if the
+// database doesn't let you see them).
+type Author = { display_name: string; avatar_url: string | null } | null;
+export type MixAnswerRow = Row<"mix_answers"> & { author: Author };
+export type MixCommentRow = Row<"mix_comments"> & { author: Author };
 
-// Stub for /feature midweek-mix-view: replaced by the implementation.
+// Everything readable of a prompt's answers, oldest first, each with its
+// author's name and photo. With the signed-in person's client the database
+// decides what's readable: yours always, your people's once you've answered
+// or the prompt has closed.
 export async function listMixAnswers(db: Db, promptId: string): Promise<MixAnswerRow[]> {
-  void db;
-  void promptId;
-  return [];
+  return many(
+    "Loading the Midweek Mix answers",
+    await db
+      .from("mix_answers")
+      .select("*, author:profiles!mix_answers_user_id_fkey(display_name, avatar_url)")
+      .eq("prompt_id", promptId)
+      .order("created_at", { ascending: true }),
+  );
 }
 
-// Stub for /feature midweek-mix-view: replaced by the implementation.
+// Which of these answers you've viewed (your own views are the only ones you
+// can read).
 export async function listMixViewedIds(db: Db, answerIds: string[]): Promise<string[]> {
-  void db;
-  void answerIds;
-  return [];
+  if (answerIds.length === 0) return [];
+  const rows = many(
+    "Loading which Midweek Mix answers you've viewed",
+    await db.from("mix_views").select("answer_id").in("answer_id", answerIds),
+  );
+  return rows.map((row) => row.answer_id);
 }
 
-// Stub for /feature midweek-mix-view: replaced by the implementation.
+// The comments on these answers, oldest first, each with its author.
 export async function listMixComments(db: Db, answerIds: string[]): Promise<MixCommentRow[]> {
-  void db;
-  void answerIds;
-  return [];
+  if (answerIds.length === 0) return [];
+  return many(
+    "Loading Midweek Mix comments",
+    await db
+      .from("mix_comments")
+      .select("*, author:profiles!mix_comments_user_id_fkey(display_name, avatar_url)")
+      .in("answer_id", answerIds)
+      .order("created_at", { ascending: true }),
+  );
 }
 
-// Stub for /feature midweek-mix-view: replaced by the implementation.
 export async function addMixComment(
   db: Db,
   comment: { answerId: string; userId: string; body: string },
 ): Promise<void> {
-  void db;
-  void comment;
+  done(
+    "Adding a Midweek Mix comment",
+    await db.from("mix_comments").insert({ answer_id: comment.answerId, user_id: comment.userId, body: comment.body }),
+  );
 }
 
-// Stub for /feature midweek-mix-view: replaced by the implementation.
+// Notes that you've been shown an answer. Already noted is fine.
 export async function recordMixView(db: Db, answerId: string, userId: string): Promise<void> {
-  void db;
-  void answerId;
-  void userId;
+  const { error } = await db.from("mix_views").insert({ answer_id: answerId, user_id: userId });
+  if (error && error.code !== "23505") done("Recording a Midweek Mix view", { error });
 }
