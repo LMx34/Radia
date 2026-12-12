@@ -157,7 +157,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - "Opens the player at that person" is the pop-out's address `/mix?person=<their user ID>`: the stories start at their answer, with every answer queued in rack order (even inside a stacked CD), and the back arrow goes to the rack. If their answer can't be seen, the pop-out opens as usual.
   - Each answer's preview starts by itself there too: the tap on the bar plays a moment of silence on the stories' audio element (kept for the whole visit), which is what lets an iPhone play it once the pop-out has loaded.
   - Answers viewed in the pop-out turn silver on the bar as soon as it closes, without reloading.
-  - "While the reveal animation is playing" means the Feed opened as the reveal (`/feed?reveal=1`, from Home's banner or the notification), unless the phone asks for reduced motion (then there's no animation). Coming back to the Feed from the bottom bar shows it again.
+  - "While the reveal animation is playing" means while posts are still unveiling on the Feed opened as the reveal (`/feed?reveal=1`, from Home's banner or the notification). Once they all have, the bar comes back the next time you're at the top of the page, so it never appears above you while you're reading. With nothing to animate (no posts, reduced motion, or all unveiled earlier on this device) it shows straight away. "Replay the reveal" hides it again.
   - The bar arrives together with the posts (one loading placeholder), so neither pushes the other down. If the mix can't be loaded, the Feed carries on without the bar.
 
 ## Not now (don't build)
