@@ -2,7 +2,9 @@
 // the Midweek Mix bar, which steps aside while it does: "playing" while posts
 // unveil; "finished" once they all have but the page is scrolled down (so the
 // bar never appears above you mid-read); "over" once you're back at the top,
-// which sticks for that reveal until it's replayed.
+// which sticks for that reveal until it's replayed, or when there's nothing
+// to reveal. null while nothing on the page has said (then the address
+// decides), including once a reveal has left the page.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const REVEAL = Date.parse("2026-12-13T03:00:00Z");
@@ -34,8 +36,22 @@ beforeEach(async () => {
 });
 
 describe("the reveal's state", () => {
-  it("is \"over\" when nothing has said otherwise (no reveal on the page)", () => {
+  it("is null until something on the page says", () => {
+    expect(playing.readRevealPlaying()).toBeNull();
+  });
+
+  it("is null again once the reveal has left the page, so the next page never inherits it", () => {
+    playing.setRevealPlaying(REVEAL, "finished"); // at the top: over
     expect(playing.readRevealPlaying()).toBe("over");
+    playing.setRevealPlaying(REVEAL, null);
+    expect(playing.readRevealPlaying()).toBeNull();
+  });
+
+  it("is \"over\" for a Feed with nothing to reveal, and null once it has gone", () => {
+    playing.setNothingToReveal(true);
+    expect(playing.readRevealPlaying()).toBe("over");
+    playing.setNothingToReveal(false);
+    expect(playing.readRevealPlaying()).toBeNull();
   });
 
   it("is \"playing\" while posts unveil", () => {
@@ -67,9 +83,9 @@ describe("the reveal's state", () => {
   it("stays \"over\" for that reveal once you've been at the top, even scrolled down and coming back", () => {
     playing.setRevealPlaying(REVEAL, "finished"); // at the top
     win.scrollY = 900;
-    // Leaving the Feed and coming back to it: the sequence says it's over,
-    // then finished again.
-    playing.setRevealPlaying(REVEAL, "over");
+    // Leaving the Feed and coming back to it: the sequence leaves the page,
+    // then says it's finished again.
+    playing.setRevealPlaying(REVEAL, null);
     playing.setRevealPlaying(REVEAL, "finished");
     expect(playing.readRevealPlaying()).toBe("over");
   });
@@ -93,8 +109,10 @@ describe("the reveal's state", () => {
   it("stops waiting for the top when the sequence goes away", () => {
     win.scrollY = 900;
     playing.setRevealPlaying(REVEAL, "finished");
-    playing.setRevealPlaying(REVEAL, "over");
-    expect(playing.readRevealPlaying()).toBe("over");
+    playing.setRevealPlaying(REVEAL, null);
+    expect(playing.readRevealPlaying()).toBeNull();
     expect(win.listening()).toBe(0);
+    win.scrollTo(0);
+    expect(playing.readRevealPlaying()).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
 import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Burst } from "@/features/reveal/burst";
 import { markRevealSeen, usePrefersReducedMotion } from "@/features/reveal/clock";
-import { setRevealPlaying } from "@/features/reveal/playing";
+import { setNothingToReveal, setRevealPlaying } from "@/features/reveal/playing";
 import { saveRevealProgress, useRevealProgress } from "@/features/reveal/progress";
 
 // A pause before each post unveils, so they arrive one at a time.
@@ -70,7 +70,7 @@ export function RevealSequence({
   const playing = !animating ? "over" : finished ? "finished" : "playing";
   useLayoutEffect(() => {
     setRevealPlaying(revealAt, playing);
-    return () => setRevealPlaying(revealAt, "over");
+    return () => setRevealPlaying(revealAt, null);
   }, [revealAt, playing]);
 
   return (
@@ -123,6 +123,16 @@ export function RevealSequence({
       {animating && unveiled >= posts.length && posts.length > 0 && <Burst key={round} className="fixed inset-0 z-30" />}
     </>
   );
+}
+
+// For the Feed with no posts: there's nothing to reveal, so what steps aside
+// while a reveal plays (the Midweek Mix bar) needn't (see playing.ts).
+export function NothingToReveal() {
+  useLayoutEffect(() => {
+    setNothingToReveal(true);
+    return () => setNothingToReveal(false);
+  }, []);
+  return null;
 }
 
 // What a post looks like before it's unveiled: a spinning record. `instant`

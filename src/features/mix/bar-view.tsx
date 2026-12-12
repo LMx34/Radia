@@ -25,15 +25,15 @@ type ReadyBar = Extract<LoadedBar, { status: "ready" }>;
 // refresh), and answers viewed in the pop-out turn silver as soon as it
 // closes (seen.ts). While the Sunday reveal is playing on the Feed the bar
 // steps aside, coming back once you're at the top of the page afterwards
-// (see reveal/playing.ts). Until the page has loaded, `reveal` (the Feed
-// opened as the reveal, /feed?reveal=1) says whether it will play: it does
-// unless the phone asks for reduced motion.
+// (see reveal/playing.ts). Until the Feed has said, `reveal` (the Feed
+// opened as the reveal, /feed?reveal=1) decides whether it will play: it
+// does unless the phone asks for reduced motion.
 export function StoryBar({ bar, reveal }: { bar: ReadyBar; reveal: boolean }) {
   const now = useNow(bar.now);
   const reduced = usePrefersReducedMotion();
   const playing = useRevealPlaying();
   const seen = useSeenAnswers(bar.you.id);
-  if (playing === "unknown" ? reveal && !reduced : playing !== "over") return null;
+  if (playing === null ? reveal && !reduced : playing !== "over") return null;
 
   const open = mixState(bar.prompt, now) === "open";
   const answered = bar.you.answered;

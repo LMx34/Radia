@@ -9,7 +9,7 @@ import { FeedMixBar } from "@/features/mix/feed-bar";
 import { PostCard, type Post } from "@/features/posts/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/features/reveal/refresh-at";
-import { RevealSequence } from "@/features/reveal/sequence";
+import { NothingToReveal, RevealSequence } from "@/features/reveal/sequence";
 import { FeedPlaceKeeper } from "@/features/navigation/feed-place-keeper";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
@@ -140,6 +140,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     return (
       <>
         <RefreshAt time={next} />
+        <NothingToReveal />
         <EmptyFeed firstReveal={!count} nextReveal={describeRevealTime(next)} />
       </>
     );
