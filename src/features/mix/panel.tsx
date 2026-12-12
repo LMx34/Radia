@@ -64,20 +64,42 @@ export function MixPanel({ mix }: { mix: LoadedMix }) {
 function ReadyPanel({ mix }: { mix: Ready }) {
   const now = useNow(mix.now);
   const view = mixView(mix.prompt, mix.answer !== null, now);
+  // Submit's result is kept here, above the views: when the database refuses
+  // an answer because the mix has closed or you'd already answered, the page
+  // refreshes into "missed" or "answered" at the same moment, and the message
+  // has to outlive the answering view to be seen.
+  const [submitted, submit, submitting] = useActionState<MixFormState, FormData>(submitMixAnswer, {});
   return (
     <div data-view={view} className={PANEL}>
       <PromptCard prompt={mix.prompt} now={now} />
       {view === "answer" ? (
-        <Answering promptId={mix.prompt.id} answerers={mix.answerers} />
+        <Answering
+          promptId={mix.prompt.id}
+          answerers={mix.answerers}
+          error={submitted.error}
+          submit={submit}
+          submitting={submitting}
+        />
       ) : view === "answered" && mix.answer ? (
-        <YourAnswer answer={mix.answer} />
+        <YourAnswer answer={mix.answer} notice={submitted.error} />
       ) : (
         <div data-pull-scroll className={SCROLL}>
+          <Notice text={submitted.error} />
           <p className="mt-8 text-center text-[17px] font-semibold">You missed this one.</p>
           <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>
         </div>
       )}
     </div>
+  );
+}
+
+// Why your answer wasn't saved, once the view has moved on from answering.
+function Notice({ text }: { text?: string }) {
+  if (!text) return null;
+  return (
+    <p role="alert" className="mt-4 px-1 text-sm font-medium text-rose-tint-text">
+      {text}
+    </p>
   );
 }
 
@@ -99,7 +121,19 @@ function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }
 
 // Open, and you haven't answered: who has, the search, and (pinned at the
 // bottom) the caption and Submit. Two taps: a result, then Submit.
-function Answering({ promptId, answerers }: { promptId: string; answerers: MixAnswerer[] }) {
+function Answering({
+  promptId,
+  answerers,
+  error,
+  submit,
+  submitting,
+}: {
+  promptId: string;
+  answerers: MixAnswerer[];
+  error?: string;
+  submit: (formData: FormData) => void;
+  submitting: boolean;
+}) {
   const [selected, setSelected] = useState<SongSummary | null>(null);
   const [caption, setCaption] = useState("");
   // On a phone, while you type a search, the bottom part steps aside so the
@@ -107,7 +141,6 @@ function Answering({ promptId, answerers }: { promptId: string; answerers: MixAn
   const [searching, setSearching] = useState(false);
   // A new search clears the song you'd selected.
   const search = useSongSearch({ onQueryChange: () => setSelected(null) });
-  const [state, formAction, pending] = useActionState<MixFormState, FormData>(submitMixAnswer, {});
   const length = captionLength(caption);
 
   return (
@@ -127,7 +160,7 @@ function Answering({ promptId, answerers }: { promptId: string; answerers: MixAn
       </div>
 
       <form
-        action={formAction}
+        action={submit}
         className={`shrink-0 flex-col gap-1.5 border-t border-divider px-4 pt-3 pb-3 ${searching ? "hidden" : "flex"}`}
       >
         <input type="hidden" name="promptId" value={promptId} />
@@ -148,10 +181,10 @@ function Answering({ promptId, answerers }: { promptId: string; answerers: MixAn
           className={TEXTAREA}
         />
         <p aria-live="polite" className="text-sm font-medium text-rose-tint-text empty:hidden">
-          {state.error}
+          {error}
         </p>
-        <button type="submit" disabled={!selected || pending} className={`mt-1 ${PRIMARY_BUTTON}`}>
-          {pending ? "One moment…" : "Submit · this one’s final"}
+        <button type="submit" disabled={!selected || submitting} className={`mt-1 ${PRIMARY_BUTTON}`}>
+          {submitting ? "One moment…" : "Submit · this one’s final"}
         </button>
         <p className="text-center text-xs text-text-muted">You can still edit your caption afterwards.</p>
       </form>
@@ -181,10 +214,12 @@ function Answerers({ people }: { people: MixAnswerer[] }) {
 
 // You've answered (open or closed): your song, which can't change, and your
 // caption, which you can add or edit at any time. The rack comes in run 4.
-function YourAnswer({ answer }: { answer: Row<"mix_answers"> }) {
+// `notice` says why an answer just sent wasn't saved (you'd already answered).
+function YourAnswer({ answer, notice }: { answer: Row<"mix_answers">; notice?: string }) {
   const [editing, setEditing] = useState(false);
   return (
     <div data-pull-scroll className={SCROLL}>
+      <Notice text={notice} />
       <p className={`mt-4 ${CAPS_LABEL}`}>Your answer</p>
       <div className="mt-2 flex items-center gap-3 rounded-[14px] border border-line bg-surface-raised p-2">
         <Cover

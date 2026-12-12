@@ -1,16 +1,9 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { PullToRefresh } from "@/components/pull-to-refresh";
-
-// How far (px) the pop-out must be dragged down, or how fast (px per ms), to
-// close, as for the slide-up sheet.
-const CLOSE_DISTANCE = 90;
-const CLOSE_SPEED = 0.6;
-const SLIDE_MS = 300;
-// The phone's keyboard counts as up when it hides more than this (px).
-const KEYBOARD_MIN = 120;
+import { useSlidingDialog } from "@/components/sliding-dialog";
 
 // The Midweek Mix pop-out, at /mix: a panel that nearly fills the screen over
 // the dimmed page (about 56px shows above it, 8px at the sides and below),
@@ -34,107 +27,27 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
   // pop-out of its own, so it stays out of the way anywhere but /mix.
   const away = usePathname() !== "/mix";
   const titleId = useId();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState(false);
-  const [drag, setDrag] = useState<number | null>(null); // px dragged down, while dragging
-  const dragStart = useRef<{ y: number; time: number } | null>(null);
-  const closing = useRef(false);
-  const leaveRef = useRef(() => {});
-
-  useEffect(() => {
-    leaveRef.current = () => (direct ? router.replace("/") : router.back());
-  }, [direct, router]);
-
-  // Opening, over everything else on the screen. Its clean-up also runs when
-  // the back gesture takes the page back (or Next hides it), so nothing is
-  // left locked behind.
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || away) return;
-    if (!dialog.open) dialog.showModal();
-    // Not the search box, so the keyboard stays down.
-    document.getElementById(titleId)?.focus({ preventScroll: true });
-    const root = document.documentElement;
-    const overflow = root.style.overflow;
-    root.style.overflow = "hidden";
-    closing.current = false;
-    const frame = requestAnimationFrame(() => setShown(true));
-    return () => {
-      cancelAnimationFrame(frame);
-      root.style.overflow = overflow;
-      if (dialog.open) dialog.close();
-      setShown(false);
-      setDrag(null);
-    };
-  }, [titleId, away]);
-
-  // Fit the visible part of the screen (above the keyboard, if it's up).
-  useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    const viewport = window.visualViewport;
-    if (!dialog || !viewport || away) return;
-    const fit = () => {
-      dialog.style.setProperty("--popout-top", `${viewport.offsetTop}px`);
-      dialog.style.setProperty("--popout-height", `${viewport.height}px`);
-      dialog.toggleAttribute("data-keyboard", window.innerHeight - viewport.height > KEYBOARD_MIN);
-    };
-    fit();
-    viewport.addEventListener("resize", fit);
-    viewport.addEventListener("scroll", fit);
-    return () => {
-      viewport.removeEventListener("resize", fit);
-      viewport.removeEventListener("scroll", fit);
-    };
-  }, [away]);
-
-  function close() {
-    if (closing.current) return;
-    closing.current = true;
-    // Put the keyboard away first.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    setShown(false);
-    setDrag(null);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    window.setTimeout(() => leaveRef.current(), reduced ? 0 : SLIDE_MS);
-  }
-
-  // Dragging the top part down (not from a button or link in it).
-  function startDrag(event: PointerEvent<HTMLDivElement>) {
-    const target = event.target as Element;
-    if (closing.current || !target.closest("[data-drag-handle]") || target.closest("button, a, input, textarea")) return;
-    dragStart.current = { y: event.clientY, time: event.timeStamp };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setDrag(0);
-  }
-  function moveDrag(event: PointerEvent<HTMLDivElement>) {
-    if (!dragStart.current) return;
-    setDrag(Math.max(0, event.clientY - dragStart.current.y));
-  }
-  function endDrag(event: PointerEvent<HTMLDivElement>) {
-    const start = dragStart.current;
-    dragStart.current = null;
-    if (!start) return;
-    const distance = event.clientY - start.y;
-    const speed = distance / Math.max(1, event.timeStamp - start.time);
-    if (distance > CLOSE_DISTANCE || (distance > 20 && speed > CLOSE_SPEED)) close();
-    else setDrag(null); // spring back
-  }
+  const { dialogRef, shown, dragging, offset, close, dialogProps, dragProps } = useSlidingDialog({
+    titleId,
+    // Its clean-up runs when the back gesture takes the page back (or Next
+    // hides it), so nothing is left locked behind, and a close still sliding
+    // never goes back a second time.
+    enabled: !away,
+    onClosed: () => (direct ? router.replace("/") : router.back()),
+    // The top part (not a button or link in it).
+    canDrag: (target) => Boolean(target.closest("[data-drag-handle]")) && !target.closest("button, a, input, textarea"),
+  });
 
   if (away) return null;
-  const offset = !shown ? "100%" : `${drag ?? 0}px`;
 
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
       data-mix-popout
-      // Esc, or Android's back button: slide away, then go back.
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      className="group/popout fixed inset-x-0 top-[var(--popout-top,0px)] m-0 h-[var(--popout-height,100dvh)] max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-text backdrop:bg-transparent"
+      {...dialogProps}
+      className="group/popout fixed inset-x-0 top-[var(--dialog-top,0px)] m-0 h-[var(--dialog-height,100dvh)] max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-text backdrop:bg-transparent"
     >
       {/* The dimmed page behind: tapping it closes the pop-out. */}
       <div
@@ -144,11 +57,8 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
       />
       <div
         ref={panelRef}
-        onPointerDown={startDrag}
-        onPointerMove={moveDrag}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        className={`absolute inset-x-2 top-[max(3.5rem,calc(env(safe-area-inset-top)+0.5rem))] bottom-2 mx-auto flex max-w-[27rem] flex-col overflow-hidden rounded-[24px] border border-line bg-surface pb-[max(0px,calc(env(safe-area-inset-bottom)-0.5rem))] shadow-2xl shadow-black/60 group-data-[keyboard]/popout:pb-0 motion-reduce:transition-none ${drag === null ? "transition-transform duration-300 ease-out" : ""}`}
+        {...dragProps}
+        className={`absolute inset-x-2 top-[max(3.5rem,calc(env(safe-area-inset-top)+0.5rem))] bottom-2 mx-auto flex max-w-[27rem] flex-col overflow-hidden rounded-[24px] border border-line bg-surface pb-[max(0px,calc(env(safe-area-inset-bottom)-0.5rem))] shadow-2xl shadow-black/60 group-data-[keyboard]/popout:pb-0 motion-reduce:transition-none ${dragging ? "" : "transition-transform duration-300 ease-out"}`}
         style={{ transform: `translateY(${offset})` }}
       >
         <PullToRefresh within={panelRef} />
