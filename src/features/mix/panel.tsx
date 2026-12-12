@@ -19,12 +19,14 @@ import { useMixBack } from "./back";
 import { closesLabel } from "./closes";
 import type { LoadedMix } from "./load";
 import type { AnswerDetails, LoadedRack } from "./load-rack";
-import { PlayerView } from "./player-view";
+import { PlayerView, sourcesFor } from "./player-view";
 import { buildRack, newCount, playLabel, playQueue, type RackAnswer } from "./rack";
 import { RackSection, UNLOADED } from "./rack-view";
 import { markMixViewed } from "./view-actions";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { mixState } from "./state";
+import { useStoryAudio } from "./story-audio";
+import { TORN_TAPE } from "./tape";
 import { mixView } from "./view";
 
 type Ready = Extract<LoadedMix, { status: "ready" }>;
@@ -108,6 +110,12 @@ function ReadyPanel({
   const [submitted, submit, submitting] = useActionState<MixFormState, FormData>(submitMixAnswer, {});
 
   const [mode, setMode] = useState<Mode>({ kind: "rack" });
+  // The rack's CDs deal in the first time it shows, not again when you come
+  // back to it from the stories.
+  const [dealt, setDealt] = useState(false);
+  // The stories' sound: one <audio> (drawn below) for every answer.
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const audio = useStoryAudio(audioRef);
   // Answers the player has shown you, on top of what the page says you'd
   // viewed, so the rack is up to date when you come back to it.
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
@@ -137,9 +145,14 @@ function ReadyPanel({
     void markMixViewed(answer.id).catch(() => {});
   }
 
+  // Opening the stories starts the first preview from this very tap (see
+  // story-audio.ts).
   function openPlayer(choice: "new" | "all" | { cd: string }) {
     const { queue, start } = playQueue(cds, choice);
-    if (queue.length > 0) setMode({ kind: "player", queue, index: start });
+    if (queue.length === 0) return;
+    audio.start(sourcesFor(queue[start], details));
+    setDealt(true);
+    setMode({ kind: "player", queue, index: start });
   }
 
   const inRack = view === "answered" || view === "missed";
@@ -151,10 +164,12 @@ function ReadyPanel({
 
   // In the stories, the pop-out's back arrow (and Esc) steps back to the
   // rack rather than closing the pop-out.
+  const { stop } = audio;
   const toRack = useCallback(() => {
+    stop();
     setMode({ kind: "rack" });
     return true;
-  }, []);
+  }, [stop]);
   useMixBack(stage ? toRack : null);
 
   return (
@@ -177,6 +192,7 @@ function ReadyPanel({
           you={ready.you}
           prompt={mix.prompt.prompt}
           now={now}
+          audio={audio}
           onIndex={(index) => setMode({ ...stage, index })}
           onRack={toRack}
           onShown={shown}
@@ -195,6 +211,7 @@ function ReadyPanel({
                   answers={answers}
                   closes={closes}
                   open={open}
+                  deal={!dealt}
                   onOpen={(key) => openPlayer({ cd: key })}
                 />
               )
@@ -214,6 +231,7 @@ function ReadyPanel({
                 answers={answers}
                 closes={closes}
                 open={open}
+                deal={!dealt}
                 onOpen={(key) => openPlayer({ cd: key })}
               />
             ) : (
@@ -223,6 +241,7 @@ function ReadyPanel({
           {ready && answers.length > 0 && <PlayBar label={playLabel(fresh)} onPlay={() => openPlayer(fresh > 0 ? "new" : "all")} />}
         </>
       )}
+      <audio ref={audioRef} preload="none" {...audio.events} />
     </div>
   );
 }
@@ -234,6 +253,7 @@ function RackOrError({
   answers,
   closes,
   open,
+  deal,
   onOpen,
 }: {
   rack: LoadedRack;
@@ -241,6 +261,7 @@ function RackOrError({
   answers: RackAnswer[];
   closes: string;
   open: boolean;
+  deal: boolean;
   onOpen: (key: string) => void;
 }) {
   if (rack.status === "error") {
@@ -250,7 +271,7 @@ function RackOrError({
       </p>
     );
   }
-  return <RackSection cds={cds} answers={answers} closes={closes} open={open} onOpen={onOpen} />;
+  return <RackSection cds={cds} answers={answers} closes={closes} open={open} deal={deal} onOpen={onOpen} />;
 }
 
 // The one lilac button of the view, pinned under the rack.
@@ -274,15 +295,21 @@ function Notice({ text }: { text?: string }) {
   );
 }
 
-// This week's prompt, pinned at the top. Swiping down on it closes the
-// pop-out (data-drag-handle), so it doesn't scroll or pan.
+// This week's prompt, pinned at the top, taped up like a note in a mixtape
+// case. Swiping down on it closes the pop-out (data-drag-handle), so it
+// doesn't scroll or pan.
 function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }) {
   return (
     <section
       data-part="prompt"
       data-drag-handle
-      className="mx-4 mb-1 shrink-0 touch-none rounded-[18px] bg-surface-raised p-4 select-none"
+      className="relative mx-4 mb-1 shrink-0 touch-none rounded-[18px] bg-surface-raised p-4 select-none"
     >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-1.5 right-6 h-4 w-14 rotate-[4deg] bg-tape shadow-sm shadow-black/30"
+        style={{ clipPath: TORN_TAPE, backgroundImage: "linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent 55%)" }}
+      />
       <p className={CAPS_LABEL}>This week’s prompt</p>
       <p className="mt-1.5 text-[21px] leading-tight font-semibold text-balance break-words">{prompt.prompt}</p>
       <p className="mt-2 text-sm text-text-muted">{closesLabel(prompt.closes_at, now)}</p>

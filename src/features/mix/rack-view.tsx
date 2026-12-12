@@ -20,12 +20,14 @@ export function RackSection({
   closes,
   open,
   onOpen,
+  deal = false,
 }: {
   cds: RackCd[];
   answers: RackAnswer[];
   closes: string; // "Closes Thu 11:59pm" or "Closed"
   open: boolean; // the mix is still open
   onOpen: (key: string) => void;
+  deal?: boolean; // the CDs arrive one after another (not under reduced motion)
 }) {
   const onlyYours = answers.length > 0 && answers.every((answer) => answer.mine);
   return (
@@ -36,8 +38,12 @@ export function RackSection({
       </p>
       {cds.length > 0 && (
         <ul className="mt-3 grid grid-cols-3 gap-x-3 gap-y-5">
-          {cds.map((cd) => (
-            <li key={cd.key} className="min-w-0">
+          {cds.map((cd, place) => (
+            <li
+              key={cd.key}
+              className={`min-w-0 ${deal ? "motion-safe:animate-[rise-in_0.5s_cubic-bezier(0.22,1,0.36,1)_both]" : ""}`}
+              style={deal ? { animationDelay: `${Math.min(place, 8) * 60}ms` } : undefined}
+            >
               <RackDisc cd={cd} onOpen={() => onOpen(cd.key)} />
             </li>
           ))}
@@ -62,7 +68,7 @@ function RackDisc({ cd, onOpen }: { cd: RackCd; onOpen: () => void }) {
       data-count={count}
       aria-label={`${first.title} by ${first.artist}, ${names}, ${STATE_WORDS[cd.state]}`}
       onClick={onOpen}
-      className="group block w-full text-left transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lilac motion-reduce:transition-none"
+      className="group block w-full text-left transition-transform duration-150 ease-out hover:-translate-y-0.5 active:translate-y-0 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-lilac motion-reduce:transition-none"
     >
       <span className="relative block">
         <Disc art={first.albumArt} rim={cd.state} className="w-full" />

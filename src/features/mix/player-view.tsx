@@ -7,30 +7,33 @@ import { ExplicitBadge } from "@/components/explicit-badge";
 import { REVEAL_SCHEDULE } from "@/config";
 import { SpotifyPill } from "@/features/posts/spotify-pill";
 import { describeAgo } from "@/features/reveal/weekly-time";
-import { PreviewButton } from "@/features/pick/preview-button";
 import { EMPTY_DRAFT, MixCommentBox, MixCommentList, useMixComments, type CommentDraft } from "./comments-view";
 import { PlainDisc } from "./disc";
 import type { AnswerDetails, RackComment } from "./load-rack";
 import { stepFrom, tapSide } from "./player";
 import type { RackAnswer } from "./rack";
+import type { StoryAudio } from "./story-audio";
+import { TORN_TAPE } from "./tape";
 
 // The stories: one answer at a time, tapped through. Tapping the right half
 // of the story goes on, the left half goes back, and after the last answer
 // it returns to the rack. Under the story are its comments, on the same
 // screen (scroll down for more), with the comment box pinned at the bottom.
-// The preview plays only when its button (over the middle of the sleeve) is
-// tapped. While you're typing a comment, a tap on the story only puts the
-// keyboard away.
+// Each answer's preview starts by itself (see story-audio.ts): the faint
+// button over the middle of the sleeve pauses and plays it, and the small
+// one under the CD mutes it. While you're typing a comment, a tap on the
+// story only puts the keyboard away.
 
 const NO_DETAILS: AnswerDetails = { caption: null, previewSources: [], spotifyUrl: "" };
 
-// The prompt on its strip of masking tape: torn at both ends.
-const TORN = [
-  "1.5% 0", "35% 2%", "70% 0", "98.5% 2%",
-  "100% 30%", "98.6% 55%", "100% 80%", "98.8% 100%",
-  "65% 98%", "30% 100%", "1.2% 98%",
-  "0 72%", "1.6% 45%", "0 20%",
-].join(", ");
+// The play and mute buttons: faint and see-through, so the cover shows.
+const FAINT =
+  "bg-black/25 text-white/85 ring-1 ring-white/35 backdrop-blur-[2px] transition hover:bg-black/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac";
+
+// What the stories play for an answer.
+export function sourcesFor(answer: RackAnswer | undefined, details: Record<string, AnswerDetails>): string[] {
+  return answer ? (details[answer.id]?.previewSources ?? []) : [];
+}
 
 export function PlayerView({
   queue,
@@ -40,6 +43,7 @@ export function PlayerView({
   you,
   prompt,
   now,
+  audio,
   onIndex,
   onRack,
   onShown,
@@ -51,6 +55,7 @@ export function PlayerView({
   you: { id: string; name: string; photo: string | null };
   prompt: string;
   now: number;
+  audio: StoryAudio; // the stories' sound, started by whoever opens them
   onIndex: (index: number) => void;
   onRack: () => void;
   onShown: (answer: RackAnswer) => void; // it's on screen: count it as viewed
@@ -67,10 +72,16 @@ export function PlayerView({
   // arrives, the press has already taken the focus away).
   const typingAtPress = useRef(false);
 
+  // Moving on starts the next preview from the tap itself (see
+  // story-audio.ts).
   function step(side: "back" | "next") {
     const next = stepFrom(index, queue.length, side);
-    if (next === "rack") onRack();
-    else onIndex(next);
+    if (next === "rack") {
+      onRack();
+      return;
+    }
+    audio.start(sourcesFor(queue[next], details));
+    onIndex(next);
   }
 
   // The latest callbacks, for the effects below.
@@ -188,13 +199,13 @@ export function PlayerView({
           {/* This week's prompt, on masking tape like the Home CD's label. */}
           <p
             className="w-fit max-w-full -rotate-1 truncate bg-tape px-3.5 py-1.5 text-[15px] leading-tight font-semibold text-tape-ink shadow-sm shadow-black/40"
-            style={{ clipPath: `polygon(${TORN})` }}
+            style={{ clipPath: TORN_TAPE }}
           >
             <span className="sr-only">This week’s prompt: </span>
             {prompt}
           </p>
 
-          <div className="grid place-items-center py-1">
+          <div className="relative grid place-items-center py-1">
             <div className="relative" style={{ width: "calc(var(--art) * 1.25)", height: "var(--art)" }}>
               <span
                 className="absolute top-[2%] left-0 block transition-transform duration-500 ease-out motion-reduce:transition-none"
@@ -219,11 +230,20 @@ export function PlayerView({
                 )}
                 {detail.previewSources.length > 0 && (
                   <span className="absolute inset-0 grid place-items-center">
-                    <PreviewButton key={answer.id} sources={detail.previewSources} song={song} size="xl" look="faint" />
+                    <SleevePlay audio={audio} song={song} />
                   </span>
                 )}
               </span>
             </div>
+            {/* Mute, as on Instagram: in the corner under the CD, above
+                Open in Spotify. */}
+            {detail.previewSources.length > 0 && (
+              <MuteButton
+                muted={audio.muted}
+                onMuted={audio.setMuted}
+                className="absolute -right-1.5 -bottom-1.5"
+              />
+            )}
           </div>
 
           <div className="flex items-center gap-3">
@@ -250,6 +270,97 @@ export function PlayerView({
         onPost={postComment}
       />
     </div>
+  );
+}
+
+// The faint play button over the middle of the sleeve: pause and play the
+// preview that started by itself. A ring inside its edge fills up as it
+// plays, as on the Sunday reveal's button.
+function SleevePlay({ audio, song }: { audio: StoryAudio; song: string }) {
+  const [progress, setProgress] = useState(0);
+  const { watchProgress } = audio;
+  useEffect(() => watchProgress(setProgress), [watchProgress]);
+  const circumference = 2 * Math.PI * 46;
+  const playing = audio.status !== "stopped";
+
+  return (
+    <button
+      type="button"
+      onClick={audio.toggle}
+      aria-label={playing ? `Pause the preview of ${song}` : `Play a 30-second preview of ${song}`}
+      className={`relative grid size-16 place-items-center rounded-full active:scale-95 ${FAINT}`}
+    >
+      <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full -rotate-90">
+        <circle
+          cx="50"
+          cy="50"
+          r="46"
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity={progress > 0 ? 0.7 : 0}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - progress)}
+          className="transition-[stroke-dashoffset] duration-300 ease-linear"
+        />
+      </svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true" className="size-7" fill="currentColor">
+        {audio.status === "playing" ? (
+          <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
+        ) : audio.status === "loading" ? (
+          <path
+            d="M12 3a9 9 0 1 0 9 9"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            className="origin-center motion-safe:animate-spin"
+          />
+        ) : (
+          <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
+        )}
+      </svg>
+    </button>
+  );
+}
+
+// The small mute switch: a 44px target round a 32px faint circle, in the
+// same see-through style as the play button. Remembered on this device.
+function MuteButton({
+  muted,
+  onMuted,
+  className = "",
+}: {
+  muted: boolean;
+  onMuted: (muted: boolean) => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onMuted(!muted)}
+      aria-label={muted ? "Unmute previews" : "Mute previews"}
+      className={`group/mute grid size-11 place-items-center rounded-full focus-visible:outline-none ${className}`}
+    >
+      <span
+        className={`grid size-8 place-items-center rounded-full group-active/mute:scale-90 group-focus-visible/mute:outline-2 group-focus-visible/mute:outline-offset-2 group-focus-visible/mute:outline-lilac ${FAINT}`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className="size-4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4z" fill="currentColor" />
+          {muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />}
+        </svg>
+      </span>
+    </button>
   );
 }
 
