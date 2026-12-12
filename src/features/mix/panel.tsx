@@ -119,12 +119,15 @@ function ReadyPanel({
   // any other message belongs to the answering view.
   const [submitted, submit, submitting] = useActionState<MixFormState, FormData>(submitMixAnswer, {});
 
-  // Opened at someone's answer (`person`): the stories start there.
+  // Opened at someone's answer (`person`): the stories start there, with
+  // that answer's preview.
   const [opening] = useState(() => {
     const at = person && inRack && ready ? playQueueAt(buildRack(ready.answers), person) : null;
-    return at ? { kind: "player" as const, queue: at.queue, index: at.start } : null;
+    if (!at) return null;
+    const mode: Mode = { kind: "player", queue: at.queue, index: at.start };
+    return { mode, sources: sourcesFor(at.queue[at.start], details) };
   });
-  const [mode, setMode] = useState<Mode>(opening ?? { kind: "rack" });
+  const [mode, setMode] = useState<Mode>(opening?.mode ?? { kind: "rack" });
   // The rack's CDs deal in the first time it shows, not again when you come
   // back to it from the stories.
   const [dealt, setDealt] = useState(false);
@@ -155,13 +158,13 @@ function ReadyPanel({
 
   // Opened at someone's answer: its preview starts as the pop-out opens (the
   // tap on the Feed's bar readied the sound for it, see story-audio.ts).
+  // Both are fixed for the panel's life, so this runs as it opens (and again
+  // if React mounts it twice, as it does while developing, which pauses the
+  // sound in between).
   const { start: startAudio } = audio;
-  const opened = useRef(false);
   useEffect(() => {
-    if (opened.current || !opening) return;
-    opened.current = true;
-    startAudio(sourcesFor(opening.queue[opening.index], details));
-  }, [opening, startAudio, details]);
+    if (opening) startAudio(opening.sources);
+  }, [opening, startAudio]);
 
   function shown(answer: RackAnswer) {
     if (answer.mine) return;
