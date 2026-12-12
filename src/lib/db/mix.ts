@@ -1,4 +1,5 @@
 import { one } from "./errors";
+import { callRpc } from "./rpc";
 import type { Db, Row } from "./types";
 
 // The current Midweek Mix prompt: the readable one with the latest opens_at,
@@ -13,20 +14,25 @@ export async function getCurrentMixPrompt(db: Db): Promise<Row<"mix_prompts"> | 
   );
 }
 
-// Stub for /feature midweek-mix-answer: replaced by the implementation.
+// Someone connected to you who has answered a prompt: who they are, and
+// nothing about what they chose.
 export type MixAnswerer = { person_id: string; person_name: string; person_photo: string | null };
 
-// Stub for /feature midweek-mix-answer: replaced by the implementation.
+// One person's answer to one prompt, or null if they haven't answered it.
+// With the signed-in person's client, the database only gives back answers
+// they may read, so this is for their own.
 export async function getMyMixAnswer(db: Db, promptId: string, userId: string): Promise<Row<"mix_answers"> | null> {
-  void db;
-  void promptId;
-  void userId;
-  return null;
+  return one(
+    "Loading your Midweek Mix answer",
+    await db.from("mix_answers").select("*").eq("prompt_id", promptId).eq("user_id", userId).maybeSingle(),
+  );
 }
 
-// Stub for /feature midweek-mix-answer: replaced by the implementation.
+// Your people who have answered a prompt, earliest answer first: ID, name and
+// photo only (the mix_answerers database function, which never gives out
+// songs or captions, and works before you've answered).
 export async function listMixAnswerers(db: Db, promptId: string): Promise<MixAnswerer[]> {
-  void db;
-  void promptId;
-  return [];
+  // (The generated types call the photo a string; it's null for people
+  // without one.)
+  return (await callRpc(db, "mix_answerers", { p_prompt_id: promptId })) ?? [];
 }
