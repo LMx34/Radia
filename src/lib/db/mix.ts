@@ -12,3 +12,21 @@ export async function getCurrentMixPrompt(db: Db): Promise<Row<"mix_prompts"> | 
     await db.from("mix_prompts").select("*").order("opens_at", { ascending: false }).limit(1).maybeSingle(),
   );
 }
+
+// Stub for /feature midweek-mix-answer: replaced by the implementation.
+export type MixAnswerer = { person_id: string; person_name: string; person_photo: string | null };
+
+// Stub for /feature midweek-mix-answer: replaced by the implementation.
+export async function getMyMixAnswer(db: Db, promptId: string, userId: string): Promise<Row<"mix_answers"> | null> {
+  void db;
+  void promptId;
+  void userId;
+  return null;
+}
+
+// Stub for /feature midweek-mix-answer: replaced by the implementation.
+export async function listMixAnswerers(db: Db, promptId: string): Promise<MixAnswerer[]> {
+  void db;
+  void promptId;
+  return [];
+}
