@@ -81,11 +81,11 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 ## The pop-out
 
 - The mix opens as a pop-out that almost fills the screen. The dimmed page behind shows at the top (about 56px) and down the sides (about 8px). It has rounded corners.
-- Close it with a back arrow at the top left, or by swiping down.
+- **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down (or tapping the dimmed page) always closes it, straight to Home.
 - Give it its own address, so the phone's back gesture closes it and links work.
 - The title is "Midweek Mix" in handwriting.
-- **This week's prompt is always pinned and visible at the top** of every view in the pop-out.
-- Comments open inside the pop-out, replacing its contents, with a back arrow. Never open a second pop-out on top.
+- **This week's prompt is always visible:** pinned at the top of every view in the pop-out, and in the stories on its strip of masking tape under the answerer's name.
+- Comments are part of the stories, under each answer on the same screen. Never open a second pop-out or a separate comments screen.
 
 ### Answering (open, and you haven't answered)
 
@@ -120,16 +120,16 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 ### The player (tap through, like stories)
 
 - **Layout, top to bottom:**
-  - progress bars, one per answer in the queue;
+  - progress bars, one per answer in the queue (the current one bright, the ones you've passed dimmer);
   - the answerer's avatar, name and when they answered;
-  - the prompt as a pinned pill;
-  - the album art (about 280px), with a CD sliding out from behind it on the right;
+  - the prompt, bold and dark on a strip of cream masking tape (one line, cut off with "…" if too long);
+  - the album cover as a sleeve (up to about 260px), with a generic shiny silver CD sliding out from behind it on the right, once, as the stories open;
   - the song title and artist, with "Open in Spotify";
   - the caption;
-  - preview controls (play/pause, progress, mute);
-  - a comments button showing the count.
-- **Navigation:** tap the right half for the next answer and the left half to go back. After the last one, return to the rack.
-- **Previews:** the 30-second preview plays automatically on each answer (taps count as the user's go-ahead for sound). The mute button is remembered on the device.
+  - then that answer's comments, and the comment box pinned at the bottom. The screen scrolls when there's more than fits.
+- **Navigation:** tap the right half of the story for the next answer and the left half to go back (taps in the comments, and on buttons and links, don't). After the last one, return to the rack. Each new answer starts at the top. Moving on is instant: every cover in the queue is fetched as the stories open.
+- **Previews:** nothing plays by itself. A faint, see-through play button sits over the middle of the sleeve: tap it to play the 30-second preview, tap again to pause. It stops when you move to another answer or leave the stories. With no preview, there's no button and a small line says "No preview for this one".
+- **Comments:** same rules as comments on picks (up to 500 characters, any time, no notifications). Posting scrolls to your comment.
 - **An answer counts as viewed once it's shown in the player.** That's when it turns from rainbow to silver. Opening the rack alone doesn't mark anything as viewed.
 
 ## Feed story bar (permanent)
@@ -186,9 +186,9 @@ The pull request is opened only after run 5, so friends never see a half-built f
    - The "missed it" and empty states.
 4. **`midweek-mix-view`: viewing.**
    - The rack, including matching picks.
-   - The player, including autoplaying previews and mute.
+   - The player (stories), with a tap-to-play preview on the sleeve (changed after the run: no autoplay or mute).
    - Viewed records.
-   - Comments inside the pop-out.
+   - Comments under each answer in the stories.
 5. **`midweek-mix-story-bar`: the Feed story bar.**
 
 **Then the pull request.**
