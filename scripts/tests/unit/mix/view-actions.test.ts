@@ -154,7 +154,7 @@ describe("postMixComment", () => {
     await postMixComment(ANSWER, "Lovely");
     fake().answer(COMMENTS, { error: { code: "42501", message: "refused" } });
     await postMixComment(ANSWER, "Lovely again");
-    expect(insertedInto(fake(), COMMENTS)).toHaveLength(2);
+    expect(fake().callsFor(COMMENTS).filter((call) => call.method === "insert")).toHaveLength(2);
     expect(sent).not.toHaveBeenCalled();
     expect(nextState.afterCallbacks).toEqual([]);
     expect(secretKey.used).toBe(0);
