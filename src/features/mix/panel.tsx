@@ -163,13 +163,13 @@ function ReadyPanel({
   // sound in between).
   const { start: startAudio } = audio;
   useEffect(() => {
-    if (opening) startAudio(opening.sources);
+    if (opening) startAudio(opening.sources, { tapped: false });
   }, [opening, startAudio]);
 
   function shown(answer: RackAnswer) {
     if (answer.mine) return;
     // For the Feed's story bar, behind the pop-out.
-    noteSeen(answer.id);
+    if (ready) noteSeen(ready.you.id, answer.id);
     if (answer.viewed || marked.current.has(answer.id)) return;
     marked.current.add(answer.id);
     setSeen((current) => new Set(current).add(answer.id));

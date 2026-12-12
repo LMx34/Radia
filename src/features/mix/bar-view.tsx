@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { useNow, usePrefersReducedMotion } from "@/features/reveal/clock";
+import { useRevealPlaying } from "@/features/reveal/playing";
 import { orderBar, personHref, yourMix, yourMixHref, type BarPerson, type YourMix } from "./bar";
 import { FaceDisc, PlainDisc } from "./disc";
 import type { LoadedBar } from "./load-bar";
@@ -22,14 +23,17 @@ type ReadyBar = Extract<LoadedBar, { status: "ready" }>;
 // It follows the clock, so the row changes by itself when the mix closes
 // (prompts can't be read before they open, so a new one shows at the next
 // refresh), and answers viewed in the pop-out turn silver as soon as it
-// closes (seen.ts). While the Sunday reveal is playing (`reveal`, unless the
-// phone asks for reduced motion, when there's no animation) the bar steps
-// aside.
+// closes (seen.ts). While the Sunday reveal is playing on the Feed the bar
+// steps aside, coming back once you're at the top of the page afterwards
+// (see reveal/playing.ts). Until the page has loaded, `reveal` (the Feed
+// opened as the reveal, /feed?reveal=1) says whether it will play: it does
+// unless the phone asks for reduced motion.
 export function StoryBar({ bar, reveal }: { bar: ReadyBar; reveal: boolean }) {
   const now = useNow(bar.now);
   const reduced = usePrefersReducedMotion();
-  const seen = useSeenAnswers();
-  if (reveal && !reduced) return null;
+  const playing = useRevealPlaying();
+  const seen = useSeenAnswers(bar.you.id);
+  if (playing === "unknown" ? reveal && !reduced : playing !== "over") return null;
 
   const open = mixState(bar.prompt, now) === "open";
   const answered = bar.you.answered;

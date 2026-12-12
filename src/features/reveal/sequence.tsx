@@ -1,8 +1,9 @@
 "use client";
 
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Burst } from "@/features/reveal/burst";
 import { markRevealSeen, usePrefersReducedMotion } from "@/features/reveal/clock";
+import { setRevealPlaying } from "@/features/reveal/playing";
 import { saveRevealProgress, useRevealProgress } from "@/features/reveal/progress";
 
 // A pause before each post unveils, so they arrive one at a time.
@@ -63,6 +64,14 @@ export function RevealSequence({
 
   const animating = play && !reduced;
   const finished = shown >= posts.length;
+
+  // Tells what steps aside while the reveal plays (the Midweek Mix bar)
+  // whether it is, before the screen is drawn (see playing.ts).
+  const playing = !animating ? "over" : finished ? "finished" : "playing";
+  useLayoutEffect(() => {
+    setRevealPlaying(revealAt, playing);
+    return () => setRevealPlaying(revealAt, "over");
+  }, [revealAt, playing]);
 
   return (
     <>

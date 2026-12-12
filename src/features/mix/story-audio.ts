@@ -28,8 +28,11 @@ export type StoryAudio = {
   status: StoryStatus;
   muted: boolean;
   // Plays these sources from the start (the first that works), stopping
-  // whatever was playing. An empty list just stops.
-  start: (sources: string[]) => void;
+  // whatever was playing. An empty list just stops. `tapped` (true unless
+  // said otherwise): it comes from a tap, so if the phone refuses to play it
+  // that counts as a failed start for the admin centre. (The stories opened
+  // at someone's answer start without a tap of their own.)
+  start: (sources: string[], options?: { tapped?: boolean }) => void;
   // Pauses, or carries on (from the start once it's finished).
   toggle: () => void;
   stop: () => void;
@@ -73,7 +76,9 @@ const SILENCE = `data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfA
 export function primeStoryAudio() {
   const audio = storyElement();
   if (!audio || !audio.paused) return;
-  audio.muted = false;
+  // Muted if you've muted the stories, so the silence doesn't interrupt
+  // anything else playing on the phone.
+  audio.muted = readMuted(storage());
   audio.src = SILENCE;
   void audio.play().catch(() => {});
 }
@@ -95,9 +100,10 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
   const worked = useRef<number | null>(null);
 
   // Tries the sources in turn from `from`. `counts`: this is a tap on play
-  // from the beginning, a playback once it plays.
+  // from the beginning, a playback once it plays. `tapped`: it comes from a
+  // tap, so the phone refusing it is a failed start.
   const tryFrom = useCallback(
-    async (audio: HTMLAudioElement, list: string[], from: number, mine: number, counts: boolean) => {
+    async (audio: HTMLAudioElement, list: string[], from: number, mine: number, counts: boolean, tapped: boolean) => {
       starting.current = true;
       const started = performance.now();
       // Timed when it has to load: not enough of it loaded yet, or (below) a
@@ -123,7 +129,7 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
             // can't be played: try the next.
             if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) {
               setStatus("stopped");
-              if (timed && error.name === "NotAllowedError") {
+              if (timed && tapped && error.name === "NotAllowedError") {
                 recordTiming("preview-start", performance.now() - started, false, previewProvider(list[index]));
               }
               return;
@@ -141,7 +147,7 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
   );
 
   const start = useCallback(
-    (list: string[]) => {
+    (list: string[], { tapped = true }: { tapped?: boolean } = {}) => {
       run.current += 1;
       sources.current = list;
       worked.current = null;
@@ -160,7 +166,7 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
       audio.currentTime = 0;
       audio.muted = mutedNow.current ?? readMuted(storage());
       setStatus("loading");
-      void tryFrom(audio, list, 0, run.current, false);
+      void tryFrom(audio, list, 0, run.current, false, tapped);
     },
     [audioRef, tryFrom],
   );
@@ -179,7 +185,7 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
     run.current += 1;
     pauseOthers(audio);
     setStatus("loading");
-    void tryFrom(audio, list, worked.current ?? 0, run.current, fresh);
+    void tryFrom(audio, list, worked.current ?? 0, run.current, fresh, true);
   }, [audioRef, tryFrom]);
 
   const stop = useCallback(() => {
