@@ -516,6 +516,9 @@ isOneToOne: false
               "group_id": string,"locked_in": boolean,"user_id": string
             }[]
                            },
+"group_streak":
+{ Args: { "latest": string,"p_group": string,"step"?: string }; Returns: number
+                           },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },

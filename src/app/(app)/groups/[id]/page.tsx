@@ -15,15 +15,18 @@ import { codePath, formatCode } from "@/features/codes/codes";
 import { LockInProgress } from "@/features/lock-ins/progress";
 import { LockedInRing } from "@/features/lock-ins/ring";
 import { getGroupLockIns } from "@/features/lock-ins/status";
+import { StreakFlame } from "@/features/streaks/flame";
+import { getGroupStreak } from "@/features/streaks/streaks";
 import { isUuid } from "@/lib/ids";
 import { getSiteOrigin } from "@/features/codes/site";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Group" };
 
-// One of your groups: who's locked in for the upcoming reveal ("7/12 locked
-// in", and a green ring around the photo of each member who's picked, never
-// showing which song), its invite code and QR code, and who's in it. The
+// One of your groups: its streak (a flame beside the name, from 2 weeks in a
+// row with every member picking), who's locked in for the upcoming reveal
+// ("7/12 locked in", and a green ring around the photo of each member who's
+// picked, never showing which song), its invite code and QR code, and who's in it. The
 // creator can replace the code and remove people; anyone can leave. Only
 // members can open this page (the database hides groups from everyone else).
 export default function GroupPage({ params }: PageProps<"/groups/[id]">) {
@@ -45,9 +48,10 @@ async function Group({ id }: { id: string }) {
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [origin, lockIns, { data: group, error }] = await Promise.all([
+  const [origin, lockIns, streak, { data: group, error }] = await Promise.all([
     getSiteOrigin(),
     getGroupLockIns(id),
+    getGroupStreak(id),
     supabase
       .from("groups")
       .select(
@@ -77,6 +81,7 @@ async function Group({ id }: { id: string }) {
         <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-[-0.3px]">
           <GroupDot colour={group.colour} className="size-4" />
           <span className="min-w-0 break-words">{group.name}</span>
+          <StreakFlame weeks={streak} size="md" />
         </h1>
         <p className="mt-1 text-sm text-text-muted">
           {members.length === 1 ? "1 member" : `${members.length} members`}
