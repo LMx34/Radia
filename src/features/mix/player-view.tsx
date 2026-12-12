@@ -170,7 +170,7 @@ function Stage({
         {Array.from({ length: position.total }, (_, slot) => (
           <span
             key={slot}
-            className={`h-1 flex-1 rounded-full ${slot <= position.index ? "bg-text" : "bg-line-strong"}`}
+            className={`h-1 flex-1 rounded-full ${slot === position.index ? "bg-text" : slot < position.index ? "bg-text/50" : "bg-line-strong"}`}
           />
         ))}
       </div>
