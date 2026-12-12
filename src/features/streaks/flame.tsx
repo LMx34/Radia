@@ -11,7 +11,7 @@ export function StreakFlame({ weeks, size = "sm" }: { weeks: number | null | und
       data-streak={weeks}
       title={label}
       // The box has the drawing's own shape (24 by 28), so the flame fills it exactly.
-      className={`relative inline-block aspect-[6/7] shrink-0 ${size === "md" ? "h-[2.2rem]" : "h-[1.65rem]"}`}
+      className={`relative inline-block aspect-[6/7] shrink-0 ${size === "md" ? "h-[2.2rem]" : "h-[1.6rem]"}`}
     >
       <svg viewBox="0 0 24 28" aria-hidden="true" className="absolute inset-0 size-full drop-shadow-[0_0_6px_rgba(240,138,162,0.45)]">
         <defs>
