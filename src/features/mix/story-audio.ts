@@ -71,11 +71,16 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
     async (audio: HTMLAudioElement, list: string[], from: number, mine: number, counts: boolean) => {
       starting.current = true;
       const started = performance.now();
-      const timed = audio.readyState < HAVE_FUTURE_DATA;
+      // Timed when it has to load: not enough of it loaded yet, or (below) a
+      // different source, such as the next answer's song.
+      let timed = audio.readyState < HAVE_FUTURE_DATA;
       try {
         for (let index = from; index < list.length; index += 1) {
           if (run.current !== mine) return;
-          if (audio.getAttribute("src") !== list[index]) audio.src = list[index];
+          if (audio.getAttribute("src") !== list[index]) {
+            audio.src = list[index];
+            timed = true;
+          }
           try {
             await audio.play();
             worked.current = index;
