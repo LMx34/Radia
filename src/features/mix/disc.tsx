@@ -12,11 +12,23 @@ import type { RackCd } from "./rack";
 
 type Rim = RackCd["state"];
 
-const SHIMMER = ["pink", "lilac", "sky", "butter", "pink", "lilac", "sky", "butter", "pink"];
+// The colour names are written out in full (not built from pieces), so
+// Tailwind sees each one and includes it in the page's styles.
+const SHIMMER = [
+  "var(--color-shimmer-pink)",
+  "var(--color-shimmer-lilac)",
+  "var(--color-shimmer-sky)",
+  "var(--color-shimmer-butter)",
+  "var(--color-shimmer-pink)",
+  "var(--color-shimmer-lilac)",
+  "var(--color-shimmer-sky)",
+  "var(--color-shimmer-butter)",
+  "var(--color-shimmer-pink)",
+];
 
 const RIMS: Record<Rim, string> = {
   mine: "conic-gradient(from 30deg, var(--color-rose-gold-light), var(--color-rose-gold-dark), var(--color-rose-gold-light), var(--color-rose-gold-dark), var(--color-rose-gold-light))",
-  new: `conic-gradient(from 30deg, ${SHIMMER.map((name) => `var(--color-shimmer-${name})`).join(", ")})`,
+  new: `conic-gradient(from 30deg, ${SHIMMER.join(", ")})`,
   viewed:
     "conic-gradient(from 30deg, var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light))",
 };

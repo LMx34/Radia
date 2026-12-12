@@ -79,7 +79,7 @@ function RackDisc({ cd, onOpen }: { cd: RackCd; onOpen: () => void }) {
           ))}
         </span>
       </span>
-      <span className="mt-2 block truncate text-[13px] leading-tight font-semibold">{names}</span>
+      <span className="mt-2 line-clamp-2 text-[13px] leading-tight font-semibold break-words">{names}</span>
       <span className="mt-0.5 flex min-w-0 items-center gap-1 text-xs text-text-muted">
         <span className="truncate">{first.title}</span>
         {first.explicit && <ExplicitBadge />}
