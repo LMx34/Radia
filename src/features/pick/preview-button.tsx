@@ -180,6 +180,6 @@ export function PreviewButton({
 }
 
 // Which service a preview address belongs to, for its timing.
-function previewProvider(source: string): string {
+export function previewProvider(source: string): string {
   return source.startsWith("/api/previews/deezer/") ? "deezer" : "itunes";
 }

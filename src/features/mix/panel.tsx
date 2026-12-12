@@ -171,6 +171,12 @@ function ReadyPanel({
     return true;
   }, [stop]);
   useMixBack(stage ? toRack : null);
+  // Whenever the stories go away (back to the rack, or a refresh that
+  // couldn't load the answers), so does their sound.
+  const inStories = stage !== null;
+  useEffect(() => {
+    if (!inStories) stop();
+  }, [inStories, stop]);
 
   return (
     <div data-view={view} className={PANEL}>

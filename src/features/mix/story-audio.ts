@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { isFreshPlay, recordPlayback } from "@/features/analytics/playbacks";
+import { recordTiming } from "@/features/analytics/timing-queue";
+import { previewProvider } from "@/features/pick/preview-button";
 import { readMuted, writeMuted } from "./mute";
 
 // The stories' sound, as on Instagram: each answer's preview starts by
@@ -12,6 +14,11 @@ import { readMuted, writeMuted } from "./mute";
 // stories or moves to the next answer: phones only let sound start from a
 // tap, and only on an element that has started from one. If the phone still
 // refuses, the preview waits for a tap on the play button.
+//
+// For the admin centre, as with every other preview: how long from the tap
+// to the sound is timed whenever it had to load, and a tap on play that
+// starts it from the beginning counts as a playback once it plays. Starting
+// by itself isn't a playback (nobody chose to play it).
 
 export type StoryStatus = "stopped" | "loading" | "playing";
 
@@ -39,6 +46,9 @@ export type StoryAudio = {
 
 const PROGRESS_EVENTS = ["timeupdate", "loadstart", "emptied", "ended"] as const;
 
+// HTMLMediaElement.HAVE_FUTURE_DATA: enough loaded to start at once.
+const HAVE_FUTURE_DATA = 3;
+
 export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): StoryAudio {
   const [status, setStatus] = useState<StoryStatus>("stopped");
   const [muted, setMutedState] = useState(() => readMuted(storage()));
@@ -51,37 +61,56 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
   const sources = useRef<string[]>([]);
   // Muted as last set here (null: as stored on the device).
   const mutedNow = useRef<boolean | null>(null);
+  // The source of this answer's that last played, if one has: a tap resumes
+  // it; otherwise a tap tries them all again from the first.
+  const worked = useRef<number | null>(null);
 
-  const tryFrom = useCallback(async (audio: HTMLAudioElement, list: string[], from: number, mine: number) => {
-    starting.current = true;
-    try {
-      for (let index = from; index < list.length; index += 1) {
-        if (run.current !== mine) return;
-        if (audio.getAttribute("src") !== list[index]) audio.src = list[index];
-        try {
-          await audio.play();
-          return;
-        } catch (error) {
+  // Tries the sources in turn from `from`. `counts`: this is a tap on play
+  // from the beginning, a playback once it plays.
+  const tryFrom = useCallback(
+    async (audio: HTMLAudioElement, list: string[], from: number, mine: number, counts: boolean) => {
+      starting.current = true;
+      const started = performance.now();
+      const timed = audio.readyState < HAVE_FUTURE_DATA;
+      try {
+        for (let index = from; index < list.length; index += 1) {
           if (run.current !== mine) return;
-          // Paused before it started, or the phone won't play it without a
-          // tap: wait for the play button. Anything else means this source
-          // can't be played: try the next.
-          if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) {
-            setStatus("stopped");
+          if (audio.getAttribute("src") !== list[index]) audio.src = list[index];
+          try {
+            await audio.play();
+            worked.current = index;
+            if (counts) recordPlayback();
+            if (timed) recordTiming("preview-start", performance.now() - started, true, previewProvider(list[index]));
             return;
+          } catch (error) {
+            if (run.current !== mine) return;
+            // Paused before it started, or the phone won't play it without a
+            // tap: wait for the play button. Anything else means this source
+            // can't be played: try the next.
+            if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) {
+              setStatus("stopped");
+              if (timed && error.name === "NotAllowedError") {
+                recordTiming("preview-start", performance.now() - started, false, previewProvider(list[index]));
+              }
+              return;
+            }
           }
         }
+        if (run.current !== mine) return;
+        setStatus("stopped"); // nothing would play (offline, say)
+        if (timed) recordTiming("preview-start", performance.now() - started, false, previewProvider(list.at(-1) ?? ""));
+      } finally {
+        if (run.current === mine) starting.current = false;
       }
-      if (run.current === mine) setStatus("stopped"); // nothing would play (offline, say)
-    } finally {
-      if (run.current === mine) starting.current = false;
-    }
-  }, []);
+    },
+    [],
+  );
 
   const start = useCallback(
     (list: string[]) => {
       run.current += 1;
       sources.current = list;
+      worked.current = null;
       const audio = audioRef.current;
       if (!audio) return;
       audio.pause();
@@ -97,7 +126,7 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
       audio.currentTime = 0;
       audio.muted = mutedNow.current ?? readMuted(storage());
       setStatus("loading");
-      void tryFrom(audio, list, 0, run.current);
+      void tryFrom(audio, list, 0, run.current, false);
     },
     [audioRef, tryFrom],
   );
@@ -111,21 +140,19 @@ export function useStoryAudio(audioRef: RefObject<HTMLAudioElement | null>): Sto
     }
     const list = sources.current;
     if (list.length === 0) return;
-    // A tap that plays it from the start counts as a playback (for the admin
-    // centre), as with every other preview; starting by itself doesn't.
-    if (isFreshPlay(audio)) recordPlayback();
+    const fresh = isFreshPlay(audio);
     if (audio.ended) audio.currentTime = 0;
     run.current += 1;
     pauseOthers(audio);
     setStatus("loading");
-    const current = list.indexOf(audio.getAttribute("src") ?? "");
-    void tryFrom(audio, list, Math.max(current, 0), run.current);
+    void tryFrom(audio, list, worked.current ?? 0, run.current, fresh);
   }, [audioRef, tryFrom]);
 
   const stop = useCallback(() => {
     run.current += 1;
     starting.current = false;
     sources.current = [];
+    worked.current = null;
     const audio = audioRef.current;
     if (audio) {
       audio.pause();
