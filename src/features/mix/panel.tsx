@@ -20,12 +20,13 @@ import { closesLabel } from "./closes";
 import type { LoadedMix } from "./load";
 import type { AnswerDetails, LoadedRack } from "./load-rack";
 import { PlayerView, sourcesFor } from "./player-view";
-import { buildRack, newCount, playLabel, playQueue, type RackAnswer } from "./rack";
+import { buildRack, newCount, playLabel, playQueue, playQueueAt, type RackAnswer } from "./rack";
 import { RackSection, UNLOADED } from "./rack-view";
 import { markMixViewed } from "./view-actions";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
+import { noteSeen } from "./seen";
 import { mixState } from "./state";
-import { useStoryAudio } from "./story-audio";
+import { useStoryAudio, useStoryAudioElement } from "./story-audio";
 import { TORN_TAPE } from "./tape";
 import { mixView } from "./view";
 
@@ -51,15 +52,20 @@ const RACK_SOON = "Everyone’s answers will show here soon.";
 // `rack` is everyone's answers (loadRack), shown in the "answered" and
 // "missed" views; without it those views keep a line saying they're coming
 // (and the panel asks the page to load them). `details` is what the player
-// needs about each answer (caption, previews, Spotify link).
+// needs about each answer (caption, previews, Spotify link). `person` (a
+// user ID, from /mix?person=…, as the Feed's story bar links) opens the
+// stories at that person's answer straight away, if it can be seen; back
+// from there is the rack.
 export function MixPanel({
   mix,
   rack,
   details = {},
+  person = null,
 }: {
   mix: LoadedMix;
   rack?: LoadedRack;
   details?: Record<string, AnswerDetails>;
+  person?: string | null;
 }) {
   if (mix.status === "error") {
     return (
@@ -83,7 +89,7 @@ export function MixPanel({
       </div>
     );
   }
-  return <ReadyPanel mix={mix} rack={rack} details={details} />;
+  return <ReadyPanel mix={mix} rack={rack} details={details} person={person} />;
 }
 
 // What the pop-out is showing in the "answered" and "missed" views: the rack,
@@ -94,14 +100,18 @@ function ReadyPanel({
   mix,
   rack,
   details,
+  person,
 }: {
   mix: Ready;
   rack?: LoadedRack;
   details: Record<string, AnswerDetails>;
+  person: string | null;
 }) {
   const now = useNow(mix.now);
   const router = useRouter();
   const view = mixView(mix.prompt, mix.answer !== null, now);
+  const inRack = view === "answered" || view === "missed";
+  const ready = rack?.status === "ready" ? rack : null;
   // Submit's result is kept here, above the views: when the database refuses
   // an answer because the mix has closed or you'd already answered, the page
   // refreshes into "missed" or "answered" at the same moment, and the message
@@ -109,19 +119,24 @@ function ReadyPanel({
   // any other message belongs to the answering view.
   const [submitted, submit, submitting] = useActionState<MixFormState, FormData>(submitMixAnswer, {});
 
-  const [mode, setMode] = useState<Mode>({ kind: "rack" });
+  // Opened at someone's answer (`person`): the stories start there.
+  const [opening] = useState(() => {
+    const at = person && inRack && ready ? playQueueAt(buildRack(ready.answers), person) : null;
+    return at ? { kind: "player" as const, queue: at.queue, index: at.start } : null;
+  });
+  const [mode, setMode] = useState<Mode>(opening ?? { kind: "rack" });
   // The rack's CDs deal in the first time it shows, not again when you come
   // back to it from the stories.
   const [dealt, setDealt] = useState(false);
-  // The stories' sound: one <audio> (drawn below) for every answer.
-  const audioRef = useRef<HTMLAudioElement>(null);
+  // The stories' sound: one audio element for every answer (see
+  // story-audio.ts).
+  const audioRef = useStoryAudioElement();
   const audio = useStoryAudio(audioRef);
   // Answers the player has shown you, on top of what the page says you'd
   // viewed, so the rack is up to date when you come back to it.
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
   const marked = useRef(new Set<string>());
 
-  const ready = rack?.status === "ready" ? rack : null;
   const answers = useMemo(
     () => (ready ? ready.answers.map((answer) => (seen.has(answer.id) ? { ...answer, viewed: true } : answer)) : []),
     [ready, seen],
@@ -138,8 +153,21 @@ function ReadyPanel({
     }
   }, [rack, view, router]);
 
+  // Opened at someone's answer: its preview starts as the pop-out opens (the
+  // tap on the Feed's bar readied the sound for it, see story-audio.ts).
+  const { start: startAudio } = audio;
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !opening) return;
+    opened.current = true;
+    startAudio(sourcesFor(opening.queue[opening.index], details));
+  }, [opening, startAudio, details]);
+
   function shown(answer: RackAnswer) {
-    if (answer.mine || answer.viewed || marked.current.has(answer.id)) return;
+    if (answer.mine) return;
+    // For the Feed's story bar, behind the pop-out.
+    noteSeen(answer.id);
+    if (answer.viewed || marked.current.has(answer.id)) return;
     marked.current.add(answer.id);
     setSeen((current) => new Set(current).add(answer.id));
     void markMixViewed(answer.id).catch(() => {});
@@ -155,7 +183,6 @@ function ReadyPanel({
     setMode({ kind: "player", queue, index: start });
   }
 
-  const inRack = view === "answered" || view === "missed";
   const stage = inRack && ready && mode.kind !== "rack" ? mode : null;
   const closes = closesLabel(mix.prompt.closes_at, now);
   const open = mixState(mix.prompt, now) === "open";
@@ -247,7 +274,6 @@ function ReadyPanel({
           {ready && answers.length > 0 && <PlayBar label={playLabel(fresh)} onPlay={() => openPlayer(fresh > 0 ? "new" : "all")} />}
         </>
       )}
-      <audio ref={audioRef} preload="none" {...audio.events} />
     </div>
   );
 }

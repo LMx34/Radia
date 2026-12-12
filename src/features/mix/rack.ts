@@ -91,3 +91,11 @@ export function playQueue(
   const first = cds.find((cd) => cd.key === choice.cd)?.answers[0];
   return { queue: every, start: Math.max(0, first ? every.indexOf(first) : 0) };
 }
+
+// Every answer in rack order, starting at one person's (by their user ID),
+// even when it shares a CD with others; null if they have no answer here.
+export function playQueueAt(cds: RackCd[], userId: string): { queue: RackAnswer[]; start: number } | null {
+  const every = cds.flatMap((cd) => cd.answers);
+  const start = every.findIndex((answer) => answer.userId === userId);
+  return start < 0 ? null : { queue: every, start };
+}
