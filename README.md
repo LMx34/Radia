@@ -6,3 +6,7 @@ A "song of the week" app for groups of friends. Everyone picks one song, and the
 - **How it works, and the rules for working together:** [CLAUDE.md](CLAUDE.md).
 
 Built with Next.js, Supabase and the Spotify Web API, and hosted on Vercel.
+
+## Team
+
+- Sidd Nair
