@@ -15,6 +15,7 @@ import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
 import { answerersLine } from "./answerers";
 import { closesLabel } from "./closes";
 import type { LoadedMix } from "./load";
+import type { LoadedRack } from "./load-rack";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { mixView } from "./view";
 
@@ -36,7 +37,8 @@ const RACK_SOON = "Everyone’s answers will show here soon.";
 //   "answer", "answered" and "missed" from your answer and the clock, which
 //   starts at the server's (mix.now) and keeps ticking, so the view changes
 //   by itself when the mix closes.
-export function MixPanel({ mix }: { mix: LoadedMix }) {
+// (The `rack` prop is a stub for /feature midweek-mix-view: ignored until implemented.)
+export function MixPanel({ mix }: { mix: LoadedMix; rack?: LoadedRack }) {
   if (mix.status === "error") {
     return (
       <div data-view="error" className={PANEL}>

@@ -36,3 +36,43 @@ export async function listMixAnswerers(db: Db, promptId: string): Promise<MixAns
   // without one.)
   return (await callRpc(db, "mix_answerers", { p_prompt_id: promptId })) ?? [];
 }
+
+export type MixAnswerRow = Row<"mix_answers"> & { author: { display_name: string; avatar_url: string | null } | null };
+export type MixCommentRow = Row<"mix_comments"> & { author: { display_name: string; avatar_url: string | null } | null };
+
+// Stub for /feature midweek-mix-view: replaced by the implementation.
+export async function listMixAnswers(db: Db, promptId: string): Promise<MixAnswerRow[]> {
+  void db;
+  void promptId;
+  return [];
+}
+
+// Stub for /feature midweek-mix-view: replaced by the implementation.
+export async function listMixViewedIds(db: Db, answerIds: string[]): Promise<string[]> {
+  void db;
+  void answerIds;
+  return [];
+}
+
+// Stub for /feature midweek-mix-view: replaced by the implementation.
+export async function listMixComments(db: Db, answerIds: string[]): Promise<MixCommentRow[]> {
+  void db;
+  void answerIds;
+  return [];
+}
+
+// Stub for /feature midweek-mix-view: replaced by the implementation.
+export async function addMixComment(
+  db: Db,
+  comment: { answerId: string; userId: string; body: string },
+): Promise<void> {
+  void db;
+  void comment;
+}
+
+// Stub for /feature midweek-mix-view: replaced by the implementation.
+export async function recordMixView(db: Db, answerId: string, userId: string): Promise<void> {
+  void db;
+  void answerId;
+  void userId;
+}
