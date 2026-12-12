@@ -15,6 +15,7 @@ import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
 import { answerersLine } from "./answerers";
 import { closesLabel } from "./closes";
 import type { LoadedMix } from "./load";
+import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { mixView } from "./view";
 
 type Ready = Extract<LoadedMix, { status: "ready" }>;
@@ -67,7 +68,8 @@ function ReadyPanel({ mix }: { mix: Ready }) {
   // Submit's result is kept here, above the views: when the database refuses
   // an answer because the mix has closed or you'd already answered, the page
   // refreshes into "missed" or "answered" at the same moment, and the message
-  // has to outlive the answering view to be seen.
+  // has to outlive the answering view to be seen. Only those two carry over:
+  // any other message belongs to the answering view.
   const [submitted, submit, submitting] = useActionState<MixFormState, FormData>(submitMixAnswer, {});
   return (
     <div data-view={view} className={PANEL}>
@@ -81,10 +83,10 @@ function ReadyPanel({ mix }: { mix: Ready }) {
           submitting={submitting}
         />
       ) : view === "answered" && mix.answer ? (
-        <YourAnswer answer={mix.answer} notice={submitted.error} />
+        <YourAnswer answer={mix.answer} notice={submitted.error === ALREADY_ANSWERED ? submitted.error : undefined} />
       ) : (
         <div data-pull-scroll className={SCROLL}>
-          <Notice text={submitted.error} />
+          <Notice text={submitted.error === MIX_CLOSED ? submitted.error : undefined} />
           <p className="mt-8 text-center text-[17px] font-semibold">You missed this one.</p>
           <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>
         </div>

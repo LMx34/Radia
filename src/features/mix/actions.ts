@@ -7,6 +7,7 @@ import { findAlbumColour } from "@/features/pick/album-art";
 import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { music } from "@/lib/music/service";
 import { createClient } from "@/lib/supabase/server";
+import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 
 export type MixFormState = { error?: string; saved?: boolean };
 
@@ -61,13 +62,13 @@ export async function submitMixAnswer(_previous: MixFormState, formData: FormDat
     // clock and the pop-out said it was, but it closed as the answer arrived).
     if (error.code === "42501") {
       refresh();
-      return { error: "The Midweek Mix has closed, so your answer wasn’t saved." };
+      return { error: MIX_CLOSED };
     }
     // One answer per person per prompt: you'd already answered (say, on
     // another phone).
     if (error.code === "23505") {
       refresh();
-      return { error: "You’ve already answered this one." };
+      return { error: ALREADY_ANSWERED };
     }
     console.error("Saving a Midweek Mix answer failed:", error.code, error.message);
     return { error: "We couldn’t save your answer. Please try again." };
