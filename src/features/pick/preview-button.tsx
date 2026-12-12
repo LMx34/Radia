@@ -8,12 +8,20 @@ import { recordTiming } from "@/features/analytics/timing-queue";
 let playingNow: HTMLAudioElement | null = null;
 
 const SIZES = {
+  xl: { button: "size-16", icon: "size-7" }, // over the middle of a big cover
   lg: { button: "size-13", icon: "size-6" }, // on an album cover
   sm: { button: "size-11", icon: "size-5" }, // beside a song, e.g. on Home
 };
 
-// A round lilac play/pause button for a song's 30-second preview. A dark ring
-// inside its edge fills up as the preview plays. Nothing downloads until someone taps it.
+const LOOKS = {
+  lilac: "bg-lilac text-on-lilac shadow-lg shadow-black/40 hover:bg-lilac-hover",
+  // See-through, so the cover under it still shows (the Midweek Mix stories).
+  faint: "bg-black/25 text-white/85 ring-1 ring-white/35 backdrop-blur-[2px] hover:bg-black/35",
+};
+
+// A round play/pause button for a song's 30-second preview: lilac, or faint
+// and see-through over a cover. A ring inside its edge fills up as the
+// preview plays. Nothing downloads until someone taps it.
 //
 // `sources` are the addresses to try, in order (Apple's preview, then Deezer's
 // through /api/previews/deezer/…; see previewSourcesForPick). If one won't
@@ -22,6 +30,7 @@ export function PreviewButton({
   sources,
   song,
   size = "lg",
+  look = "lilac",
   className = "",
   pickId,
 }: {
@@ -31,6 +40,7 @@ export function PreviewButton({
   pickId?: string;
   song: string; // e.g. "Wonderwall by Oasis", for screen readers
   size?: keyof typeof SIZES;
+  look?: keyof typeof LOOKS;
   className?: string;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -140,7 +150,7 @@ export function PreviewButton({
         type="button"
         onClick={toggle}
         aria-label={playing ? `Pause the preview of ${song}` : `Play a 30-second preview of ${song}`}
-        className={`relative grid place-items-center rounded-full bg-lilac text-on-lilac shadow-lg shadow-black/40 transition hover:bg-lilac-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${button}`}
+        className={`relative grid place-items-center rounded-full transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${LOOKS[look]} ${button}`}
       >
         <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full -rotate-90">
           <circle cx="50" cy="50" r="46" fill="none" stroke="currentColor" strokeOpacity="0.12" strokeWidth="6" />

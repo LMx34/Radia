@@ -60,13 +60,16 @@ export function PlainDisc({ className = "" }: { className?: string }) {
       <span
         className="absolute top-1/2 left-1/2 size-[36%] -translate-x-1/2 -translate-y-1/2 rounded-full"
         style={{
-          backgroundImage: "radial-gradient(circle at 35% 30%, #3a3540, #0d0b10 70%)",
+          backgroundImage: "radial-gradient(circle at 35% 30%, var(--color-line-strong), var(--color-bg) 70%)",
           boxShadow: "0 0 0 1px rgb(255 255 255 / 0.35), inset 0 0 0 1px rgb(255 255 255 / 0.12)",
         }}
       />
       <span
         className="absolute top-1/2 left-1/2 size-[20%] -translate-x-1/2 -translate-y-1/2 rounded-full"
-        style={{ backgroundColor: "rgb(230 227 234 / 0.28)", boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.45)" }}
+        style={{
+          backgroundColor: "color-mix(in srgb, var(--color-silver-light) 28%, transparent)",
+          boxShadow: "inset 0 0 0 1px rgb(255 255 255 / 0.45)",
+        }}
       />
       <span
         className="absolute top-1/2 left-1/2 size-[9%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface"

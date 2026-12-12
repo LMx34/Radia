@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useOptimistic, useState, type FormEvent } from "react";
+import { startTransition, useOptimistic, type FormEvent } from "react";
 import { Avatar } from "@/components/avatar";
 import { CAPS_LABEL } from "@/components/buttons";
 import { REVEAL_SCHEDULE } from "@/config";
@@ -13,8 +13,8 @@ import { postMixComment } from "./view-actions";
 // Comments on the answer the player is showing, on the same screen: the list
 // under the story, and the box pinned at the bottom of the pop-out. Posting
 // shows your comment at once and saves it in the background; if it can't be
-// saved, it goes again and your words return to the box. Comments can't be
-// deleted, and nobody is notified.
+// saved, it goes again and your words return to that answer's box. Comments
+// can't be deleted, and nobody is notified.
 
 export type ShownComment = RackComment & { pending?: boolean };
 
@@ -82,23 +82,29 @@ export function MixCommentList({ comments, now }: { comments: ShownComment[]; no
   );
 }
 
-// The box for writing a comment, pinned at the bottom. It clears as soon as
-// you post; if saving fails, your words come back with a note.
-export function MixCommentBox({ onPost }: { onPost: (text: string, onFail: (error: string) => void) => void }) {
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
+// What's in an answer's comment box: your words so far, and why the last
+// comment couldn't be posted, if it couldn't.
+export type CommentDraft = { text: string; error: string | null };
+export const EMPTY_DRAFT: CommentDraft = { text: "", error: null };
+
+// The box for writing a comment, pinned at the bottom. Its words belong to
+// one answer (the player keeps a draft for each), so they never follow you
+// to another answer.
+export function MixCommentBox({
+  draft,
+  onType,
+  onPost,
+}: {
+  draft: CommentDraft;
+  onType: (text: string) => void;
+  onPost: (text: string) => void;
+}) {
+  const { text, error } = draft;
   const empty = text.trim() === "";
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (empty) return;
-    const body = text;
-    setText("");
-    setError(null);
-    onPost(body, (message) => {
-      setText((current) => current || body);
-      setError(message);
-    });
+    if (!empty) onPost(text);
   }
 
   return (
@@ -112,7 +118,7 @@ export function MixCommentBox({ onPost }: { onPost: (text: string, onFail: (erro
           name="body"
           rows={1}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => onType(event.target.value)}
           maxLength={typedLimit(MAX_COMMENT_LENGTH)}
           placeholder="Add a comment…"
           className="max-h-32 min-h-11 flex-1 resize-none rounded-[22px] border border-line-strong bg-surface px-4 py-2.5 text-base text-text outline-none transition field-sizing-content placeholder:text-text-muted focus:border-focus"

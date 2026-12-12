@@ -84,7 +84,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down (or tapping the dimmed page) always closes it, straight to Home.
 - Give it its own address, so the phone's back gesture closes it and links work.
 - The title is "Midweek Mix" in handwriting.
-- **This week's prompt is always visible:** pinned at the top of every view in the pop-out, and in the stories on its strip of masking tape under the answerer's name.
+- **This week's prompt is pinned at the top** of every view in the pop-out except the stories, where it's on a strip of masking tape under the answerer's name and scrolls with the story.
 - Comments are part of the stories, under each answer on the same screen. Never open a second pop-out or a separate comments screen.
 
 ### Answering (open, and you haven't answered)
@@ -128,8 +128,8 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - the caption;
   - then that answer's comments, and the comment box pinned at the bottom. The screen scrolls when there's more than fits.
 - **Navigation:** tap the right half of the story for the next answer and the left half to go back (taps in the comments, and on buttons and links, don't). After the last one, return to the rack. Each new answer starts at the top. Moving on is instant: every cover in the queue is fetched as the stories open.
-- **Previews:** nothing plays by itself. A faint, see-through play button sits over the middle of the sleeve: tap it to play the 30-second preview, tap again to pause. It stops when you move to another answer or leave the stories. With no preview, there's no button and a small line says "No preview for this one".
-- **Comments:** same rules as comments on picks (up to 500 characters, any time, no notifications). Posting scrolls to your comment.
+- **Previews:** nothing plays by itself. A faint, see-through play button sits over the middle of the sleeve (the Sunday reveal's preview button, with its progress ring, in a see-through look): tap it to play the 30-second preview, tap again to pause. It stops when you move to another answer or leave the stories. If it can't play (offline, say), it goes back to play and can be tried again. With no preview at all, there's no button and a small line says "No preview for this one".
+- **Comments:** same rules as comments on picks (up to 500 characters, any time, no notifications). Posting scrolls to your comment. Each answer's box keeps its own words, so a draft (or a comment that couldn't be posted) never follows you to another answer. While you're typing, a tap on the story only puts the keyboard away.
 - **An answer counts as viewed once it's shown in the player.** That's when it turns from rainbow to silver. Opening the rack alone doesn't mark anything as viewed.
 
 ## Feed story bar (permanent)

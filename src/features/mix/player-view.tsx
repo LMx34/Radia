@@ -7,7 +7,8 @@ import { ExplicitBadge } from "@/components/explicit-badge";
 import { REVEAL_SCHEDULE } from "@/config";
 import { SpotifyPill } from "@/features/posts/spotify-pill";
 import { describeAgo } from "@/features/reveal/weekly-time";
-import { MixCommentBox, MixCommentList, useMixComments } from "./comments-view";
+import { PreviewButton } from "@/features/pick/preview-button";
+import { EMPTY_DRAFT, MixCommentBox, MixCommentList, useMixComments, type CommentDraft } from "./comments-view";
 import { PlainDisc } from "./disc";
 import type { AnswerDetails, RackComment } from "./load-rack";
 import { stepFrom, tapSide } from "./player";
@@ -18,7 +19,8 @@ import type { RackAnswer } from "./rack";
 // it returns to the rack. Under the story are its comments, on the same
 // screen (scroll down for more), with the comment box pinned at the bottom.
 // The preview plays only when its button (over the middle of the sleeve) is
-// tapped.
+// tapped. While you're typing a comment, a tap on the story only puts the
+// keyboard away.
 
 const NO_DETAILS: AnswerDetails = { caption: null, previewSources: [], spotifyUrl: "" };
 
@@ -58,6 +60,12 @@ export function PlayerView({
   const { shown, post } = useMixComments(comments, you);
   const theirs = answer ? shown.filter((comment) => comment.answerId === answer.id) : [];
   const last = theirs.at(-1);
+  // Each answer's comment box keeps its own words, so a draft (or a comment
+  // that couldn't be posted) stays with the answer it was written for.
+  const [drafts, setDrafts] = useState<Record<string, CommentDraft>>({});
+  // Whether you were typing when the story was pressed (by the time the tap
+  // arrives, the press has already taken the focus away).
+  const typingAtPress = useRef(false);
 
   function step(side: "back" | "next") {
     const next = stepFrom(index, queue.length, side);
@@ -122,10 +130,30 @@ export function PlayerView({
   const ago = describeAgo(answer.createdAt, Math.max(now, answer.createdAt), REVEAL_SCHEDULE.timeZone);
   const song = `${answer.title} by ${answer.artist}`;
 
+  function changeDraft(id: string, change: (draft: CommentDraft) => CommentDraft) {
+    setDrafts((all) => ({ ...all, [id]: change(all[id] ?? EMPTY_DRAFT) }));
+  }
+
+  function postComment(text: string) {
+    const id = answer.id;
+    changeDraft(id, () => EMPTY_DRAFT);
+    post(id, text, (error) => changeDraft(id, (draft) => ({ text: draft.text || text, error })));
+  }
+
   // Taps on the story move between answers; taps on its buttons and links,
-  // and anywhere in the comments, don't.
+  // and anywhere in the comments, don't. While you're typing, a tap only
+  // puts the keyboard away.
+  function press() {
+    typingAtPress.current = isTyping(document.activeElement);
+  }
   function tap(event: MouseEvent<HTMLDivElement>) {
     if ((event.target as HTMLElement).closest("button, a")) return;
+    if (typingAtPress.current) {
+      typingAtPress.current = false;
+      const field = document.activeElement;
+      if (isTyping(field)) (field as HTMLElement).blur();
+      return;
+    }
     const box = event.currentTarget.getBoundingClientRect();
     step(tapSide(event.clientX, box.left, box.width));
   }
@@ -135,6 +163,7 @@ export function PlayerView({
       <div ref={scroller} data-pull-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div
           data-part="player"
+          onPointerDown={press}
           onClick={tap}
           className="flex flex-col gap-2.5 px-4 pt-1 pb-4 select-none"
           style={{ ["--art" as string]: "min(260px, 33dvh)" }}
@@ -188,9 +217,11 @@ export function PlayerView({
                     className="object-cover"
                   />
                 )}
-                <span className="absolute inset-0 grid place-items-center">
-                  <SleevePlay key={answer.id} sources={detail.previewSources} song={song} />
-                </span>
+                {detail.previewSources.length > 0 && (
+                  <span className="absolute inset-0 grid place-items-center">
+                    <PreviewButton key={answer.id} sources={detail.previewSources} song={song} size="xl" look="faint" />
+                  </span>
+                )}
               </span>
             </div>
           </div>
@@ -213,91 +244,15 @@ export function PlayerView({
         <MixCommentList comments={theirs} now={now} />
       </div>
 
-      <MixCommentBox onPost={(text, onFail) => post(answer.id, text, onFail)} />
+      <MixCommentBox
+        draft={drafts[answer.id] ?? EMPTY_DRAFT}
+        onType={(text) => changeDraft(answer.id, (draft) => ({ ...draft, text }))}
+        onPost={postComment}
+      />
     </div>
   );
 }
 
-// A faint, see-through play button over the middle of the sleeve: tap to
-// play the 30-second preview, tap again to pause. If one source won't play,
-// the next is tried. It stops when you move to another answer or leave the
-// stories, and starting it stops any other preview playing on the page.
-function SleevePlay({ sources, song }: { sources: string[]; song: string }) {
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const [status, setStatus] = useState<"stopped" | "loading" | "playing">("stopped");
-  const [failed, setFailed] = useState(false);
-  const sourceIndex = useRef(0);
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    return () => audio?.pause();
-  }, []);
-
-  async function toggle() {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (!audio.paused) {
-      audio.pause();
-      return;
-    }
-    for (const other of document.querySelectorAll("audio")) {
-      if (other !== audio && !other.paused) other.pause();
-    }
-    if (audio.ended) audio.currentTime = 0;
-    setStatus("loading");
-    for (let index = sourceIndex.current; index < sources.length; index += 1) {
-      if (audio.getAttribute("src") !== sources[index]) audio.src = sources[index];
-      try {
-        await audio.play();
-        sourceIndex.current = index;
-        return;
-      } catch (error) {
-        // Paused before it started, or the browser refused: stop here.
-        // Anything else means this source can't be played: try the next.
-        if (error instanceof DOMException && (error.name === "AbortError" || error.name === "NotAllowedError")) {
-          setStatus("stopped");
-          return;
-        }
-      }
-    }
-    setStatus("stopped");
-    setFailed(true);
-  }
-
-  if (sources.length === 0 || failed) return null;
-  return (
-    <>
-      <button
-        type="button"
-        onClick={toggle}
-        aria-label={status === "stopped" ? `Play a 30-second preview of ${song}` : `Pause the preview of ${song}`}
-        className="grid size-16 place-items-center rounded-full bg-black/25 text-white/85 ring-1 ring-white/35 backdrop-blur-[2px] transition hover:bg-black/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac active:scale-95"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true" className="size-7" fill="currentColor">
-          {status === "playing" ? (
-            <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
-          ) : status === "loading" ? (
-            <path
-              d="M12 3a9 9 0 1 0 9 9"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              className="origin-center motion-safe:animate-spin"
-            />
-          ) : (
-            <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
-          )}
-        </svg>
-      </button>
-      <audio
-        ref={audioRef}
-        preload="none"
-        onPlaying={() => setStatus("playing")}
-        onWaiting={() => setStatus("loading")}
-        onPause={() => setStatus("stopped")}
-        onEnded={() => setStatus("stopped")}
-      />
-    </>
-  );
+function isTyping(element: Element | null): boolean {
+  return element instanceof HTMLElement && element.matches("input, textarea, [contenteditable]");
 }
