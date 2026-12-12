@@ -124,7 +124,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - progress bars, one per answer in the queue (the current one bright, the ones you've passed dimmer);
   - the answerer's avatar, name and when they answered;
   - the prompt, bold and dark on a strip of cream masking tape (one line, cut off with "…" if too long);
-  - the album cover as a sleeve (up to about 260px), with a generic shiny silver CD sliding out from behind it on the right, once, as the stories open; a small mute button sits in the corner below and to the right of the CD;
+  - the album cover as a sleeve (up to about 260px), with a vinyl record sliding out from behind it on the right, once, as the stories open (black, with faint white grooves, a soft shine and a plain cream label: wherever a disc comes with its sleeve, it's a record; elsewhere the discs are CDs); a small mute button sits in the corner below and to the right of the record;
   - the song title and artist, with "Open in Spotify";
   - the caption;
   - then that answer's comments, and the comment box pinned at the bottom. The screen scrolls when there's more than fits.

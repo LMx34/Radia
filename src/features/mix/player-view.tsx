@@ -8,7 +8,7 @@ import { REVEAL_SCHEDULE } from "@/config";
 import { SpotifyPill } from "@/features/posts/spotify-pill";
 import { describeAgo } from "@/features/reveal/weekly-time";
 import { EMPTY_DRAFT, MixCommentBox, MixCommentList, useMixComments, type CommentDraft } from "./comments-view";
-import { PlainDisc } from "./disc";
+import { RecordDisc } from "./disc";
 import type { AnswerDetails, RackComment } from "./load-rack";
 import { stepFrom, tapSide } from "./player";
 import type { RackAnswer } from "./rack";
@@ -21,7 +21,7 @@ import { TORN_TAPE } from "./tape";
 // screen (scroll down for more), with the comment box pinned at the bottom.
 // Each answer's preview starts by itself (see story-audio.ts): the faint
 // button over the middle of the sleeve pauses and plays it, and the small
-// one under the CD mutes it. While you're typing a comment, a tap on the
+// one under the record mutes it. While you're typing a comment, a tap on the
 // story only puts the keyboard away.
 
 const NO_DETAILS: AnswerDetails = { caption: null, previewSources: [], spotifyUrl: "" };
@@ -99,7 +99,7 @@ export function PlayerView({
     }
   }, [queue]);
 
-  // The CD slides out from behind the sleeve once, as the stories open.
+  // The record slides out from behind the sleeve once, as the stories open.
   const [slid, setSlid] = useState(false);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setSlid(true));
@@ -211,7 +211,7 @@ export function PlayerView({
                 className="absolute top-[2%] left-0 block transition-transform duration-500 ease-out motion-reduce:transition-none"
                 style={{ width: "calc(var(--art) * 0.96)", transform: slid ? "translateX(30%)" : "translateX(0)" }}
               >
-                <PlainDisc className="w-full" />
+                <RecordDisc className="w-full" />
               </span>
               <span
                 className="absolute top-0 left-0 block overflow-hidden rounded-[18px] bg-surface-raised shadow-xl shadow-black/50"
@@ -235,7 +235,7 @@ export function PlayerView({
                 )}
               </span>
             </div>
-            {/* Mute, as on Instagram: in the corner under the CD, above
+            {/* Mute, as on Instagram: in the corner under the record, above
                 Open in Spotify. */}
             {detail.previewSources.length > 0 && (
               <MuteButton

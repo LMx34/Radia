@@ -34,10 +34,10 @@ const RIMS: Record<Rim, string> = {
     "conic-gradient(from 30deg, var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light))",
 };
 
-// A plain CD with no label, for the player, where the sleeve beside it shows
-// the cover: a shiny silver face with faint rings and a diagonal shine, a
-// black hub round the middle, a see-through plastic ring and the hole. Like
-// Disc, it fills the box it's put in.
+// A plain CD with no label, for the Feed's story bar (the one you missed): a
+// shiny silver face with faint rings and a diagonal shine, a black hub round
+// the middle, a see-through plastic ring and the hole. Like Disc, it fills
+// the box it's put in.
 const PLAIN_FACE =
   "conic-gradient(from 30deg, var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light), var(--color-silver-dark), var(--color-silver-light))";
 
@@ -77,6 +77,55 @@ export function PlainDisc({ className = "", hole = "bg-surface" }: { className?:
       <span
         className={`absolute top-1/2 left-1/2 size-[9%] -translate-x-1/2 -translate-y-1/2 rounded-full ${hole}`}
         style={{ boxShadow: "0 0 0 1px rgb(255 255 255 / 0.5)" }}
+      />
+    </span>
+  );
+}
+
+// A vinyl record, for wherever a disc comes with its sleeve (the stories,
+// where it slides out from behind the cover): black, with faint white
+// grooves from the edge in to a smooth band round the label, two soft shines
+// on opposite sides, a cream label and the spindle hole. Like Disc, it fills
+// the box it's put in. `hole` is the colour of what's behind it.
+const GROOVES = [
+  // Fine grooves…
+  "repeating-radial-gradient(circle at center, rgb(255 255 255 / 0.09) 0 0.6px, transparent 0.6px 2.2px)",
+  // …and a few slightly brighter gaps between tracks.
+  "radial-gradient(circle at center, transparent 0 33%, rgb(255 255 255 / 0.1) 33.4%, transparent 34% 39%, rgb(255 255 255 / 0.1) 39.4%, transparent 40% 44.5%, rgb(255 255 255 / 0.08) 44.9%, transparent 45.5%)",
+].join(", ");
+
+// The light catching it: two wedges opposite each other, the brighter one
+// on the right, the side that slides out from behind the sleeve.
+const SHINE =
+  "conic-gradient(from 0deg, transparent 0deg 28deg, rgb(255 255 255 / 0.24) 60deg, transparent 92deg 208deg, rgb(255 255 255 / 0.14) 240deg, transparent 272deg)";
+
+export function RecordDisc({ className = "", hole = "bg-surface" }: { className?: string; hole?: string }) {
+  return (
+    <span
+      data-part="record-disc"
+      aria-hidden="true"
+      className={`relative block aspect-square overflow-hidden rounded-full bg-black shadow-lg shadow-black/50 ${className}`}
+    >
+      {/* The grooves, from just inside the edge to the smooth band. */}
+      <span className="absolute inset-[2.5%] rounded-full" style={{ backgroundImage: GROOVES }} />
+      <span
+        className="absolute top-1/2 left-1/2 size-[48%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black"
+        style={{ boxShadow: "0 0 0 1px rgb(255 255 255 / 0.07)" }}
+      />
+      <span className="absolute inset-0 rounded-full" style={{ backgroundImage: SHINE }} />
+      {/* The edge, catching a little light. */}
+      <span className="absolute inset-0 rounded-full ring-1 ring-white/15 ring-inset" />
+      {/* The label, with a faint printed ring, and the hole. */}
+      <span
+        className="absolute top-1/2 left-1/2 size-[34%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-tape"
+        style={{
+          backgroundImage: "radial-gradient(circle at center, transparent 0 60%, rgb(0 0 0 / 0.1) 61% 63%, transparent 64%)",
+          boxShadow: "inset 0 0 0 1px rgb(0 0 0 / 0.25)",
+        }}
+      />
+      <span
+        className={`absolute top-1/2 left-1/2 size-[4.5%] -translate-x-1/2 -translate-y-1/2 rounded-full ${hole}`}
+        style={{ boxShadow: "inset 0 0 0 1px rgb(0 0 0 / 0.4)" }}
       />
     </span>
   );
