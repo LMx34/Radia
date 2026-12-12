@@ -10,7 +10,8 @@ export function StreakFlame({ weeks, size = "sm" }: { weeks: number | null | und
     <span
       data-streak={weeks}
       title={label}
-      className={`relative inline-grid shrink-0 place-items-center ${size === "md" ? "h-8 w-7" : "h-6 w-5"}`}
+      // The box has the drawing's own shape (24 by 28), so the flame fills it exactly.
+      className={`relative inline-block aspect-[6/7] shrink-0 ${size === "md" ? "h-[2.2rem]" : "h-[1.65rem]"}`}
     >
       <svg viewBox="0 0 24 28" aria-hidden="true" className="absolute inset-0 size-full drop-shadow-[0_0_6px_rgba(240,138,162,0.45)]">
         <defs>
@@ -24,9 +25,12 @@ export function StreakFlame({ weeks, size = "sm" }: { weeks: number | null | und
           fill="url(#radia-streak-flame)"
         />
       </svg>
+      {/* Centred on the round part of the flame (its centre is at 12, 18.5 in the
+          drawing, 66% of the way down). text-box trims the line to the digits
+          themselves, so it's the digits that are centred, not their line box. */}
       <span
         aria-hidden="true"
-        className={`relative mt-[0.35em] font-bold leading-none text-on-lilac tabular-nums ${size === "md" ? "text-[0.8125rem]" : "text-[0.6875rem]"}`}
+        className={`absolute inset-x-0 top-[66%] -translate-y-1/2 text-center font-bold leading-none text-on-lilac tabular-nums [text-box:trim-both_cap_alphabetic] ${size === "md" ? "text-[0.875rem]" : "text-[0.75rem]"}`}
       >
         {weeks}
       </span>
