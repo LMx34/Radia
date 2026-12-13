@@ -37,3 +37,7 @@ export function googleName(userMetadata: Record<string, unknown> | null | undefi
 // Postgres error 23505).
 export const NAME_TAKEN_MESSAGE = "That name’s already taken. Please choose another.";
 export const DUPLICATE_ERROR_CODE = "23505";
+
+// A new Google account's invite code, kept for a day after /auth/callback in
+// case they leave /welcome and come back without the ?invite= in its address.
+export const PENDING_INVITE_COOKIE = "radia-pending-invite";

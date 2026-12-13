@@ -87,3 +87,76 @@ create constraint trigger profiles_settle_new
   deferrable initially deferred
   for each row
   execute function private.settle_new_profile();
+
+
+-- ---------------------------------------------------------------------------
+-- Confirmed in the login, confirmed in the profile
+-- ---------------------------------------------------------------------------
+--
+-- /welcome marks a login confirmed (app_metadata name_confirmed: true) after
+-- confirm_my_name. But while this rolls out, the app's older code confirms a
+-- name without confirm_my_name: it renames the profile and marks the login
+-- only. So when a login is marked confirmed, its profile is confirmed too
+-- (if nobody else has the name yet; otherwise it stays as it is), and made
+-- the owner's friend as confirm_my_name would.
+
+create or replace function private.after_login_name_confirmed()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.raw_app_meta_data ->> 'name_confirmed' = 'true'
+     and coalesce(old.raw_app_meta_data ->> 'name_confirmed', '') <> 'true' then
+    begin
+      update public.profiles
+      set name_confirmed = true
+      where profiles.id = new.id
+        and not profiles.name_confirmed;
+
+      if found then
+        perform private.befriend_owner(new.id);
+      end if;
+    exception when unique_violation then
+      null; -- the name is someone else's now: they'll keep their profile as it is
+    end;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.after_login_name_confirmed() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_name_confirmed on auth.users;
+create trigger on_auth_user_name_confirmed
+  after update of raw_app_meta_data on auth.users
+  for each row
+  execute function private.after_login_name_confirmed();
+
+
+-- As in 20261213100000, but never an account whose login says its name is
+-- confirmed, even if its profile doesn't (see above).
+create or replace function public.purge_unconfirmed_accounts(p_older_than interval default '24 hours')
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  deleted integer;
+begin
+  with gone as (
+    delete from auth.users
+    using public.profiles
+    where profiles.id = users.id
+      and not profiles.name_confirmed
+      and private.google_only(users.raw_app_meta_data)
+      and coalesce(users.raw_app_meta_data ->> 'name_confirmed', '') <> 'true'
+      and users.created_at < now() - p_older_than
+    returning users.id
+  )
+  select count(*)::integer into deleted from gone;
+  return deleted;
+end;
+$$;
