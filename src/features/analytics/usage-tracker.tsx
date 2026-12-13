@@ -11,6 +11,10 @@ import type { TimingKind } from "@/features/analytics/timings";
 // minutes, see activity.ts), and records how long full page loads take.
 // Rendered once in each logged-in layout. Nothing personal is sent: only
 // that you're here, and timings with a page's name.
+//
+// The admin centre renders it with countsAsVisit={false}: its pages record
+// load timings but never a visit, so time spent only in the admin centre
+// isn't a visit or an active day.
 
 // Shared by every page of one open app, so moving around doesn't re-send.
 let lastActivitySentAt: number | null = null;
@@ -52,17 +56,18 @@ function loadedPath(): string {
   }
 }
 
-export function UsageTracker() {
+export function UsageTracker({ countsAsVisit = true }: { countsAsVisit?: boolean }) {
   useReportWebVitals(reportPageLoad);
 
   useEffect(() => {
+    if (!countsAsVisit) return;
     reportActivity();
     const onVisible = () => {
       if (document.visibilityState === "visible") reportActivity();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, []);
+  }, [countsAsVisit]);
 
   return null;
 }

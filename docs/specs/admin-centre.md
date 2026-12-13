@@ -22,7 +22,7 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
 ## Run 1: collecting the data, and admin access (`admin-centre-collect`)
 
 - **Admin accounts:** an `admins` table (managed in Supabase's Table Editor, like `app_settings`), and `is_admin()` for the caller.
-- **Activity:** `activity_days` (per person per Brisbane day: visits and last seen), filled by `record_visit()`. The app calls it through `POST /api/activity` when a logged-in person opens the app or comes back to it.
+- **Activity:** `activity_days` (per person per Brisbane day: visits and last seen), filled by `record_visit()`. The app calls it through `POST /api/activity` when a logged-in person opens the app or comes back to it. The admin centre's own pages never call it (December 2026), so time spent only there isn't a visit or an active day.
 - **Timings:** a `timings` table (kind, milliseconds, ok, small detail, when, who), filled by `record_timings(events)`.
   - From the browser, through `POST /api/timings`: song search round trip, friend search round trip, preview start (tap → sound), and page loads (time to first byte, first contentful paint, largest contentful paint, per page).
   - From the server, after the response is sent: the song search, people search and Deezer preview routes.
