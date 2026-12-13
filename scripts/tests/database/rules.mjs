@@ -5943,6 +5943,27 @@ async function notifications() {
     );
   }
   {
+    // The one-off announcements' record (sent_announcements): if anyone could
+    // add a row, they could stop an announcement going out; if anyone could
+    // remove one, they could make it go out again.
+    const read = await ann.client.from("sent_announcements").select("announcement");
+    const loggedOutRead = await loggedOut.from("sent_announcements").select("announcement");
+    const add = await ann.client.from("sent_announcements").insert({ announcement: "db-rules-test" });
+    const loggedOutAdd = await loggedOut.from("sent_announcements").insert({ announcement: "db-rules-test" });
+    const remove = await ann.client.from("sent_announcements").delete().eq("announcement", "midweek-mix-launch").select();
+    const change = await ann.client.from("sent_announcements").update({ devices: 0 }).neq("announcement", "").select();
+    check(
+      "The announcements' record is for the app's server only: nobody can read, add, remove or change it",
+      (Boolean(read.error) || read.data.length === 0) &&
+        (Boolean(loggedOutRead.error) || loggedOutRead.data.length === 0) &&
+        Boolean(add.error) &&
+        Boolean(loggedOutAdd.error) &&
+        (Boolean(remove.error) || remove.data.length === 0) &&
+        (Boolean(change.error) || change.data.length === 0),
+      [read, loggedOutRead, add, loggedOutAdd, remove, change].map((result) => result.error?.code ?? "ok").join(" "),
+    );
+  }
+  {
     const { error } = await loggedOut.rpc("save_push_subscription", device("nobody"));
     check("Logged-out visitors can't turn notifications on", Boolean(error));
   }

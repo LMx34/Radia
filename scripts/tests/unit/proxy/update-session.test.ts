@@ -106,6 +106,10 @@ describe("logged out", () => {
     const timer = await updateSession(request("/api/notifications/scheduled", { method: "POST" }));
     expect(timer.status).toBe(200);
     expect(getRedirectUrl(timer)).toBeNull();
+    // The announcement's address checks its own password.
+    const announcement = await updateSession(request("/api/notifications/announcement", { method: "POST" }));
+    expect(announcement.status).toBe(200);
+    expect(getRedirectUrl(announcement)).toBeNull();
   });
 
   it("doesn't treat pages that only start with a public name as public", async () => {

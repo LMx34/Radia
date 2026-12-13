@@ -63,6 +63,19 @@ export const MESSAGES = {
   }),
 };
 
+// The one-off announcement (sendAnnouncement), in Lewis's words: an app
+// update sent once to every device, whatever its switches say. Its name is
+// its row in sent_announcements, so a new announcement needs a new name.
+export const ANNOUNCEMENT = {
+  name: "midweek-mix-launch",
+  message: {
+    title: "Radia",
+    body: "A new way to share music, check out the first Midweek Mix!",
+    url: "/mix",
+    tag: "announcement-midweek-mix-launch",
+  } satisfies PushMessage,
+};
+
 // The start of a comment, on one line: at most 40 characters as people see
 // them (an emoji, a flag or an accented letter is one, and is never cut in
 // half), then "…" if there was more.
@@ -115,7 +128,8 @@ const SEND_TIMEOUT_MS = 10_000;
 type Device = { endpoint: string; p256dh: string; auth: string; user_id: string };
 
 // Sends a message to every device of these people (or of everyone) who
-// have this kind of notification switched on. Devices whose notification
+// have this kind of notification switched on (the test button and
+// announcements ignore the switches). Devices whose notification
 // service says they've gone (turned off, or the app was deleted) are
 // forgotten. Returns how many devices it reached, or 0 if notifications
 // couldn't be sent at all (the problem is logged). For friend requests and
@@ -139,7 +153,7 @@ export async function sendNotifications(
 // tried again at the next check instead of being recorded as sent.
 async function sendOrThrow(
   people: string[] | "everyone",
-  kind: NotificationKind | "test",
+  kind: NotificationKind | "test" | "announcement",
   message: PushMessage,
   { timeToLiveSeconds = TIME_TO_LIVE_SECONDS }: { timeToLiveSeconds?: number } = {},
 ): Promise<number> {
@@ -154,7 +168,7 @@ async function sendOrThrow(
 
   // People who've switched this kind off. (No settings row means all on.)
   let switchedOff = new Set<string>();
-  if (kind !== "test") {
+  if (kind !== "test" && kind !== "announcement") {
     const { data: settings, error: settingsError } = await admin
       .from("notification_settings")
       .select("user_id")
@@ -293,6 +307,64 @@ async function sendOnce(
     await admin.from("sent_notifications").delete().match(record);
     throw problem;
   }
+}
+
+export type AnnouncementResult =
+  | { status: "sent"; devices: number }
+  | { status: "already sent" }
+  | { status: "dry run"; devices: number; alreadySent: boolean };
+
+// Sends the announcement (ANNOUNCEMENT) to every device, whatever its
+// switches say, at most once ever. Called by
+// src/app/api/notifications/announcement, from a GitHub Actions schedule.
+//
+// Like sendOnce, it records the announcement in sent_announcements *before*
+// sending, so a second call, a retry or two calls at once find the record
+// and send nothing. If sending can't start at all (no keys, or the devices
+// couldn't be read), nothing has reached anyone, so the record is removed
+// again for a later call to try. Once delivery has started, the record
+// stays, even if some devices weren't reached: never twice beats everyone.
+//
+// A dry run sends and records nothing: it checks the keys can be read and
+// says how many devices it would reach, and whether it has already gone.
+export async function sendAnnouncement({ dryRun = false } = {}): Promise<AnnouncementResult> {
+  const admin = createAdminClient();
+  const { name, message } = ANNOUNCEMENT;
+
+  if (dryRun) {
+    if (!(await getNotificationKeys())) {
+      throw new Error("Notifications aren't set up yet: run npm run notifications:setup.");
+    }
+    const [devices, record] = await Promise.all([
+      admin.from("push_subscriptions").select("endpoint"),
+      admin.from("sent_announcements").select("announcement").eq("announcement", name).maybeSingle(),
+    ]);
+    if (devices.error) throw new Error(`Couldn't load devices: ${devices.error.message}`);
+    if (record.error) throw new Error(`Couldn't check the announcement: ${record.error.message}`);
+    return { status: "dry run", devices: devices.data.length, alreadySent: record.data !== null };
+  }
+
+  const { error } = await admin.from("sent_announcements").insert({ announcement: name });
+  if (error) {
+    if (error.code === "23505") return { status: "already sent" };
+    throw new Error(`Couldn't record the announcement: ${error.message}`);
+  }
+
+  let devices: number;
+  try {
+    devices = await sendOrThrow("everyone", "announcement", message);
+  } catch (problem) {
+    const { error: undoError } = await admin.from("sent_announcements").delete().eq("announcement", name);
+    if (undoError) console.error("Couldn't clear the announcement's record:", undoError.code, undoError.message);
+    throw problem;
+  }
+
+  const { error: countError } = await admin
+    .from("sent_announcements")
+    .update({ devices })
+    .eq("announcement", name);
+  if (countError) console.error("Couldn't record how many devices it reached:", countError.code, countError.message);
+  return { status: "sent", devices };
 }
 
 // Everyone with notifications on somewhere who hasn't picked a song for

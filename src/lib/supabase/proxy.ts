@@ -9,9 +9,10 @@ import { RESUMABLE_PATH, RESUME_COOKIE } from "@/features/navigation/resume";
 // Pages that logged-out visitors may see. Everything else needs a login.
 const PUBLIC_PATHS = ["/login", "/signup"];
 
-// Called by the database's timer, which has its own password instead of a
-// login (see src/app/api/notifications/scheduled).
-const TIMER_PATHS = ["/api/notifications/scheduled"];
+// Called from outside the app with their own password instead of a login:
+// the database's timer (see src/app/api/notifications/scheduled) and the
+// one-off announcement's GitHub Actions schedule (…/announcement).
+const TIMER_PATHS = ["/api/notifications/scheduled", "/api/notifications/announcement"];
 
 // Where Supabase sends people back from Google's login. It finishes the
 // login itself, so it's reached logged in or out and never redirected.

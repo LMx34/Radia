@@ -1,6 +1,6 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { isUuid } from "@/lib/ids";
+import { samePassword } from "@/features/notifications/secret";
 import { getNotificationKeys, sendScheduledNotifications } from "@/features/notifications/server";
 
 // The weekly notifications (the Sunday reminder and the reveal). The live
@@ -27,10 +27,4 @@ export async function POST(request: NextRequest) {
     console.error("Sending the weekly notifications failed:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "Something went wrong." }, { status: 500 });
   }
-}
-
-// Compares in constant time, so the password can't be guessed bit by bit.
-function samePassword(given: string | null, expected: string): boolean {
-  const digest = (text: string) => createHash("sha256").update(text).digest();
-  return given !== null && timingSafeEqual(digest(given), digest(expected));
 }
