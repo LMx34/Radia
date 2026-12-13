@@ -31,3 +31,7 @@ export function googleName(userMetadata: Record<string, unknown> | null | undefi
   }
   return "";
 }
+
+// What people are told when the name they chose is already someone else's.
+// Stub for /feature unique-display-names: replaced by the implementation.
+export const NAME_TAKEN_MESSAGE = "";

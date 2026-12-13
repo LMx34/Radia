@@ -243,3 +243,8 @@ export async function confirmName(
   }
   redirect("/");
 }
+
+// /welcome's "Cancel": deletes a new Google account that hasn't confirmed its
+// name yet, logs it out and goes back to the log-in page.
+// Stub for /feature unique-display-names: replaced by the implementation.
+export async function cancelSignUp(): Promise<void> {}
