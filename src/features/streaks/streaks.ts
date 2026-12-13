@@ -47,3 +47,8 @@ export async function getGroupStreak(groupId: string): Promise<number> {
   }
   return data ?? 0;
 }
+
+// Stub for /feature group-streak-tags: replaced by the implementation.
+export async function getMyGroupStreaks(): Promise<Map<string, number>> {
+  return new Map();
+}
