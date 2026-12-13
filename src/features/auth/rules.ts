@@ -33,5 +33,7 @@ export function googleName(userMetadata: Record<string, unknown> | null | undefi
 }
 
 // What people are told when the name they chose is already someone else's.
-// Stub for /feature unique-display-names: replaced by the implementation.
-export const NAME_TAKEN_MESSAGE = "";
+// Names are unique ignoring case, which the database enforces (a clash is
+// Postgres error 23505).
+export const NAME_TAKEN_MESSAGE = "That name’s already taken. Please choose another.";
+export const DUPLICATE_ERROR_CODE = "23505";

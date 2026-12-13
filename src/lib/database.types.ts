@@ -329,14 +329,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"display_name": string,"id": string,"preferences": NonNullable<Json>
+                    "avatar_url": string | null,"created_at": string,"display_name": string,"id": string,"name_confirmed": boolean,"preferences": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string,"preferences"?: NonNullable<Json>
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"preferences"?: NonNullable<Json>
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
                   }
                   Relationships: [
                     
@@ -495,6 +495,9 @@ isOneToOne: false
               "kind": string,"member_count": number,"status": string,"target_id": string,"target_name": string
             }[]
                            },
+"confirm_my_name":
+{ Args: { "p_name": string }; Returns: undefined
+                           },
 "connect_new_account":
 { Args: { "p_code": string,"p_user_id": string }; Returns: {
               "kind": string,"target_id": string,"target_name": string
@@ -505,6 +508,9 @@ isOneToOne: false
                            },
 "decline_friend_request":
 { Args: { "p_person_id": string }; Returns: string
+                           },
+"display_name_taken":
+{ Args: { "p_name": string }; Returns: boolean
                            },
 "friend_lock_ins":
 { Args: { "reveal": string }; Returns: {
@@ -566,6 +572,9 @@ isOneToOne: false
                            },
 "purge_old_timings":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"purge_unconfirmed_accounts":
+{ Args: { "p_older_than"?: string }; Returns: number
                            },
 "record_playback":
 { Args: Record<PropertyKey, never>; Returns: undefined
