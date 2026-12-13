@@ -10,3 +10,14 @@ export { likePick, unlikePick, listLikes } from "./likes";
 export { listFriendIds } from "./friends";
 export { getGroup, listGroupsOf, listGroupMemberIds } from "./groups";
 export { callRpc } from "./rpc";
+export {
+  addMixComment,
+  getCurrentMixPrompt,
+  getMyMixAnswer,
+  listMixAnswerers,
+  listMixAnswers,
+  listMixComments,
+  listMixViewedIds,
+  recordMixView,
+} from "./mix";
+export type { MixAnswerer, MixAnswerRow, MixCommentRow } from "./mix";
