@@ -1824,6 +1824,96 @@ async function groupStreaks() {
     const { error } = await loggedOut.rpc("group_streak", { p_group: steady.id, latest: new Date(latest).toISOString() });
     check("Logged-out visitors can't ask at all", Boolean(error), "it answered");
   }
+
+  // All of your group streaks at once (my_group_streaks): one row per group
+  // you're in, each the same as group_streak, and nothing about any other
+  // group. Reuses the accounts and groups above (no new accounts).
+  console.log("\nAll your group streaks at once");
+  // Alpha also joins Late now, after the latest reveal (which changes nothing
+  // there), so Alpha is in two groups.
+  await joinGroup(alpha, late.code);
+  const allOf = async (client, { at = latest, step } = {}) => {
+    const { data, error } = await client.rpc("my_group_streaks", {
+      latest: new Date(at).toISOString(),
+      ...(step ? { step } : {}),
+    });
+    return { rows: data, error };
+  };
+  const byGroup = ({ rows }) => Object.fromEntries((rows ?? []).map((row) => [row.group_id, row.streak]));
+  const showAll = ({ rows, error }) => error?.message ?? JSON.stringify(rows);
+  {
+    const result = await allOf(alpha.client);
+    const streaks = byGroup(result);
+    const single = await Promise.all([steady, late].map((group) => streakOf(alpha.client, group.id)));
+    check(
+      "You get one row for each group you're in",
+      !result.error && Array.isArray(result.rows) && result.rows.length === 2 && steady.id in streaks && late.id in streaks,
+      showAll(result),
+    );
+    check(
+      "...each the same number group_streak gives you",
+      !result.error && streaks[steady.id] === single[0].streak && streaks[late.id] === single[1].streak,
+      `${showAll(result)} vs ${single.map(show).join(", ")}`,
+    );
+    check("...counted the same way (Steady 3, Late 5)", streaks[steady.id] === 3 && streaks[late.id] === 5, showAll(result));
+    check("...and picks for the upcoming reveal never count (Steady stays 3, not 4)", streaks[steady.id] === 3, showAll(result));
+    check(
+      "...with only a group id and one number each: nothing about songs or who picked",
+      !result.error &&
+        Array.isArray(result.rows) &&
+        result.rows.length > 0 &&
+        result.rows.every(
+          (row) => Object.keys(row).sort().join(",") === "group_id,streak" && typeof row.streak === "number",
+        ),
+      showAll(result),
+    );
+    const weekly = await allOf(alpha.client, { step: "7 days" });
+    check("...the same when the week is given as the step", byGroup(weekly)[steady.id] === 3 && byGroup(weekly)[late.id] === 5, showAll(weekly));
+  }
+  {
+    const result = await allOf(beta.client);
+    check(
+      "Another member of a group gets the same number for it, and nothing for groups they're not in",
+      !result.error && result.rows?.length === 1 && byGroup(result)[steady.id] === 3,
+      showAll(result),
+    );
+  }
+  {
+    const result = await allOf(zeta.client);
+    check("A group whose streak is 0 still gets its row, with 0", !result.error && result.rows?.length === 1 && byGroup(result)[lapsed.id] === 0, showAll(result));
+  }
+  {
+    const minutes = await allOf(solo.client, { step: "2 minutes" });
+    check("In test mode, it steps back by the given minutes, as group_streak does (3)", !minutes.error && byGroup(minutes)[soloGroup.id] === 3, showAll(minutes));
+  }
+  {
+    const result = await allOf(friend.client);
+    check(
+      "A friend of a member who isn't in the group gets nothing for it",
+      !result.error && Array.isArray(result.rows) && !(steady.id in byGroup(result)) && result.rows.length === 0,
+      showAll(result),
+    );
+  }
+  {
+    const result = await allOf(stranger.client);
+    check(
+      "A stranger gets nothing",
+      !result.error && Array.isArray(result.rows) && result.rows.length === 0,
+      showAll(result),
+    );
+  }
+  {
+    const result = await allOf(epsilon.client);
+    check(
+      "Someone who has left a group gets nothing for it",
+      !result.error && Array.isArray(result.rows) && !(late.id in byGroup(result)),
+      showAll(result),
+    );
+  }
+  {
+    const { error } = await loggedOut.rpc("my_group_streaks", { latest: new Date(latest).toISOString() });
+    check("Logged-out visitors can't ask at all", Boolean(error), "it answered");
+  }
 }
 
 // Who's locked in: group members can see whether each other has picked for
