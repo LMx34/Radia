@@ -96,11 +96,16 @@ create constraint trigger profiles_settle_new
 -- /welcome marks a login confirmed (app_metadata name_confirmed: true) after
 -- confirm_my_name. But while this rolls out, the app's older code confirms a
 -- name without confirm_my_name: it renames the profile and marks the login
--- only. So when a login is marked confirmed, its profile is confirmed too
--- (if nobody else has the name yet; otherwise it stays as it is), and made
--- the owner's friend as confirm_my_name would.
+-- only. So when a login is marked confirmed, its profile is confirmed too,
+-- and made the owner's friend as confirm_my_name would. If someone else has
+-- the name by then, the mark is taken off again instead, so the proxy sends
+-- them back to /welcome to choose another (rather than leaving the account
+-- half-made, hidden but never cleared away).
 
-create or replace function private.after_login_name_confirmed()
+drop trigger if exists on_auth_user_name_confirmed on auth.users;
+drop function if exists private.after_login_name_confirmed();
+
+create or replace function private.before_login_name_confirmed()
 returns trigger
 language plpgsql
 security definer
@@ -119,20 +124,19 @@ begin
         perform private.befriend_owner(new.id);
       end if;
     exception when unique_violation then
-      null; -- the name is someone else's now: they'll keep their profile as it is
+      new.raw_app_meta_data := new.raw_app_meta_data - 'name_confirmed';
     end;
   end if;
   return new;
 end;
 $$;
 
-revoke all on function private.after_login_name_confirmed() from public, anon, authenticated;
+revoke all on function private.before_login_name_confirmed() from public, anon, authenticated;
 
-drop trigger if exists on_auth_user_name_confirmed on auth.users;
 create trigger on_auth_user_name_confirmed
-  after update of raw_app_meta_data on auth.users
+  before update of raw_app_meta_data on auth.users
   for each row
-  execute function private.after_login_name_confirmed();
+  execute function private.before_login_name_confirmed();
 
 
 -- As in 20261213100000, but never an account whose login says its name is
@@ -160,3 +164,59 @@ begin
   return deleted;
 end;
 $$;
+
+
+-- ---------------------------------------------------------------------------
+-- No connections for unconfirmed accounts
+-- ---------------------------------------------------------------------------
+--
+-- An unconfirmed account's name isn't reserved, so it could match a
+-- confirmed person's. It's hidden from search, and here it's kept from
+-- reaching anyone in any other way too (friend requests, friendships by code
+-- or invite, joining or creating groups) until it confirms its name, whatever
+-- function or route tries. 42501, like the app's other refusals.
+
+create or replace function private.refuse_unconfirmed_people()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  people uuid[];
+begin
+  if tg_table_name = 'friend_requests' then
+    people := array[new.from_id, new.to_id];
+  elsif tg_table_name = 'friendships' then
+    people := array[new.user_id, new.friend_id];
+  else
+    people := array[new.user_id];
+  end if;
+
+  if exists (
+    select 1 from public.profiles
+    where profiles.id = any (people)
+      and not profiles.name_confirmed
+  ) then
+    raise exception 'Please confirm your name first.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.refuse_unconfirmed_people() from public, anon, authenticated;
+
+drop trigger if exists friend_requests_confirmed_only on public.friend_requests;
+create trigger friend_requests_confirmed_only
+  before insert on public.friend_requests
+  for each row execute function private.refuse_unconfirmed_people();
+
+drop trigger if exists friendships_confirmed_only on public.friendships;
+create trigger friendships_confirmed_only
+  before insert on public.friendships
+  for each row execute function private.refuse_unconfirmed_people();
+
+drop trigger if exists group_members_confirmed_only on public.group_members;
+create trigger group_members_confirmed_only
+  before insert on public.group_members
+  for each row execute function private.refuse_unconfirmed_people();

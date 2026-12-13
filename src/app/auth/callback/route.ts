@@ -1,7 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
-import { PENDING_INVITE_COOKIE, needsNameConfirmation } from "@/features/auth/rules";
+import {
+  PENDING_INVITE_COOKIE,
+  PENDING_INVITE_COOKIE_PATH,
+  needsNameConfirmation,
+} from "@/features/auth/rules";
 import { cleanCode, isCode, isInvitePath } from "@/features/codes/codes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -46,17 +50,17 @@ export async function GET(request: NextRequest): Promise<Response> {
     // It stays hidden, and connected to nobody, until it confirms its name,
     // so its invite goes along to /welcome (confirmName connects it).
     const invite = cleanCode(query.get("invite") ?? "");
-    if (!isCode(invite)) return goTo("/welcome");
     // Also kept in a cookie, as the proxy sends them back to /welcome
-    // without it if they leave and come back before confirming.
-    (await cookies()).set(PENDING_INVITE_COOKIE, invite, {
+    // without it if they leave and come back before confirming. Without an
+    // invite, any older one in this browser is cleared.
+    (await cookies()).set(PENDING_INVITE_COOKIE, isCode(invite) ? invite : "", {
       httpOnly: true,
       sameSite: "lax",
       secure: request.nextUrl.protocol === "https:",
-      path: "/welcome",
-      maxAge: 60 * 60 * 24,
+      path: PENDING_INVITE_COOKIE_PATH,
+      maxAge: isCode(invite) ? 60 * 60 * 24 : 0,
     });
-    return goTo(`/welcome?invite=${invite}`);
+    return goTo(isCode(invite) ? `/welcome?invite=${invite}` : "/welcome");
   }
 
   const providers: unknown = appMetadata.providers;

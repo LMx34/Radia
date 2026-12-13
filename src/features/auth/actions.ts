@@ -1,6 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import {
@@ -8,6 +8,8 @@ import {
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
   NAME_TAKEN_MESSAGE,
+  PENDING_INVITE_COOKIE,
+  PENDING_INVITE_COOKIE_PATH,
   SERVER_SIGN_UP_MARK,
   needsNameConfirmation,
 } from "@/features/auth/rules";
@@ -284,6 +286,7 @@ export async function confirmName(
     console.error("Refreshing the login after confirming a name failed:", refreshError.message);
     return { error: "We couldn’t finish setting up. Please try again.", values };
   }
+  await forgetPendingInvite();
   redirect("/");
 }
 
@@ -311,5 +314,15 @@ export async function cancelSignUp(): Promise<void> {
   }
   const supabase = await createClient();
   await supabase.auth.signOut({ scope: "local" });
+  await forgetPendingInvite();
   redirect("/login");
+}
+
+// Clears the invite /auth/callback kept for /welcome (see
+// PENDING_INVITE_COOKIE), so it can't carry over to a later sign-up.
+async function forgetPendingInvite(): Promise<void> {
+  (await cookies()).set(PENDING_INVITE_COOKIE, "", {
+    path: PENDING_INVITE_COOKIE_PATH,
+    maxAge: 0,
+  });
 }

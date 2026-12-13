@@ -40,4 +40,7 @@ export const DUPLICATE_ERROR_CODE = "23505";
 
 // A new Google account's invite code, kept for a day after /auth/callback in
 // case they leave /welcome and come back without the ?invite= in its address.
+// It's cleared once they confirm or cancel, and when a new Google account
+// arrives without an invite, so it never carries over to someone else.
 export const PENDING_INVITE_COOKIE = "radia-pending-invite";
+export const PENDING_INVITE_COOKIE_PATH = "/welcome";
