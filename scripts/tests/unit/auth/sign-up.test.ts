@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { signUp } from "@/features/auth/actions";
 import { fake } from "../support/fake-supabase";
+import { Redirect } from "../support/next";
 
 const NEW_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
@@ -135,5 +136,117 @@ describe("signing up through an invite link", () => {
   it("never connects before the checks have passed", async () => {
     await signUpWith({ code: "K7MP3QXR", password: "short" });
     expect(fake().wasCalled("rpc:connect_new_account")).toBe(false);
+  });
+});
+
+// Names are unique, ignoring case: signUp asks the database (the admin
+// client's display_name_taken) before creating the account.
+describe("a name that's already taken", () => {
+  const TAKEN = "That name’s already taken. Please choose another.";
+
+  // What signUp gave back, or where it sent the browser instead.
+  async function outcome(changes: Record<string, string> = {}) {
+    try {
+      return await signUpWith(changes);
+    } catch (error) {
+      if (error instanceof Redirect) return { redirectedTo: error.url };
+      throw error;
+    }
+  }
+
+  it("refuses it with the message, keeping the name and email typed, and creates no account", async () => {
+    fake().answer("rpc:display_name_taken", { data: true });
+    accountCreated();
+    expect(await outcome()).toEqual({
+      error: TAKEN,
+      values: { displayName: "Sam Smith", email: "sam@example.com" },
+    });
+    expect(fake().wasCalled("auth:admin:createUser")).toBe(false);
+    expect(fake().wasCalled("auth:signInWithPassword")).toBe(false);
+  });
+
+  it("never keeps the password when refusing a taken name", async () => {
+    fake().answer("rpc:display_name_taken", { data: true });
+    accountCreated();
+    const result = await outcome({ password: "my secret words" });
+    expect(result).toMatchObject({ error: TAKEN });
+    expect(JSON.stringify(result)).not.toContain("my secret words");
+  });
+
+  it("doesn't connect anyone through an invite when the name is taken", async () => {
+    fake().answer("rpc:display_name_taken", { data: true });
+    accountCreated();
+    expect(await outcome({ code: "K7MP3QXR" })).toMatchObject({ error: TAKEN });
+    expect(fake().wasCalled("rpc:connect_new_account")).toBe(false);
+  });
+
+  it("checks the tidied name before creating the account", async () => {
+    fake().answer("rpc:display_name_taken", { data: false });
+    accountCreated();
+    await expect(signUpWith({ displayName: "  Sam   Smith " })).rejects.toMatchObject({ url: "/" });
+    expect(fake().callsFor("rpc:display_name_taken").map((call) => call.args)).toContainEqual([{ p_name: "Sam Smith" }]);
+    const order = fake().calls.map((call) => call.key);
+    expect(order.indexOf("rpc:display_name_taken")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("rpc:display_name_taken")).toBeLessThan(order.indexOf("auth:admin:createUser"));
+  });
+
+  it("creates the account as before when the name is free", async () => {
+    fake().answer("rpc:display_name_taken", { data: false });
+    accountCreated();
+    await expect(signUpWith()).rejects.toMatchObject({ url: "/" });
+    expect(fake().callsFor("rpc:display_name_taken")).not.toHaveLength(0);
+    expect(fake().callsFor("auth:admin:createUser")).toHaveLength(1);
+  });
+
+  it("runs the name, email and password checks first, with their own messages, and only then the name check", async () => {
+    fake().answer("rpc:display_name_taken", { data: true });
+    const cases: [Record<string, string>, string][] = [
+      [{ displayName: "   " }, "Please enter your name."],
+      [{ displayName: "a".repeat(31) }, "Please keep your name to 30 characters or fewer."],
+      [{ email: "not an email" }, "Please enter a valid email address."],
+      [{ password: "1234567" }, "Your password needs at least 8 characters."],
+    ];
+    for (const [changes, message] of cases) {
+      expect((await signUpWith(changes)).error, JSON.stringify(changes)).toBe(message);
+    }
+    expect(fake().wasCalled("rpc:display_name_taken")).toBe(false);
+    expect(fake().wasCalled("auth:admin:createUser")).toBe(false);
+    // With everything else right, the name check comes next.
+    accountCreated();
+    expect(await outcome()).toMatchObject({ error: TAKEN });
+    expect(fake().wasCalled("auth:admin:createUser")).toBe(false);
+  });
+
+  it("refuses a name taken between the check and the creation, without making an account", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // Free when first checked; then someone takes it, so the database
+    // refuses the new profile and Supabase reports a database error.
+    fake().answer("rpc:display_name_taken", { data: false }, { data: true });
+    fake().answer("auth:admin:createUser", {
+      error: { code: "unexpected_failure", message: "Database error creating new user" },
+    });
+    expect(await signUpWith({ code: "K7MP3QXR" })).toEqual({
+      error: TAKEN,
+      values: { displayName: "Sam Smith", email: "sam@example.com" },
+    });
+    expect(fake().wasCalled("auth:signInWithPassword")).toBe(false);
+    expect(fake().wasCalled("rpc:connect_new_account")).toBe(false);
+  });
+
+  it("keeps the general message for a database error that isn't a name clash", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fake().answer("rpc:display_name_taken", { data: false });
+    fake().answer("auth:admin:createUser", {
+      error: { code: "unexpected_failure", message: "Database error creating new user" },
+    });
+    expect((await signUpWith()).error).toBe("Something went wrong creating your account. Please try again.");
+    expect(fake().callsFor("rpc:display_name_taken")).not.toHaveLength(0);
+  });
+
+  it("keeps Supabase's own refusals' messages when the name is free", async () => {
+    fake().answer("rpc:display_name_taken", { data: false });
+    fake().answer("auth:admin:createUser", { error: { code: "email_exists", message: "email_exists" } });
+    expect((await signUpWith()).error).toBe("There’s already an account with that email. Try logging in instead.");
+    expect(fake().callsFor("rpc:display_name_taken")).not.toHaveLength(0);
   });
 });

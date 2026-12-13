@@ -31,3 +31,16 @@ export function googleName(userMetadata: Record<string, unknown> | null | undefi
   }
   return "";
 }
+
+// What people are told when the name they chose is already someone else's.
+// Names are unique ignoring case, which the database enforces (a clash is
+// Postgres error 23505).
+export const NAME_TAKEN_MESSAGE = "That name’s already taken. Please choose another.";
+export const DUPLICATE_ERROR_CODE = "23505";
+
+// A new Google account's invite code, kept for a day after /auth/callback in
+// case they leave /welcome and come back without the ?invite= in its address.
+// It's cleared once they confirm or cancel, and when a new Google account
+// arrives without an invite, so it never carries over to someone else.
+export const PENDING_INVITE_COOKIE = "radia-pending-invite";
+export const PENDING_INVITE_COOKIE_PATH = "/welcome";

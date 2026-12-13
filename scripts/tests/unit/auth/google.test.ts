@@ -65,6 +65,16 @@ function form(values: Record<string, string>) {
   return data;
 }
 
+// What a server action gave back, or where it sent the browser instead.
+async function outcomeOf(action: Promise<unknown>): Promise<unknown> {
+  try {
+    return await action;
+  } catch (error) {
+    if (error instanceof Redirect) return { redirectedTo: error.url };
+    throw error;
+  }
+}
+
 const GOOGLE_PAGE = "https://test-project.supabase.co/auth/v1/authorize?provider=google&state=abc";
 
 // ---------------------------------------------------------------------------
@@ -245,11 +255,18 @@ describe("the callback: a new Google account", () => {
     expect(await callback("?code=abc123")).toBe("/welcome");
   });
 
-  it("connects them through their invite, the same as an email sign-up", async () => {
+  // Unique display names: a new Google account isn't connected to anyone
+  // until it confirms its name, so its invite goes along to /welcome.
+  it("carries their invite to /welcome without connecting them yet", async () => {
     loggedInAs(newGoogleAccount);
-    expect(await callback("?code=abc123&invite=K7MP3QXR")).toBe("/welcome");
-    expect(fake().callsFor("rpc:connect_new_account")).toHaveLength(1);
-    expect(fake().argsOf("rpc:connect_new_account", "rpc")).toEqual([{ p_user_id: PERSON_ID, p_code: "K7MP3QXR" }]);
+    expect(await callback("?code=abc123&invite=K7MP3QXR")).toBe("/welcome?invite=K7MP3QXR");
+    expect(fake().wasCalled("rpc:connect_new_account")).toBe(false);
+  });
+
+  it("carries the invite tidied (capitals, no dash)", async () => {
+    loggedInAs(newGoogleAccount);
+    expect(await callback("?code=abc123&invite=k7mp-3qxr")).toBe("/welcome?invite=K7MP3QXR");
+    expect(fake().wasCalled("rpc:connect_new_account")).toBe(false);
   });
 
   it("doesn't try with an invite that can't be real, and still goes to /welcome", async () => {
@@ -258,13 +275,11 @@ describe("the callback: a new Google account", () => {
     expect(fake().wasCalled("rpc:connect_new_account")).toBe(false);
   });
 
-  it("logs a failed connection and carries on to /welcome", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("never connects a new Google account, with or without an invite", async () => {
     loggedInAs(newGoogleAccount);
-    fake().answer("rpc:connect_new_account", { error: { code: "XX000", message: "boom" } });
-    expect(await callback("?code=abc123&invite=K7MP3QXR")).toBe("/welcome");
-    expect(fake().wasCalled("rpc:connect_new_account")).toBe(true);
-    expect(logged).toHaveBeenCalled();
+    expect(await callback("?code=abc123")).toBe("/welcome");
+    expect(await callback("?code=abc123&invite=ABCDEFGH")).toBe("/welcome?invite=ABCDEFGH");
+    expect(fake().wasCalled("rpc:connect_new_account")).toBe(false);
   });
 
   it("goes to /welcome even with an invite path in next", async () => {
@@ -383,6 +398,7 @@ describe("confirmName", () => {
       expect((await confirmWith(displayName)).error, JSON.stringify(displayName)).toBe("Please enter your name.");
     }
     expect(fake().wasCalled("table:profiles")).toBe(false);
+    expect(fake().wasCalled("rpc:confirm_my_name")).toBe(false);
     expect(fake().wasCalled("auth:admin:updateUserById")).toBe(false);
   });
 
@@ -393,6 +409,7 @@ describe("confirmName", () => {
     });
     expect((await confirmWith("🎸".repeat(31))).error).toBe("Please keep your name to 30 characters or fewer.");
     expect(fake().wasCalled("table:profiles")).toBe(false);
+    expect(fake().wasCalled("rpc:confirm_my_name")).toBe(false);
     expect(fake().wasCalled("auth:admin:updateUserById")).toBe(false);
   });
 
@@ -401,11 +418,9 @@ describe("confirmName", () => {
     expect(await whereItGoes(confirmWith("🎸".repeat(30)))).toBe("/");
   });
 
-  it("saves the name, with its spaces tidied, to the caller's own profile", async () => {
+  it("saves the name, with its spaces tidied, through confirm_my_name", async () => {
     expect(await whereItGoes(confirmWith(`  Sam   ${"b".repeat(25)}  `))).toBe("/");
-    const profileCalls = fake().callsFor("table:profiles");
-    expect(profileCalls.find((call) => call.method === "update")?.args).toEqual([{ display_name: `Sam ${"b".repeat(25)}` }]);
-    expect(profileCalls.find((call) => call.method === "eq")?.args).toEqual(["id", testUser.id]);
+    expect(fake().callsFor("rpc:confirm_my_name").map((call) => call.args)).toEqual([[{ p_name: `Sam ${"b".repeat(25)}` }]]);
   });
 
   it("marks the name confirmed with the admin client, then refreshes the login, then goes Home", async () => {
@@ -420,11 +435,68 @@ describe("confirmName", () => {
     expect(refreshedAt).toBeGreaterThan(order.indexOf("auth:admin:updateUserById"));
   });
 
+  it("saves the name in the database before marking it confirmed in the login", async () => {
+    expect(await whereItGoes(confirmWith("Sam Smith"))).toBe("/");
+    const order = fake().calls.map((call) => call.key);
+    expect(order.indexOf("rpc:confirm_my_name")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("rpc:confirm_my_name")).toBeLessThan(order.indexOf("auth:admin:updateUserById"));
+  });
+
+  it("refuses a taken name with the message, keeping it typed and leaving the account unconfirmed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fake().answer("rpc:confirm_my_name", { error: { code: "23505", message: "duplicate key value violates unique constraint" } });
+    expect(await outcomeOf(confirmWith("  Sam   Smith "))).toEqual({
+      error: "That name’s already taken. Please choose another.",
+      values: { displayName: "Sam Smith" },
+    });
+    expect(fake().callsFor("rpc:confirm_my_name")).toHaveLength(1);
+    expect(fake().wasCalled("auth:admin:updateUserById")).toBe(false);
+    expect(fake().wasCalled("auth:refreshSession")).toBe(false);
+  });
+
+  it("doesn't connect anyone through the invite when the name is taken", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fake().answer("rpc:confirm_my_name", { error: { code: "23505", message: "duplicate key value violates unique constraint" } });
+    const result = await outcomeOf(confirmName({}, form({ displayName: "Sam Smith", code: "K7MP3QXR" })));
+    expect(result).toMatchObject({ error: "That name’s already taken. Please choose another." });
+    expect(fake().callsFor("rpc:confirm_my_name")).toHaveLength(1);
+    expect(fake().wasCalled("rpc:connect_new_account")).toBe(false);
+  });
+
+  it("keeps the existing message for a database error that isn't a name clash", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fake().answer("rpc:confirm_my_name", { error: { code: "XX000", message: "boom" } });
+    expect(await outcomeOf(confirmWith("Sam Smith"))).toEqual({
+      error: "We couldn’t save your name. Please try again.",
+      values: { displayName: "Sam Smith" },
+    });
+    expect(fake().callsFor("rpc:confirm_my_name")).toHaveLength(1);
+    expect(fake().wasCalled("auth:admin:updateUserById")).toBe(false);
+  });
+
+  it("connects them through the invite code the form sends back, tidied, once the name is confirmed", async () => {
+    expect(await whereItGoes(confirmName({}, form({ displayName: "Sam Smith", code: "k7mp-3qxr" })))).toBe("/");
+    expect(fake().callsFor("rpc:connect_new_account").map((call) => call.args)).toEqual([
+      [{ p_user_id: testUser.id, p_code: "K7MP3QXR" }],
+    ]);
+    const order = fake().calls.map((call) => call.key);
+    expect(order.indexOf("rpc:confirm_my_name")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("rpc:connect_new_account")).toBeGreaterThan(order.indexOf("rpc:confirm_my_name"));
+  });
+
+  it("drops an invite code that can't be real, or none, and still confirms the name", async () => {
+    expect(await whereItGoes(confirmName({}, form({ displayName: "Sam Smith", code: "nonsense" })))).toBe("/");
+    expect(await whereItGoes(confirmName({}, form({ displayName: "Sam Smith" })))).toBe("/");
+    expect(fake().callsFor("rpc:confirm_my_name")).toHaveLength(2);
+    expect(fake().wasCalled("rpc:connect_new_account")).toBe(false);
+  });
+
   it("sends a logged-out visitor to log in, changing nothing", async () => {
     signOut();
     answerAuth("auth:getUser", { data: { user: null }, error: { message: "Auth session missing!" } });
     expect(await whereItGoes(confirmWith("Sam Smith"))).toBe("/login");
     expect(fake().wasCalled("table:profiles")).toBe(false);
+    expect(fake().wasCalled("rpc:confirm_my_name")).toBe(false);
     expect(fake().wasCalled("auth:admin:updateUserById")).toBe(false);
   });
 });

@@ -1,12 +1,17 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import {
+  DUPLICATE_ERROR_CODE,
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
+  NAME_TAKEN_MESSAGE,
+  PENDING_INVITE_COOKIE,
+  PENDING_INVITE_COOKIE_PATH,
   SERVER_SIGN_UP_MARK,
+  needsNameConfirmation,
 } from "@/features/auth/rules";
 import { characterCount } from "@/lib/text-length";
 import { cleanCode, isCode, isInvitePath } from "@/features/codes/codes";
@@ -61,6 +66,12 @@ export async function signUp(
   // made with the secret key, like this one. The mark in app_metadata just
   // labels it as Radia's own, and the hook would let it through if it did.)
   const admin = createAdminClient();
+  // Names are unique (ignoring case), so check before making the account.
+  // The database enforces it too, which catches a name taken in between.
+  if (await nameTaken(displayName)) {
+    return { error: NAME_TAKEN_MESSAGE, values };
+  }
+
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email,
     password,
@@ -80,6 +91,11 @@ export async function signUp(
     }
     if (createError?.code === "email_address_invalid") {
       return { error: "Please enter a valid email address.", values };
+    }
+    // Supabase reports the database refusing the new profile only as a
+    // general database error, so ask again whether the name was taken.
+    if (await nameTaken(displayName)) {
+      return { error: NAME_TAKEN_MESSAGE, values };
     }
     console.error("Sign-up failed:", createError?.code, createError?.message);
     return {
@@ -153,6 +169,19 @@ function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? "").trim();
 }
 
+// Whether a confirmed account already has this name, ignoring case. If the
+// check itself fails it says no, and the database still refuses a clash.
+async function nameTaken(displayName: string): Promise<boolean> {
+  const { data, error } = await createAdminClient().rpc("display_name_taken", {
+    p_name: displayName,
+  });
+  if (error) {
+    console.error("Checking whether a name is taken failed:", error.code, error.message);
+    return false;
+  }
+  return data === true;
+}
+
 
 // "Continue with Google", on the log-in and sign-up pages. Supabase sends
 // the browser to Google, then back to /auth/callback, carrying the invite
@@ -216,12 +245,14 @@ export async function confirmName(
     };
   }
 
+  // Saves the name and marks the profile confirmed, which reserves the name
+  // and, the first time, makes them the owner's friend (if the switch is on).
   const supabase = await createClient();
-  const { error: nameError } = await supabase
-    .from("profiles")
-    .update({ display_name: displayName })
-    .eq("id", user.id);
+  const { error: nameError } = await supabase.rpc("confirm_my_name", { p_name: displayName });
   if (nameError) {
+    if (nameError.code === DUPLICATE_ERROR_CODE) {
+      return { error: NAME_TAKEN_MESSAGE, values };
+    }
     console.error("Confirming a name failed:", nameError.code, nameError.message);
     return { error: "We couldn’t save your name. Please try again.", values };
   }
@@ -235,11 +266,63 @@ export async function confirmName(
     console.error("Marking a name confirmed failed:", markError.code, markError.message);
     return { error: "We couldn’t save your name. Please try again.", values };
   }
+
+  // Connected through the invite link they arrived with (carried here from
+  // /auth/callback), now that they're no longer hidden. If its code was
+  // replaced meanwhile, this connects nobody, and they carry on all the same.
+  const inviteCode = cleanCode(field(formData, "code"));
+  if (isCode(inviteCode)) {
+    const { error: connectError } = await createAdminClient().rpc("connect_new_account", {
+      p_user_id: user.id,
+      p_code: inviteCode,
+    });
+    if (connectError) {
+      console.error("Connecting a new Google account failed:", connectError.code, connectError.message);
+    }
+  }
   const { error: refreshError } = await supabase.auth.refreshSession();
   if (refreshError) {
     // Without the refresh, the proxy would send them straight back here.
     console.error("Refreshing the login after confirming a name failed:", refreshError.message);
     return { error: "We couldn’t finish setting up. Please try again.", values };
   }
+  await forgetPendingInvite();
   redirect("/");
+}
+
+// /welcome's "Cancel": deletes a new Google account that hasn't confirmed its
+// name yet (its profile, code and everything else go with it), logs it out
+// and goes back to the log-in page. Any other account is never deleted here:
+// it just goes Home.
+export async function cancelSignUp(): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  // The account as the server has it now, not as the login cookie last saw it.
+  const admin = createAdminClient();
+  const { data, error } = await admin.auth.admin.getUserById(user.id);
+  if (error || !data?.user) {
+    console.error("Looking up an account to cancel failed:", error?.code, error?.message);
+    redirect("/welcome");
+  }
+  if (!needsNameConfirmation(data.user.app_metadata)) redirect("/");
+
+  const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
+  if (deleteError) {
+    console.error("Cancelling a sign-up failed:", deleteError.code, deleteError.message);
+    redirect("/welcome");
+  }
+  const supabase = await createClient();
+  await supabase.auth.signOut({ scope: "local" });
+  await forgetPendingInvite();
+  redirect("/login");
+}
+
+// Clears the invite /auth/callback kept for /welcome (see
+// PENDING_INVITE_COOKIE), so it can't carry over to a later sign-up.
+async function forgetPendingInvite(): Promise<void> {
+  (await cookies()).set(PENDING_INVITE_COOKIE, "", {
+    path: PENDING_INVITE_COOKIE_PATH,
+    maxAge: 0,
+  });
 }

@@ -569,6 +569,42 @@ $$;
 ALTER FUNCTION "public"."check_code"("p_code" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."confirm_my_name"("p_name" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  was_confirmed boolean;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+
+  select profiles.name_confirmed into was_confirmed
+  from public.profiles
+  where profiles.id = me
+  for update;
+
+  if was_confirmed is null then
+    raise exception 'No profile for this account.' using errcode = 'P0002';
+  end if;
+
+  update public.profiles
+  set display_name = btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')),
+      name_confirmed = true
+  where profiles.id = me;
+
+  if not was_confirmed then
+    perform private.befriend_owner(me);
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."confirm_my_name"("p_name" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") RETURNS TABLE("kind" "text", "target_id" "uuid", "target_name" "text")
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -672,6 +708,23 @@ $$;
 
 
 ALTER FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."display_name_taken"("p_name" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select exists (
+    select 1
+    from public.profiles
+    where profiles.name_confirmed
+      and lower(profiles.display_name)
+        = lower(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')))
+  );
+$$;
+
+
+ALTER FUNCTION "public"."display_name_taken"("p_name" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) RETURNS TABLE("user_id" "uuid", "locked_in" boolean)
@@ -791,11 +844,8 @@ CREATE OR REPLACE FUNCTION "public"."handle_new_user"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
-declare
-  owner_account uuid;
-  befriend_owner boolean;
 begin
-  insert into public.profiles (id, display_name)
+  insert into public.profiles (id, display_name, name_confirmed)
   values (
     new.id,
     coalesce(
@@ -804,19 +854,12 @@ begin
       private.tidy_new_name(new.raw_user_meta_data ->> 'name'),
       private.tidy_new_name(split_part(new.email, '@', 1)),
       'Friend'
-    )
+    ),
+    false
   );
 
   insert into public.personal_codes (user_id, code)
   values (new.id, private.new_code());
-
-  select app_settings.owner_id, app_settings.auto_friend_owner
-  into owner_account, befriend_owner
-  from public.app_settings;
-
-  if befriend_owner and owner_account is not null and owner_account <> new.id then
-    perform private.befriend(new.id, owner_account);
-  end if;
 
   return new;
 end;
@@ -1167,6 +1210,31 @@ COMMENT ON FUNCTION "public"."purge_old_timings"() IS 'Deletes timings over 90 d
 
 
 
+CREATE OR REPLACE FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval DEFAULT '24:00:00'::interval) RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  deleted integer;
+begin
+  with gone as (
+    delete from auth.users
+    using public.profiles
+    where profiles.id = users.id
+      and not profiles.name_confirmed
+      and private.google_only(users.raw_app_meta_data)
+      and users.created_at < now() - p_older_than
+    returning users.id
+  )
+  select count(*)::integer into deleted from gone;
+  return deleted;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."record_playback"() RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -1489,6 +1557,7 @@ begin
       profiles.id in (select private.my_people())
     from public.profiles
     where profiles.id <> me
+      and profiles.name_confirmed
       and lower(profiles.display_name) like ('%' || pattern || '%')
     order by
       case
@@ -2096,6 +2165,7 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "avatar_url" "text",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "preferences" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "name_confirmed" boolean DEFAULT true NOT NULL,
     CONSTRAINT "profiles_avatar_url_own_folder" CHECK ((("avatar_url" IS NULL) OR ("avatar_url" ~ (('^'::"text" || ("id")::"text") || '/[0-9a-f-]{36}\.(jpg|png|webp)$'::"text")))),
     CONSTRAINT "profiles_display_name_length" CHECK (((("char_length"("display_name") >= 1) AND ("char_length"("display_name") <= 30)) AND ("btrim"("display_name") <> ''::"text"))),
     CONSTRAINT "profiles_preferences_object" CHECK (("jsonb_typeof"("preferences") = 'object'::"text")),
@@ -2111,6 +2181,10 @@ COMMENT ON TABLE "public"."profiles" IS 'One row per person, created automatical
 
 
 COMMENT ON COLUMN "public"."profiles"."preferences" IS 'The owner''s preferences, as a JSON object (at most 4096 bytes). Readable and changeable only by the owner, through my_preferences() and set_my_preference().';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."name_confirmed" IS 'False for a new Google account until it confirms its name on /welcome. Only the server and database functions change it.';
 
 
 
@@ -2401,6 +2475,10 @@ CREATE INDEX "post_listens_user_id_idx" ON "public"."post_listens" USING "btree"
 
 
 
+CREATE UNIQUE INDEX "profiles_display_name_unique" ON "public"."profiles" USING "btree" ("lower"("display_name")) WHERE "name_confirmed";
+
+
+
 CREATE INDEX "push_subscriptions_user_id_idx" ON "public"."push_subscriptions" USING "btree" ("user_id");
 
 
@@ -2450,6 +2528,10 @@ CREATE OR REPLACE TRIGGER "notification_settings_set_updated_at" BEFORE UPDATE O
 
 
 CREATE OR REPLACE TRIGGER "picks_set_updated_at" BEFORE UPDATE ON "public"."picks" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE CONSTRAINT TRIGGER "profiles_settle_new" AFTER INSERT ON "public"."profiles" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "private"."settle_new_profile"();
 
 
 
@@ -2892,6 +2974,11 @@ GRANT ALL ON FUNCTION "public"."check_code"("p_code" "text") TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."confirm_my_name"("p_name" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."confirm_my_name"("p_name" "text") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") TO "service_role";
 
@@ -2904,6 +2991,11 @@ GRANT ALL ON FUNCTION "public"."create_group"("p_name" "text") TO "authenticated
 
 REVOKE ALL ON FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."display_name_taken"("p_name" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."display_name_taken"("p_name" "text") TO "service_role";
 
 
 
@@ -2990,6 +3082,11 @@ GRANT ALL ON FUNCTION "public"."post_listen_counts"("pick_ids" "uuid"[]) TO "aut
 
 REVOKE ALL ON FUNCTION "public"."purge_old_timings"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."purge_old_timings"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval) TO "service_role";
 
 
 
@@ -3238,6 +3335,10 @@ GRANT SELECT("avatar_url"),UPDATE("avatar_url") ON TABLE "public"."profiles" TO 
 
 
 GRANT SELECT("created_at") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT SELECT("name_confirmed") ON TABLE "public"."profiles" TO "authenticated";
 
 
 
