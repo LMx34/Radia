@@ -57,6 +57,14 @@ describe("the announcement's address", () => {
     expect(notifications.sendAnnouncement).toHaveBeenCalledWith({ dryRun: true });
   });
 
+  it("treats any query string as a dry run, so a mistyped check can never send", async () => {
+    for (const query of ["?dry=true", "?dry=0", "?dry", "?dryRun=1", "?DRY=1", "?anything=else"]) {
+      notifications.sendAnnouncement.mockClear();
+      await call(query);
+      expect(notifications.sendAnnouncement, query).toHaveBeenCalledWith({ dryRun: true });
+    }
+  });
+
   it("answers 500 when sending fails, without saying why", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     notifications.sendAnnouncement.mockRejectedValue(new Error("database down"));

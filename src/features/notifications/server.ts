@@ -311,7 +311,9 @@ async function sendOnce(
 
 export type AnnouncementResult =
   | { status: "sent"; devices: number }
-  | { status: "already sent" }
+  // `devices` is empty (null) while another call is still sending it, or
+  // if that call stopped part way or couldn't start: then check again.
+  | { status: "already sent"; devices: number | null }
   | { status: "dry run"; devices: number; alreadySent: boolean };
 
 // Sends the announcement (ANNOUNCEMENT) to every device, whatever its
@@ -346,8 +348,14 @@ export async function sendAnnouncement({ dryRun = false } = {}): Promise<Announc
 
   const { error } = await admin.from("sent_announcements").insert({ announcement: name });
   if (error) {
-    if (error.code === "23505") return { status: "already sent" };
-    throw new Error(`Couldn't record the announcement: ${error.message}`);
+    if (error.code !== "23505") throw new Error(`Couldn't record the announcement: ${error.message}`);
+    // How far the call that recorded it got (null if it hasn't finished).
+    const { data: record } = await admin
+      .from("sent_announcements")
+      .select("devices")
+      .eq("announcement", name)
+      .maybeSingle();
+    return { status: "already sent", devices: record?.devices ?? null };
   }
 
   let devices: number;

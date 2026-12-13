@@ -49,12 +49,32 @@ describe("the announcement", () => {
   it("sends nothing when it's already recorded (a second call, a retry, or two at once)", async () => {
     const { server, fake } = await ready();
     const push = fakePushServices();
-    fake.answer("table:sent_announcements", { error: { code: "23505", message: "duplicate key" } });
+    fake.answer(
+      "table:sent_announcements",
+      { error: { code: "23505", message: "duplicate key" } },
+      { data: { devices: 12 } },
+    );
     fake.answer("table:push_subscriptions", { data: [device("ann-phone", ANN)] });
 
-    expect(await server.sendAnnouncement()).toEqual({ status: "already sent" });
+    expect(await server.sendAnnouncement()).toEqual({ status: "already sent", devices: 12 });
     expect(push.fetchMock).not.toHaveBeenCalled();
     expect(fake.wasCalled("table:push_subscriptions")).toBe(false);
+  });
+
+  it("says when the call that recorded it hasn't finished (no device count yet)", async () => {
+    const { server, fake } = await ready();
+    const push = fakePushServices();
+    fake.answer(
+      "table:sent_announcements",
+      { error: { code: "23505", message: "duplicate key" } },
+      { data: { devices: null } },
+    );
+    expect(await server.sendAnnouncement()).toEqual({ status: "already sent", devices: null });
+
+    // ...or has already given up, taking its record away.
+    fake.answer("table:sent_announcements", { error: { code: "23505", message: "duplicate key" } }, { data: null });
+    expect(await server.sendAnnouncement()).toEqual({ status: "already sent", devices: null });
+    expect(push.fetchMock).not.toHaveBeenCalled();
   });
 
   it("sends nothing, and throws, when it can't be recorded", async () => {

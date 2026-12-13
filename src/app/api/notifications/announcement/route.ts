@@ -8,9 +8,11 @@ import { sendAnnouncement } from "@/features/notifications/server";
 // the repository's Actions secrets. Nobody else can call it, so it doesn't
 // need a login (src/lib/supabase/proxy.ts).
 //
-// ?dry=1 sends and records nothing: it says how many devices it would reach
-// and whether it has already gone, so the whole route can be checked on the
-// live site the night before.
+// It sends only when called with no query string at all. Anything else
+// (?dry=1, or any mistyped variant) is a dry run, which sends and records
+// nothing: it says how many devices it would reach and whether it has already
+// gone, so the whole route can be checked on the live site the night before
+// without any risk of sending by accident.
 
 // Sending to every device can take a few seconds.
 export const maxDuration = 60;
@@ -25,7 +27,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const result = await sendAnnouncement({ dryRun: request.nextUrl.searchParams.get("dry") === "1" });
+    const result = await sendAnnouncement({ dryRun: request.nextUrl.search !== "" });
     return NextResponse.json(result);
   } catch (error) {
     console.error("Sending the announcement failed:", error instanceof Error ? error.message : error);
