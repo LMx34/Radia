@@ -116,7 +116,10 @@ async function removePhotos(userId) {
   }
 }
 
-async function createTestPerson(label, { name = `Test ${label}` } = {}) {
+// Names are unique (ignoring case), so each run's names carry its runId,
+// like its email addresses, and two runs or leftovers can't clash. With
+// logIn: false it isn't logged in (fewer logins, as Supabase limits them).
+async function createTestPerson(label, { name = `Test ${label} ${runId}`, logIn = true } = {}) {
   const email = `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`;
   const password = randomBytes(24).toString("base64url");
   const { data, error } = await admin.auth.admin.createUser({
@@ -130,6 +133,7 @@ async function createTestPerson(label, { name = `Test ${label}` } = {}) {
   });
   if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
   createdUserIds.push(data.user.id);
+  if (!logIn) return { id: data.user.id, client: null, label, code: null };
 
   const client = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
     auth: { ...noSession, storageKey: `radia-db-test-${label}` },
@@ -146,6 +150,34 @@ async function deletePerson(person) {
   await removePhotos(person.id);
   await admin.auth.admin.deleteUser(person.id);
   createdUserIds.splice(createdUserIds.indexOf(person.id), 1);
+}
+
+// A new Google account, as Supabase makes one after Google's login: its
+// app_metadata says Google is its only login, and `name` is its Google name.
+// It's made with the secret key and an email address (so leftovers are found
+// and removed like the others, and the test can log in as it with a
+// password), but nothing in its app_metadata says it has an email login.
+// With logIn: false it isn't logged in (fewer logins, as Supabase limits them).
+async function createGooglePerson(label, name, { logIn = true } = {}) {
+  const email = `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`;
+  const password = randomBytes(24).toString("base64url");
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: name, name },
+    app_metadata: { provider: "google", providers: ["google"] },
+  });
+  if (error) throw new Error(`Couldn't create test Google account ${label}: ${error.message}`);
+  createdUserIds.push(data.user.id);
+  if (!logIn) return { id: data.user.id, client: null, label };
+
+  const client = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
+    auth: { ...noSession, storageKey: `radia-db-test-${label}` },
+  });
+  const { error: logInError } = await client.auth.signInWithPassword({ email, password });
+  if (logInError) throw new Error(`Couldn't log in as test Google account ${label}: ${logInError.message}`);
+  return { id: data.user.id, client, label };
 }
 
 function testPick(revealAt, changes = {}) {
@@ -241,7 +273,7 @@ async function run() {
   console.log("\nProfiles and personal codes");
   check(
     "A profile is made automatically, with the name given at sign-up",
-    (await actualName(a.id)) === "Test A" && (await actualName(b.id)) === "Test B",
+    (await actualName(a.id)) === `Test A ${runId}` && (await actualName(b.id)) === `Test B ${runId}`,
   );
   check(
     "Everyone gets their own personal code: 8 letters and digits",
@@ -265,26 +297,26 @@ async function run() {
   {
     const { data, error } = await a.client
       .from("profiles")
-      .update({ display_name: "Renamed A" })
+      .update({ display_name: `Renamed A ${runId}` })
       .eq("id", a.id)
       .select("id, display_name, avatar_url, created_at");
     check("People can change their own name", !error && data.length === 1, error?.message);
   }
   {
-    await b.client.from("profiles").update({ display_name: "Hacked" }).eq("id", a.id);
-    check("People can't change someone else's name", (await actualName(a.id)) === "Renamed A");
+    await b.client.from("profiles").update({ display_name: `Hacked ${runId}` }).eq("id", a.id);
+    check("People can't change someone else's name", (await actualName(a.id)) === `Renamed A ${runId}`);
   }
   {
     const { error } = await a.client.from("profiles").update({ display_name: "   " }).eq("id", a.id);
     check("A blank name is refused", Boolean(error));
   }
   {
-    const { error } = await a.client.from("profiles").insert({ id: randomUUID(), display_name: "Fake" });
+    const { error } = await a.client.from("profiles").insert({ id: randomUUID(), display_name: `Fake ${runId}` });
     check("People can't create extra profiles", Boolean(error));
   }
   {
     await a.client.from("profiles").delete().eq("id", b.id);
-    check("People can't delete profiles", (await actualName(b.id)) === "Test B");
+    check("People can't delete profiles", (await actualName(b.id)) === `Test B ${runId}`);
   }
 
   console.log("\nFriends");
@@ -873,6 +905,7 @@ async function run() {
   await signUpCodes(a);
   await whoCreatesAccounts(a);
   await findingFriends();
+  await uniqueDisplayNames();
   await notifications();
   await commentNotificationSwitch(seeing);
   await streaks();
@@ -1280,13 +1313,13 @@ async function whoCreatesAccounts(someone) {
       email,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: "Test ServerSignup" },
+      user_metadata: { display_name: `Test ServerSignup ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (data?.user?.id) createdUserIds.push(data.user.id);
     check("A server sign-up with the mark still makes an account", !error && Boolean(data?.user), error?.message);
     if (data?.user) {
-      check("...with the name it was given", (await actualName(data.user.id)) === "Test ServerSignup");
+      check("...with the name it was given", (await actualName(data.user.id)) === `Test ServerSignup ${runId}`);
     }
   }
 
@@ -1294,7 +1327,7 @@ async function whoCreatesAccounts(someone) {
   // gets that name, trimmed and cut to 30 characters.
   {
     const email = `${TEST_EMAIL_PREFIX}${runId}-googlename@${TEST_EMAIL_DOMAIN}`;
-    const fullName = `  ${"G".repeat(35)}  `;
+    const fullName = `  ${runId}${"G".repeat(35)}  `;
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password: randomBytes(24).toString("base64url"),
@@ -1306,7 +1339,7 @@ async function whoCreatesAccounts(someone) {
     const name = data?.user ? await actualName(data.user.id) : null;
     check(
       "A new account with only Google's full name gets that name on its profile, trimmed and cut to 30",
-      !error && name === "G".repeat(30),
+      !error && name === `${runId}${"G".repeat(24)}`,
       error?.message ?? `got ${JSON.stringify(name)}`,
     );
   }
@@ -1316,14 +1349,14 @@ async function whoCreatesAccounts(someone) {
       email,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { name: " Test Google Name " },
+      user_metadata: { name: ` Test Google Name ${runId} ` },
       app_metadata: { created_by: "radia-server" },
     });
     if (data?.user?.id) createdUserIds.push(data.user.id);
     const name = data?.user ? await actualName(data.user.id) : null;
     check(
       "A new account with only Google's name gets that name, trimmed",
-      !error && name === "Test Google Name",
+      !error && name === `Test Google Name ${runId}`,
       error?.message ?? `got ${JSON.stringify(name)}`,
     );
   }
@@ -2105,7 +2138,7 @@ async function songPickCounts({ sam, friend, groupMate: mate, stranger }) {
       email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: `Test ${label}` },
+      user_metadata: { display_name: `Test ${label} ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
@@ -3183,7 +3216,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
       email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: `Test ${label}` },
+      user_metadata: { display_name: `Test ${label} ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
@@ -3427,7 +3460,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     );
     check(
       "...with the name, sign-up method (email) and when they joined",
-      row?.display_name === "Test Alpha" && row?.sign_up_method === "email" && sameTime(row?.created_at, "2020-03-01T00:00:00.000Z"),
+      row?.display_name === `Test Alpha ${runId}` && row?.sign_up_method === "email" && sameTime(row?.created_at, "2020-03-01T00:00:00.000Z"),
       JSON.stringify(row && { name: row.display_name, method: row.sign_up_method, created: row.created_at }),
     );
     check("...last seen at their latest last_seen_at", sameTime(row?.last_seen_at, iso(now - 5 * MINUTE)), row?.last_seen_at);
@@ -3938,7 +3971,7 @@ async function playbacks({ sam, friend, groupMate: mate, stranger }, { boss, lat
       email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: `Test ${label}` },
+      user_metadata: { display_name: `Test ${label} ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
@@ -4267,7 +4300,7 @@ async function spotifyOpens({ sam, friend, groupMate: mate, stranger }, { boss, 
       email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: `Test ${label}` },
+      user_metadata: { display_name: `Test ${label} ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
@@ -5032,6 +5065,313 @@ async function preferences({ sam: holder, friend, groupMate: mate, stranger }) {
   }
 }
 
+// Unique display names: no two confirmed profiles share a name, ignoring
+// case (unique_violation, 23505, however it's saved). A new Google account
+// starts unconfirmed: its name isn't reserved, it's hidden from search and
+// gets no automatic friendships until confirm_my_name. The server checks
+// names with display_name_taken, and purge_unconfirmed_accounts clears away
+// sign-ups that never confirmed. Every name here carries this run's runId.
+async function uniqueDisplayNames() {
+  console.log("\nUnique display names");
+  const name = (words) => `${words} ${runId}`;
+  const duplicate = (error) => error?.code === "23505";
+  const profileOf = async (person) => {
+    const { data } = await admin.from("profiles").select("display_name, name_confirmed").eq("id", person.id).maybeSingle();
+    return data ?? null;
+  };
+  const rename = (person, displayName) =>
+    person.client.from("profiles").update({ display_name: displayName }).eq("id", person.id).select("id");
+  const confirm = (person, displayName) => person.client.rpc("confirm_my_name", { p_name: displayName });
+  const googles = []; // the Google accounts made here, for the purge checks
+  const google = async (label, googleName, options) => {
+    const person = await createGooglePerson(label, googleName, options);
+    googles.push(person);
+    return person;
+  };
+
+  const holder = await createTestPerson("NameHolder", { name: name("Unique") });
+  const other = await createTestPerson("NameOther", { name: name("Other") });
+  const pending = await google("NamePending", name("Pending"));
+  const pendingTwin = await google("NamePendingTwin", name("Pending"), { logIn: false });
+
+  // Who starts confirmed, and who may change it.
+  {
+    const row = await profileOf(holder);
+    check("An email account (made by the server's sign-up) starts with its name confirmed", row?.name_confirmed === true, JSON.stringify(row));
+  }
+  {
+    const row = await profileOf(pending);
+    check("A new Google account starts with its name unconfirmed", row?.name_confirmed === false, JSON.stringify(row));
+  }
+  {
+    const one = await profileOf(pending);
+    const two = await profileOf(pendingTwin);
+    check(
+      "Two unconfirmed Google accounts can have the same name, kept from Google",
+      one?.display_name === name("Pending") && two?.display_name === name("Pending"),
+      JSON.stringify([one, two]),
+    );
+  }
+  {
+    const { data, error } = await holder.client.from("profiles").select("name_confirmed").eq("id", holder.id);
+    check(
+      "People can read whether their own name is confirmed",
+      !error && data?.length === 1 && data[0].name_confirmed === true,
+      error?.message ?? JSON.stringify(data),
+    );
+    const { data: own, error: ownError } = await pending.client.from("profiles").select("name_confirmed").eq("id", pending.id);
+    check(
+      "...an unconfirmed Google account too",
+      !ownError && own?.length === 1 && own[0].name_confirmed === false,
+      ownError?.message ?? JSON.stringify(own),
+    );
+  }
+  {
+    await pending.client.from("profiles").update({ name_confirmed: true }).eq("id", pending.id);
+    check("People can't mark their own name confirmed through the Data API", (await profileOf(pending))?.name_confirmed === false);
+    await holder.client.from("profiles").update({ name_confirmed: false }).eq("id", holder.id);
+    check("...or unconfirmed", (await profileOf(holder))?.name_confirmed === true);
+  }
+  {
+    const { data } = await admin.from("friendships").select("friend_id").eq("user_id", pending.id);
+    check("An unconfirmed Google account has no friends at all, the owner included", (data ?? []).length === 0, JSON.stringify(data));
+  }
+
+  // A confirmed name is taken, in any case, however the change is made.
+  {
+    const { data, error } = await rename(other, name("UNIQUE"));
+    check(
+      "Taking a name another confirmed person has, in another case, is refused with 23505",
+      duplicate(error) && (await actualName(other.id)) === name("Other"),
+      error?.code ?? JSON.stringify(data),
+    );
+  }
+  {
+    const { data, error } = await rename(other, name("unique"));
+    check("...lower case too", duplicate(error) && (await actualName(other.id)) === name("Other"), error?.code ?? JSON.stringify(data));
+  }
+  {
+    const { error } = await admin.from("profiles").update({ display_name: name("uNiQuE") }).eq("id", other.id);
+    check("...even with the secret key", duplicate(error) && (await actualName(other.id)) === name("Other"), error?.code ?? "it was saved");
+  }
+  {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `${TEST_EMAIL_PREFIX}${runId}-nameclash@${TEST_EMAIL_DOMAIN}`,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { display_name: name("unique") },
+      app_metadata: { created_by: "radia-server" },
+    });
+    if (data?.user?.id) createdUserIds.push(data.user.id);
+    check(
+      "An email account can't be created with a name a confirmed person has (any case)",
+      Boolean(error) && !data?.user,
+      error?.message ?? "it made an account",
+    );
+  }
+  {
+    await createTestPerson("NameZoe", { name: name("Zoe"), logIn: false });
+    const { error } = await rename(other, name("Zoë"));
+    check("Accents aren't folded: Zoë doesn't clash with Zoe", !error && (await actualName(other.id)) === name("Zoë"), error?.message);
+  }
+  {
+    const { data, error } = await rename(holder, name("Unique"));
+    check("People can re-save their own name", !error && data?.length === 1, error?.message);
+  }
+  {
+    const { data, error } = await rename(holder, name("unique"));
+    check(
+      "...or change only its case",
+      !error && data?.length === 1 && (await actualName(holder.id)) === name("unique"),
+      error?.message,
+    );
+  }
+
+  // An unconfirmed name isn't taken.
+  {
+    const { error } = await rename(other, name("pending"));
+    check(
+      "A name only unconfirmed Google accounts have isn't taken: someone can switch to it",
+      !error && (await actualName(other.id)) === name("pending"),
+      error?.message,
+    );
+  }
+  {
+    const { error } = await confirm(pending, name("Pending"));
+    const row = await profileOf(pending);
+    check("Confirming a name a confirmed person has since taken is refused with 23505", duplicate(error), error?.code ?? "it was confirmed");
+    check("...and the account stays unconfirmed", row?.name_confirmed === false, JSON.stringify(row));
+  }
+  {
+    await google("NameDrifter", name("Drifter"), { logIn: false });
+    let problem = null;
+    try {
+      await createTestPerson("NameSignsUp", { name: name("drifter"), logIn: false });
+    } catch (error) {
+      problem = error.message;
+    }
+    check("Someone can sign up with a name only an unconfirmed account has", problem === null, problem);
+  }
+  {
+    let late = null;
+    let problem = null;
+    try {
+      late = await google("NameLateGoogle", name("Unique"), { logIn: false });
+    } catch (error) {
+      problem = error.message;
+    }
+    const row = late ? await profileOf(late) : null;
+    check(
+      "A new Google account is made even when its Google name is taken, and keeps that name (for /welcome) until it confirms one",
+      row?.display_name === name("Unique") && row?.name_confirmed === false,
+      problem ?? JSON.stringify(row),
+    );
+  }
+
+  // Freed names.
+  {
+    const renamer = await createTestPerson("NameRenamer", { name: name("Freed"), logIn: false });
+    await admin.from("profiles").update({ display_name: name("Freed later") }).eq("id", renamer.id);
+    const { error } = await rename(other, name("FREED"));
+    check("A name freed by a rename can be taken by someone else", !error && (await actualName(other.id)) === name("FREED"), error?.message);
+  }
+  {
+    const leaver = await createTestPerson("NameLeaver", { name: name("Left"), logIn: false });
+    await deletePerson(leaver);
+    const { error } = await rename(other, name("left"));
+    check("A name freed by deleting the account can be taken by someone else", !error && (await actualName(other.id)) === name("left"), error?.message);
+  }
+
+  // display_name_taken: the server's check before an email sign-up.
+  {
+    await google("NameLonely", name("Lonely"), { logIn: false });
+    const taken = async (p_name) => {
+      const { data, error } = await admin.rpc("display_name_taken", { p_name });
+      return error ? `error: ${error.message}` : data;
+    };
+    const answers = [await taken(name("UNIQUE")), await taken(name("unique"))];
+    check("display_name_taken is true for a confirmed person's name, in any case", answers.every((answer) => answer === true), JSON.stringify(answers));
+    const spaced = await taken(`  Unique   ${runId} `);
+    check("...with the name's spaces tidied first", spaced === true, JSON.stringify(spaced));
+    const nobody = await taken(name("Nobody has this"));
+    check("...false for a name nobody has", nobody === false, JSON.stringify(nobody));
+    const lonely = await taken(name("lonely"));
+    check("...false for a name only an unconfirmed account has", lonely === false, JSON.stringify(lonely));
+    const accents = [await taken(name("Zoe")), await taken(name("Zoé"))];
+    check("...and accents aren't folded", accents[0] === true && accents[1] === false, JSON.stringify(accents));
+    const { error: anonError } = await loggedOut.rpc("display_name_taken", { p_name: name("Unique") });
+    const { error: signedInError } = await holder.client.rpc("display_name_taken", { p_name: name("Unique") });
+    check("Logged-out visitors can't call display_name_taken", Boolean(anonError), "it answered");
+    check("Signed-in people can't call display_name_taken", Boolean(signedInError), "it answered");
+  }
+
+  // confirm_my_name.
+  const fresh = await google("NameFresh", name("Fresh start"));
+  {
+    const { error } = await confirm(fresh, name("Fresh"));
+    const row = await profileOf(fresh);
+    check(
+      "confirm_my_name saves a free name and marks the profile confirmed",
+      !error && row?.display_name === name("Fresh") && row?.name_confirmed === true,
+      error?.message ?? JSON.stringify(row),
+    );
+  }
+  {
+    const { error } = await rename(other, name("FRESH"));
+    check("...after which the name is taken", duplicate(error), error?.code ?? "it was saved");
+  }
+  {
+    const { error } = await loggedOut.rpc("confirm_my_name", { p_name: name("Nobody") });
+    check("Logged-out visitors can't call confirm_my_name", Boolean(error), "it answered");
+  }
+  {
+    const first = await google("NameRaceOne", name("Racer one"));
+    const second = await google("NameRaceTwo", name("Racer two"));
+    const results = await Promise.all([first, second].map((person) => confirm(person, name("Photo finish"))));
+    const won = results.filter((result) => !result.error).length;
+    const lost = results.filter((result) => duplicate(result.error)).length;
+    check(
+      "Two confirmations of the same free name at once: exactly one succeeds, and the other gets 23505",
+      won === 1 && lost === 1,
+      JSON.stringify(results.map((result) => result.error?.code ?? "ok")),
+    );
+  }
+
+  // Name search.
+  {
+    const hidden = await google("NameHidden", name("Hideaway"));
+    const found = async () => {
+      const { data, error } = await holder.client.rpc("search_people", { p_query: `hideaway ${runId}` });
+      return error ? `error: ${error.message}` : data;
+    };
+    const before = await found();
+    check("An unconfirmed Google account isn't in name search", Array.isArray(before) && before.length === 0, JSON.stringify(before));
+    const { error } = await confirm(hidden, name("Hideaway"));
+    const after = await found();
+    check(
+      "...until it confirms its name",
+      !error && Array.isArray(after) && after.length === 1 && after[0].person_id === hidden.id,
+      error?.message ?? JSON.stringify(after),
+    );
+  }
+
+  // purge_unconfirmed_accounts.
+  console.log("\nClearing away sign-ups that never confirmed their name");
+  for (const [who, client] of [["Logged-out visitors", loggedOut], ["Signed-in people", holder.client]]) {
+    // A long p_older_than, so even a wrongly allowed call deletes nothing.
+    const { error } = await client.rpc("purge_unconfirmed_accounts", { p_older_than: "36500 days" });
+    check(`${who} can't run purge_unconfirmed_accounts`, Boolean(error), "it ran");
+  }
+  if (IS_LIVE) {
+    console.log("  (The rest is skipped on the live database: it would delete real people's unfinished sign-ups.)");
+    return;
+  }
+  const abandoned = await google("PurgeAbandoned", name("Abandoned"), { logIn: false });
+  const emailLogin = await google("PurgeEmailLogin", name("Has email login"), { logIn: false });
+  await admin.auth.admin.updateUserById(emailLogin.id, { app_metadata: { provider: "google", providers: ["google", "email"] } });
+  const exists = async (person) => {
+    const { data } = await admin.auth.admin.getUserById(person.id);
+    return Boolean(data?.user);
+  };
+  {
+    const { data, error } = await admin.rpc("purge_unconfirmed_accounts");
+    check(
+      "With its default of 24 hours, purge_unconfirmed_accounts leaves an unconfirmed account made just now",
+      !error && Number.isInteger(data) && (await exists(abandoned)),
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  {
+    const { data, error } = await admin.rpc("purge_unconfirmed_accounts", { p_older_than: "1 hour" });
+    check(
+      "...as does a shorter p_older_than the account is still within",
+      !error && Number.isInteger(data) && (await exists(abandoned)),
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  {
+    const { data: purged, error } = await admin.rpc("purge_unconfirmed_accounts", { p_older_than: "2 seconds" });
+    const profile = await profileOf(abandoned);
+    const { data: codes } = await admin.from("personal_codes").select("user_id").eq("user_id", abandoned.id);
+    check(
+      "It deletes an unconfirmed account older than p_older_than, with its profile and code",
+      !error && !(await exists(abandoned)) && profile === null && (codes ?? []).length === 0,
+      error?.message ?? JSON.stringify({ profile, codes }),
+    );
+    check("...and says how many accounts it deleted", Number.isInteger(purged) && purged >= 1, JSON.stringify(purged));
+    check("It never deletes a Google account that has confirmed its name", await exists(fresh));
+    check("...or an email account", await exists(holder));
+    check("...or an account with an email login, even an unconfirmed one", await exists(emailLogin));
+  }
+  // Forget the accounts it deleted, so the tidy-up doesn't try again.
+  for (const person of googles) {
+    if (!(await exists(person)) && createdUserIds.includes(person.id)) {
+      createdUserIds.splice(createdUserIds.indexOf(person.id), 1);
+    }
+  }
+}
+
 // The owner switch, on the test database only. The real setting is put back
 // afterwards (and again at the very end, if a check stops the run early).
 async function ownerSwitch(settings) {
@@ -5051,9 +5391,35 @@ async function ownerSwitch(settings) {
     check("...and nobody else's", (await friendsOf(newcomer.id)).length === 1 && !(await areFriends(newcomer.id, someone.id)));
     check("...so they can see each other", await canSeeProfile(newcomer.client, owner.id));
 
+    // Unique display names: a new Google account isn't anyone's friend until
+    // it confirms its name.
+    const googleNewcomer = await createGooglePerson("OwnerGoogle", `Owner Google ${runId}`);
+    check(
+      "With the switch on, a new Google account isn't made the owner's friend before it confirms its name",
+      (await friendsOf(googleNewcomer.id)).length === 0,
+    );
+    {
+      const { error } = await googleNewcomer.client.rpc("confirm_my_name", { p_name: `Owner Google ${runId}` });
+      check(
+        "...but becomes the owner's friend when it confirms (confirm_my_name)",
+        !error && (await areFriends(googleNewcomer.id, owner.id)),
+        error?.message,
+      );
+      check("...and nobody else's", (await friendsOf(googleNewcomer.id)).length === 1);
+    }
+
     await admin.from("app_settings").update({ auto_friend_owner: false }).eq("id", true);
     const later = await createTestPerson("Later");
     check("With the switch off, a new account isn't made anyone's friend", (await friendsOf(later.id)).length === 0);
+    {
+      const googleLater = await createGooglePerson("OwnerGoogleLater", `Owner Google Later ${runId}`);
+      const { error } = await googleLater.client.rpc("confirm_my_name", { p_name: `Owner Google Later ${runId}` });
+      check(
+        "With the switch off, confirming a name doesn't make anyone a friend",
+        !error && (await friendsOf(googleLater.id)).length === 0,
+        error?.message,
+      );
+    }
 
     {
       const { data, error } = await later.client.from("app_settings").select("*");
