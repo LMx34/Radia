@@ -40,7 +40,8 @@ async function AdminFrame({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto w-full max-w-[1760px] flex-1 px-6 pt-6 pb-12">{children}</main>
-      <UsageTracker />
+      {/* Page-load timings only: time in the admin centre isn't a visit. */}
+      <UsageTracker countsAsVisit={false} />
     </div>
   );
 }

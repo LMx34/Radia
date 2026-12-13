@@ -27,3 +27,23 @@ export async function getStreaks(people: string[]): Promise<Map<string, number>>
   for (const row of data ?? []) streaks.set(row.user_id, row.streak);
   return streaks;
 }
+
+// A group's streak: how many revealed weeks in a row every member picked,
+// counting only the people who were members at each reveal. Like personal
+// streaks it only changes at a reveal. The database works it out
+// (group_streak) and gives it only to the group's members; anyone else, or
+// a failure, gets 0, which shows no flame.
+export async function getGroupStreak(groupId: string): Promise<number> {
+  const { previous, testEveryMinutes } = await getRevealTimes();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("group_streak", {
+    p_group: groupId,
+    latest: new Date(previous).toISOString(),
+    step: testEveryMinutes ? `${testEveryMinutes} minutes` : "7 days",
+  });
+  if (error) {
+    console.error("Loading a group streak failed:", error.code, error.message);
+    return 0;
+  }
+  return data ?? 0;
+}

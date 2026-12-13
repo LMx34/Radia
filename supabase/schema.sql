@@ -730,6 +730,63 @@ COMMENT ON FUNCTION "public"."group_lock_ins"("reveal" timestamp with time zone,
 
 
 
+CREATE OR REPLACE FUNCTION "public"."group_streak"("p_group" "uuid", "latest" timestamp with time zone, "step" interval DEFAULT '7 days'::interval) RETURNS integer
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  streak integer := 0;
+  reveal timestamptz := latest;
+  half interval := step / 2;
+begin
+  if p_group is null or latest is null or step is null or step <= interval '0' then
+    return 0;
+  end if;
+  if not exists (
+    select 1 from public.group_members
+    where group_members.group_id = p_group and group_members.user_id = auth.uid()
+  ) then
+    return 0;
+  end if;
+
+  -- At most 1000 reveals back: far more than any real streak, and it keeps a
+  -- tiny step from looping for long.
+  while streak < 1000 and reveal <= now() loop
+    -- Nobody was a member yet: the streak ends here.
+    exit when not exists (
+      select 1 from public.group_members
+      where group_members.group_id = p_group and group_members.joined_at <= reveal
+    );
+    -- Someone who was a member at this reveal has no pick for it.
+    exit when exists (
+      select 1 from public.group_members
+      where group_members.group_id = p_group
+        and group_members.joined_at <= reveal
+        and not exists (
+          select 1 from public.picks
+          where picks.user_id = group_members.user_id
+            -- The pick for this reveal (within half a step, like pick_streaks' rounding).
+            and picks.reveal_at > reveal - half
+            and picks.reveal_at <= reveal + half
+            and picks.reveal_at <= now()
+        )
+    );
+    streak := streak + 1;
+    reveal := reveal - step;
+  end loop;
+
+  return streak;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."group_streak"("p_group" "uuid", "latest" timestamp with time zone, "step" interval) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."group_streak"("p_group" "uuid", "latest" timestamp with time zone, "step" interval) IS 'How many revealed weeks in a row every member of a group picked, back from the latest reveal, counting only those who were members at each reveal. 0 for anyone who isn''t a member.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."handle_new_user"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -1018,6 +1075,41 @@ ALTER FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp wit
 
 
 COMMENT ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) IS 'How many revealed weeks in a row each person has picked, back from the latest reveal. Only counts picks the caller can see, and never one for a reveal still to come.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."post_counts"("pick_ids" "uuid"[]) RETURNS TABLE("pick_id" "uuid", "likes" integer, "comments" integer, "listeners" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  if cardinality(post_counts.pick_ids) > 200 then
+    raise exception 'At most 200 picks at a time' using errcode = '22023';
+  end if;
+
+  return query
+  select
+    post.id,
+    (select count(*)::integer from public.likes as liked where liked.pick_id = post.id),
+    (select count(*)::integer from public.comments as comment where comment.pick_id = post.id),
+    (
+      select count(*)::integer
+      from public.post_listens as listen
+      where listen.pick_id = post.id
+        and listen.user_id <> post.user_id
+    )
+  from public.picks as post
+  where post.id = any (post_counts.pick_ids)
+    and post.reveal_at <= now()
+    and post.user_id in (select private.my_people());
+end;
+$$;
+
+
+ALTER FUNCTION "public"."post_counts"("pick_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."post_counts"("pick_ids" "uuid"[]) IS 'For each revealed pick the caller can see (at most 200 IDs): total likes, comments and listeners (not the poster). Numbers only, never who; never answers for an upcoming pick.';
 
 
 
@@ -2825,6 +2917,11 @@ GRANT ALL ON FUNCTION "public"."group_lock_ins"("reveal" timestamp with time zon
 
 
 
+REVOKE ALL ON FUNCTION "public"."group_streak"("p_group" "uuid", "latest" timestamp with time zone, "step" interval) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."group_streak"("p_group" "uuid", "latest" timestamp with time zone, "step" interval) TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."handle_new_user"() FROM PUBLIC;
 
 
@@ -2878,6 +2975,11 @@ GRANT ALL ON FUNCTION "public"."notification_keys"() TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."post_counts"("pick_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."post_counts"("pick_ids" "uuid"[]) TO "authenticated";
 
 
 

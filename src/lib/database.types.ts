@@ -609,6 +609,9 @@ isOneToOne: false
               "group_id": string,"locked_in": boolean,"user_id": string
             }[]
                            },
+"group_streak":
+{ Args: { "latest": string,"p_group": string,"step"?: string }; Returns: number
+                           },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -647,6 +650,11 @@ isOneToOne: false
 "pick_streaks":
 { Args: { "latest": string,"people": (string)[],"step"?: string }; Returns: {
               "streak": number,"user_id": string
+            }[]
+                           },
+"post_counts":
+{ Args: { "pick_ids": (string)[] }; Returns: {
+              "comments": number,"likes": number,"listeners": number,"pick_id": string
             }[]
                            },
 "post_listen_counts":

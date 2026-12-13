@@ -907,10 +907,12 @@ async function run() {
   await notifications();
   await commentNotificationSwitch(seeing);
   await streaks();
+  await groupStreaks();
   await lockIns();
   await friendLockIns();
   await songPickCounts(seeing);
   await listenCounts(seeing);
+  await postCounts(seeing);
   await adminCentre(seeing);
   const figures = await adminFigures(seeing);
   await playbacks(seeing, figures);
@@ -2858,6 +2860,178 @@ async function streaks() {
   }
 }
 
+// Group streaks (group_streak): the revealed weeks in a row, back from the
+// latest reveal, in which every member of the group at that reveal (joined at
+// or before its reveal_at, and not since left) picked. A reveal with no
+// members ends it, a pick for the upcoming reveal never counts, and only the
+// group's own members get a number: everyone else gets 0. Join times are set
+// by the server, to put people in the group at past reveals.
+async function groupStreaks() {
+  console.log("\nGroup streaks");
+  const WEEK = 7 * DAY;
+  const MINUTE = 60 * 1000;
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const longAgo = new Date(latest - 10 * WEEK);
+
+  const alpha = await createTestPerson("GsAlpha"); // Steady: the last 4 reveals, and the next one
+  const beta = await createTestPerson("GsBeta"); // Steady: the last 3, and the next one
+  const solo = await createTestPerson("GsSolo"); // alone in Solo: 0, 1 and 3 weeks ago
+  const gamma = await createTestPerson("GsGamma"); // Late: the last 5
+  const delta = await createTestPerson("GsDelta"); // joins Late after the reveal 2 weeks ago: the last 2
+  const epsilon = await createTestPerson("GsEpsilon"); // joins Late, never picks, then leaves
+  const zeta = await createTestPerson("GsZeta"); // alone in Lapsed: 1 and 2 weeks ago and the next one, not the latest
+  const eta = await createTestPerson("GsEta"); // alone in Fresh: the last 4
+  const friend = await createTestPerson("GsFriend"); // Alpha's friend, in none of these groups
+  const stranger = await createTestPerson("GsStranger");
+
+  const revealed = (person, at) => ({ ...testPick(new Date(at)), user_id: person.id });
+  const weeksAgo = (person, ...weeks) => weeks.map((w) => revealed(person, latest - w * WEEK));
+  const { error: picksError } = await admin
+    .from("picks")
+    .insert([
+      ...weeksAgo(alpha, 0, 1, 2, 3),
+      ...weeksAgo(beta, 0, 1, 2),
+      ...weeksAgo(solo, 0, 1, 3),
+      ...weeksAgo(gamma, 0, 1, 2, 3, 4),
+      ...weeksAgo(delta, 0, 1),
+      ...weeksAgo(zeta, 1, 2),
+      ...weeksAgo(eta, 0, 1, 2, 3),
+      // The dev server's test mode: reveals 2 minutes apart, before the latest.
+      revealed(solo, latest - 2 * MINUTE),
+      revealed(solo, latest - 4 * MINUTE),
+    ]);
+  if (picksError) throw new Error(`Couldn't add the group streak picks: ${picksError.message}`);
+  // Alpha and Beta have already picked for the upcoming reveal (it mustn't
+  // make Steady's streak 4), and so has Zeta (it mustn't rescue Lapsed's
+  // missed latest week).
+  for (const person of [alpha, beta, zeta]) {
+    const { error } = await person.client.from("picks").insert(testPick(new Date(next)));
+    if (error) throw new Error(`Couldn't add ${person.label}'s upcoming pick: ${error.message}`);
+  }
+
+  const makeGroup = async (creator, label, members = []) => {
+    const { data: groupId, error } = await creator.client.rpc("create_group", {
+      p_name: `${TEST_GROUP_PREFIX} ${runId} GS ${label}`,
+    });
+    if (error) throw new Error(`Couldn't create the ${label} group: ${error.message}`);
+    const { invite_code: code } = await groupRow(groupId);
+    for (const member of members) await joinGroup(member, code);
+    return { id: groupId, code };
+  };
+  const setJoined = async (group, person, at) => {
+    const { error } = await admin
+      .from("group_members")
+      .update({ joined_at: new Date(at).toISOString() })
+      .eq("group_id", group.id)
+      .eq("user_id", person.id);
+    if (error) throw new Error(`Couldn't set ${person.label}'s join time: ${error.message}`);
+  };
+
+  const steady = await makeGroup(alpha, "Steady", [beta]);
+  const soloGroup = await makeGroup(solo, "Solo");
+  const late = await makeGroup(gamma, "Late", [delta]);
+  const lapsed = await makeGroup(zeta, "Lapsed");
+  const fresh = await makeGroup(eta, "Fresh");
+  for (const [group, people] of [
+    [steady, [alpha, beta]],
+    [soloGroup, [solo]],
+    [late, [gamma]],
+    [lapsed, [zeta]],
+  ]) {
+    for (const person of people) await setJoined(group, person, longAgo);
+  }
+  // Delta joined on the Monday after the reveal 2 weeks ago.
+  await setJoined(late, delta, latest - 2 * WEEK + DAY);
+  // Eta's group had nobody in it until after the reveal 2 weeks ago.
+  await setJoined(fresh, eta, latest - 2 * WEEK + DAY);
+  await addFriend(friend, alpha.code);
+
+  const streakOf = async (client, group, { at = latest, step } = {}) => {
+    const { data, error } = await client.rpc("group_streak", {
+      p_group: group,
+      latest: new Date(at).toISOString(),
+      ...(step ? { step } : {}),
+    });
+    return { streak: data, error };
+  };
+  const is = ({ streak, error }, expected) => !error && streak === expected;
+  const show = ({ streak, error }) => error?.message ?? JSON.stringify(streak);
+
+  // Counting.
+  {
+    const result = await streakOf(alpha.client, steady.id);
+    check("Every member picking for 3 reveals in a row is a group streak of 3", is(result, 3), show(result));
+    check("...and their picks for the upcoming reveal don't make it 4", is(result, 3), show(result));
+    check("...one number, with nothing about songs or who picked", typeof result.streak === "number", show(result));
+    const weekly = await streakOf(alpha.client, steady.id, { step: "7 days" });
+    check("...the same when the week is given as the step", is(weekly, 3), show(weekly));
+    const fromBeta = await streakOf(beta.client, steady.id);
+    check("...and every member gets the same number", is(fromBeta, 3), show(fromBeta));
+  }
+  {
+    const result = await streakOf(solo.client, soloGroup.id);
+    check("A one-person group's streak is that person's picks, and a week nobody picked ends it (2, not 3)", is(result, 2), show(result));
+    const minutes = await streakOf(solo.client, soloGroup.id, { step: "2 minutes" });
+    check("In test mode, it steps back by the given minutes", is(minutes, 3), show(minutes));
+  }
+  {
+    const result = await streakOf(zeta.client, lapsed.id);
+    check("Nobody picking for the latest reveal makes it 0", is(result, 0), show(result));
+    check("...even though they've already picked for the upcoming reveal", is(result, 0), show(result));
+  }
+  {
+    const result = await streakOf(gamma.client, late.id);
+    check("Someone who joined after a reveal doesn't break that week or earlier ones (5)", is(result, 5), show(result));
+  }
+  {
+    await setJoined(late, delta, latest - 2 * WEEK);
+    const result = await streakOf(gamma.client, late.id);
+    check("Joining exactly at a reveal counts you for that reveal (so missing it ends the streak at 2)", is(result, 2), show(result));
+    await setJoined(late, delta, latest - 2 * WEEK + DAY);
+  }
+  {
+    // Epsilon joins now, after the latest reveal, and hasn't picked.
+    await joinGroup(epsilon, late.code);
+    const now = await streakOf(gamma.client, late.id);
+    check("Joining after the latest reveal changes nothing yet", is(now, 5), show(now));
+    // As if they'd joined on the Saturday before the latest reveal.
+    await setJoined(late, epsilon, latest - DAY);
+    const saturday = await streakOf(gamma.client, late.id);
+    check("A member who joined before the latest reveal and didn't pick makes it 0", is(saturday, 0), show(saturday));
+    const { error: leaveError } = await epsilon.client.rpc("leave_group", { p_group_id: late.id });
+    if (leaveError) throw new Error(`Couldn't take Epsilon out of the group: ${leaveError.message}`);
+    const after = await streakOf(gamma.client, late.id);
+    check("Once that member leaves, they don't count for any week (back to 5)", is(after, 5), show(after));
+    const theirs = await streakOf(epsilon.client, late.id);
+    check("Someone who has left the group gets 0", is(theirs, 0), show(theirs));
+  }
+  {
+    const result = await streakOf(eta.client, fresh.id);
+    check("A reveal at which the group had no members ends the streak (2, not 4)", is(result, 2), show(result));
+    await setJoined(fresh, eta, serverNow());
+    const thisWeek = await streakOf(eta.client, fresh.id);
+    check("A group whose members all joined after the latest reveal has 0", is(thisWeek, 0), show(thisWeek));
+  }
+
+  // Who can get it.
+  {
+    const result = await streakOf(friend.client, steady.id);
+    check("A friend of a member who isn't in the group gets 0", is(result, 0), show(result));
+  }
+  {
+    const result = await streakOf(stranger.client, steady.id);
+    check("A stranger gets 0", is(result, 0), show(result));
+  }
+  {
+    const result = await streakOf(alpha.client, globalThis.crypto.randomUUID());
+    check("A group that doesn't exist gives 0", is(result, 0), show(result));
+  }
+  {
+    const { error } = await loggedOut.rpc("group_streak", { p_group: steady.id, latest: new Date(latest).toISOString() });
+    check("Logged-out visitors can't ask at all", Boolean(error), "it answered");
+  }
+}
+
 // Who's locked in: group members can see whether each other has picked for
 // the upcoming reveal (yes or no only, through group_lock_ins), but never
 // which song, and nobody else sees anything.
@@ -3648,6 +3822,179 @@ async function listenCounts({ sam, friend, groupMate: mate, stranger }) {
       error?.message ?? `recorded: ${recorded}`,
     );
   }
+}
+
+// Counts on a profile's picks (post_counts): for each revealed pick the
+// caller may see, the total likes, comments and listeners (not the poster).
+// The totals are everyone's, including people the caller isn't connected to,
+// but only ever as numbers. A stranger's picks, picks for the upcoming
+// reveal and unknown IDs get no row. It reuses whoCanSeeWhat()'s Sam (the
+// poster), Sam's friend, Sam's group-mate (not connected to the friend) and a
+// stranger to Sam. The posts are far in the past (before the listen count
+// ones), and the likes, comments and listens are added as the server.
+async function postCounts({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nCounts on a profile's picks");
+  const WEEK = 7 * DAY;
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const postWeek = new Date(latest - 82 * WEEK);
+  const unknownId = randomUUID();
+
+  const { data: inserted, error: picksError } = await admin
+    .from("picks")
+    .insert([
+      { ...testPick(postWeek), user_id: sam.id },
+      { ...testPick(postWeek), user_id: friend.id },
+      { ...testPick(postWeek), user_id: stranger.id },
+    ])
+    .select("id, user_id");
+  if (picksError) throw new Error(`Couldn't add the post count picks: ${picksError.message}`);
+  const postOf = (person) => inserted.find((row) => row.user_id === person.id)?.id;
+  const samsPost = postOf(sam);
+  const friendsPost = postOf(friend);
+  const strangersPost = postOf(stranger);
+
+  // Sam's pick for the upcoming reveal (made earlier in the run, or now).
+  let samsUpcoming;
+  {
+    const { data: found } = await admin
+      .from("picks")
+      .select("id")
+      .eq("user_id", sam.id)
+      .eq("reveal_at", new Date(next).toISOString())
+      .maybeSingle();
+    if (found) samsUpcoming = found.id;
+    else {
+      const { data: made, error } = await admin
+        .from("picks")
+        .insert({ ...testPick(new Date(next)), user_id: sam.id })
+        .select("id")
+        .single();
+      if (error) throw new Error(`Couldn't add Sam's upcoming pick: ${error.message}`);
+      samsUpcoming = made.id;
+    }
+  }
+
+  // On Sam's post: likes from the friend and the group-mate, three comments
+  // (the friend, the group-mate and Sam), and listens from the friend and the
+  // group-mate (plus Sam's own, which never counts). One like and one comment
+  // on Sam's upcoming pick, which must never come back.
+  const added = await Promise.all([
+    admin.from("likes").insert([
+      { pick_id: samsPost, user_id: friend.id },
+      { pick_id: samsPost, user_id: mate.id },
+      { pick_id: samsUpcoming, user_id: friend.id },
+    ]),
+    admin.from("comments").insert([
+      { pick_id: samsPost, user_id: friend.id, body: "Great pick" },
+      { pick_id: samsPost, user_id: mate.id, body: "Love this" },
+      { pick_id: samsPost, user_id: sam.id, body: "Thanks!" },
+      { pick_id: samsUpcoming, user_id: friend.id, body: "Too early" },
+    ]),
+    admin.from(LISTENS_TABLE).insert([
+      { pick_id: samsPost, user_id: friend.id },
+      { pick_id: samsPost, user_id: mate.id },
+      { pick_id: samsPost, user_id: sam.id },
+    ]),
+  ]);
+  const setUpError = added.find((result) => result.error)?.error;
+  check("(Set-up) Likes, comments and listens added for the checks below", !setUpError, setUpError?.message);
+
+  const countsFor = async (client, ids) => {
+    const { data, error } = await client.rpc("post_counts", { pick_ids: ids });
+    return { rows: data ?? [], error };
+  };
+  const rowFor = (rows, id) => rows.find((row) => row.pick_id === id);
+  const numbers = (row) => (row ? `${row.likes}/${row.comments}/${row.listeners}` : "none");
+  const ids = [samsPost, friendsPost, strangersPost, samsUpcoming, unknownId];
+
+  {
+    const { error } = await loggedOut.rpc("post_counts", { pick_ids: [samsPost] });
+    check("Logged-out visitors can't ask for post counts", Boolean(error), "it answered");
+  }
+  {
+    const { rows, error } = await countsFor(sam.client, ids);
+    check(
+      "Sam gets rows only for the revealed picks they can see (their own and the friend's)",
+      !error && rows.length === 2 && Boolean(rowFor(rows, samsPost) && rowFor(rows, friendsPost)),
+      error?.message ?? JSON.stringify(rows.map((row) => row.pick_id)),
+    );
+    check(
+      "Sam's own post: 2 likes, 3 comments, 2 listeners (their own listen doesn't count)",
+      numbers(rowFor(rows, samsPost)) === "2/3/2",
+      numbers(rowFor(rows, samsPost)),
+    );
+    check("A post with nothing on it gets 0s", numbers(rowFor(rows, friendsPost)) === "0/0/0", numbers(rowFor(rows, friendsPost)));
+    check(
+      "...each row with only pick_id, likes, comments and listeners (whole numbers), never who",
+      rows.length > 0 &&
+        rows.every(
+          (row) =>
+            Object.keys(row).sort().join() === "comments,likes,listeners,pick_id" &&
+            [row.likes, row.comments, row.listeners].every(Number.isInteger),
+        ) &&
+        !JSON.stringify(rows).includes(friend.id) &&
+        !JSON.stringify(rows).includes(mate.id),
+      JSON.stringify(rows[0]),
+    );
+  }
+  {
+    const { rows, error } = await countsFor(friend.client, ids);
+    check(
+      "Sam's friend gets the full totals (2/3/2), including the group-mate they aren't connected to",
+      !error && numbers(rowFor(rows, samsPost)) === "2/3/2",
+      error?.message ?? numbers(rowFor(rows, samsPost)),
+    );
+    check(
+      "...but no row for Sam's upcoming pick, a stranger's post or an unknown ID",
+      !error &&
+        rowFor(rows, samsUpcoming) === undefined &&
+        rowFor(rows, strangersPost) === undefined &&
+        rowFor(rows, unknownId) === undefined,
+      JSON.stringify(rows.map((row) => row.pick_id)),
+    );
+    const { data: likes } = await friend.client.from("likes").select("user_id").eq("pick_id", samsPost);
+    check(
+      "...while the likes table still hides the group-mate's like from the friend",
+      !(likes ?? []).some((like) => like.user_id === mate.id),
+      JSON.stringify(likes),
+    );
+  }
+  {
+    const { rows, error } = await countsFor(mate.client, [samsPost, friendsPost]);
+    check(
+      "Sam's group-mate gets the same totals (2/3/2), and no row for the friend's post (not connected)",
+      !error && numbers(rowFor(rows, samsPost)) === "2/3/2" && rowFor(rows, friendsPost) === undefined,
+      error?.message ?? JSON.stringify(rows),
+    );
+  }
+  {
+    const { rows, error } = await countsFor(stranger.client, [samsPost, friendsPost]);
+    const { rows: own } = await countsFor(stranger.client, [strangersPost]);
+    check(
+      "A stranger gets no row for Sam's or Sam's friend's posts, only for their own (0/0/0)",
+      !error && rows.length === 0 && numbers(rowFor(own, strangersPost)) === "0/0/0",
+      error?.message ?? `${rows.length} / ${JSON.stringify(own)}`,
+    );
+  }
+  {
+    const { rows, error } = await countsFor(sam.client, [samsUpcoming]);
+    check("Not even Sam gets a row for their own upcoming pick", !error && rows.length === 0, error?.message ?? JSON.stringify(rows));
+  }
+  {
+    const many = (count) => [samsPost, ...Array.from({ length: count - 1 }, () => randomUUID())];
+    const { rows, error } = await countsFor(sam.client, many(200));
+    check("200 IDs in one call are fine", !error && numbers(rowFor(rows, samsPost)) === "2/3/2", error?.message);
+    const { rows: tooMany, error: refused } = await countsFor(sam.client, many(201));
+    check(
+      "More than 200 IDs in one call is refused with an error (22023)",
+      refused?.code === "22023" && tooMany.length === 0,
+      refused ? `${refused.code}: ${refused.message}` : "it answered",
+    );
+  }
+
+  // Tidy up: the upcoming pick may be used later in the run.
+  await admin.from("likes").delete().eq("pick_id", samsUpcoming).eq("user_id", friend.id);
+  await admin.from("comments").delete().eq("pick_id", samsUpcoming).eq("body", "Too early");
 }
 
 // The admin centre's data (admins, activity_days, timings) and its functions

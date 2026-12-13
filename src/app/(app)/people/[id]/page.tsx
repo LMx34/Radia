@@ -22,6 +22,8 @@ import type { GroupSummary } from "@/features/people/groups";
 import { isUuid } from "@/lib/ids";
 import { describeMonthOf, getRevealTimes } from "@/features/reveal/times";
 import { getStreaks } from "@/features/streaks/streaks";
+import { GridCounts, gridCountsLabel } from "@/features/posts/grid-counts";
+import { getPostCounts } from "@/features/posts/load-post-counts";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -29,7 +31,8 @@ export const metadata: Metadata = { title: "Profile" };
 // A profile: "← Back" to where you came from, the person's name, the groups
 // you share, and a grid of their revealed picks, newest first. Your own
 // profile also has Settings and Log out; a friend's has "Remove friend"; a
-// group-mate's has "Add friend" (or the friend request between you). The
+// group-mate's has "Add friend" (or the friend request between you). Each
+// cover shows its likes, listens and comments along the bottom. The
 // database only shows profiles of people you're connected to (friends, or in
 // a group with you), so anyone else's is "not found".
 export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
@@ -56,7 +59,7 @@ async function Profile({ id }: { id: string }) {
   const isYou = id === user.id;
   // Their streak (none if you can't see their picks).
   const streaks = getStreaks([id]);
-  const [{ data: profile }, { data: picks, error }, { data: friendship }, { data: memberships }, { data: requests }] =
+  const [{ data: profile }, { picks, error, postCounts }, { data: friendship }, { data: memberships }, { data: requests }] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -69,7 +72,14 @@ async function Profile({ id }: { id: string }) {
         .select("id, reveal_at, track_name, artist_name, album_art_url")
         .eq("user_id", id)
         .lte("reveal_at", new Date(now).toISOString())
-        .order("reveal_at", { ascending: false }),
+        .order("reveal_at", { ascending: false })
+        // Then each one's likes, listens and comments (everyone's totals,
+        // numbers only), without waiting for the rest of the page's data.
+        .then(async ({ data, error }) => ({
+          picks: data,
+          error,
+          postCounts: await getPostCounts((data ?? []).map((pick) => pick.id)),
+        })),
       supabase
         .from("friendships")
         .select("friend_id")
@@ -195,40 +205,46 @@ async function Profile({ id }: { id: string }) {
         </Card>
       ) : (
         <ul className="grid grid-cols-3 gap-1.5">
-          {picks?.map((pick, index) => (
-            <li key={pick.id}>
-              <Link
-                href={`/posts/${pick.id}`}
-                className="relative block overflow-hidden rounded-[10px] bg-surface-raised transition hover:opacity-85"
-              >
-                {pick.album_art_url ? (
-                  <Image
-                    src={pick.album_art_url}
-                    alt=""
-                    width={256}
-                    height={256}
-                    sizes="(max-width: 448px) 33vw, 140px"
-                    // The first two rows are on screen straight away (and often
-                    // the biggest thing there), so don't wait to load them.
-                    loading={index < 6 ? "eager" : "lazy"}
-                    className="aspect-square w-full object-cover"
-                  />
-                ) : (
-                  <div className="aspect-square w-full" />
-                )}
-                {/* When it was revealed, e.g. "29 Nov". */}
-                <span
-                  aria-hidden="true"
-                  className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-text backdrop-blur-sm"
+          {picks?.map((pick, index) => {
+            const counts = postCounts.get(pick.id);
+            const countsLabel = gridCountsLabel(counts);
+            return (
+              <li key={pick.id}>
+                <Link
+                  href={`/posts/${pick.id}`}
+                  className="relative block overflow-hidden rounded-[10px] bg-surface-raised transition hover:opacity-85"
                 >
-                  {describeShortDate(Date.parse(pick.reveal_at), REVEAL_SCHEDULE.timeZone)}
-                </span>
-                <span className="sr-only">
-                  {pick.track_name} by {pick.artist_name}
-                </span>
-              </Link>
-            </li>
-          ))}
+                  {pick.album_art_url ? (
+                    <Image
+                      src={pick.album_art_url}
+                      alt=""
+                      width={256}
+                      height={256}
+                      sizes="(max-width: 448px) 33vw, 140px"
+                      // The first two rows are on screen straight away (and often
+                      // the biggest thing there), so don't wait to load them.
+                      loading={index < 6 ? "eager" : "lazy"}
+                      className="aspect-square w-full object-cover"
+                    />
+                  ) : (
+                    <div className="aspect-square w-full" />
+                  )}
+                  {/* When it was revealed, e.g. "29 Nov". */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 left-1.5 rounded-full bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-text backdrop-blur-sm"
+                  >
+                    {describeShortDate(Date.parse(pick.reveal_at), REVEAL_SCHEDULE.timeZone)}
+                  </span>
+                  <GridCounts counts={counts} />
+                  <span className="sr-only">
+                    {pick.track_name} by {pick.artist_name}
+                    {countsLabel && `, ${countsLabel}`}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       )}
     </>
