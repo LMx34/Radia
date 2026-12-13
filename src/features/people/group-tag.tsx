@@ -1,7 +1,8 @@
 import { colourOf, type GroupSummary } from "@/features/people/groups";
+import { FlameIcon, MIN_STREAK_SHOWN } from "@/features/streaks/flame";
 
 // A small coloured tag with a group's name, e.g. on posts from people you
-// share that group with.
+// share that group with, and the group's streak after it from 2 weeks up.
 export function GroupTag({ group }: { group: GroupSummary }) {
   const colour = colourOf(group.colour);
   return (
@@ -12,6 +13,13 @@ export function GroupTag({ group }: { group: GroupSummary }) {
     >
       <GroupDot colour={group.colour} className="size-1.5" />
       <span className="truncate">{group.name}</span>
+      {group.streak !== undefined && group.streak >= MIN_STREAK_SHOWN && (
+        <span data-group-streak={group.streak} className="inline-flex shrink-0 items-center gap-0.5 tabular-nums">
+          <FlameIcon />
+          <span aria-hidden="true">{group.streak}</span>
+          <span className="sr-only">{`${group.streak}-week group streak`}</span>
+        </span>
+      )}
     </span>
   );
 }

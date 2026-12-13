@@ -21,7 +21,7 @@ import type { Relation } from "@/features/people/friend-requests";
 import type { GroupSummary } from "@/features/people/groups";
 import { isUuid } from "@/lib/ids";
 import { describeMonthOf, getRevealTimes } from "@/features/reveal/times";
-import { getStreaks } from "@/features/streaks/streaks";
+import { getMyGroupStreaks, getStreaks } from "@/features/streaks/streaks";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -56,6 +56,7 @@ async function Profile({ id }: { id: string }) {
   const isYou = id === user.id;
   // Their streak (none if you can't see their picks).
   const streaks = getStreaks([id]);
+  const groupStreaks = getMyGroupStreaks();
   const [{ data: profile }, { data: picks, error }, { data: friendship }, { data: memberships }, { data: requests }] =
     await Promise.all([
       supabase
@@ -98,8 +99,9 @@ async function Profile({ id }: { id: string }) {
       : requests?.length
         ? "sent"
         : "none";
+  const streakOfGroup = await groupStreaks;
   const sharedGroups: GroupSummary[] = (memberships ?? [])
-    .flatMap(({ group }) => (group ? [group] : []))
+    .flatMap(({ group }) => (group ? [{ ...group, streak: streakOfGroup.get(group.id) }] : []))
     .sort((one, other) => one.name.localeCompare(other.name, "en-GB"));
   const groupNames = sharedGroups.map((group) => group.name).join(" and ");
 
