@@ -88,9 +88,10 @@ Friends and group-mates can see who has picked a song for the upcoming reveal, b
 
 - **Fields.** Display name (up to 30 characters), email and password (at least 8). No code is needed.
 - **One account per email,** whatever the capitals.
+- **Unique names.** No two confirmed accounts have the same name, ignoring case ("Ben" and "ben" clash; accents count, so "Zoë" and "Zoe" don't). Sign-up, `/welcome` and Settings say "That name’s already taken. Please choose another." A new Google account is unconfirmed until `/welcome`: its name isn't reserved, it's not in search, and it can't send or receive friend requests, be anyone's friend or be in a group.
 - **Server or Google only.** Email accounts are created only by the server (`signUp`, marked `app_metadata.created_by = "radia-server"`). Supabase's "Allow new users to sign up" is on for Google, and the `before_user_created` auth hook refuses every other new account. Email confirmation stays off, and no emails are sent (the free sender manages only 2 an hour).
 - **Google.** "Continue with Google" (`src/features/auth/google-button.tsx`) is on log-in and sign-up, hidden in apps' built-in browsers (Google refuses logins there). Supabase sends people back to `/auth/callback`:
-  - a new Google account is connected through its invite (`invite=CODE`), then confirms its name on `/welcome`; the proxy sends it there until `app_metadata.name_confirmed` is set;
+  - a new Google account confirms its name on `/welcome` (the proxy sends it there until `app_metadata.name_confirmed` is set). Its invite comes along as `/welcome?invite=CODE` (and in a day-long cookie, cleared on confirming or cancelling), and it's connected only once it has confirmed. Until then it's hidden (see "Unique names"). "Cancel" on `/welcome` deletes the account (`cancelSignUp`), and `purge_unconfirmed_accounts` deletes any left unconfirmed for 24 hours (hourly Cron);
   - an email account linked to Google for the first time (Supabase links the same email automatically) has its password replaced with one nobody knows and its other logins signed out (`app_metadata.google_linked`), so it logs in only with Google;
   - anything that fails goes to `/login?error=google`.
   - Google-only accounts can't set a password.
