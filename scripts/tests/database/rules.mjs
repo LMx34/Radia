@@ -881,6 +881,7 @@ async function run() {
   await friendLockIns();
   await songPickCounts(seeing);
   await listenCounts(seeing);
+  await postCounts(seeing);
   await adminCentre(seeing);
   const figures = await adminFigures(seeing);
   await playbacks(seeing, figures);
@@ -2616,6 +2617,179 @@ async function listenCounts({ sam, friend, groupMate: mate, stranger }) {
       error?.message ?? `recorded: ${recorded}`,
     );
   }
+}
+
+// Counts on a profile's picks (post_counts): for each revealed pick the
+// caller may see, the total likes, comments and listeners (not the poster).
+// The totals are everyone's, including people the caller isn't connected to,
+// but only ever as numbers. A stranger's picks, picks for the upcoming
+// reveal and unknown IDs get no row. It reuses whoCanSeeWhat()'s Sam (the
+// poster), Sam's friend, Sam's group-mate (not connected to the friend) and a
+// stranger to Sam. The posts are far in the past (before the listen count
+// ones), and the likes, comments and listens are added as the server.
+async function postCounts({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nCounts on a profile's picks");
+  const WEEK = 7 * DAY;
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const postWeek = new Date(latest - 82 * WEEK);
+  const unknownId = randomUUID();
+
+  const { data: inserted, error: picksError } = await admin
+    .from("picks")
+    .insert([
+      { ...testPick(postWeek), user_id: sam.id },
+      { ...testPick(postWeek), user_id: friend.id },
+      { ...testPick(postWeek), user_id: stranger.id },
+    ])
+    .select("id, user_id");
+  if (picksError) throw new Error(`Couldn't add the post count picks: ${picksError.message}`);
+  const postOf = (person) => inserted.find((row) => row.user_id === person.id)?.id;
+  const samsPost = postOf(sam);
+  const friendsPost = postOf(friend);
+  const strangersPost = postOf(stranger);
+
+  // Sam's pick for the upcoming reveal (made earlier in the run, or now).
+  let samsUpcoming;
+  {
+    const { data: found } = await admin
+      .from("picks")
+      .select("id")
+      .eq("user_id", sam.id)
+      .eq("reveal_at", new Date(next).toISOString())
+      .maybeSingle();
+    if (found) samsUpcoming = found.id;
+    else {
+      const { data: made, error } = await admin
+        .from("picks")
+        .insert({ ...testPick(new Date(next)), user_id: sam.id })
+        .select("id")
+        .single();
+      if (error) throw new Error(`Couldn't add Sam's upcoming pick: ${error.message}`);
+      samsUpcoming = made.id;
+    }
+  }
+
+  // On Sam's post: likes from the friend and the group-mate, three comments
+  // (the friend, the group-mate and Sam), and listens from the friend and the
+  // group-mate (plus Sam's own, which never counts). One like and one comment
+  // on Sam's upcoming pick, which must never come back.
+  const added = await Promise.all([
+    admin.from("likes").insert([
+      { pick_id: samsPost, user_id: friend.id },
+      { pick_id: samsPost, user_id: mate.id },
+      { pick_id: samsUpcoming, user_id: friend.id },
+    ]),
+    admin.from("comments").insert([
+      { pick_id: samsPost, user_id: friend.id, body: "Great pick" },
+      { pick_id: samsPost, user_id: mate.id, body: "Love this" },
+      { pick_id: samsPost, user_id: sam.id, body: "Thanks!" },
+      { pick_id: samsUpcoming, user_id: friend.id, body: "Too early" },
+    ]),
+    admin.from(LISTENS_TABLE).insert([
+      { pick_id: samsPost, user_id: friend.id },
+      { pick_id: samsPost, user_id: mate.id },
+      { pick_id: samsPost, user_id: sam.id },
+    ]),
+  ]);
+  const setUpError = added.find((result) => result.error)?.error;
+  check("(Set-up) Likes, comments and listens added for the checks below", !setUpError, setUpError?.message);
+
+  const countsFor = async (client, ids) => {
+    const { data, error } = await client.rpc("post_counts", { pick_ids: ids });
+    return { rows: data ?? [], error };
+  };
+  const rowFor = (rows, id) => rows.find((row) => row.pick_id === id);
+  const numbers = (row) => (row ? `${row.likes}/${row.comments}/${row.listeners}` : "none");
+  const ids = [samsPost, friendsPost, strangersPost, samsUpcoming, unknownId];
+
+  {
+    const { error } = await loggedOut.rpc("post_counts", { pick_ids: [samsPost] });
+    check("Logged-out visitors can't ask for post counts", Boolean(error), "it answered");
+  }
+  {
+    const { rows, error } = await countsFor(sam.client, ids);
+    check(
+      "Sam gets rows only for the revealed picks they can see (their own and the friend's)",
+      !error && rows.length === 2 && Boolean(rowFor(rows, samsPost) && rowFor(rows, friendsPost)),
+      error?.message ?? JSON.stringify(rows.map((row) => row.pick_id)),
+    );
+    check(
+      "Sam's own post: 2 likes, 3 comments, 2 listeners (their own listen doesn't count)",
+      numbers(rowFor(rows, samsPost)) === "2/3/2",
+      numbers(rowFor(rows, samsPost)),
+    );
+    check("A post with nothing on it gets 0s", numbers(rowFor(rows, friendsPost)) === "0/0/0", numbers(rowFor(rows, friendsPost)));
+    check(
+      "...each row with only pick_id, likes, comments and listeners (whole numbers), never who",
+      rows.length > 0 &&
+        rows.every(
+          (row) =>
+            Object.keys(row).sort().join() === "comments,likes,listeners,pick_id" &&
+            [row.likes, row.comments, row.listeners].every(Number.isInteger),
+        ) &&
+        !JSON.stringify(rows).includes(friend.id) &&
+        !JSON.stringify(rows).includes(mate.id),
+      JSON.stringify(rows[0]),
+    );
+  }
+  {
+    const { rows, error } = await countsFor(friend.client, ids);
+    check(
+      "Sam's friend gets the full totals (2/3/2), including the group-mate they aren't connected to",
+      !error && numbers(rowFor(rows, samsPost)) === "2/3/2",
+      error?.message ?? numbers(rowFor(rows, samsPost)),
+    );
+    check(
+      "...but no row for Sam's upcoming pick, a stranger's post or an unknown ID",
+      !error &&
+        rowFor(rows, samsUpcoming) === undefined &&
+        rowFor(rows, strangersPost) === undefined &&
+        rowFor(rows, unknownId) === undefined,
+      JSON.stringify(rows.map((row) => row.pick_id)),
+    );
+    const { data: likes } = await friend.client.from("likes").select("user_id").eq("pick_id", samsPost);
+    check(
+      "...while the likes table still hides the group-mate's like from the friend",
+      !(likes ?? []).some((like) => like.user_id === mate.id),
+      JSON.stringify(likes),
+    );
+  }
+  {
+    const { rows, error } = await countsFor(mate.client, [samsPost, friendsPost]);
+    check(
+      "Sam's group-mate gets the same totals (2/3/2), and no row for the friend's post (not connected)",
+      !error && numbers(rowFor(rows, samsPost)) === "2/3/2" && rowFor(rows, friendsPost) === undefined,
+      error?.message ?? JSON.stringify(rows),
+    );
+  }
+  {
+    const { rows, error } = await countsFor(stranger.client, [samsPost, friendsPost]);
+    const { rows: own } = await countsFor(stranger.client, [strangersPost]);
+    check(
+      "A stranger gets no row for Sam's or Sam's friend's posts, only for their own (0/0/0)",
+      !error && rows.length === 0 && numbers(rowFor(own, strangersPost)) === "0/0/0",
+      error?.message ?? `${rows.length} / ${JSON.stringify(own)}`,
+    );
+  }
+  {
+    const { rows, error } = await countsFor(sam.client, [samsUpcoming]);
+    check("Not even Sam gets a row for their own upcoming pick", !error && rows.length === 0, error?.message ?? JSON.stringify(rows));
+  }
+  {
+    const many = (count) => [samsPost, ...Array.from({ length: count - 1 }, () => randomUUID())];
+    const { rows, error } = await countsFor(sam.client, many(200));
+    check("200 IDs in one call are fine", !error && numbers(rowFor(rows, samsPost)) === "2/3/2", error?.message);
+    const { rows: tooMany, error: refused } = await countsFor(sam.client, many(201));
+    check(
+      "More than 200 IDs in one call is refused with an error (22023)",
+      refused?.code === "22023" && tooMany.length === 0,
+      refused ? `${refused.code}: ${refused.message}` : "it answered",
+    );
+  }
+
+  // Tidy up: the upcoming pick may be used later in the run.
+  await admin.from("likes").delete().eq("pick_id", samsUpcoming).eq("user_id", friend.id);
+  await admin.from("comments").delete().eq("pick_id", samsUpcoming).eq("body", "Too early");
 }
 
 // The admin centre's data (admins, activity_days, timings) and its functions

@@ -56,18 +56,23 @@ function loadedPath(): string {
   }
 }
 
+// Says the app is in use now and whenever it comes back into view, unless
+// this page doesn't count as a visit (the admin centre), when it sends
+// nothing at all. Returns the clean-up.
+export function startActivityReports(countsAsVisit: boolean): () => void {
+  if (!countsAsVisit) return () => {};
+  reportActivity();
+  const onVisible = () => {
+    if (document.visibilityState === "visible") reportActivity();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  return () => document.removeEventListener("visibilitychange", onVisible);
+}
+
 export function UsageTracker({ countsAsVisit = true }: { countsAsVisit?: boolean }) {
   useReportWebVitals(reportPageLoad);
 
-  useEffect(() => {
-    if (!countsAsVisit) return;
-    reportActivity();
-    const onVisible = () => {
-      if (document.visibilityState === "visible") reportActivity();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [countsAsVisit]);
+  useEffect(() => startActivityReports(countsAsVisit), [countsAsVisit]);
 
   return null;
 }

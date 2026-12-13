@@ -554,6 +554,11 @@ isOneToOne: false
               "streak": number,"user_id": string
             }[]
                            },
+"post_counts":
+{ Args: { "pick_ids": (string)[] }; Returns: {
+              "comments": number,"likes": number,"listeners": number,"pick_id": string
+            }[]
+                           },
 "post_listen_counts":
 { Args: { "pick_ids": (string)[] }; Returns: {
               "listeners": number,"pick_id": string
