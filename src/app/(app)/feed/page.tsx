@@ -5,10 +5,11 @@ import { redirect } from "next/navigation";
 import { CAPS_LABEL, PRIMARY_BUTTON } from "@/components/buttons";
 import { Card } from "@/components/card";
 import { FirstFriends } from "@/features/first-friends/card";
+import { FeedMixBar } from "@/features/mix/feed-bar";
 import { PostCard, type Post } from "@/features/posts/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/features/reveal/refresh-at";
-import { RevealSequence } from "@/features/reveal/sequence";
+import { NothingToReveal, RevealSequence } from "@/features/reveal/sequence";
 import { FeedPlaceKeeper } from "@/features/navigation/feed-place-keeper";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
@@ -29,16 +30,22 @@ export const metadata: Metadata = { title: "Feed" };
 // They stay here until the next reveal replaces them. (The database itself
 // hides picks that aren't revealed yet, and everyone else's.) Opened from
 // "See the reveal" (/feed?reveal=1), the posts unveil one at a time.
+//
+// Above them all, the Midweek Mix's story bar, which scrolls away with the
+// Feed. It arrives together with the posts, so neither pushes the other
+// down, and steps aside while the reveal plays.
 export default function FeedPage({ searchParams }: PageProps<"/feed">) {
+  const play = searchParams.then(({ reveal }) => reveal === "1");
   return (
     <>
       <PullToRefresh />
-      {/* For someone new, with no connections yet: "Add your first friends". */}
-      <Suspense fallback={null}>
-        <FirstFriends className="mb-6" />
-      </Suspense>
       <Suspense fallback={<FeedSkeleton />}>
-        <Feed play={searchParams.then(({ reveal }) => reveal === "1")} />
+        <FeedMixBar reveal={play} />
+        {/* For someone new, with no connections yet: "Add your first friends". */}
+        <Suspense fallback={null}>
+          <FirstFriends className="mb-6" />
+        </Suspense>
+        <Feed play={play} />
       </Suspense>
     </>
   );
@@ -68,10 +75,14 @@ async function Feed({ play }: { play: Promise<boolean> }) {
 
   if (error) {
     console.error("Loading the Feed failed:", error.code, error.message);
+    // Nothing will be revealed here, so the story bar needn't wait for it.
     return (
-      <Card>
-        <p className="text-rose-tint-text">We couldn’t load the Feed. Please refresh the page.</p>
-      </Card>
+      <>
+        <NothingToReveal />
+        <Card>
+          <p className="text-rose-tint-text">We couldn’t load the Feed. Please refresh the page.</p>
+        </Card>
+      </>
     );
   }
 
@@ -133,6 +144,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     return (
       <>
         <RefreshAt time={next} />
+        <NothingToReveal />
         <EmptyFeed firstReveal={!count} nextReveal={describeRevealTime(next)} />
       </>
     );

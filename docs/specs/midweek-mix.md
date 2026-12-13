@@ -1,0 +1,210 @@
+# Master spec: Midweek Mix
+
+The plan for the whole feature, split into five `/feature` runs on one branch (`lewis/feat-midweek-mix`) and one pull request at the end, like the admin centre. Each run has its own detailed spec in `.claude/tdd/<run>/spec.md` (git-ignored), written from this file. Read this whole file, then work only on the run you were asked to do.
+
+Agreed with Lewis on 10 December 2026. Visual mock-ups (you may not be able to open them): https://claude.ai/artifact/Ctyyc2LXXdx6353zXmJd7w
+
+## What it is
+
+Every week there is one prompt for everyone on Radia, such as "A song for driving home at 2am". People answer it with one song and an optional caption. It is a shared, group activity, separate from song of the week, which stays the main feature. The mix must never pull attention away from song of the week.
+
+- **Answer to see.** While the mix is open you only see friends' answers after you have submitted your own.
+- **Visibility.** The usual Radia rule applies everywhere: you only see answers, comments, names and photos of people you are connected to (friends, or members of a group you share). Enforce this in the database with row-level security, like picks.
+- Use British English in all text users see.
+
+## Timing (Australia/Brisbane, UTC+10, no daylight saving)
+
+- A new prompt opens every **Tuesday at 00:00** and answers close on **Thursday at 23:59:59**.
+- After it closes, anyone connected can view the answers, and comments stay open, until the next prompt opens. Nobody can submit an answer after it closes.
+- The "current mix" is the latest prompt whose opening time has passed. It stays current until the next one opens.
+- If no prompt has opened yet, the mix shows a friendly empty state ("The first Midweek Mix drops on Tuesday") and the Feed story bar is hidden.
+- Prompts that haven't opened yet must be unreadable by users (so nobody can peek at future prompts).
+
+## Data (store everything, delete nothing)
+
+Past mixes will later be shown in a "CD wallet" archive grouped by prompt, so every week's prompt, answers and comments must be kept and linked to their prompt. Don't add the archive now.
+
+Suggested tables (adjust names to the project's conventions, and explain any change):
+
+- **`mix_prompts`**: `id`, `opens_on` (a date, which must be a Tuesday; unique), `prompt` (text), `created_at`.
+  - `opens_at` and `closes_at` are worked out from `opens_on` in Brisbane time (Tuesday 00:00 to Thursday 23:59:59), e.g. as generated columns or in a view or function.
+  - Lewis adds prompts himself in Supabase's Table Editor, so he should only have to type a date and the prompt. Check that the date is a Tuesday.
+- **`mix_answers`**: `id`, `prompt_id`, `user_id`, the same song fields as `picks` (including any added since, such as an explicit flag), `caption` (optional, up to 150 characters), `created_at`, `updated_at`.
+  - One answer per user per prompt.
+  - Inserts are allowed only while that prompt is open.
+  - **The song can never be changed after submitting.** Enforce this in the database (e.g. a trigger). The caption can be edited by its owner at any time.
+  - Users can't delete answers.
+- **`mix_comments`**: `id`, `answer_id`, `user_id`, `body` (up to 500 characters), `created_at`. Same visibility rules as comments on picks. Allowed at any time, including after the mix closes.
+- **`mix_views`**: `user_id`, `answer_id`, `viewed_at`, one row per pair. Each user can only read and write their own rows. This drives the "new" (rainbow) versus "viewed" (silver) states.
+
+Who can read an answer:
+
+- the person who wrote it, always;
+- a connected person, if they have answered the same prompt **or** the prompt has closed.
+
+People who haven't answered yet still need to see **who** among their connections has answered (names and photos only, never the songs). Provide this through a database function that returns only those fields.
+
+Matching answers (the same Spotify track from more than one person) are grouped in the interface by `spotify_track_id`. No extra table is needed.
+
+## Look and feel
+
+Use the app's existing mauve dusk colours, Outfit for the interface and Damion for the "Radia" wordmark. New pieces:
+
+- **Handwriting:** "Permanent Marker" (Google Fonts) for the "Midweek Mix" label only. Prompts are always written in Outfit.
+- **CD shimmer (new or open):** a conic gradient through roughly `#f0c3d3`, `#c4a6e6`, `#9fd8e6`, `#e8e0a6`. Lewis is happy with these colours.
+- **CD silver (viewed or closed):** the same shape in greys, roughly `#e6e3ea` to `#9c97a3`.
+- **Masking tape:** roughly `#e3d6bf`, with dark marker text.
+- Respect the phone's "reduce motion" setting for every animation.
+
+## Home
+
+- **Header**, in one row with everything on the same centre line:
+  - **left:** the Midweek Mix CD (80px);
+  - **centre:** "Radia" in Damion. Tapping it scrolls Home to the top if it's scrolled, otherwise refreshes it;
+  - **right:** the profile photo, enlarged to 48px. It still opens the profile.
+- **The CD should look like a real CD:**
+  - a thin bright rim and faint concentric rings;
+  - a soft diagonal shine;
+  - a silver band round the centre, then a see-through plastic ring, then a small centre hole showing the background.
+- **The tape:**
+  - a strip of masking tape with "Midweek Mix" handwritten on it (about 11px);
+  - slightly angled (about -7 degrees), with rough, torn-looking ends, and hanging a little past the disc's edges;
+  - **its top edge runs across the middle of the centre hole, so the top half of the hole shows.**
+- **Tuesday to Thursday (open):** the rainbow shimmer, plus a soft glow that pulses slowly (about 3 seconds), the whole time it's open, even after you've answered.
+- **Friday to Monday (closed):** plain silver, no glow, just a slight shadow.
+- In both states, tapping the CD opens the mix pop-out.
+- No number badges on the CD.
+- Remove the line "pick a songgg, any songgg". Keep "What's your song of the week?".
+- Move the stereo down a little to fit the taller header. Keep "Radia" written on the stereo too.
+- Home shouldn't need to scroll yet. Later the CD wallet will sit further down.
+
+## The pop-out
+
+- The mix opens as a pop-out that almost fills the screen. The dimmed page behind shows at the top (about 56px) and down the sides (about 8px). It has rounded corners.
+- **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down (or tapping the dimmed page) always closes it, straight to Home.
+- Give it its own address, so the phone's back gesture closes it and links work.
+- The title is "Midweek Mix" in handwriting.
+- **This week's prompt is pinned at the top** of every view in the pop-out except the stories, on a card with a small strip of masking tape on its top edge. In the stories it's on a strip of masking tape under the answerer's name and scrolls with the story.
+- Comments are part of the stories, under each answer on the same screen. Never open a second pop-out or a separate comments screen.
+
+### Answering (open, and you haven't answered)
+
+- **The prompt card**, then who has answered:
+  - "Alex, Sam and 4 others have answered. Answer to see their picks.", with overlapping avatars;
+  - with no answers yet: "Be the first to answer.".
+- **Song search**, reusing the existing song picker's search and results.
+- **Two taps:**
+  1. Tapping a result selects it (highlighted, with a tick).
+  2. "Submit · this one's final" sends it. Under the button: "You can still edit your caption afterwards."
+  - No "are you sure?" pop-up.
+- An optional caption field, "Why this one? (optional)", up to 150 characters.
+- After submitting, go straight to the rack.
+
+### Closed, and you didn't answer
+
+- Show the rack as normal, with a small line: "You missed this one." There's no way to answer.
+
+### The rack (overview)
+
+- **A meta line** under the prompt: "8 answers · 4 new" and "Closes Thu 11:59pm", or "Closed" after it closes.
+- **A grid of CDs**, three across. Each CD has:
+  - the album art cropped into a circle as its label, with the centre hole;
+  - its rim: **rose-gold** for your own, **rainbow** if it has an answer you haven't viewed, **silver** once viewed;
+  - the answerer's avatar overlapping the bottom right;
+  - the name or names underneath, then the song title.
+- **Matching picks** stack into one CD: avatars overlapping, a "×2" (or "×3") badge, and names like "Sam & Riley" or "Sam, Riley & 1 other".
+- **Order:** your own first, then CDs with unviewed answers, then the earliest answers.
+- **The CDs deal in** one after another (a short rise and fade) the first time the rack shows in the pop-out, not again when you come back from the stories, and not at all under reduced motion. With a mouse, a CD lifts 2px on hover; every CD presses in when tapped.
+- **Tapping a CD** opens the player at that answer.
+- **The button at the bottom:** "Play the 4 new ones" if there are unviewed answers, otherwise "Play all".
+
+### The player (tap through, like stories)
+
+- **Layout, top to bottom:**
+  - progress bars, one per answer in the queue (the current one bright, the ones you've passed dimmer);
+  - the answerer's avatar, name and when they answered;
+  - the prompt, bold and dark on a strip of cream masking tape (one line, cut off with "…" if too long);
+  - the album cover as a sleeve (up to about 260px), with a vinyl record sliding out from behind it on the right, once, as the stories open (black, with faint white grooves, a soft shine and a plain cream label: wherever a disc comes with its sleeve, it's a record; elsewhere the discs are CDs); a small mute button sits in the corner below and to the right of the record;
+  - the song title and artist, with "Open in Spotify";
+  - the caption;
+  - then that answer's comments, and the comment box pinned at the bottom. The screen scrolls when there's more than fits.
+- **Navigation:** tap the right half of the story for the next answer and the left half to go back (taps in the comments, and on buttons and links, don't). After the last one, return to the rack. Each new answer starts at the top. Moving on is instant: every cover in the queue is fetched as the stories open.
+- **Previews, as on Instagram:** each answer's 30-second preview plays by itself, from the start, as soon as it's shown (the tap that opens the stories or moves on starts it, so phones allow the sound). There's no playback progress bar (the bars at the top show which answer you're on).
+  - A faint, see-through play button over the middle of the sleeve pauses and plays it, with a thin ring that fills as it plays (like the Sunday reveal's button). If the phone won't start it by itself, or it can't play (offline, say), the button shows play and can be tried again.
+  - A small mute button (a 32px faint circle in the same see-through style, 44px to tap) sits in the corner below and to the right of the CD, above "Open in Spotify". Muted, the preview keeps playing silently, so unmuting picks it up. The choice is remembered on the device for every answer.
+  - For the admin centre, as with other previews: the wait from the tap to the sound is timed, and a tap on play that starts it from the beginning counts as a playback once it plays. Starting by itself isn't a playback.
+  - It stops when you go back to the rack or leave the pop-out. With no preview at all, there's no play or mute button and a small line says "No preview for this one".
+- **Comments:** same rules as comments on picks (up to 500 characters, any time, no notifications). Posting scrolls to your comment. Each answer's box keeps its own words, so a draft (or a comment that couldn't be posted) never follows you to another answer. While you're typing, a tap on the story only puts the keyboard away.
+- **An answer counts as viewed once it's shown in the player.** That's when it turns from rainbow to silver. Opening the rack alone doesn't mark anything as viewed.
+
+## Feed story bar (permanent)
+
+- **Placement:** a row at the very top of the Feed's content, above the posts. It scrolls away with the Feed and is not pinned. It shows all week.
+- **The line above the CDs:** "Midweek Mix" in handwriting (lilac-pink), then the prompt in Outfit, cut off with "…" if too long.
+- **The CDs:** about 66px, with the person's photo in the middle. A rainbow rim means unviewed, a silver rim means viewed, and the name sits underneath. The row scrolls sideways.
+- **First CD, "Your mix":**
+  - open and you haven't answered: a dashed outline with a "+", which opens answering;
+  - you've answered: your CD, which opens the player at yours;
+  - closed and you didn't answer: an empty silver CD, which opens the rack.
+- **Then everyone else:** unviewed first, then earliest answer first.
+- **Tapping someone:**
+  - while it's open and you haven't answered, it opens answering;
+  - otherwise it opens the player at that person.
+- **Hide the bar while the Sunday reveal animation is playing.**
+- Hide it entirely if no prompt has opened yet.
+- **As built (run 5, 12 December 2026):**
+  - Your own CD has the rose-gold rim, as in the rack. Viewed names under the CDs are dimmer.
+  - "Opens the player at that person" is the pop-out's address `/mix?person=<their user ID>`: the stories start at their answer, with every answer queued in rack order (even inside a stacked CD), and the back arrow goes to the rack. If their answer can't be seen, the pop-out opens as usual.
+  - Each answer's preview starts by itself there too: the tap on the bar plays a moment of silence on the stories' audio element (kept for the whole visit), which is what lets an iPhone play it once the pop-out has loaded. Unless you've muted the stories, that silence may pause music playing in another app, even when the answer turns out to have no preview (the bar can't know). A start like this has no tap of its own, so the admin centre doesn't time it.
+  - Answers viewed in the pop-out turn silver on the bar as soon as it closes, without reloading.
+  - "While the reveal animation is playing" means while posts are still unveiling on the Feed opened as the reveal (`/feed?reveal=1`, from Home's banner or the notification). Once they all have, the bar comes back the next time you're at the top of the page, so it never appears above you while you're reading. With nothing to animate (no posts, posts that couldn't load, reduced motion, or all unveiled earlier on this device) it shows straight away. "Replay the reveal" hides it again.
+  - The bar arrives together with the posts (one loading placeholder), so neither pushes the other down. If the mix can't be loaded, the Feed carries on without the bar.
+
+## Not now (don't build)
+
+- The CD wallet archive of past mixes. Only make sure the data supports it.
+- A "Past mixes" link at the bottom of the rack, which comes with the archive.
+- Any notifications for the mix, including comments on mix answers.
+- Counting the mix towards streaks.
+- "Seen by" lists, Radia-wide totals, and "New!" markers.
+
+## Runs
+
+All five runs happen on `lewis/feat-midweek-mix`, following `docs/development-process.md` and `CLAUDE.md`:
+- test database only;
+- commit each step;
+- plain-language updates;
+- pushing the branch gives a Vercel preview on the test database.
+
+The pull request is opened only after run 5, so friends never see a half-built feature. The database is shared, so agree in the group chat before running `test:db` or changing it.
+
+1. **`midweek-mix-data`: the data and privacy rules.** Nothing visible.
+   - The four tables, row-level security, the "who has answered" function and the song lock.
+   - Regenerate the types.
+   - Add `test:db` cases for:
+     - a stranger, a friend and a group-mate;
+     - before and after answering;
+     - before and after closing;
+     - changing the song (refused);
+     - editing the caption (allowed);
+     - answering after closing (refused);
+     - future prompts (hidden).
+   - Add a script, test project only, that creates test prompts open for a few minutes, so later runs can be tried without waiting a week.
+2. **`midweek-mix-home`: Home.** The header, the CD in both states with the tape and the glow, the removed line, and the stereo spacing. Tapping the CD can open a placeholder until run 3.
+3. **`midweek-mix-answer`: the pop-out and answering.**
+   - The pop-out and the pinned prompt.
+   - Who has answered, search, and the two-tap submit.
+   - Editing the caption.
+   - The "missed it" and empty states.
+4. **`midweek-mix-view`: viewing.**
+   - The rack, including matching picks.
+   - The player (stories), with previews that play by themselves and a small mute button (changed after the run: no progress bar).
+   - Viewed records.
+   - Comments under each answer in the stories.
+5. **`midweek-mix-story-bar`: the Feed story bar.** Built on 12 December 2026 in the normal flow (not `/feature`), at Lewis's request.
+
+**Then the pull request.**
+1. Run `npm run gate -- --db` and the `code-reviewer` agent against this master spec.
+2. Open the pull request with a list of things to try on the preview.
+3. A co-owner applies the migrations to the live database just before merging, then merges.
+4. Before the first Tuesday, add the first prompts in the live project's Table Editor.

@@ -68,6 +68,8 @@ Put these in one place (CSS variables in the Tailwind 4 theme) and use the names
 - **Jade means "locked in", and nothing else**: the ring around a friend or group member who's picked for the upcoming reveal, and the number in Home's "3 of your friends have locked in…" line.
   - `jade` `#5FD3A0`
 
+- **The Midweek Mix CD** has its own colours, used only on it: a rainbow shimmer while the mix is open (`shimmer-pink` `#f0c3d3`, `shimmer-lilac` `#c4a6e6`, `shimmer-sky` `#9fd8e6`, `shimmer-butter` `#e8e0a6`), silver once it's closed (`silver-light` `#e6e3ea` to `silver-dark` `#9c97a3`), and its masking tape (`tape` `#e3d6bf`, with `tape-ink` `#2a1f2e`).
+
 Keep the roles separate, or they start competing. Group colours stay automatic, but choose them from soft tones that sit with this palette (the mockups use lilac tint and rose tint for two groups).
 
 ## Fonts
@@ -81,13 +83,14 @@ Load all through `next/font/google`.
 | Printing on the stereo (MON–SUN, COUNT, DOWN, RD-07) | Barlow Condensed 600 | Only inside the stereo drawing |
 | Countdown digits | Share Tech Mono | Only on the stereo |
 | Personal and group codes (e.g. K7MP-3QXR) | Share Tech Mono | So codes are easy to read out and type |
+| The words "Midweek Mix" | Permanent Marker | Handwriting, about 11px on the CD's tape; never for anything else (prompts are in Outfit) |
 
 Outfit sizes: page titles 24px/600 (letter-spacing −0.3px); Home heading 22px/600; song titles 16–17px/500–600; body 14–15px; meta 13px; small caps labels 11px/600, uppercase, letter-spacing 1px, in lilac (e.g. "YOUR PICK · LOCKS SUNDAY", "SEARCH SPOTIFY", "3 COMMENTS", "PAST PICKS").
 
 ## Shared components
 
 - **Bottom nav** (music note → Feed, house → Home, planet → People): 84px tall including the bottom safe area, background `nav`, top border `divider`. Icons 24px outline, stroke 1.8, colour `icon-idle`. The active tab is a 56×44 pill, radius 14, `lilac-tint` background, `line-strong` border, icon `#e0d5f4`. The friend-request dot is rose, 8px, with a 2px ring in the nav colour.
-- **Header**: Damion "Radia" wordmark on the left (Home), page title on other pages; 36px avatar top right (opens the profile).
+- **Header**: on Home, one row on one centre line: the Midweek Mix CD (80px) on the left, the Damion "Radia" wordmark in the middle and a 48px avatar on the right. Other pages: the wordmark on the left and a 36px avatar top right. The avatar opens the profile.
 - **Primary button**: pill, lilac background, `#1f1530` text, weight 600, height 44–54px. One per screen.
 - **Secondary button**: pill, transparent, `line-strong` border, `text` colour.
 - **Cards**: radius 18, `surface` background, `line` border, padding 14.
@@ -114,7 +117,7 @@ Turn the SVG into a component and wire up the dynamic parts:
 ## Screens
 
 ### Home
-`bg-sky` background with the lilac glow behind the stereo. Header: wordmark, streak chip (rose tint with a rose dot, e.g. "4 week streak"), avatar. Then the stereo, "What’s your song of the week?" and "pick a songgg, any songgg" (italic, muted). Below: the "your pick" card (cover 64px, "YOUR PICK · LOCKS SUNDAY" label, song, artist, lilac play button), then a secondary "Change pick" button. The post-reveal banner keeps working, in this style.
+`bg-sky` background with the lilac glow behind the stereo. Header: wordmark, streak chip (rose tint with a rose dot, e.g. "4 week streak"), avatar. Then the stereo, and "What’s your song of the week?". (December 2026: the header became the Midweek Mix CD, "Radia" and the avatar, and "pick a songgg, any songgg" was removed.) Below: the "your pick" card (cover 64px, "YOUR PICK · LOCKS SUNDAY" label, song, artist, lilac play button), then a secondary "Change pick" button. The post-reveal banner keeps working, in this style.
 
 ### Song picker
 Back arrow and "Pick your song". A "SEARCH SPOTIFY" label above the search field. Results are rows (48px cover, song, "Artist · Album"); the chosen row gets `surface-raised` with a `line-strong` border and a lilac tick. The confirm step is a bottom sheet (`surface`, top corners radius 24, a small drag handle): the chosen song, "Caption (optional)" with a textarea and a 0 / 150 counter, and a full-width lilac "Save pick" button.
