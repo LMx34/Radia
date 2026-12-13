@@ -16,12 +16,16 @@ export function FriendButtons({
   relation,
   size = "small",
   align = "end",
+  quiet = false,
 }: {
   personId: string;
   name: string;
   relation: Relation;
   size?: "small" | "large";
   align?: "start" | "end";
+  // "Add friend" as an outlined button rather than a lilac one, where the
+  // screen already has its one lilac button (friend suggestions).
+  quiet?: boolean;
 }) {
   const [state, dispatch, pending] = useActionState<FriendButtonState, FormData>(changeFriendRequest, {
     relation,
@@ -111,7 +115,7 @@ export function FriendButtons({
         <PlusIcon />
         Add friend<span className="sr-only">: {name}</span>
       </>,
-      "primary",
+      quiet ? "outline" : "primary",
     );
   }
 

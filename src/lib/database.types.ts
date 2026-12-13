@@ -9,7 +9,6 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: '17.1'
   }
-  
   "public": {
           Tables: {
             "activity_days": {
@@ -119,6 +118,32 @@ isOneToOne: false
     },{
       foreignKeyName: "friend_requests_to_id_fkey"
       columns: ["to_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"friend_suggestion_dismissals": {
+                  Row: {
+                    "dismissed_at": string,"dismissed_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "dismissed_at"?: string,"dismissed_id": string,"user_id": string
+                  }
+                  Update: {
+                    "dismissed_at"?: string,"dismissed_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "friend_suggestion_dismissals_dismissed_id_fkey"
+      columns: ["dismissed_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friend_suggestion_dismissals_user_id_fkey"
+      columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -422,14 +447,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"display_name": string,"id": string,"name_confirmed": boolean,"preferences": NonNullable<Json>
+                    "activity_score": number,"activity_score_updated_at": string | null,"avatar_url": string | null,"created_at": string,"display_name": string,"id": string,"name_confirmed": boolean,"preferences": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
+                    "activity_score"?: number,"activity_score_updated_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
+                    "activity_score"?: number,"activity_score_updated_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
                   }
                   Relationships: [
                     
@@ -602,12 +627,20 @@ isOneToOne: false
 "decline_friend_request":
 { Args: { "p_person_id": string }; Returns: string
                            },
+"dismiss_friend_suggestion":
+{ Args: { "target": string }; Returns: undefined
+                           },
 "display_name_taken":
 { Args: { "p_name": string }; Returns: boolean
                            },
 "friend_lock_ins":
 { Args: { "reveal": string }; Returns: {
               "locked_in": boolean,"user_id": string
+            }[]
+                           },
+"friend_suggestions":
+{ Args: { "max_count"?: number }; Returns: {
+              "avatar_url": string,"display_name": string,"mutual_count": number,"user_id": string
             }[]
                            },
 "group_lock_ins":
@@ -687,6 +720,9 @@ isOneToOne: false
 { Args: { "p_events": Json }; Returns: number
                            },
 "record_visit":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"refresh_activity_scores":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "remove_friend":

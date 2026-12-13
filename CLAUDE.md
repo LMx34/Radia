@@ -90,7 +90,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 
 - **`src/app/`** holds routes only: pages, layouts and API routes.
 - **`src/features/<area>/`** holds everything for one area: its components, its logic and its server actions (`actions.ts`).
-  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run`, `settings`, `mix` (the Midweek Mix), `analytics` (recording visits and timings) and `admin` (the admin centre).
+  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run`, `settings`, `mix` (the Midweek Mix), `suggestions` (friend suggestions), `analytics` (recording visits and timings) and `admin` (the admin centre).
   - File names don't repeat the folder's name, so it's `features/posts/card.tsx`, not `post-card.tsx`.
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`). `src/lib/db/` is a typed data layer (`getPick`, `listComments`, `callRpc`…): each function takes the client to use, so row-level security still applies, and throws `DbError` on errors.
@@ -115,12 +115,13 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 4. **Feed.**
    - At the top, the Midweek Mix story bar: "Your mix", then a CD for each of your people who has answered (rainbow until you've viewed it, then silver). It scrolls away with the Feed, and hides during the reveal animation and before the first prompt.
    - The latest revealed week, as compact, Instagram-style posts.
+   - "People you might know" at the bottom (hidden while the reveal animation plays).
    - Likes, and comments in a slide-up sheet.
    - A reveal animation on the first visit after a reveal.
    - Coming back from a post, a profile or Home returns to the same post.
 5. **Post.** One pick on its own page, with its likes and comments.
 6. **People.**
-   - Friend requests, name search, and your code (its QR code and link open in a sheet).
+   - Friend requests, name search, "People you might know" (up to 5, with "Add friend" and ×), and your code (its QR code and link open in a sheet).
    - Your friends (a jade ring on each one who's locked in) and groups. Tapping a person opens their profile, and tapping a group opens its page.
    - Buttons to create or join a group and to add a friend.
 7. **Group page.** "7/12 locked in" with a bar in the group's colour, members (a jade ring around the photo of each one who's picked), the invite code, the creator's controls and "Leave group".

@@ -951,6 +951,7 @@ async function run() {
   await playbacks(seeing, figures);
   await spotifyOpens(seeing, figures);
   await adminPerformance(seeing, figures);
+  await friendSuggestions();
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -6574,6 +6575,542 @@ async function uniqueDisplayNames() {
     if (!(await exists(person)) && createdUserIds.includes(person.id)) {
       createdUserIds.splice(createdUserIds.indexOf(person.id), 1);
     }
+  }
+}
+
+// Friend suggestions ("People you might know"): friend_suggestions(max_count)
+// ranks people by 20 × mutual friends + their stored activity score, which
+// refresh_activity_scores() works out (as the server or Cron only) from the
+// 28 days before it runs and keeps in profiles.activity_score, a column
+// nobody signed in can read or change. dismiss_friend_suggestion(target)
+// hides someone from the caller's own suggestions, in
+// friend_suggestion_dismissals, which only the person who dismissed can read.
+//
+// The candidate pool is everyone on the (shared) test project, so the checks
+// look only at this run's people, and give the ones whose place matters
+// enough mutual friends to rank above any stranger (a stranger's ranking is
+// at most 100). Only three accounts log in: Viewer (the caller), Target
+// (dismissed by Viewer) and a new Google account. Everyone else is made with
+// the secret key, which also fills in their picks, comments, likes, plays and
+// visits. The people who only carry a score part send Viewer a friend
+// request, so they never crowd Viewer's suggestions.
+async function friendSuggestions() {
+  console.log("\nFriend suggestions");
+  const HOUR = 60 * 60 * 1000;
+  const MINUTE = 60 * 1000;
+  const DISMISSALS = "friend_suggestion_dismissals";
+  const brisbaneDate = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Brisbane" }).format(ms);
+  const daysAgo = (count) => brisbaneDate(serverNow() - count * DAY); // a Brisbane date
+  const ago = (ms) => new Date(serverNow() - ms).toISOString();
+  const sectionPeople = [];
+  const person = async (label, options) => {
+    const made = await createTestPerson(label, options);
+    sectionPeople.push(made);
+    return made;
+  };
+  const silent = (label) => person(label, { logIn: false });
+  const setupProblem = (what, result) => {
+    if (result?.error) throw new Error(`Couldn't set up friend suggestions (${what}): ${result.error.message}`);
+  };
+  const befriend = async (one, other) =>
+    setupProblem(
+      "friendship",
+      await admin.from("friendships").insert([
+        { user_id: one.id, friend_id: other.id },
+        { user_id: other.id, friend_id: one.id },
+      ]),
+    );
+  const befriendAll = async (one, others) => {
+    for (const other of others) await befriend(one, other);
+  };
+  const unfriend = (one, other) =>
+    admin
+      .from("friendships")
+      .delete()
+      .or(`and(user_id.eq.${one.id},friend_id.eq.${other.id}),and(user_id.eq.${other.id},friend_id.eq.${one.id})`);
+  // Every account is the owner's friend while the owner switch is on, which
+  // would give everyone a mutual friend. This section's people aren't.
+  const leaveOwner = async (people) => {
+    if (!ownerId) return;
+    for (const one of people) await unfriend(one, { id: ownerId });
+  };
+
+  // What's stored, read as the server.
+  const storedScore = async (one) => {
+    const { data, error } = await admin.from("profiles").select("activity_score, activity_score_updated_at").eq("id", one.id).maybeSingle();
+    return error || !data ? { error: error?.message ?? "no profile" } : data;
+  };
+  const scoreOf = async (one) => {
+    const row = await storedScore(one);
+    return row.error ? `unreadable: ${row.error}` : row.activity_score === null ? null : Number(row.activity_score);
+  };
+  const storedDismissals = async (filters) => {
+    let query = admin.from(DISMISSALS).select("user_id, dismissed_id");
+    for (const [column, value] of Object.entries(filters)) query = query.eq(column, value);
+    const { data, error } = await query;
+    return error ? null : data;
+  };
+  const suggestionsFor = async (caller, args) => {
+    const { data, error } = args === undefined ? await caller.client.rpc("friend_suggestions") : await caller.client.rpc("friend_suggestions", args);
+    return error ? { error } : data;
+  };
+  const idsOf = (rows) => (Array.isArray(rows) ? rows.map((row) => row.user_id) : []);
+  const rowFor = (rows, one) => (Array.isArray(rows) ? rows.find((row) => row.user_id === one.id) : undefined);
+  const show = (rows) => (Array.isArray(rows) ? JSON.stringify(rows.map((row) => [row.display_name, row.mutual_count])) : JSON.stringify(rows));
+  // A refusal for lack of permission, rather than a missing function or column.
+  const refused = (error) => error?.code === "42501";
+  const runRefresh = async () => {
+    const { error } = await admin.rpc("refresh_activity_scores");
+    return error;
+  };
+
+  console.log("Creating the people for friend suggestions…");
+  const viewer = await person("SugViewer");
+  const target = await person("SugTarget");
+  // Viewer's friends. F1 is also friends with F2 to F7, so F1 shares six of
+  // Viewer's friends (and would rank high if friends weren't left out).
+  const friends = [];
+  for (let i = 1; i <= 7; i += 1) friends.push(await silent(`SugF${i}`));
+  const [f1] = friends;
+  const first = (count) => friends.slice(0, count);
+  const candA = await silent("SugA"); // 7 mutual, idle: 140
+  const candB = await silent("SugB"); // 6 mutual, score 30: 150
+  const candC = await silent("SugC"); // 6 mutual, score 10: 130
+  const tieOne = await silent("SugTieOne"); // 5 mutual, idle: 100
+  const tieTwo = await silent("SugTieTwo"); // 5 mutual, idle: 100
+  const mate = await silent("SugMate"); // Viewer's group-mate, 4 mutual, idle: 80
+  const extras = [];
+  for (let i = 1; i <= 5; i += 1) extras.push(await silent(`SugExtra${i}`)); // 1 mutual, idle: 20
+  const pendOut = await silent("SugPendOut"); // 7 mutual, Viewer asked them
+  const pendIn = await silent("SugPendIn"); // 7 mutual, they asked Viewer
+  const unconfirmed = await silent("SugUnconfirmed"); // 7 mutual, then unconfirmed
+  const veryActive = await silent("SugVeryActive"); // no mutual friends, score 100
+  const idle = await silent("SugIdle"); // no mutual friends, no activity
+  const poster = await silent("SugPoster"); // old picks for the likes and comments
+  // One account per score part (each sends Viewer a friend request).
+  const parts = {};
+  for (const label of [
+    "Picks", "PickFew", "Upcoming", "JustRevealed", "Comments", "CommentsMany", "Likes", "LikesMany",
+    "Plays", "PlaysMany", "Visits", "VisitsMany",
+    "Seen23h", "Seen25h", "Seen71h", "Seen73h", "Seen6d23h", "Seen7d1h", "Seen27d23h", "Seen28d1h",
+  ]) {
+    parts[label] = await silent(`Sug${label}`);
+  }
+  await leaveOwner(sectionPeople);
+
+  // Who's connected to whom.
+  await befriendAll(viewer, friends);
+  await befriendAll(f1, friends.slice(1));
+  await befriendAll(candA, first(7));
+  await befriendAll(candB, first(6));
+  await befriendAll(candC, first(6));
+  await befriendAll(tieOne, first(5));
+  await befriendAll(tieTwo, first(5));
+  await befriendAll(mate, first(4));
+  for (const extra of extras) await befriend(extra, friends[6]);
+  await befriendAll(target, first(7));
+  await befriendAll(pendOut, first(7));
+  await befriendAll(pendIn, first(7));
+  await befriendAll(unconfirmed, first(7));
+  setupProblem("unconfirming", await admin.from("profiles").update({ name_confirmed: false }).eq("id", unconfirmed.id));
+  setupProblem("Viewer's request", await admin.from("friend_requests").insert({ from_id: viewer.id, to_id: pendOut.id }));
+  setupProblem("a request to Viewer", await admin.from("friend_requests").insert({ from_id: pendIn.id, to_id: viewer.id }));
+  for (const part of Object.values(parts)) {
+    setupProblem("a score part's request", await admin.from("friend_requests").insert({ from_id: part.id, to_id: viewer.id }));
+  }
+  const { data: groupId, error: groupError } = await viewer.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Suggest` });
+  setupProblem("Viewer's group", { error: groupError });
+  setupProblem("Mate joining", await admin.from("group_members").insert({ group_id: groupId, user_id: mate.id }));
+  const photoPath = `${candB.id}/${randomUUID()}.jpg`;
+  setupProblem("B's photo", await admin.from("profiles").update({ avatar_url: photoPath }).eq("id", candB.id));
+
+  // The poster's old picks, long revealed, for others to like and comment on.
+  const oldPicks = [];
+  {
+    const base = Date.parse("2003-01-05T03:00:00Z");
+    const rows = [];
+    for (let i = 0; i < 25; i += 1) rows.push({ ...testPick(new Date(base + i * 7 * DAY)), user_id: poster.id });
+    const { data, error } = await admin.from("picks").insert(rows).select("id");
+    setupProblem("the poster's picks", { error });
+    oldPicks.push(...data.map((row) => row.id));
+  }
+  check("A new account's activity score starts at 0", (await scoreOf(idle)) === 0, String(await scoreOf(idle)));
+
+  // The activity, timed from now (just before the refresh runs).
+  const picksAt = async (one, offsets) =>
+    setupProblem(
+      "picks",
+      await admin.from("picks").insert(offsets.map((offset) => ({ ...testPick(new Date(serverNow() + offset)), user_id: one.id }))),
+    );
+  const commentsAt = async (one, offsets) =>
+    setupProblem(
+      "comments",
+      await admin
+        .from("comments")
+        .insert(offsets.map((offset, i) => ({ pick_id: oldPicks[i % oldPicks.length], user_id: one.id, body: "Suggestion test", created_at: ago(offset) }))),
+    );
+  const likesAt = async (one, offsets) =>
+    setupProblem(
+      "likes",
+      await admin.from("likes").insert(offsets.map((offset, i) => ({ pick_id: oldPicks[i], user_id: one.id, created_at: ago(offset) }))),
+    );
+  const plays = async (one, rows) =>
+    setupProblem("plays", await admin.from("playback_days").insert(rows.map(([day, count]) => ({ user_id: one.id, day, plays: count }))));
+  const visits = async (one, rows) =>
+    setupProblem(
+      "visits",
+      await admin.from("activity_days").insert(rows.map(([day, count, lastSeen]) => ({ user_id: one.id, day, visits: count, last_seen_at: lastSeen }))),
+    );
+  const recent = (count, step = HOUR) => Array.from({ length: count }, (_, i) => (i + 1) * step);
+  const longAgo = () => ago(40 * DAY);
+
+  await picksAt(parts.Picks, [-1, -3, -8, -15, -22, -27].map((days) => days * DAY));
+  await picksAt(parts.PickFew, [-2 * DAY, -29 * DAY, -(28 * DAY + HOUR)]);
+  await picksAt(parts.Upcoming, [6 * HOUR]);
+  await picksAt(parts.JustRevealed, [-MINUTE]);
+  await commentsAt(parts.Comments, [DAY, 5 * DAY, 20 * DAY, 29 * DAY]);
+  await commentsAt(parts.CommentsMany, recent(10));
+  await likesAt(parts.Likes, [...recent(7), 29 * DAY]);
+  await likesAt(parts.LikesMany, recent(20));
+  await plays(parts.Plays, [[daysAgo(0), 3], [daysAgo(27), 2], [daysAgo(28), 100]]);
+  await plays(parts.PlaysMany, [[daysAgo(1), 30]]);
+  await visits(parts.Visits, [[daysAgo(1), 3, longAgo()], [daysAgo(27), 4, longAgo()], [daysAgo(28), 50, longAgo()]]);
+  await visits(parts.VisitsMany, [[daysAgo(2), 25, longAgo()]]);
+  const seen = { Seen23h: 23 * HOUR, Seen25h: 25 * HOUR, Seen71h: 71 * HOUR, Seen73h: 73 * HOUR, Seen6d23h: 7 * DAY - HOUR, Seen7d1h: 7 * DAY + HOUR, Seen27d23h: 28 * DAY - HOUR, Seen28d1h: 28 * DAY + HOUR };
+  for (const [label, age] of Object.entries(seen)) await visits(parts[label], [[daysAgo(0), 0, ago(age)]]);
+  // Every part at its cap: 100.
+  await picksAt(veryActive, [-1, -2, -3, -4].map((days) => days * DAY));
+  await commentsAt(veryActive, recent(8));
+  await likesAt(veryActive, recent(15));
+  await plays(veryActive, [[daysAgo(0), 20]]);
+  await visits(veryActive, [[daysAgo(0), 20, ago(HOUR)]]);
+  await visits(candB, [[daysAgo(0), 10, ago(HOUR)]]); // 10 + 20
+  await likesAt(candC, recent(10)); // 10
+
+  // The score, as the server works it out.
+  {
+    const error = await runRefresh();
+    check("The server can run refresh_activity_scores", !error, error?.message);
+  }
+  const expected = [
+    ["Revealed picks are 5 points each, capped at 20 (six in the last 28 days)", parts.Picks, 20],
+    ["A revealed pick is 5 points; picks over 28 days old don't count", parts.PickFew, 5],
+    ["A pick for the upcoming reveal doesn't count", parts.Upcoming, 0],
+    ["A pick revealed a minute before the refresh counts (reveal_at <= now())", parts.JustRevealed, 5],
+    ["Comments written are 2 points each; ones over 28 days old don't count", parts.Comments, 6],
+    ["Comments are capped at 15", parts.CommentsMany, 15],
+    ["Likes given are 1 point each; ones over 28 days old don't count", parts.Likes, 7],
+    ["Likes are capped at 15", parts.LikesMany, 15],
+    ["Preview plays are half a point each, over the last 28 Brisbane dates only", parts.Plays, 2.5],
+    ["Preview plays are capped at 10", parts.PlaysMany, 10],
+    ["Visits are 1 point each, over the last 28 Brisbane dates only", parts.Visits, 7],
+    ["Visits are capped at 20", parts.VisitsMany, 20],
+    ["Last seen 23 hours before the refresh: 20 points", parts.Seen23h, 20],
+    ["Last seen 25 hours before: 15 points", parts.Seen25h, 15],
+    ["Last seen 71 hours before: 15 points", parts.Seen71h, 15],
+    ["Last seen 73 hours before: 10 points", parts.Seen73h, 10],
+    ["Last seen 6 days 23 hours before: 10 points", parts.Seen6d23h, 10],
+    ["Last seen 7 days 1 hour before: 5 points", parts.Seen7d1h, 5],
+    ["Last seen 27 days 23 hours before: 5 points", parts.Seen27d23h, 5],
+    ["Last seen 28 days 1 hour before: 0 points", parts.Seen28d1h, 0],
+    ["Every part at its cap adds up to 100", veryActive, 100],
+    ["The parts add up (10 visits, and last seen an hour ago: 30)", candB, 30],
+    ["Someone with no activity scores 0", idle, 0],
+  ];
+  const firstScores = new Map();
+  for (const [description, one, score] of expected) {
+    const actual = await scoreOf(one);
+    firstScores.set(one.id, actual);
+    check(description, actual === score, `stored ${actual}, expected ${score}`);
+  }
+  {
+    const row = await storedScore(parts.Picks);
+    const at = Date.parse(row.activity_score_updated_at ?? "");
+    check(
+      "The refresh records when it ran (activity_score_updated_at)",
+      !row.error && Math.abs(at - serverNow()) < 10 * MINUTE,
+      row.error ?? String(row.activity_score_updated_at),
+    );
+  }
+
+  // Nobody signed in can read or change the score, their own included.
+  for (const [who, one] of [["their own", viewer], ["a friend's", f1], ["a group-mate's", mate], ["a stranger's", idle]]) {
+    const { error } = await viewer.client.from("profiles").select("activity_score").eq("id", one.id);
+    check(`Selecting ${who} activity_score is refused`, refused(error), error?.code ?? "it answered");
+  }
+  {
+    const { error } = await viewer.client.from("profiles").select("activity_score_updated_at").eq("id", viewer.id);
+    check("Selecting one's own activity_score_updated_at is refused", refused(error), error?.code ?? "it answered");
+    const { data, error: everyError } = await viewer.client.from("profiles").select("*").eq("id", viewer.id);
+    check(
+      "...and selecting every column doesn't reveal either",
+      Boolean(everyError) || (data ?? []).every((row) => !("activity_score" in row) && !("activity_score_updated_at" in row)),
+      JSON.stringify(data),
+    );
+  }
+  {
+    await viewer.client.from("profiles").update({ activity_score: 99 }).eq("id", viewer.id);
+    check("People can't change their own activity_score", (await scoreOf(viewer)) === 0, String(await scoreOf(viewer)));
+    await viewer.client.from("profiles").update({ activity_score_updated_at: "2000-01-01T00:00:00Z" }).eq("id", viewer.id);
+    const row = await storedScore(viewer);
+    check(
+      "...or its activity_score_updated_at",
+      !row.error && !String(row.activity_score_updated_at ?? "").startsWith("2000-01-01"),
+      row.error ?? String(row.activity_score_updated_at),
+    );
+  }
+  {
+    const signedIn = await viewer.client.rpc("refresh_activity_scores");
+    check("Signed-in people can't run refresh_activity_scores", refused(signedIn.error), signedIn.error?.code ?? "it ran");
+    const anon = await loggedOut.rpc("refresh_activity_scores");
+    check("Logged-out visitors can't run refresh_activity_scores", refused(anon.error), anon.error?.code ?? "it ran");
+  }
+
+  // Dismissing: Target is suggested, until Viewer dismisses them.
+  {
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    check("Before being dismissed, a person is suggested (Target, 7 mutual friends)", rowFor(rows, target)?.mutual_count === 7, show(rows));
+  }
+  {
+    const once = await viewer.client.rpc("dismiss_friend_suggestion", { target: target.id });
+    const twice = await viewer.client.rpc("dismiss_friend_suggestion", { target: target.id });
+    const stored = await storedDismissals({ user_id: viewer.id, dismissed_id: target.id });
+    check("People can dismiss a suggestion", !once.error && stored?.length === 1, once.error?.message ?? JSON.stringify(stored));
+    check("...and dismissing it again is fine, and stores nothing more", !twice.error && stored?.length === 1, twice.error?.message ?? JSON.stringify(stored));
+  }
+
+  // Viewer's suggestions: who's left out, and the order.
+  const ten = await suggestionsFor(viewer, { max_count: 10 });
+  const tenIds = idsOf(ten);
+  const [tieLow, tieHigh] = [tieOne, tieTwo].sort((one, other) => (one.id < other.id ? -1 : 1));
+  check("friend_suggestions answers Viewer with a list", Array.isArray(ten) && ten.length > 0, JSON.stringify(ten?.error ?? ten));
+  check("It never suggests the caller", Array.isArray(ten) && !tenIds.includes(viewer.id), show(ten));
+  check("...or one of their friends (F1, who shares six of their friends)", Array.isArray(ten) && !tenIds.includes(f1.id), show(ten));
+  check("...or someone whose name isn't confirmed", Array.isArray(ten) && !tenIds.includes(unconfirmed.id), show(ten));
+  check("...or someone the caller has sent a friend request", Array.isArray(ten) && !tenIds.includes(pendOut.id), show(ten));
+  check("...or someone who has sent the caller a friend request", Array.isArray(ten) && !tenIds.includes(pendIn.id), show(ten));
+  check("...or someone the caller has dismissed", Array.isArray(ten) && !tenIds.includes(target.id), show(ten));
+  check(
+    "Ordered by 20 × mutual friends + activity score: B (6, 30), A (7, 0), C (6, 10), then the two 5-mutual people",
+    isDeepStrictEqual(tenIds.slice(0, 5), [candB.id, candA.id, candC.id, tieLow.id, tieHigh.id]),
+    show(ten),
+  );
+  check(
+    "Ties are broken by user id, after more mutual friends",
+    tenIds.indexOf(tieLow.id) !== -1 && tenIds.indexOf(tieLow.id) < tenIds.indexOf(tieHigh.id),
+    show(ten),
+  );
+  check(
+    "Each suggestion gives the number of mutual friends",
+    Array.isArray(ten) && isDeepStrictEqual(ten.slice(0, 5).map((row) => row.mutual_count), [6, 7, 6, 5, 5]),
+    show(ten),
+  );
+  check("A group-mate who isn't a friend yet is suggested like anyone else", rowFor(ten, mate)?.mutual_count === 4, show(ten));
+  {
+    const active = tenIds.indexOf(veryActive.id);
+    check(
+      "A very active stranger (no mutual friends, score 100) is suggested, after a tie on ranking with more mutual friends",
+      active !== -1 && active > tenIds.indexOf(tieHigh.id) && rowFor(ten, veryActive)?.mutual_count === 0,
+      show(ten),
+    );
+    const extraPlaces = extras.map((extra) => tenIds.indexOf(extra.id)).filter((place) => place !== -1);
+    check(
+      "...and comes before people with one mutual friend and no activity (100 against 20)",
+      active !== -1 && extraPlaces.every((place) => place > active),
+      show(ten),
+    );
+  }
+  check("A stranger with no mutual friends and no activity isn't suggested", Array.isArray(ten) && !tenIds.includes(idle.id), show(ten));
+  {
+    const rows = Array.isArray(ten) ? ten : [];
+    check(
+      "Each suggestion holds only user_id, display_name, avatar_url and mutual_count (no score, ranking or last seen)",
+      rows.length > 0 && rows.every((row) => isDeepStrictEqual(Object.keys(row).sort(), ["avatar_url", "display_name", "mutual_count", "user_id"])),
+      JSON.stringify(rows[0]),
+    );
+    const b = rowFor(ten, candB);
+    const { data: found } = await viewer.client.rpc("search_people", { p_query: `Test SugB ${runId}` });
+    const searched = (found ?? []).find((row) => row.person_id === candB.id);
+    check(
+      "...with the person's name, and the same photo name search shows",
+      b?.display_name === `Test SugB ${runId}` && b?.avatar_url === photoPath && searched?.person_photo === photoPath,
+      JSON.stringify({ b, searched }),
+    );
+  }
+
+  // How many come back.
+  {
+    const byDefault = await suggestionsFor(viewer);
+    check(
+      "Five suggestions by default",
+      isDeepStrictEqual(idsOf(byDefault), [candB.id, candA.id, candC.id, tieLow.id, tieHigh.id]),
+      show(byDefault),
+    );
+    const three = await suggestionsFor(viewer, { max_count: 3 });
+    check("max_count 3 gives the top three", isDeepStrictEqual(idsOf(three), [candB.id, candA.id, candC.id]), show(three));
+    const zero = await suggestionsFor(viewer, { max_count: 0 });
+    check("max_count 0 is raised to 1", isDeepStrictEqual(idsOf(zero), [candB.id]), show(zero));
+    const negative = await suggestionsFor(viewer, { max_count: -4 });
+    check("...as is a negative max_count", isDeepStrictEqual(idsOf(negative), [candB.id]), show(negative));
+    const fifty = await suggestionsFor(viewer, { max_count: 50 });
+    check("max_count 50 is lowered to 10", Array.isArray(fifty) && fifty.length === 10, show(fifty));
+  }
+
+  // The owner account counts as a mutual friend like anyone else (borrowing
+  // the owner setting for a moment, with its switch off).
+  if (IS_LIVE) {
+    console.log("  (The owner check is skipped on the live database: it's Lewis's real setting.)");
+  } else {
+    const { data: settings, error } = await admin.from("app_settings").select("owner_id, auto_friend_owner").single();
+    if (error) throw new Error(`Couldn't read app_settings: ${error.message}`);
+    settingsToRestore = { owner_id: settings.owner_id, auto_friend_owner: settings.auto_friend_owner };
+    try {
+      await admin.from("app_settings").update({ owner_id: f1.id, auto_friend_owner: false }).eq("id", true);
+      const rows = await suggestionsFor(viewer, { max_count: 10 });
+      check("The owner account counts as a mutual friend like anyone else", rowFor(rows, candA)?.mutual_count === 7, show(rows));
+    } finally {
+      await restoreSettings();
+    }
+  }
+
+  // Dismissals are private to the person who made them.
+  {
+    const { data, error } = await viewer.client.from(DISMISSALS).select("user_id, dismissed_id");
+    check(
+      "People can read their own dismissals",
+      !error && (data ?? []).some((row) => row.user_id === viewer.id && row.dismissed_id === target.id),
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  {
+    const rows = await suggestionsFor(target, { max_count: 10 });
+    check("Dismissing affects only the caller's suggestions: Viewer is still suggested to Target", rowFor(rows, viewer)?.mutual_count === 7, show(rows));
+  }
+  const othersSee = async () => {
+    const { data, error } = await target.client.from(DISMISSALS).select("user_id, dismissed_id");
+    return { error, rows: data ?? [] };
+  };
+  {
+    const { error, rows } = await othersSee();
+    check(
+      "The dismissed person (a stranger) can't read the dismissal",
+      !rows.some((row) => row.user_id === viewer.id || row.dismissed_id === target.id),
+      error?.message ?? JSON.stringify(rows),
+    );
+  }
+  await befriend(viewer, target);
+  {
+    const { error, rows } = await othersSee();
+    check("...nor once they're friends", !rows.some((row) => row.user_id === viewer.id), error?.message ?? JSON.stringify(rows));
+  }
+  setupProblem("unfriending Target", await unfriend(viewer, target));
+  setupProblem("Target joining", await admin.from("group_members").insert({ group_id: groupId, user_id: target.id }));
+  {
+    const { error, rows } = await othersSee();
+    check("...nor as a group-mate", !rows.some((row) => row.user_id === viewer.id), error?.message ?? JSON.stringify(rows));
+  }
+  {
+    await target.client.from(DISMISSALS).insert({ user_id: viewer.id, dismissed_id: mate.id });
+    const forged = await storedDismissals({ user_id: viewer.id, dismissed_id: mate.id });
+    check("Nobody can add a dismissal for someone else", Array.isArray(forged) && forged.length === 0, JSON.stringify(forged));
+    await target.client.from(DISMISSALS).delete().eq("user_id", viewer.id);
+    const kept = await storedDismissals({ user_id: viewer.id, dismissed_id: target.id });
+    check("...or remove someone else's", kept?.length === 1, JSON.stringify(kept));
+  }
+  {
+    const unknown = randomUUID();
+    const { error } = await viewer.client.rpc("dismiss_friend_suggestion", { target: unknown });
+    const stored = await storedDismissals({ user_id: viewer.id, dismissed_id: unknown });
+    check("Dismissing an unknown person does nothing, without an error", !error && Array.isArray(stored) && stored.length === 0, error?.message ?? JSON.stringify(stored));
+    const self = await viewer.client.rpc("dismiss_friend_suggestion", { target: viewer.id });
+    const selfStored = await storedDismissals({ user_id: viewer.id, dismissed_id: viewer.id });
+    check("...as does dismissing oneself", !self.error && Array.isArray(selfStored) && selfStored.length === 0, self.error?.message ?? JSON.stringify(selfStored));
+  }
+  {
+    const list = await loggedOut.rpc("friend_suggestions");
+    check("Logged-out visitors can't call friend_suggestions", refused(list.error), list.error?.code ?? "it answered");
+    const dismiss = await loggedOut.rpc("dismiss_friend_suggestion", { target: target.id });
+    check("Logged-out visitors can't call dismiss_friend_suggestion", refused(dismiss.error), dismiss.error?.code ?? "it answered");
+    const { data, error } = await loggedOut.from(DISMISSALS).select("user_id");
+    check("...or read any dismissals", Boolean(error) || (data ?? []).length === 0, JSON.stringify(data));
+  }
+
+  // The score is read as stored: new activity counts from the next refresh.
+  const newcomer = await silent("SugNewcomer"); // 4 mutual: 80 now, 130 after the refresh
+  await leaveOwner([newcomer]);
+  await befriendAll(newcomer, first(4));
+  await visits(newcomer, [[daysAgo(0), 25, ago(MINUTE)]]);
+  await plays(newcomer, [[daysAgo(0), 30]]);
+  check("A new account stays at 0 until the next refresh, whatever it does", (await scoreOf(newcomer)) === 0, String(await scoreOf(newcomer)));
+  {
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    const ids = idsOf(rows);
+    check(
+      "Suggestions use the stored score, not today's activity (the newcomer ranks on 4 mutual friends alone, after the very active stranger)",
+      ids.includes(newcomer.id) && ids.indexOf(newcomer.id) > ids.indexOf(veryActive.id) && ids.indexOf(veryActive.id) !== -1,
+      show(rows),
+    );
+  }
+  {
+    const error = await runRefresh();
+    const changed = [];
+    for (const [, one] of expected) {
+      const again = await scoreOf(one);
+      if (again !== firstScores.get(one.id) || typeof again !== "number") changed.push(`${one.label}: ${firstScores.get(one.id)} → ${again}`);
+    }
+    check("Running the refresh again gives the same scores", !error && changed.length === 0, error?.message ?? changed.join(", "));
+    check("...and the next refresh scores the newcomer (25 visits, 30 plays, seen a minute ago: 50)", (await scoreOf(newcomer)) === 50, String(await scoreOf(newcomer)));
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    const ids = idsOf(rows);
+    check(
+      "...after which the newcomer ranks above the 5-mutual people (130 against 100)",
+      ids.includes(newcomer.id) && ids.indexOf(newcomer.id) < ids.indexOf(tieLow.id),
+      show(rows),
+    );
+  }
+
+  // Mutual friends and requests are always current.
+  {
+    const cancelled = await viewer.client.rpc("cancel_friend_request", { p_person_id: pendOut.id });
+    const declined = await viewer.client.rpc("decline_friend_request", { p_person_id: pendIn.id });
+    if (cancelled.error || declined.error) throw new Error(`Couldn't answer the requests: ${(cancelled.error ?? declined.error).message}`);
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    check("A cancelled friend request no longer keeps someone out", rowFor(rows, pendOut)?.mutual_count === 7, show(rows));
+    check("...nor does a declined one", rowFor(rows, pendIn)?.mutual_count === 7, show(rows));
+  }
+  {
+    await befriend(viewer, candA);
+    const asked = await viewer.client.rpc("send_friend_request", { p_person_id: candC.id });
+    if (asked.error) throw new Error(`Couldn't ask C: ${asked.error.message}`);
+    await befriend(candB, friends[6]); // B now shares all seven
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    const ids = idsOf(rows);
+    check("Someone who has just become a friend drops out", Array.isArray(rows) && !ids.includes(candA.id), show(rows));
+    check("...as does someone just sent a friend request (Add friend)", Array.isArray(rows) && !ids.includes(candC.id), show(rows));
+    check("A new mutual friend counts at once", rowFor(rows, candB)?.mutual_count === 7, show(rows));
+  }
+
+  // A new Google account: nothing until it confirms its name, then only
+  // active strangers, as it has no friends.
+  const google = await createGooglePerson("SugGoogle", `Test SugGoogle ${runId}`);
+  {
+    const { data, error } = await google.client.rpc("friend_suggestions", { max_count: 10 });
+    check("Someone whose name isn't confirmed gets no suggestions", !error && Array.isArray(data) && data.length === 0, error?.message ?? show(data));
+    await google.client.rpc("dismiss_friend_suggestion", { target: veryActive.id });
+    const stored = await storedDismissals({ user_id: google.id });
+    check("...and can't dismiss anyone", Array.isArray(stored) && stored.length === 0, JSON.stringify(stored));
+  }
+  {
+    const { error } = await google.client.rpc("confirm_my_name", { p_name: `Test SugGoogle ${runId}` });
+    if (error) throw new Error(`Couldn't confirm the Google account's name: ${error.message}`);
+    await leaveOwner([google]);
+    const rows = await suggestionsFor(google, { max_count: 10 });
+    const list = Array.isArray(rows) ? rows : [];
+    check(
+      "Someone new with no friends gets only active strangers (no mutual friends, the very active one included)",
+      list.length > 0 && list.every((row) => row.mutual_count === 0) && idsOf(list).includes(veryActive.id) && !idsOf(list).includes(idle.id),
+      show(rows),
+    );
   }
 }
 
