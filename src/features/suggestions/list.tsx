@@ -27,6 +27,7 @@ export function SuggestionList({
   className?: string;
 }) {
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
+  const [failed, setFailed] = useState(false);
   const [, startTransition] = useTransition();
   const reduced = usePrefersReducedMotion();
   const playing = useRevealPlaying();
@@ -41,9 +42,18 @@ export function SuggestionList({
   if (shown.length === 0) return null;
 
   function dismiss(id: string) {
+    setFailed(false);
     setDismissed((before) => new Set(before).add(id));
     startTransition(async () => {
-      await dismissSuggestion(id);
+      const { ok } = await dismissSuggestion(id).catch(() => ({ ok: false }));
+      if (ok) return;
+      // It wasn't saved: put the row back, and say so.
+      setDismissed((before) => {
+        const after = new Set(before);
+        after.delete(id);
+        return after;
+      });
+      setFailed(true);
     });
   }
 
@@ -90,6 +100,11 @@ export function SuggestionList({
           );
         })}
       </ul>
+      {failed && (
+        <p aria-live="polite" className="mt-2 px-1 text-sm text-rose-tint-text">
+          We couldn’t hide that suggestion. Please try again.
+        </p>
+      )}
     </section>
   );
 }
