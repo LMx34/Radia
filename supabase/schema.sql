@@ -710,6 +710,40 @@ $$;
 ALTER FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if target is null or target = me then
+    return;
+  end if;
+  if not exists (select 1 from public.profiles where profiles.id = me and profiles.name_confirmed) then
+    return;
+  end if;
+  if not exists (select 1 from public.profiles where profiles.id = target) then
+    return;
+  end if;
+
+  insert into public.friend_suggestion_dismissals (user_id, dismissed_id)
+  values (me, target)
+  on conflict (user_id, dismissed_id) do nothing;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") IS 'Hides someone from the caller''s friend suggestions for good. Affects only the caller''s own suggestions.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."display_name_taken"("p_name" "text") RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -749,6 +783,73 @@ ALTER FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) OWN
 
 
 COMMENT ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) IS 'For each of the caller''s friends: whether they have picked for the given upcoming reveal (yes or no only, never the song). Nothing about anyone else, or for a reveal that has passed.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."friend_suggestions"("max_count" integer DEFAULT 5) RETURNS TABLE("user_id" "uuid", "display_name" "text", "avatar_url" "text", "mutual_count" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  how_many integer := least(greatest(coalesce(max_count, 5), 1), 10);
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.profiles where profiles.id = me and profiles.name_confirmed) then
+    return;
+  end if;
+
+  return query
+    with
+      my_friends as (
+        select friendships.friend_id as id
+        from public.friendships
+        where friendships.user_id = me
+      ),
+      mutuals as (
+        select theirs.user_id as id, count(*)::integer as n
+        from public.friendships as theirs
+        join my_friends on my_friends.id = theirs.friend_id
+        group by theirs.user_id
+      )
+    select
+      profiles.id,
+      profiles.display_name,
+      profiles.avatar_url,
+      coalesce(mutuals.n, 0)
+    from public.profiles
+    left join mutuals on mutuals.id = profiles.id
+    where profiles.id <> me
+      and profiles.name_confirmed
+      and (coalesce(mutuals.n, 0) > 0 or profiles.activity_score > 0)
+      and not exists (select 1 from my_friends where my_friends.id = profiles.id)
+      and not exists (
+        select 1
+        from public.friend_requests
+        where (friend_requests.from_id = me and friend_requests.to_id = profiles.id)
+           or (friend_requests.from_id = profiles.id and friend_requests.to_id = me)
+      )
+      and not exists (
+        select 1
+        from public.friend_suggestion_dismissals as dismissed
+        where dismissed.user_id = me and dismissed.dismissed_id = profiles.id
+      )
+    order by
+      20 * coalesce(mutuals.n, 0) + profiles.activity_score desc,
+      coalesce(mutuals.n, 0) desc,
+      profiles.activity_score desc,
+      profiles.id
+    limit how_many;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."friend_suggestions"("max_count" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."friend_suggestions"("max_count" integer) IS 'People the caller might know, best first: id, name, photo and mutual friend count only. Ranked by 20 x mutual friends + stored activity score.';
 
 
 
@@ -948,7 +1049,6 @@ $$;
 ALTER FUNCTION "public"."leave_group"("p_group_id" "uuid") OWNER TO "postgres";
 
 
-
 CREATE OR REPLACE FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text")
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -968,12 +1068,11 @@ CREATE OR REPLACE FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") RETURN
 $$;
 
 
-
 ALTER FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") OWNER TO "postgres";
 
 
-
 COMMENT ON FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") IS 'The caller''s connections who have answered a Midweek Mix prompt, earliest first: ID, name and photo only, never the song. Nothing for a prompt that hasn''t opened.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."my_friend_requests"() RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text", "requested_at" timestamp with time zone, "connected" boolean)
@@ -1223,6 +1322,7 @@ begin
     where profiles.id = users.id
       and not profiles.name_confirmed
       and private.google_only(users.raw_app_meta_data)
+      and coalesce(users.raw_app_meta_data ->> 'name_confirmed', '') <> 'true'
       and users.created_at < now() - p_older_than
     returning users.id
   )
@@ -1426,6 +1526,92 @@ ALTER FUNCTION "public"."record_visit"() OWNER TO "postgres";
 
 
 COMMENT ON FUNCTION "public"."record_visit"() IS 'Records that the caller is using the app: a new visit after 30+ minutes away, otherwise the same one. Acts on the caller''s own activity_days only.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."refresh_activity_scores"() RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  ran_at timestamptz := now();
+  since timestamptz := ran_at - interval '28 days';
+  -- The last 28 Brisbane dates: today and the 27 before it.
+  first_day date := (ran_at at time zone 'Australia/Brisbane')::date - 27;
+begin
+  with
+    pick_counts as (
+      select picks.user_id, count(*) as n
+      from public.picks
+      where picks.reveal_at > since and picks.reveal_at <= ran_at
+      group by picks.user_id
+    ),
+    comment_counts as (
+      select comments.user_id, count(*) as n
+      from public.comments
+      where comments.created_at > since and comments.created_at <= ran_at
+      group by comments.user_id
+    ),
+    like_counts as (
+      select likes.user_id, count(*) as n
+      from public.likes
+      where likes.created_at > since and likes.created_at <= ran_at
+      group by likes.user_id
+    ),
+    play_counts as (
+      select playback_days.user_id, sum(playback_days.plays) as n
+      from public.playback_days
+      where playback_days.day >= first_day
+      group by playback_days.user_id
+    ),
+    visit_counts as (
+      select activity_days.user_id, sum(activity_days.visits) as n
+      from public.activity_days
+      where activity_days.day >= first_day
+      group by activity_days.user_id
+    ),
+    last_seen as (
+      select activity_days.user_id, max(activity_days.last_seen_at) as at
+      from public.activity_days
+      group by activity_days.user_id
+    ),
+    scores as (
+      select
+        profiles.id,
+        least(coalesce(pick_counts.n, 0) * 5, 20)
+          + least(coalesce(comment_counts.n, 0) * 2, 15)
+          + least(coalesce(like_counts.n, 0), 15)
+          + least(coalesce(play_counts.n, 0) * 0.5, 10)
+          + least(coalesce(visit_counts.n, 0), 20)
+          + case
+              when last_seen.at is null then 0
+              when last_seen.at > ran_at - interval '24 hours' then 20
+              when last_seen.at > ran_at - interval '3 days' then 15
+              when last_seen.at > ran_at - interval '7 days' then 10
+              when last_seen.at > ran_at - interval '28 days' then 5
+              else 0
+            end as score
+      from public.profiles
+      left join pick_counts on pick_counts.user_id = profiles.id
+      left join comment_counts on comment_counts.user_id = profiles.id
+      left join like_counts on like_counts.user_id = profiles.id
+      left join play_counts on play_counts.user_id = profiles.id
+      left join visit_counts on visit_counts.user_id = profiles.id
+      left join last_seen on last_seen.user_id = profiles.id
+    )
+  update public.profiles
+  set activity_score = scores.score,
+      activity_score_updated_at = ran_at
+  from scores
+  where profiles.id = scores.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."refresh_activity_scores"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."refresh_activity_scores"() IS 'Recomputes every profile''s activity_score from the last 28 days. Secret key and the daily Cron job only.';
 
 
 
@@ -1867,6 +2053,21 @@ COMMENT ON TABLE "public"."friend_requests" IS 'Friend requests waiting for an a
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."friend_suggestion_dismissals" (
+    "user_id" "uuid" NOT NULL,
+    "dismissed_id" "uuid" NOT NULL,
+    "dismissed_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "friend_suggestion_dismissals_not_self" CHECK (("user_id" <> "dismissed_id"))
+);
+
+
+ALTER TABLE "public"."friend_suggestion_dismissals" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."friend_suggestion_dismissals" IS 'People someone has dismissed from their friend suggestions, for good. Readable only by the person who dismissed; written only by dismiss_friend_suggestion().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."friendships" (
     "user_id" "uuid" NOT NULL,
     "friend_id" "uuid" NOT NULL,
@@ -1963,9 +2164,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_answers" (
 );
 
 
-
 ALTER TABLE "public"."mix_answers" OWNER TO "postgres";
-
 
 
 COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. While the prompt is open, only people who have answered it can read their connections'' answers.';
@@ -1986,9 +2185,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_comments" (
 );
 
 
-
 ALTER TABLE "public"."mix_comments" OWNER TO "postgres";
-
 
 
 COMMENT ON TABLE "public"."mix_comments" IS 'Comments on Midweek Mix answers. Readable if you can read the answer and are connected to the commenter.';
@@ -2008,9 +2205,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_prompts" (
 );
 
 
-
 ALTER TABLE "public"."mix_prompts" OWNER TO "postgres";
-
 
 
 COMMENT ON TABLE "public"."mix_prompts" IS 'Midweek Mix prompts, one per week. To add one, fill in only opens_on (a Tuesday) and prompt. Hidden from everyone until opens_at.';
@@ -2036,9 +2231,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_views" (
 );
 
 
-
 ALTER TABLE "public"."mix_views" OWNER TO "postgres";
-
 
 
 COMMENT ON TABLE "public"."mix_views" IS 'Which Midweek Mix answers each person has viewed, and when they first did. Readable only by that person.';
@@ -2166,6 +2359,9 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "preferences" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
     "name_confirmed" boolean DEFAULT true NOT NULL,
+    "activity_score" numeric(4,1) DEFAULT 0 NOT NULL,
+    "activity_score_updated_at" timestamp with time zone,
+    CONSTRAINT "profiles_activity_score_range" CHECK ((("activity_score" >= (0)::numeric) AND ("activity_score" <= (100)::numeric))),
     CONSTRAINT "profiles_avatar_url_own_folder" CHECK ((("avatar_url" IS NULL) OR ("avatar_url" ~ (('^'::"text" || ("id")::"text") || '/[0-9a-f-]{36}\.(jpg|png|webp)$'::"text")))),
     CONSTRAINT "profiles_display_name_length" CHECK (((("char_length"("display_name") >= 1) AND ("char_length"("display_name") <= 30)) AND ("btrim"("display_name") <> ''::"text"))),
     CONSTRAINT "profiles_preferences_object" CHECK (("jsonb_typeof"("preferences") = 'object'::"text")),
@@ -2185,6 +2381,14 @@ COMMENT ON COLUMN "public"."profiles"."preferences" IS 'The owner''s preferences
 
 
 COMMENT ON COLUMN "public"."profiles"."name_confirmed" IS 'False for a new Google account until it confirms its name on /welcome. Only the server and database functions change it.';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."activity_score" IS 'How active the person was over the 28 days before the last refresh (0-100). Written only by refresh_activity_scores() (daily Cron); never readable through the Data API, only used inside friend_suggestions().';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."activity_score_updated_at" IS 'When refresh_activity_scores() last set activity_score. Not readable through the Data API.';
 
 
 
@@ -2289,6 +2493,11 @@ ALTER TABLE ONLY "public"."comments"
 
 ALTER TABLE ONLY "public"."friend_requests"
     ADD CONSTRAINT "friend_requests_pkey" PRIMARY KEY ("from_id", "to_id");
+
+
+
+ALTER TABLE ONLY "public"."friend_suggestion_dismissals"
+    ADD CONSTRAINT "friend_suggestion_dismissals_pkey" PRIMARY KEY ("user_id", "dismissed_id");
 
 
 
@@ -2423,6 +2632,10 @@ CREATE INDEX "friend_requests_to_id_idx" ON "public"."friend_requests" USING "bt
 
 
 
+CREATE INDEX "friend_suggestion_dismissals_dismissed_id_idx" ON "public"."friend_suggestion_dismissals" USING "btree" ("dismissed_id");
+
+
+
 CREATE INDEX "friendships_friend_id_idx" ON "public"."friendships" USING "btree" ("friend_id");
 
 
@@ -2503,11 +2716,23 @@ CREATE OR REPLACE TRIGGER "app_settings_set_updated_at" BEFORE UPDATE ON "public
 
 
 
+CREATE OR REPLACE TRIGGER "friend_requests_confirmed_only" BEFORE INSERT ON "public"."friend_requests" FOR EACH ROW EXECUTE FUNCTION "private"."refuse_unconfirmed_people"();
+
+
+
 CREATE OR REPLACE TRIGGER "friendships_after_insert" AFTER INSERT ON "public"."friendships" FOR EACH ROW EXECUTE FUNCTION "private"."after_friendship_made"();
 
 
 
+CREATE OR REPLACE TRIGGER "friendships_confirmed_only" BEFORE INSERT ON "public"."friendships" FOR EACH ROW EXECUTE FUNCTION "private"."refuse_unconfirmed_people"();
+
+
+
 CREATE OR REPLACE TRIGGER "group_members_after_leave" AFTER DELETE ON "public"."group_members" FOR EACH ROW EXECUTE FUNCTION "private"."after_group_member_leaves"();
+
+
+
+CREATE OR REPLACE TRIGGER "group_members_confirmed_only" BEFORE INSERT ON "public"."group_members" FOR EACH ROW EXECUTE FUNCTION "private"."refuse_unconfirmed_people"();
 
 
 
@@ -2567,6 +2792,16 @@ ALTER TABLE ONLY "public"."friend_requests"
 
 ALTER TABLE ONLY "public"."friend_requests"
     ADD CONSTRAINT "friend_requests_to_id_fkey" FOREIGN KEY ("to_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."friend_suggestion_dismissals"
+    ADD CONSTRAINT "friend_suggestion_dismissals_dismissed_id_fkey" FOREIGN KEY ("dismissed_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."friend_suggestion_dismissals"
+    ADD CONSTRAINT "friend_suggestion_dismissals_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -2731,6 +2966,10 @@ CREATE POLICY "People can update their own profile" ON "public"."profiles" FOR U
 
 
 
+CREATE POLICY "People read their own dismissals" ON "public"."friend_suggestion_dismissals" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
 CREATE POLICY "Record your own views, of answers you can see" ON "public"."mix_views" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
    FROM "public"."mix_answers"
   WHERE ("mix_answers"."id" = "mix_views"."answer_id")))));
@@ -2826,6 +3065,9 @@ ALTER TABLE "public"."comments" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."friend_requests" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."friend_suggestion_dismissals" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."friendships" ENABLE ROW LEVEL SECURITY;
 
 
@@ -2838,17 +3080,13 @@ ALTER TABLE "public"."groups" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."likes" ENABLE ROW LEVEL SECURITY;
 
 
-
 ALTER TABLE "public"."mix_answers" ENABLE ROW LEVEL SECURITY;
-
 
 
 ALTER TABLE "public"."mix_comments" ENABLE ROW LEVEL SECURITY;
 
 
-
 ALTER TABLE "public"."mix_prompts" ENABLE ROW LEVEL SECURITY;
-
 
 
 ALTER TABLE "public"."mix_views" ENABLE ROW LEVEL SECURITY;
@@ -2994,6 +3232,11 @@ GRANT ALL ON FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") TO
 
 
 
+REVOKE ALL ON FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."display_name_taken"("p_name" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."display_name_taken"("p_name" "text") TO "service_role";
 
@@ -3001,6 +3244,11 @@ GRANT ALL ON FUNCTION "public"."display_name_taken"("p_name" "text") TO "service
 
 REVOKE ALL ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."friend_suggestions"("max_count" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."friend_suggestions"("max_count" integer) TO "authenticated";
 
 
 
@@ -3115,6 +3363,11 @@ GRANT ALL ON FUNCTION "public"."record_visit"() TO "authenticated";
 
 
 
+REVOKE ALL ON FUNCTION "public"."refresh_activity_scores"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."refresh_activity_scores"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."remove_friend"("p_friend_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."remove_friend"("p_friend_id" "uuid") TO "authenticated";
 
@@ -3177,8 +3430,43 @@ GRANT ALL ON TABLE "public"."app_settings" TO "service_role";
 
 
 
-GRANT SELECT ON TABLE "public"."mix_answers" TO "authenticated";
+GRANT ALL ON TABLE "public"."comments" TO "service_role";
+GRANT SELECT,INSERT,DELETE ON TABLE "public"."comments" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."friend_requests" TO "service_role";
+GRANT SELECT ON TABLE "public"."friend_requests" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."friend_suggestion_dismissals" TO "service_role";
+GRANT SELECT ON TABLE "public"."friend_suggestion_dismissals" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."friendships" TO "service_role";
+GRANT SELECT ON TABLE "public"."friendships" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."group_members" TO "service_role";
+GRANT SELECT ON TABLE "public"."group_members" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."groups" TO "service_role";
+GRANT SELECT ON TABLE "public"."groups" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."likes" TO "service_role";
+GRANT SELECT,INSERT,DELETE ON TABLE "public"."likes" TO "authenticated";
+
+
+
 GRANT ALL ON TABLE "public"."mix_answers" TO "service_role";
+GRANT SELECT ON TABLE "public"."mix_answers" TO "authenticated";
 
 
 
@@ -3230,8 +3518,8 @@ GRANT INSERT("caption"),UPDATE("caption") ON TABLE "public"."mix_answers" TO "au
 
 
 
-GRANT SELECT ON TABLE "public"."mix_comments" TO "authenticated";
 GRANT ALL ON TABLE "public"."mix_comments" TO "service_role";
+GRANT SELECT ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 
@@ -3247,13 +3535,13 @@ GRANT INSERT("body") ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 
-GRANT SELECT ON TABLE "public"."mix_prompts" TO "authenticated";
 GRANT ALL ON TABLE "public"."mix_prompts" TO "service_role";
+GRANT SELECT ON TABLE "public"."mix_prompts" TO "authenticated";
 
 
 
-GRANT SELECT ON TABLE "public"."mix_views" TO "authenticated";
 GRANT ALL ON TABLE "public"."mix_views" TO "service_role";
+GRANT SELECT ON TABLE "public"."mix_views" TO "authenticated";
 
 
 
@@ -3262,36 +3550,6 @@ GRANT INSERT("user_id") ON TABLE "public"."mix_views" TO "authenticated";
 
 
 GRANT INSERT("answer_id") ON TABLE "public"."mix_views" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."comments" TO "service_role";
-GRANT SELECT,INSERT,DELETE ON TABLE "public"."comments" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."friend_requests" TO "service_role";
-GRANT SELECT ON TABLE "public"."friend_requests" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."friendships" TO "service_role";
-GRANT SELECT ON TABLE "public"."friendships" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."group_members" TO "service_role";
-GRANT SELECT ON TABLE "public"."group_members" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."groups" TO "service_role";
-GRANT SELECT ON TABLE "public"."groups" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."likes" TO "service_role";
-GRANT SELECT,INSERT,DELETE ON TABLE "public"."likes" TO "authenticated";
 
 
 

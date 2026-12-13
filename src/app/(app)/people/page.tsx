@@ -17,13 +17,16 @@ import { codePath, formatCode } from "@/features/codes/codes";
 import { getSiteOrigin } from "@/features/codes/site";
 import { LockedInRing } from "@/features/lock-ins/ring";
 import { getFriendLockIns } from "@/features/lock-ins/status";
+import { getFriendSuggestions } from "@/features/suggestions/load";
+import { SuggestionList } from "@/features/suggestions/list";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "People" };
 
 // Your people: friend requests waiting for you, a search to find friends by
 // name, your code (a row that opens it, with its QR code, in a slide-up
-// sheet, so friends can add you), buttons to add a friend or join or create
+// sheet, so friends can add you), with "People you might know" just above
+// it, buttons to add a friend or join or create
 // a group, then your groups and your friends. You see these
 // people's songs and they see yours; nobody else does. Friends who've
 // picked a song for the upcoming reveal have a green ring around their
@@ -48,9 +51,10 @@ async function People() {
   if (!user) redirect("/login");
 
   const supabase = await createClient();
-  const [origin, friendLockIns, codeResult, friendsResult, groupsResult, requestsResult] = await Promise.all([
+  const [origin, friendLockIns, suggestions, codeResult, friendsResult, groupsResult, requestsResult] = await Promise.all([
     getSiteOrigin(),
     getFriendLockIns(),
+    getFriendSuggestions(),
     supabase.from("personal_codes").select("code").eq("user_id", user.id).maybeSingle(),
     supabase
       .from("friendships")
@@ -125,6 +129,8 @@ async function People() {
       )}
 
       <PeopleSearch />
+
+      <SuggestionList suggestions={suggestions} />
 
       {code && (
         <CodeSheetButton label="Your code" code={code} shownCode={formatCode(code)} title="Your code">
