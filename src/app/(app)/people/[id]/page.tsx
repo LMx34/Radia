@@ -59,7 +59,7 @@ async function Profile({ id }: { id: string }) {
   const isYou = id === user.id;
   // Their streak (none if you can't see their picks).
   const streaks = getStreaks([id]);
-  const [{ data: profile }, { data: picks, error }, { data: friendship }, { data: memberships }, { data: requests }] =
+  const [{ data: profile }, { picks, error, postCounts }, { data: friendship }, { data: memberships }, { data: requests }] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -72,7 +72,14 @@ async function Profile({ id }: { id: string }) {
         .select("id, reveal_at, track_name, artist_name, album_art_url")
         .eq("user_id", id)
         .lte("reveal_at", new Date(now).toISOString())
-        .order("reveal_at", { ascending: false }),
+        .order("reveal_at", { ascending: false })
+        // Then each one's likes, listens and comments (everyone's totals,
+        // numbers only), without waiting for the rest of the page's data.
+        .then(async ({ data, error }) => ({
+          picks: data,
+          error,
+          postCounts: await getPostCounts((data ?? []).map((pick) => pick.id)),
+        })),
       supabase
         .from("friendships")
         .select("friend_id")
@@ -91,8 +98,6 @@ async function Profile({ id }: { id: string }) {
     ]);
   if (!profile) notFound();
   if (error) console.error("Loading a profile's picks failed:", error.code, error.message);
-  // Each cover's likes, listens and comments (everyone's totals, numbers only).
-  const postCounts = await getPostCounts((picks ?? []).map((pick) => pick.id));
 
   const count = picks?.length ?? 0;
   const isFriend = Boolean(friendship);
