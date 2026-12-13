@@ -2409,6 +2409,26 @@ COMMENT ON TABLE "public"."push_subscriptions" IS 'Devices with notifications tu
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."sent_announcements" (
+    "announcement" "text" NOT NULL,
+    "sent_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "devices" integer,
+    CONSTRAINT "sent_announcements_devices" CHECK (("devices" >= 0)),
+    CONSTRAINT "sent_announcements_name" CHECK (("announcement" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::"text"))
+);
+
+
+ALTER TABLE "public"."sent_announcements" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."sent_announcements" IS 'One-off announcements already sent (or being sent), one row each. Written before sending, so each goes out at most once.';
+
+
+
+COMMENT ON COLUMN "public"."sent_announcements"."devices" IS 'How many devices it reached, filled in once sending finished. Empty while it''s being sent, or if sending stopped part way.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."sent_notifications" (
     "kind" "text" NOT NULL,
     "reveal_at" timestamp with time zone NOT NULL,
@@ -2598,6 +2618,11 @@ ALTER TABLE ONLY "public"."profiles"
 
 ALTER TABLE ONLY "public"."push_subscriptions"
     ADD CONSTRAINT "push_subscriptions_pkey" PRIMARY KEY ("endpoint");
+
+
+
+ALTER TABLE ONLY "public"."sent_announcements"
+    ADD CONSTRAINT "sent_announcements_pkey" PRIMARY KEY ("announcement");
 
 
 
@@ -3113,6 +3138,9 @@ ALTER TABLE "public"."profiles" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."push_subscriptions" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."sent_announcements" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."sent_notifications" ENABLE ROW LEVEL SECURITY;
 
 
@@ -3602,6 +3630,10 @@ GRANT SELECT("name_confirmed") ON TABLE "public"."profiles" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."push_subscriptions" TO "service_role";
 GRANT SELECT ON TABLE "public"."push_subscriptions" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."sent_announcements" TO "service_role";
 
 
 
