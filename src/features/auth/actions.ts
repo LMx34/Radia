@@ -9,8 +9,11 @@ import {
   MIN_PASSWORD_LENGTH,
   NAME_TAKEN_MESSAGE,
   PENDING_INVITE_COOKIE,
+  PASSWORD_RESET_SENT_MESSAGE,
   PENDING_INVITE_COOKIE_PATH,
+  RESET_LINK_INCOMPLETE_MESSAGE,
   SERVER_SIGN_UP_MARK,
+  canResetPassword,
   needsNameConfirmation,
 } from "@/features/auth/rules";
 import { characterCount } from "@/lib/text-length";
@@ -23,6 +26,7 @@ import { createClient } from "@/lib/supabase/server";
 export type AuthFormState = {
   error?: string;
   values?: Record<string, string>;
+  // A message that isn't an error, such as /forgot-password's answer.
   message?: string;
 };
 
@@ -328,18 +332,97 @@ async function forgetPendingInvite(): Promise<void> {
   });
 }
 
-// Stub for /feature password-reset: replaced by the implementation.
+// /forgot-password: emails a link to reset the password, through Supabase's
+// recovery email, but only to an account that has a password to reset (not
+// a Google one). Whatever happens, it gives the same answer, so nobody can
+// use it to find out who has an account. Supabase itself allows one email a
+// minute per address.
 export async function requestPasswordReset(
   _previous: AuthFormState,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<AuthFormState> {
-  return {};
+  const email = field(formData, "email").toLowerCase();
+  const values = { email };
+  if (!email.includes("@")) {
+    return { error: "Please enter a valid email address.", values };
+  }
+  const sent = { message: PASSWORD_RESET_SENT_MESSAGE };
+
+  const { data: allowed, error: lookUpError } = await createAdminClient().rpc(
+    "password_reset_allowed",
+    { p_email: email },
+  );
+  if (lookUpError) {
+    // Never log the address: only the error's code.
+    console.error("Checking a password reset failed:", lookUpError.code);
+    return sent;
+  }
+  if (allowed !== true) return sent;
+
+  // The email's link (supabase/templates/recovery.html) goes to this site's
+  // /reset-password with its own token_hash, so it works in any browser.
+  const redirectTo = new URL("/reset-password", await siteOrigin()).toString();
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  if (error && error.code !== "over_email_send_rate_limit") {
+    console.error("Sending a password reset email failed:", error.code);
+  }
+  return sent;
 }
 
-// Stub for /feature password-reset: replaced by the implementation.
+// /reset-password's form: the link's token_hash and the new password. The
+// link is only used up here, not by opening the page, so email apps that
+// open links to check them don't spoil it. Afterwards they're logged in, every
+// other device is logged out, and they go Home. If anything fails once the
+// link has logged them in, that login ends again.
 export async function setNewPassword(
   _previous: AuthFormState,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<AuthFormState> {
-  return {};
+  const tokenHash = field(formData, "token_hash");
+  const password = String(formData.get("password") ?? "");
+  if (!tokenHash) return { error: RESET_LINK_INCOMPLETE_MESSAGE };
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { error: `Your password needs at least ${MIN_PASSWORD_LENGTH} characters.` };
+  }
+
+  const supabase = await createClient();
+  const { data, error: verifyError } = await supabase.auth.verifyOtp({
+    token_hash: tokenHash,
+    type: "recovery",
+  });
+  if (verifyError || !data?.user) {
+    if (verifyError) console.error("Checking a reset link failed:", verifyError.code);
+    return { error: "This link has expired or has already been used. Please ask for a new one." };
+  }
+
+  const endThisLogin = () => supabase.auth.signOut({ scope: "local" });
+
+  // Linked to Google since the email was sent: it logs in only with Google.
+  if (!canResetPassword(data.user.app_metadata)) {
+    await endThisLogin();
+    return { error: "This account logs in with Google. Please use Continue with Google." };
+  }
+
+  const { error: updateError } = await supabase.auth.updateUser({ password });
+  if (updateError) {
+    await endThisLogin();
+    if (updateError.code === "same_password") {
+      return { error: "That’s your current password. Please choose a new one." };
+    }
+    if (updateError.code === "weak_password") {
+      return { error: "Please choose a stronger password." };
+    }
+    console.error("Setting a new password failed:", updateError.code);
+    return { error: "Something went wrong. Please try again." };
+  }
+
+  // Anyone who knew the old password loses their login too.
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "others" });
+  if (signOutError) {
+    console.error("Logging out other devices after a reset failed:", signOutError.code);
+    await endThisLogin();
+    return { error: "Something went wrong. Please try again." };
+  }
+  redirect("/");
 }

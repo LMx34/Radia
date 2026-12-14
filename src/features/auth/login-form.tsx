@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import Link from "next/link";
 import { logIn, type AuthFormState } from "@/features/auth/actions";
 import { Field, FormError, SubmitButton } from "@/components/form-parts";
 import { PasswordField } from "@/features/auth/password-field";
@@ -23,6 +24,12 @@ export function LoginForm({ next }: { next?: string }) {
         defaultValue={state.values?.email}
       />
       <PasswordField label="Password" name="password" autoComplete="current-password" required />
+      <Link
+        href="/forgot-password"
+        className="-mt-2 inline-flex min-h-11 items-center self-end text-sm font-medium text-lilac underline-offset-4 hover:underline"
+      >
+        Forgot your password?
+      </Link>
       <FormError message={state.error} />
       <SubmitButton pending={pending}>Log in</SubmitButton>
     </form>

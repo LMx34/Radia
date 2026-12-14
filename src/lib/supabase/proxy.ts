@@ -6,8 +6,14 @@ import type { Database } from "@/lib/database.types";
 import { needsNameConfirmation } from "@/features/auth/rules";
 import { RESUMABLE_PATH, RESUME_COOKIE } from "@/features/navigation/resume";
 
-// Pages that logged-out visitors may see. Everything else needs a login.
-const PUBLIC_PATHS = ["/login", "/signup"];
+// Pages that logged-out visitors may see (logged-in people go Home from
+// them). Everything else needs a login.
+const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password"];
+
+// Where a password reset email's link goes. It opens logged in or out, as
+// someone may open the email on a device where they (or someone else) are
+// logged in, and saving the new password logs in as the link's account.
+const RESET_PASSWORD = "/reset-password";
 
 // Called from outside the app with their own password instead of a login:
 // the database's timer (see src/app/api/notifications/scheduled) and the
@@ -94,6 +100,8 @@ export async function updateSession(request: NextRequest) {
       return keepLogin(NextResponse.redirect(urlFor("/", request)), response, authHeaders);
     }
   }
+
+  if (path === RESET_PASSWORD) return response;
 
   const isPublic = PUBLIC_PATHS.some(
     (publicPath) => path === publicPath || path.startsWith(`${publicPath}/`),
