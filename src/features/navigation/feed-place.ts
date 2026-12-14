@@ -21,20 +21,29 @@ export type FeedPlace = {
 //     banner (/feed?reveal=1, but not when coming back to it), or when a new
 //     reveal has happened since you were last here;
 //   - your place, when it's for the reveal the Feed is showing;
-//   - "stay" (wherever Radia puts you anyway) when there's nothing to go on.
+//   - "top" when you've tapped a link to the Feed (the bottom bar) with no
+//     place noted, such as on a fresh visit. Next.js only scrolls a page to
+//     the top when its content starts above the screen, so a page you'd
+//     scrolled only a little would otherwise leave the "Radia" header and
+//     the Midweek Mix bar partly hidden (Lewis, 15 December 2026);
+//   - "stay" (wherever Radia puts you anyway) when there's nothing to go on:
+//     coming back, or opening Radia on the Feed (the browser, or picking up
+//     where you left off in resume.ts, decides).
 export function placeOnArrival({
   revealAt,
   fromRevealLink,
   comingBack,
+  byLink,
   saved,
 }: {
   revealAt: number;
   fromRevealLink: boolean;
   comingBack: boolean;
+  byLink: boolean;
   saved: FeedPlace | null;
 }): "top" | "stay" | FeedPlace {
   if (fromRevealLink && !comingBack) return "top";
-  if (!saved) return "stay";
+  if (!saved) return byLink && !comingBack ? "top" : "stay";
   return saved.revealAt === revealAt ? saved : "top";
 }
 
