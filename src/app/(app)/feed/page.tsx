@@ -11,6 +11,7 @@ import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/features/reveal/refresh-at";
 import { NothingToReveal, RevealSequence } from "@/features/reveal/sequence";
 import { FeedPlaceKeeper } from "@/features/navigation/feed-place-keeper";
+import { FeedSuggestions } from "@/features/suggestions/section";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { describeShortTime } from "@/features/reveal/weekly-time";
@@ -34,6 +35,9 @@ export const metadata: Metadata = { title: "Feed" };
 // Above them all, the Midweek Mix's story bar, which scrolls away with the
 // Feed. It arrives together with the posts, so neither pushes the other
 // down, and steps aside while the reveal plays.
+//
+// At the bottom, "People you might know", loaded on its own after the posts
+// (it waits for the reveal to finish playing too).
 export default function FeedPage({ searchParams }: PageProps<"/feed">) {
   const play = searchParams.then(({ reveal }) => reveal === "1");
   return (
@@ -46,6 +50,9 @@ export default function FeedPage({ searchParams }: PageProps<"/feed">) {
           <FirstFriends className="mb-6" />
         </Suspense>
         <Feed play={play} />
+        <Suspense fallback={null}>
+          <FeedSuggestions reveal={play} className="mt-10" />
+        </Suspense>
       </Suspense>
     </>
   );

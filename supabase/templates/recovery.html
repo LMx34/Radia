@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en-GB" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <!--
+    Radia's password reset email (Supabase's "Reset password" template).
+    Mauve dusk colours from src/app/globals.css, written out in full because
+    email apps ignore CSS variables, external stylesheets and web fonts.
+    The link goes to /reset-password with its own token_hash (not Supabase's
+    own confirmation address), so it works in whichever browser opens it, and
+    opening it uses nothing up: the link is checked when the password is saved.
+    Keep this file and the copy pasted into each Supabase project's dashboard
+    (Authentication → Emails → Reset password) the same.
+  -->
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="supported-color-schemes" content="dark" />
+  <title>Reset your Radia password</title>
+  <style>
+    :root { color-scheme: dark; supported-color-schemes: dark; }
+    body { margin: 0; padding: 0; }
+    a { text-decoration: none; }
+  </style>
+</head>
+<body style="margin:0; padding:0; background-color:#121015;" bgcolor="#121015">
+  <!-- Preview text, shown beside the subject in the inbox. -->
+  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">
+    Choose a new password for Radia. The link works for an hour.
+  </div>
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#121015" style="background-color:#121015;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:440px;">
+          <!-- The wordmark -->
+          <tr>
+            <td align="center" style="padding:0 0 24px 0;">
+              <span style="font-family:'Damion','Brush Script MT','Segoe Script',cursive; font-size:48px; line-height:1; color:#e4cdd6;">Radia</span>
+            </td>
+          </tr>
+
+          <!-- The card -->
+          <tr>
+            <td bgcolor="#1c171e" style="background-color:#1c171e; border:1px solid #2c2538; border-radius:18px; padding:32px 24px; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+              <p style="margin:0 0 8px 0; font-size:12px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#d0c0ee;">Password reset</p>
+              <h1 style="margin:0 0 16px 0; font-size:24px; line-height:1.3; font-weight:600; color:#f5eff5;">Reset your Radia password</h1>
+              <p style="margin:0 0 24px 0; font-size:16px; line-height:1.5; color:#d2c6d2;">
+                Someone (hopefully you) asked to reset the password for your Radia account. Tap the button to choose a new one. The link works for an hour.
+              </p>
+
+              <!-- The button -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" bgcolor="#d0c0ee" style="background-color:#d0c0ee; border-radius:999px;">
+                    <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery" target="_blank" style="display:block; padding:14px 24px; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:16px; font-weight:600; line-height:20px; color:#1f1530; text-decoration:none; border-radius:999px;">Choose a new password</a>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:24px 0 8px 0; font-size:14px; line-height:1.5; color:#aa9eac;">
+                If the button doesn’t work, copy this link into your browser:
+              </p>
+              <p style="margin:0 0 24px 0; font-size:13px; line-height:1.5; word-break:break-all;">
+                <a href="{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery" target="_blank" style="color:#d0c0ee; text-decoration:underline;">{{ .RedirectTo }}?token_hash={{ .TokenHash }}&amp;type=recovery</a>
+              </p>
+
+              <p style="margin:0; padding-top:16px; border-top:1px solid #2c2538; font-size:14px; line-height:1.5; color:#aa9eac;">
+                Didn’t ask for this? You can ignore this email, and your password won’t change.
+              </p>
+            </td>
+          </tr>
+
+          <!-- The footer -->
+          <tr>
+            <td align="center" style="padding:24px 8px 0 8px; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif; font-size:13px; line-height:1.5; color:#aa9eac;">
+              Radia · One song each, revealed together every Sunday.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

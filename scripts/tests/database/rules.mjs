@@ -142,7 +142,10 @@ async function removePhotos(userId) {
   }
 }
 
-async function createTestPerson(label, { name = `Test ${label}` } = {}) {
+// Names are unique (ignoring case), so each run's names carry its runId,
+// like its email addresses, and two runs or leftovers can't clash. With
+// logIn: false it isn't logged in (fewer logins, as Supabase limits them).
+async function createTestPerson(label, { name = `Test ${label} ${runId}`, logIn = true } = {}) {
   const email = `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`;
   const password = randomBytes(24).toString("base64url");
   const { data, error } = await admin.auth.admin.createUser({
@@ -156,6 +159,7 @@ async function createTestPerson(label, { name = `Test ${label}` } = {}) {
   });
   if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
   createdUserIds.push(data.user.id);
+  if (!logIn) return { id: data.user.id, client: null, label, code: null };
 
   const client = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
     auth: { ...noSession, storageKey: `radia-db-test-${label}` },
@@ -172,6 +176,34 @@ async function deletePerson(person) {
   await removePhotos(person.id);
   await admin.auth.admin.deleteUser(person.id);
   createdUserIds.splice(createdUserIds.indexOf(person.id), 1);
+}
+
+// A new Google account, as Supabase makes one after Google's login: its
+// app_metadata says Google is its only login, and `name` is its Google name.
+// It's made with the secret key and an email address (so leftovers are found
+// and removed like the others, and the test can log in as it with a
+// password), but nothing in its app_metadata says it has an email login.
+// With logIn: false it isn't logged in (fewer logins, as Supabase limits them).
+async function createGooglePerson(label, name, { logIn = true } = {}) {
+  const email = `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`;
+  const password = randomBytes(24).toString("base64url");
+  const { data, error } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: name, name },
+    app_metadata: { provider: "google", providers: ["google"] },
+  });
+  if (error) throw new Error(`Couldn't create test Google account ${label}: ${error.message}`);
+  createdUserIds.push(data.user.id);
+  if (!logIn) return { id: data.user.id, client: null, label };
+
+  const client = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
+    auth: { ...noSession, storageKey: `radia-db-test-${label}` },
+  });
+  const { error: logInError } = await client.auth.signInWithPassword({ email, password });
+  if (logInError) throw new Error(`Couldn't log in as test Google account ${label}: ${logInError.message}`);
+  return { id: data.user.id, client, label };
 }
 
 function testPick(revealAt, changes = {}) {
@@ -267,7 +299,7 @@ async function run() {
   console.log("\nProfiles and personal codes");
   check(
     "A profile is made automatically, with the name given at sign-up",
-    (await actualName(a.id)) === "Test A" && (await actualName(b.id)) === "Test B",
+    (await actualName(a.id)) === `Test A ${runId}` && (await actualName(b.id)) === `Test B ${runId}`,
   );
   check(
     "Everyone gets their own personal code: 8 letters and digits",
@@ -291,26 +323,26 @@ async function run() {
   {
     const { data, error } = await a.client
       .from("profiles")
-      .update({ display_name: "Renamed A" })
+      .update({ display_name: `Renamed A ${runId}` })
       .eq("id", a.id)
       .select("id, display_name, avatar_url, created_at");
     check("People can change their own name", !error && data.length === 1, error?.message);
   }
   {
-    await b.client.from("profiles").update({ display_name: "Hacked" }).eq("id", a.id);
-    check("People can't change someone else's name", (await actualName(a.id)) === "Renamed A");
+    await b.client.from("profiles").update({ display_name: `Hacked ${runId}` }).eq("id", a.id);
+    check("People can't change someone else's name", (await actualName(a.id)) === `Renamed A ${runId}`);
   }
   {
     const { error } = await a.client.from("profiles").update({ display_name: "   " }).eq("id", a.id);
     check("A blank name is refused", Boolean(error));
   }
   {
-    const { error } = await a.client.from("profiles").insert({ id: randomUUID(), display_name: "Fake" });
+    const { error } = await a.client.from("profiles").insert({ id: randomUUID(), display_name: `Fake ${runId}` });
     check("People can't create extra profiles", Boolean(error));
   }
   {
     await a.client.from("profiles").delete().eq("id", b.id);
-    check("People can't delete profiles", (await actualName(b.id)) === "Test B");
+    check("People can't delete profiles", (await actualName(b.id)) === `Test B ${runId}`);
   }
 
   console.log("\nFriends");
@@ -903,7 +935,9 @@ async function run() {
   await preferences(seeing);
   await signUpCodes(a);
   await whoCreatesAccounts(a);
+  await passwordResets(a);
   await findingFriends();
+  await uniqueDisplayNames();
   await notifications();
   await commentNotificationSwitch(seeing);
   await streaks();
@@ -917,7 +951,9 @@ async function run() {
   const figures = await adminFigures(seeing);
   await playbacks(seeing, figures);
   await spotifyOpens(seeing, figures);
+  await suggestionFriends(seeing, figures);
   await adminPerformance(seeing, figures);
+  await friendSuggestions();
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -2485,13 +2521,13 @@ async function whoCreatesAccounts(someone) {
       email,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: "Test ServerSignup" },
+      user_metadata: { display_name: `Test ServerSignup ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (data?.user?.id) createdUserIds.push(data.user.id);
     check("A server sign-up with the mark still makes an account", !error && Boolean(data?.user), error?.message);
     if (data?.user) {
-      check("...with the name it was given", (await actualName(data.user.id)) === "Test ServerSignup");
+      check("...with the name it was given", (await actualName(data.user.id)) === `Test ServerSignup ${runId}`);
     }
   }
 
@@ -2499,7 +2535,7 @@ async function whoCreatesAccounts(someone) {
   // gets that name, trimmed and cut to 30 characters.
   {
     const email = `${TEST_EMAIL_PREFIX}${runId}-googlename@${TEST_EMAIL_DOMAIN}`;
-    const fullName = `  ${"G".repeat(35)}  `;
+    const fullName = `  ${runId}${"G".repeat(35)}  `;
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password: randomBytes(24).toString("base64url"),
@@ -2511,7 +2547,7 @@ async function whoCreatesAccounts(someone) {
     const name = data?.user ? await actualName(data.user.id) : null;
     check(
       "A new account with only Google's full name gets that name on its profile, trimmed and cut to 30",
-      !error && name === "G".repeat(30),
+      !error && name === `${runId}${"G".repeat(24)}`,
       error?.message ?? `got ${JSON.stringify(name)}`,
     );
   }
@@ -2521,17 +2557,65 @@ async function whoCreatesAccounts(someone) {
       email,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { name: " Test Google Name " },
+      user_metadata: { name: ` Test Google Name ${runId} ` },
       app_metadata: { created_by: "radia-server" },
     });
     if (data?.user?.id) createdUserIds.push(data.user.id);
     const name = data?.user ? await actualName(data.user.id) : null;
     check(
       "A new account with only Google's name gets that name, trimmed",
-      !error && name === "Test Google Name",
+      !error && name === `Test Google Name ${runId}`,
       error?.message ?? `got ${JSON.stringify(name)}`,
     );
   }
+}
+
+// Resetting a forgotten password: password_reset_allowed(p_email) says
+// whether an address belongs to an account that may reset its password (an
+// email login, not linked to Google). It reveals whether an address has an
+// account, so only the server's secret key may call it, and it answers only
+// true or false.
+async function passwordResets(someone) {
+  console.log("\nResetting a forgotten password (password_reset_allowed)");
+  const emailOf = (label) => `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`;
+  const allowed = (client, email) => client.rpc("password_reset_allowed", { p_email: email });
+
+  await createTestPerson("ResetEmail", { logIn: false });
+  const linked = await createTestPerson("ResetLinked", { logIn: false });
+  await admin.auth.admin.updateUserById(linked.id, {
+    app_metadata: { provider: "email", providers: ["email", "google"], google_linked: true },
+  });
+  await createGooglePerson("ResetGoogle", `Test ResetGoogle ${runId}`, { logIn: false });
+
+  {
+    const { data, error } = await allowed(loggedOut, emailOf("ResetEmail"));
+    check("Logged-out visitors can't call password_reset_allowed", Boolean(error) && data === null, JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(someone.client, emailOf("ResetEmail"));
+    check("Signed-in people can't call password_reset_allowed", Boolean(error) && data === null, JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetEmail"));
+    check("With the secret key, it's true for an email account", !error && data === true, error?.message ?? JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetEmail").toUpperCase());
+    check("...ignoring the case of the address", !error && data === true, error?.message ?? JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetNobody"));
+    check("It's false for an address with no account", !error && data === false, error?.message ?? JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetLinked"));
+    check("It's false for an email account marked google_linked", !error && data === false, error?.message ?? JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetGoogle"));
+    check("It's false for a Google-only account", !error && data === false, error?.message ?? JSON.stringify(data));
+  }
+  check("It answers only true or false, never the account", typeof (await allowed(admin, emailOf("ResetEmail"))).data === "boolean");
 }
 
 // Stage 5: finding people by name, and friend requests. Everyone here has a
@@ -3400,7 +3484,7 @@ async function songPickCounts({ sam, friend, groupMate: mate, stranger }) {
       email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: `Test ${label}` },
+      user_metadata: { display_name: `Test ${label} ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
@@ -4478,7 +4562,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
       email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: `Test ${label}` },
+      user_metadata: { display_name: `Test ${label} ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
@@ -4709,10 +4793,13 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     return error ? { error: error.code } : data;
   };
   {
+    // Alpha's stored activity score (normally set by the daily refresh).
+    const { error: scoreError } = await admin.from("profiles").update({ activity_score: 37.5 }).eq("id", alpha.id);
+    if (scoreError) throw new Error(`Setting Alpha's activity score failed: ${scoreError.message}`);
     const rows = await usersList();
     const list = Array.isArray(rows) ? rows : [];
     const row = list.find((entry) => entry.user_id === alpha.id);
-    const columns = "comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,playbacks,sign_up_method,spotify_opens,user_id,visits_30d,visits_7d";
+    const columns = "activity_score,comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,playbacks,sign_up_method,spotify_opens,user_id,visits_30d,visits_7d";
     const expectedFriends = 1 + (ownerId && ownerId !== alpha.id ? 1 : 0);
     check(
       "admin_users() gives one row per profile, with exactly the agreed columns",
@@ -4722,10 +4809,11 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     );
     check(
       "...with the name, sign-up method (email) and when they joined",
-      row?.display_name === "Test Alpha" && row?.sign_up_method === "email" && sameTime(row?.created_at, "2020-03-01T00:00:00.000Z"),
+      row?.display_name === `Test Alpha ${runId}` && row?.sign_up_method === "email" && sameTime(row?.created_at, "2020-03-01T00:00:00.000Z"),
       JSON.stringify(row && { name: row.display_name, method: row.sign_up_method, created: row.created_at }),
     );
     check("...last seen at their latest last_seen_at", sameTime(row?.last_seen_at, iso(now - 5 * MINUTE)), row?.last_seen_at);
+    check("...their stored activity score", Number(row?.activity_score) === 37.5, JSON.stringify(row?.activity_score));
     check(
       "...visits on the last 7 and last 30 Brisbane dates, today included",
       row?.visits_7d === 5 && row?.visits_30d === 14,
@@ -4738,7 +4826,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     );
     check("...and only picks whose reveal has passed (not the upcoming one)", row?.picks === 2, JSON.stringify(row?.picks));
     const lateRow = list.find((entry) => entry.user_id === late.id);
-    check("...and null last seen, with zero visits, for someone with no activity", lateRow?.last_seen_at === null && lateRow?.visits_7d === 0 && lateRow?.visits_30d === 0, JSON.stringify(lateRow && { seen: lateRow.last_seen_at, d7: lateRow.visits_7d }));
+    check("...and null last seen, with zero visits and a score of 0, for someone with no activity", lateRow?.last_seen_at === null && lateRow?.visits_7d === 0 && lateRow?.visits_30d === 0 && Number(lateRow?.activity_score) === 0, JSON.stringify(lateRow && { seen: lateRow.last_seen_at, d7: lateRow.visits_7d, score: lateRow.activity_score }));
     const text = JSON.stringify(list);
     check(
       "...and never email addresses, songs, captions or comment text",
@@ -5233,7 +5321,7 @@ async function playbacks({ sam, friend, groupMate: mate, stranger }, { boss, lat
       email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: `Test ${label}` },
+      user_metadata: { display_name: `Test ${label} ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
@@ -5562,7 +5650,7 @@ async function spotifyOpens({ sam, friend, groupMate: mate, stranger }, { boss, 
       email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
       password: randomBytes(24).toString("base64url"),
       email_confirm: true,
-      user_metadata: { display_name: `Test ${label}` },
+      user_metadata: { display_name: `Test ${label} ${runId}` },
       app_metadata: { created_by: "radia-server" },
     });
     if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
@@ -5888,6 +5976,455 @@ async function spotifyOpens({ sam, friend, groupMate: mate, stranger }, { boss, 
   }
 }
 
+// Friends via suggestions: suggestion_friend_requests (one row per asker and
+// person asked: requested_at, and accepted_at once they became friends while
+// that request waited), request_friend_from_suggestion(p_person_id) ("Add
+// friend" on a "People you might know" row: exactly send_friend_request, and
+// a record of it), and the admin-only functions behind the Overview's
+// "Friends via suggestions" card and chart (admin_daily_suggestion_friends,
+// admin_suggestion_friend_totals). Nobody reads or writes the table
+// directly, their own rows included. Four new accounts log in: Pat (who asks
+// from suggestions), Quinn (accepts), Rory (asks Pat back) and Wren
+// (declines). The rest are made with the secret key and never log in. The
+// figures are filled in with the secret key in December of a year chosen
+// from this run's id (1950 to 1989) and the January after, so nobody else's
+// fall on those days.
+async function suggestionFriends({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  console.log("\nFriends via suggestions");
+  const TABLE = "suggestion_friend_requests";
+  const MINUTE = 60 * 1000;
+  const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+  const refused = (error) => Boolean(error) && !NOT_THERE.includes(error.code);
+  const Y = 1950 + (parseInt(runId, 16) % 40);
+  const N = Y + 1;
+
+  const pat = await createTestPerson("SfrPat");
+  const quinn = await createTestPerson("SfrQuinn");
+  const rory = await createTestPerson("SfrRory");
+  const wren = await createTestPerson("SfrWren");
+  const vale = await createTestPerson("SfrVale", { logIn: false });
+  const yael = await createTestPerson("SfrYael", { logIn: false });
+  const zed = await createTestPerson("SfrZed", { logIn: false });
+  const unconfirmed = await createGooglePerson("SfrGoogle", `Sfr Google ${runId}`, { logIn: false });
+
+  const fromSuggestion = (asker, person) => asker.client.rpc("request_friend_from_suggestion", { p_person_id: person.id });
+  const ordinary = (asker, person) => asker.client.rpc("send_friend_request", { p_person_id: person.id });
+  // What's stored, read as the server (ignoring the rules).
+  const recordsBetween = async (asker, person) => {
+    const { data, error } = await admin
+      .from(TABLE)
+      .select("user_id, suggested_id, requested_at, accepted_at")
+      .eq("user_id", asker.id)
+      .eq("suggested_id", person.id);
+    return error ? { error: error.message } : data;
+  };
+  const recordsInvolving = async (person) => {
+    const { data, error } = await admin.from(TABLE).select("user_id, suggested_id").or(`user_id.eq.${person.id},suggested_id.eq.${person.id}`);
+    return error ? { error: error.message } : data;
+  };
+  const oneRecord = (rows) => (Array.isArray(rows) && rows.length === 1 ? rows[0] : null);
+  const isNow = (stamp) => typeof stamp === "string" && Math.abs(Date.parse(stamp) - serverNow()) < 2 * MINUTE;
+  const requestWaiting = async (from, to) => {
+    const { data } = await admin.from("friend_requests").select("from_id").eq("from_id", from.id).eq("to_id", to.id);
+    return (data ?? []).length === 1;
+  };
+
+  // --- Asking from a suggestion ---------------------------------------------------------
+  {
+    const { data, error } = await loggedOut.rpc("request_friend_from_suggestion", { p_person_id: quinn.id });
+    const rows = await recordsInvolving(quinn);
+    check(
+      "Logged-out visitors can't call request_friend_from_suggestion, and nothing is recorded",
+      refused(error) && Array.isArray(rows) && rows.length === 0,
+      error ? `${error.code} ${error.message}` : `it answered ${JSON.stringify(data)}`,
+    );
+  }
+  {
+    const { data, error } = await fromSuggestion(pat, quinn);
+    check(
+      "request_friend_from_suggestion sends the request as send_friend_request does, answering \"sent\"",
+      !error && data === "sent" && (await requestWaiting(pat, quinn)),
+      error ? `${error.code} ${error.message}` : JSON.stringify(data),
+    );
+    const record = oneRecord(await recordsBetween(pat, quinn));
+    check(
+      "...and records it: the caller as the asker, the person asked, when, and not yet accepted",
+      Boolean(record) && record.user_id === pat.id && record.suggested_id === quinn.id && isNow(record.requested_at) && record.accepted_at === null,
+      JSON.stringify(await recordsBetween(pat, quinn)),
+    );
+  }
+  {
+    const { data: firstRows } = await admin.from(TABLE).select("*").eq("user_id", pat.id).limit(1);
+    const columns = firstRows?.[0] ? Object.keys(firstRows[0]).sort().join() : null;
+    check(
+      "suggestion_friend_requests keeps only who asked whom, when it was sent and when it was accepted",
+      columns === "accepted_at,requested_at,suggested_id,user_id",
+      JSON.stringify(columns),
+    );
+  }
+  {
+    const before = oneRecord(await recordsBetween(pat, quinn));
+    const { data, error } = await fromSuggestion(pat, quinn);
+    const after = await recordsBetween(pat, quinn);
+    check(
+      "Asking the same person again from a suggestion answers \"sent\" as before, and records nothing new",
+      Boolean(before) && !error && data === "sent" && isDeepStrictEqual(after, [before]),
+      JSON.stringify({ data, error: error?.code, after }),
+    );
+  }
+  {
+    const { data, error } = await quinn.client.rpc("accept_friend_request", { p_person_id: pat.id });
+    const record = oneRecord(await recordsBetween(pat, quinn));
+    check(
+      "When the person asked accepts, the record is marked accepted, with the time",
+      !error && data === "friend" && (await areFriends(pat.id, quinn.id)) && Boolean(record) && isNow(record.accepted_at),
+      JSON.stringify({ data, error: error?.code, record }),
+    );
+  }
+  {
+    const viaSuggestion = await fromSuggestion(pat, quinn);
+    const viaOrdinary = await ordinary(pat, quinn);
+    const rows = await recordsBetween(pat, quinn);
+    check(
+      "Asking an existing friend answers \"friend\", the same as send_friend_request, and adds no record",
+      !viaSuggestion.error && viaSuggestion.data === "friend" && !viaOrdinary.error && viaOrdinary.data === "friend" &&
+        Array.isArray(rows) && rows.length === 1,
+      JSON.stringify({ viaSuggestion, viaOrdinary, rows }),
+    );
+  }
+  {
+    const { data, error } = await fromSuggestion(pat, rory);
+    const { data: back, error: backError } = await ordinary(rory, pat);
+    const record = oneRecord(await recordsBetween(pat, rory));
+    check(
+      "When the person asked asks back instead (becoming friends another way), the record is marked accepted",
+      !error && data === "sent" && !backError && back === "friend" && (await areFriends(pat.id, rory.id)) &&
+        Boolean(record) && isNow(record.requested_at) && isNow(record.accepted_at),
+      JSON.stringify({ data, back, backError: backError?.code, record }),
+    );
+    const rorys = await recordsBetween(rory, pat);
+    check(
+      "...and Rory's ordinary send_friend_request records nothing for Rory",
+      Array.isArray(rorys) && rorys.length === 0,
+      JSON.stringify(rorys),
+    );
+  }
+  {
+    // Vale had already asked Pat, so Pat's tap makes them friends straight away.
+    const { error: setError } = await admin.from("friend_requests").insert({ from_id: vale.id, to_id: pat.id });
+    const { data, error } = await fromSuggestion(pat, vale);
+    const record = oneRecord(await recordsBetween(pat, vale));
+    check(
+      "Asking someone who'd already asked you makes you friends, answering \"friend\" as send_friend_request does",
+      !setError && !error && data === "friend" && (await areFriends(pat.id, vale.id)) && !(await requestWaiting(vale, pat)),
+      setError?.message ?? (error ? `${error.code} ${error.message}` : JSON.stringify(data)),
+    );
+    check(
+      "...and is recorded as both sent and accepted, at that moment",
+      Boolean(record) && isNow(record.requested_at) && Boolean(record.accepted_at) && Date.parse(record.requested_at) === Date.parse(record.accepted_at),
+      JSON.stringify(await recordsBetween(pat, vale)),
+    );
+  }
+  {
+    const { data, error } = await fromSuggestion(pat, yael);
+    const before = oneRecord(await recordsBetween(pat, yael));
+    const { error: cancelError } = await pat.client.rpc("cancel_friend_request", { p_person_id: yael.id });
+    const afterCancel = await recordsBetween(pat, yael);
+    check(
+      "Cancelling a request made from a suggestion leaves its record as it was, never accepted",
+      !error && data === "sent" && !cancelError && !(await requestWaiting(pat, yael)) && Boolean(before) &&
+        before.accepted_at === null && isDeepStrictEqual(afterCancel, [before]),
+      JSON.stringify({ data, error: error?.code, cancelError: cancelError?.code, afterCancel }),
+    );
+    const again = await fromSuggestion(pat, yael);
+    const afterAgain = await recordsBetween(pat, yael);
+    check(
+      "Asking again from a suggestion after cancelling sends a new request but keeps the first record unchanged",
+      !again.error && again.data === "sent" && (await requestWaiting(pat, yael)) && Boolean(before) && isDeepStrictEqual(afterAgain, [before]),
+      JSON.stringify({ again, afterAgain }),
+    );
+    const viaOrdinary = await ordinary(pat, yael);
+    check(
+      "...and a request already waiting answers \"sent\" from both functions",
+      !viaOrdinary.error && viaOrdinary.data === "sent" && isDeepStrictEqual(await recordsBetween(pat, yael), [before]),
+      JSON.stringify(viaOrdinary),
+    );
+  }
+  {
+    const { data, error } = await fromSuggestion(pat, wren);
+    const { error: declineError } = await wren.client.rpc("decline_friend_request", { p_person_id: pat.id });
+    const afterDecline = oneRecord(await recordsBetween(pat, wren));
+    check(
+      "Declining a request made from a suggestion leaves it unaccepted",
+      !error && data === "sent" && !declineError && Boolean(afterDecline) && afterDecline.accepted_at === null,
+      JSON.stringify({ data, error: error?.code, declineError: declineError?.code, afterDecline }),
+    );
+    // Later they become friends with Pat's code: the declined request was never accepted.
+    const { data: added } = await addFriend(wren, pat.code);
+    const later = await recordsBetween(pat, wren);
+    check(
+      "...and it stays unaccepted when they become friends later another way (it wasn't waiting any more)",
+      (await areFriends(pat.id, wren.id)) && Boolean(afterDecline) && isDeepStrictEqual(later, [afterDecline]),
+      JSON.stringify({ added, later }),
+    );
+  }
+  {
+    const { data, error } = await ordinary(pat, zed);
+    const rows = await recordsInvolving(zed);
+    check(
+      "An ordinary send_friend_request (search, profiles) records nothing",
+      !error && data === "sent" && Array.isArray(rows) && rows.length === 0,
+      JSON.stringify({ data, error: error?.code, rows }),
+    );
+  }
+  {
+    const viaSuggestion = await fromSuggestion(pat, pat);
+    const viaOrdinary = await ordinary(pat, pat);
+    check(
+      "Asking yourself from a suggestion is refused, as send_friend_request refuses it, and nothing is recorded",
+      Boolean(viaSuggestion.error) && viaSuggestion.error.code === viaOrdinary.error?.code && !NOT_THERE.includes(viaSuggestion.error.code) &&
+        isDeepStrictEqual(await recordsBetween(pat, pat), []),
+      JSON.stringify({ viaSuggestion: viaSuggestion.error?.code, viaOrdinary: viaOrdinary.error?.code }),
+    );
+  }
+  {
+    const nobody = { id: "00000000-0000-4000-8000-0000000000aa" };
+    const viaSuggestion = await fromSuggestion(pat, nobody);
+    const viaOrdinary = await ordinary(pat, nobody);
+    check(
+      "Asking an unknown id from a suggestion is refused as send_friend_request refuses it, and nothing is recorded",
+      Boolean(viaSuggestion.error) && viaSuggestion.error.code === viaOrdinary.error?.code && !NOT_THERE.includes(viaSuggestion.error.code) &&
+        isDeepStrictEqual(await recordsBetween(pat, nobody), []),
+      JSON.stringify({ viaSuggestion: viaSuggestion.error?.code, viaOrdinary: viaOrdinary.error?.code }),
+    );
+  }
+  {
+    const viaSuggestion = await fromSuggestion(pat, unconfirmed);
+    const viaOrdinary = await ordinary(pat, unconfirmed);
+    check(
+      "Asking someone who hasn't confirmed their name is refused as send_friend_request refuses it, and nothing is recorded",
+      Boolean(viaSuggestion.error) && viaSuggestion.error.code === viaOrdinary.error?.code && !NOT_THERE.includes(viaSuggestion.error.code) &&
+        isDeepStrictEqual(await recordsInvolving(unconfirmed), []),
+      JSON.stringify({ viaSuggestion: viaSuggestion.error?.code, viaOrdinary: viaOrdinary.error?.code }),
+    );
+  }
+  {
+    // There's no way to name a different asker: the extra argument doesn't fit the function.
+    await pat.client.rpc("request_friend_from_suggestion", { p_person_id: zed.id, p_user_id: stranger.id });
+    await pat.client.rpc("request_friend_from_suggestion", { p_person_id: zed.id, user_id: stranger.id });
+    const strangers = await recordsInvolving(stranger);
+    const all = await admin.from(TABLE).select("user_id").in("suggested_id", [quinn.id, rory.id, vale.id, yael.id, wren.id]);
+    check(
+      "Records are only ever made with the caller as the asker",
+      Array.isArray(strangers) && strangers.length === 0 && !all.error && all.data.length === 5 && all.data.every((row) => row.user_id === pat.id),
+      JSON.stringify({ strangers, all: all.data ?? all.error?.message }),
+    );
+  }
+
+  // --- Reading and writing the table directly ---------------------------------------------
+  {
+    const read = async (client) => {
+      const { data, error } = await client.from(TABLE).select("user_id").eq("user_id", pat.id);
+      return error ? 0 : data.length;
+    };
+    const stored = await recordsInvolving(pat);
+    check("Pat can't read even their own suggestion_friend_requests rows", Array.isArray(stored) && stored.length > 0 && (await read(pat.client)) === 0);
+    for (const [who, client] of [
+      ["the person they asked", quinn.client],
+      ["a friend", friend.client],
+      ["a group-mate", mate.client],
+      ["a stranger", stranger.client],
+      ["an admin", boss.client],
+      ["a logged-out visitor", loggedOut],
+    ]) {
+      check(`...nor can ${who}`, (await read(client)) === 0);
+    }
+  }
+  {
+    const before = JSON.stringify(await recordsBetween(pat, quinn));
+    const made = new Date(serverNow()).toISOString();
+    await pat.client.from(TABLE).insert({ user_id: pat.id, suggested_id: zed.id, requested_at: made });
+    await stranger.client.from(TABLE).insert({ user_id: stranger.id, suggested_id: zed.id, requested_at: made });
+    await loggedOut.from(TABLE).insert({ user_id: pat.id, suggested_id: zed.id, requested_at: made });
+    check("Nobody can add suggestion_friend_requests rows directly, their own or anyone's", isDeepStrictEqual(await recordsInvolving(zed), []));
+    await pat.client.from(TABLE).update({ accepted_at: null, requested_at: "2000-01-01T00:00:00Z" }).eq("user_id", pat.id);
+    await quinn.client.from(TABLE).update({ accepted_at: null }).eq("suggested_id", quinn.id);
+    await loggedOut.from(TABLE).update({ accepted_at: null }).eq("user_id", pat.id);
+    check("...or change them", JSON.parse(before).length === 1 && JSON.stringify(await recordsBetween(pat, quinn)) === before, JSON.stringify(await recordsBetween(pat, quinn)));
+    await pat.client.from(TABLE).delete().eq("user_id", pat.id);
+    await quinn.client.from(TABLE).delete().eq("suggested_id", quinn.id);
+    await loggedOut.from(TABLE).delete().eq("user_id", pat.id);
+    check("...or remove them", JSON.parse(before).length === 1 && JSON.stringify(await recordsBetween(pat, quinn)) === before);
+  }
+
+  // --- Refused for everyone but admins ------------------------------------------
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["someone who asked from a suggestion", pat.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  for (const [name, args] of [
+    ["admin_daily_suggestion_friends", { p_from: `${Y}-12-01`, p_to: `${N}-01-03` }],
+    ["admin_suggestion_friend_totals", undefined],
+  ]) {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = args === undefined ? await client.rpc(name) : await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+    const { error } = args === undefined ? await boss.client.rpc(name) : await boss.client.rpc(name, args);
+    check(`...and ${name}() answers for an admin`, !error, error ? `${error.code} ${error.message}` : undefined);
+  }
+
+  // --- Setting up the figures ------------------------------------------------------------
+  // Brisbane is UTC+10 all year: 13:59 UTC is 23:59 there, and 14:00 UTC is midnight.
+  const one = await createTestPerson("SfrOne", { logIn: false });
+  const two = await createTestPerson("SfrTwo", { logIn: false });
+  const three = await createTestPerson("SfrThree", { logIn: false });
+  {
+    const { error } = await admin.from(TABLE).insert([
+      // The earliest record: 1 December (10am in Brisbane), never accepted.
+      { user_id: three.id, suggested_id: two.id, requested_at: `${Y}-12-01T00:00:00.000Z`, accepted_at: null },
+      // Sent on 30 December, accepted at 23:59 on 31 December.
+      { user_id: one.id, suggested_id: two.id, requested_at: `${Y}-12-30T02:00:00.000Z`, accepted_at: `${Y}-12-31T13:59:00.000Z` },
+      // Sent at 23:59 on 31 December, never accepted.
+      { user_id: one.id, suggested_id: three.id, requested_at: `${Y}-12-31T13:59:00.000Z`, accepted_at: null },
+      // Sent and accepted at midnight, so on 1 January.
+      { user_id: two.id, suggested_id: three.id, requested_at: `${Y}-12-31T14:00:00.000Z`, accepted_at: `${Y}-12-31T14:00:00.000Z` },
+      // Sent on 1 January, accepted on 3 January.
+      { user_id: three.id, suggested_id: one.id, requested_at: `${N}-01-01T05:00:00.000Z`, accepted_at: `${N}-01-03T01:00:00.000Z` },
+    ]);
+    check("(Setting up the suggestion records with the secret key worked)", !error, error?.message);
+  }
+  const answer = async (name, args) => {
+    const { data, error } = args === undefined ? await boss.client.rpc(name) : await boss.client.rpc(name, args);
+    return error ? { error: error.code, message: error.message } : data;
+  };
+  const daily = (from, to) => answer("admin_daily_suggestion_friends", { p_from: from, p_to: to });
+  const totals = async () => {
+    const data = await answer("admin_suggestion_friend_totals");
+    return Array.isArray(data) && data.length === 1 ? data[0] : data;
+  };
+  const stored = async () => {
+    const all = await admin.from(TABLE).select("user_id", { count: "exact", head: true });
+    const accepted = await admin.from(TABLE).select("user_id", { count: "exact", head: true }).not("accepted_at", "is", null);
+    return all.error || accepted.error ? null : { requests: all.count, accepted: accepted.count };
+  };
+
+  // --- admin_daily_suggestion_friends -------------------------------------------------------
+  {
+    const rows = await daily(`${Y}-12-30`, `${N}-01-03`);
+    check(
+      "admin_daily_suggestion_friends() gives every Brisbane day in order with requests sent and friendships accepted, zeros included",
+      isDeepStrictEqual(rows, [
+        { day: `${Y}-12-30`, requests: 1, accepted: 0 },
+        { day: `${Y}-12-31`, requests: 1, accepted: 1 },
+        { day: `${N}-01-01`, requests: 2, accepted: 1 },
+        { day: `${N}-01-02`, requests: 0, accepted: 0 },
+        { day: `${N}-01-03`, requests: 0, accepted: 1 },
+      ]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const rows = await daily(`${Y}-12-31`, `${Y}-12-31`);
+    check(
+      "...counting 23:59 in Brisbane on that day (and midnight on the next), for a one-day range",
+      isDeepStrictEqual(rows, [{ day: `${Y}-12-31`, requests: 1, accepted: 1 }]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    // Nobody else has records before this run's December, so the first day with one is 1 December.
+    const rows = await daily(null, `${N}-01-03`);
+    check(
+      "...with no start date, it starts from the first day with a record",
+      Array.isArray(rows) && rows.length === 34 && isDeepStrictEqual(rows[0], { day: `${Y}-12-01`, requests: 1, accepted: 0 }) &&
+        isDeepStrictEqual(rows[1], { day: `${Y}-12-02`, requests: 0, accepted: 0 }) &&
+        isDeepStrictEqual(rows.at(-1), { day: `${N}-01-03`, requests: 0, accepted: 1 }) &&
+        rows.reduce((sum, row) => sum + row.requests, 0) === 5 && rows.reduce((sum, row) => sum + row.accepted, 0) === 3,
+      Array.isArray(rows) ? JSON.stringify({ rows: rows.length, first: rows[0], last: rows.at(-1) }) : JSON.stringify(rows),
+    );
+  }
+  {
+    // 1 500 days after the earliest record: no start date gives only the last 1 000 days.
+    const end = new Date(Date.parse(`${Y}-12-01T00:00:00Z`) + 1500 * DAY).toISOString().slice(0, 10);
+    const start = new Date(Date.parse(`${end}T00:00:00Z`) - 999 * DAY).toISOString().slice(0, 10);
+    const rows = await daily(null, end);
+    check(
+      "...going back at most 1 000 days",
+      Array.isArray(rows) && rows.length === 1000 && rows[0]?.day === start && rows.at(-1)?.day === end,
+      Array.isArray(rows) ? JSON.stringify({ rows: rows.length, first: rows[0], last: rows.at(-1) }) : JSON.stringify(rows),
+    );
+  }
+  {
+    const rows = await daily(`${Y}-12-30`, `${Y}-12-30`);
+    check(
+      "...and gives counts only, never who asked whom",
+      Array.isArray(rows) && rows.length === 1 && Object.keys(rows[0]).sort().join() === "accepted,day,requests",
+      JSON.stringify(rows),
+    );
+  }
+  {
+    // Today's row includes the records Pat's taps made in this run.
+    const today = new Date(serverNow() + 10 * 60 * MINUTE).toISOString().slice(0, 10);
+    const midnight = new Date(Date.parse(`${today}T00:00:00+10:00`)).toISOString();
+    const rows = await daily(today, today);
+    const sent = await admin.from(TABLE).select("user_id", { count: "exact", head: true }).gte("requested_at", midnight);
+    const accepted = await admin.from(TABLE).select("user_id", { count: "exact", head: true }).gte("accepted_at", midnight);
+    check(
+      "...and today's row counts the requests sent and accepted from suggestions today (this run's among them)",
+      Array.isArray(rows) && rows.length === 1 && rows[0].day === today && rows[0].requests === sent.count && rows[0].accepted === accepted.count &&
+        sent.count >= 5 && accepted.count >= 3,
+      JSON.stringify({ rows, sent: sent.count, accepted: accepted.count }),
+    );
+  }
+
+  // --- admin_suggestion_friend_totals --------------------------------------------------------
+  {
+    const row = await totals();
+    const expected = await stored();
+    check(
+      "admin_suggestion_friend_totals() gives one row: every request sent from a suggestion, and how many were accepted, all time",
+      Boolean(row) && !row.error && Object.keys(row).sort().join() === "accepted,requests" && Boolean(expected) &&
+        row.requests === expected.requests && row.accepted === expected.accepted && expected.requests >= 10 && expected.accepted >= 6,
+      JSON.stringify({ row, expected }),
+    );
+  }
+
+  // --- A deleted account's records disappear ---------------------------------------------------
+  {
+    const before = await recordsInvolving(two);
+    const totalsBefore = await totals();
+    await deletePerson(two);
+    const after = await recordsInvolving(two);
+    check(
+      "Deleting an account deletes the suggestion records it made and the ones made about it",
+      Array.isArray(before) && before.length === 3 && isDeepStrictEqual(after, []),
+      JSON.stringify({ before, after }),
+    );
+    const rows = await daily(`${Y}-12-30`, `${N}-01-03`);
+    const totalsAfter = await totals();
+    check(
+      "...and takes them out of the daily figures and the totals",
+      isDeepStrictEqual(rows, [
+        { day: `${Y}-12-30`, requests: 0, accepted: 0 },
+        { day: `${Y}-12-31`, requests: 1, accepted: 0 },
+        { day: `${N}-01-01`, requests: 1, accepted: 0 },
+        { day: `${N}-01-02`, requests: 0, accepted: 0 },
+        { day: `${N}-01-03`, requests: 0, accepted: 1 },
+      ]) &&
+        Boolean(totalsBefore) && Boolean(totalsAfter) && !totalsBefore.error && !totalsAfter.error &&
+        totalsBefore.requests - totalsAfter.requests === 3 && totalsBefore.accepted - totalsAfter.accepted === 2,
+      JSON.stringify({ rows, totalsBefore, totalsAfter }),
+    );
+  }
+}
+
 async function notifications() {
   console.log("\nNotifications");
   const ann = await createTestPerson("Ann");
@@ -5996,6 +6533,27 @@ async function notifications() {
     check(
       "The notification keys and the weekly record are for the app's server only",
       (Boolean(record.error) || record.data.length === 0) && Boolean(keys.error) && Boolean(loggedOutKeys.error) && Boolean(setup.error),
+    );
+  }
+  {
+    // The one-off announcements' record (sent_announcements): if anyone could
+    // add a row, they could stop an announcement going out; if anyone could
+    // remove one, they could make it go out again.
+    const read = await ann.client.from("sent_announcements").select("announcement");
+    const loggedOutRead = await loggedOut.from("sent_announcements").select("announcement");
+    const add = await ann.client.from("sent_announcements").insert({ announcement: "db-rules-test" });
+    const loggedOutAdd = await loggedOut.from("sent_announcements").insert({ announcement: "db-rules-test" });
+    const remove = await ann.client.from("sent_announcements").delete().eq("announcement", "midweek-mix-launch").select();
+    const change = await ann.client.from("sent_announcements").update({ devices: 0 }).neq("announcement", "").select();
+    check(
+      "The announcements' record is for the app's server only: nobody can read, add, remove or change it",
+      (Boolean(read.error) || read.data.length === 0) &&
+        (Boolean(loggedOutRead.error) || loggedOutRead.data.length === 0) &&
+        Boolean(add.error) &&
+        Boolean(loggedOutAdd.error) &&
+        (Boolean(remove.error) || remove.data.length === 0) &&
+        (Boolean(change.error) || change.data.length === 0),
+      [read, loggedOutRead, add, loggedOutAdd, remove, change].map((result) => result.error?.code ?? "ok").join(" "),
     );
   }
   {
@@ -6327,6 +6885,849 @@ async function preferences({ sam: holder, friend, groupMate: mate, stranger }) {
   }
 }
 
+// Unique display names: no two confirmed profiles share a name, ignoring
+// case (unique_violation, 23505, however it's saved). A new Google account
+// starts unconfirmed: its name isn't reserved, it's hidden from search and
+// gets no automatic friendships until confirm_my_name. The server checks
+// names with display_name_taken, and purge_unconfirmed_accounts clears away
+// sign-ups that never confirmed. Every name here carries this run's runId.
+async function uniqueDisplayNames() {
+  console.log("\nUnique display names");
+  const name = (words) => `${words} ${runId}`;
+  const duplicate = (error) => error?.code === "23505";
+  const profileOf = async (person) => {
+    const { data } = await admin.from("profiles").select("display_name, name_confirmed").eq("id", person.id).maybeSingle();
+    return data ?? null;
+  };
+  const rename = (person, displayName) =>
+    person.client.from("profiles").update({ display_name: displayName }).eq("id", person.id).select("id");
+  const confirm = (person, displayName) => person.client.rpc("confirm_my_name", { p_name: displayName });
+  const googles = []; // the Google accounts made here, for the purge checks
+  const google = async (label, googleName, options) => {
+    const person = await createGooglePerson(label, googleName, options);
+    googles.push(person);
+    return person;
+  };
+
+  const holder = await createTestPerson("NameHolder", { name: name("Unique") });
+  const other = await createTestPerson("NameOther", { name: name("Other") });
+  const pending = await google("NamePending", name("Pending"));
+  const pendingTwin = await google("NamePendingTwin", name("Pending"), { logIn: false });
+
+  // Who starts confirmed, and who may change it.
+  {
+    const row = await profileOf(holder);
+    check("An email account (made by the server's sign-up) starts with its name confirmed", row?.name_confirmed === true, JSON.stringify(row));
+  }
+  {
+    const row = await profileOf(pending);
+    check("A new Google account starts with its name unconfirmed", row?.name_confirmed === false, JSON.stringify(row));
+  }
+  {
+    const one = await profileOf(pending);
+    const two = await profileOf(pendingTwin);
+    check(
+      "Two unconfirmed Google accounts can have the same name, kept from Google",
+      one?.display_name === name("Pending") && two?.display_name === name("Pending"),
+      JSON.stringify([one, two]),
+    );
+  }
+  {
+    const { data, error } = await holder.client.from("profiles").select("name_confirmed").eq("id", holder.id);
+    check(
+      "People can read whether their own name is confirmed",
+      !error && data?.length === 1 && data[0].name_confirmed === true,
+      error?.message ?? JSON.stringify(data),
+    );
+    const { data: own, error: ownError } = await pending.client.from("profiles").select("name_confirmed").eq("id", pending.id);
+    check(
+      "...an unconfirmed Google account too",
+      !ownError && own?.length === 1 && own[0].name_confirmed === false,
+      ownError?.message ?? JSON.stringify(own),
+    );
+  }
+  {
+    await pending.client.from("profiles").update({ name_confirmed: true }).eq("id", pending.id);
+    check("People can't mark their own name confirmed through the Data API", (await profileOf(pending))?.name_confirmed === false);
+    await holder.client.from("profiles").update({ name_confirmed: false }).eq("id", holder.id);
+    check("...or unconfirmed", (await profileOf(holder))?.name_confirmed === true);
+  }
+  {
+    const { data } = await admin.from("friendships").select("friend_id").eq("user_id", pending.id);
+    check("An unconfirmed Google account has no friends at all, the owner included", (data ?? []).length === 0, JSON.stringify(data));
+  }
+
+  // A confirmed name is taken, in any case, however the change is made.
+  {
+    const { data, error } = await rename(other, name("UNIQUE"));
+    check(
+      "Taking a name another confirmed person has, in another case, is refused with 23505",
+      duplicate(error) && (await actualName(other.id)) === name("Other"),
+      error?.code ?? JSON.stringify(data),
+    );
+  }
+  {
+    const { data, error } = await rename(other, name("unique"));
+    check("...lower case too", duplicate(error) && (await actualName(other.id)) === name("Other"), error?.code ?? JSON.stringify(data));
+  }
+  {
+    const { error } = await admin.from("profiles").update({ display_name: name("uNiQuE") }).eq("id", other.id);
+    check("...even with the secret key", duplicate(error) && (await actualName(other.id)) === name("Other"), error?.code ?? "it was saved");
+  }
+  {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `${TEST_EMAIL_PREFIX}${runId}-nameclash@${TEST_EMAIL_DOMAIN}`,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { display_name: name("unique") },
+      app_metadata: { created_by: "radia-server" },
+    });
+    if (data?.user?.id) createdUserIds.push(data.user.id);
+    check(
+      "An email account can't be created with a name a confirmed person has (any case)",
+      Boolean(error) && !data?.user,
+      error?.message ?? "it made an account",
+    );
+  }
+  {
+    await createTestPerson("NameZoe", { name: name("Zoe"), logIn: false });
+    const { error } = await rename(other, name("Zoë"));
+    check("Accents aren't folded: Zoë doesn't clash with Zoe", !error && (await actualName(other.id)) === name("Zoë"), error?.message);
+  }
+  {
+    const { data, error } = await rename(holder, name("Unique"));
+    check("People can re-save their own name", !error && data?.length === 1, error?.message);
+  }
+  {
+    const { data, error } = await rename(holder, name("unique"));
+    check(
+      "...or change only its case",
+      !error && data?.length === 1 && (await actualName(holder.id)) === name("unique"),
+      error?.message,
+    );
+  }
+
+  // An unconfirmed name isn't taken.
+  {
+    const { error } = await rename(other, name("pending"));
+    check(
+      "A name only unconfirmed Google accounts have isn't taken: someone can switch to it",
+      !error && (await actualName(other.id)) === name("pending"),
+      error?.message,
+    );
+  }
+  {
+    const { error } = await confirm(pending, name("Pending"));
+    const row = await profileOf(pending);
+    check("Confirming a name a confirmed person has since taken is refused with 23505", duplicate(error), error?.code ?? "it was confirmed");
+    check("...and the account stays unconfirmed", row?.name_confirmed === false, JSON.stringify(row));
+  }
+  {
+    await google("NameDrifter", name("Drifter"), { logIn: false });
+    let problem = null;
+    try {
+      await createTestPerson("NameSignsUp", { name: name("drifter"), logIn: false });
+    } catch (error) {
+      problem = error.message;
+    }
+    check("Someone can sign up with a name only an unconfirmed account has", problem === null, problem);
+  }
+  {
+    let late = null;
+    let problem = null;
+    try {
+      late = await google("NameLateGoogle", name("Unique"), { logIn: false });
+    } catch (error) {
+      problem = error.message;
+    }
+    const row = late ? await profileOf(late) : null;
+    check(
+      "A new Google account is made even when its Google name is taken, and keeps that name (for /welcome) until it confirms one",
+      row?.display_name === name("Unique") && row?.name_confirmed === false,
+      problem ?? JSON.stringify(row),
+    );
+  }
+
+  // Freed names.
+  {
+    const renamer = await createTestPerson("NameRenamer", { name: name("Freed"), logIn: false });
+    await admin.from("profiles").update({ display_name: name("Freed later") }).eq("id", renamer.id);
+    const { error } = await rename(other, name("FREED"));
+    check("A name freed by a rename can be taken by someone else", !error && (await actualName(other.id)) === name("FREED"), error?.message);
+  }
+  {
+    const leaver = await createTestPerson("NameLeaver", { name: name("Left"), logIn: false });
+    await deletePerson(leaver);
+    const { error } = await rename(other, name("left"));
+    check("A name freed by deleting the account can be taken by someone else", !error && (await actualName(other.id)) === name("left"), error?.message);
+  }
+
+  // display_name_taken: the server's check before an email sign-up.
+  {
+    await google("NameLonely", name("Lonely"), { logIn: false });
+    const taken = async (p_name) => {
+      const { data, error } = await admin.rpc("display_name_taken", { p_name });
+      return error ? `error: ${error.message}` : data;
+    };
+    const answers = [await taken(name("UNIQUE")), await taken(name("unique"))];
+    check("display_name_taken is true for a confirmed person's name, in any case", answers.every((answer) => answer === true), JSON.stringify(answers));
+    const spaced = await taken(`  Unique   ${runId} `);
+    check("...with the name's spaces tidied first", spaced === true, JSON.stringify(spaced));
+    const nobody = await taken(name("Nobody has this"));
+    check("...false for a name nobody has", nobody === false, JSON.stringify(nobody));
+    const lonely = await taken(name("lonely"));
+    check("...false for a name only an unconfirmed account has", lonely === false, JSON.stringify(lonely));
+    const accents = [await taken(name("Zoe")), await taken(name("Zoé"))];
+    check("...and accents aren't folded", accents[0] === true && accents[1] === false, JSON.stringify(accents));
+    const { error: anonError } = await loggedOut.rpc("display_name_taken", { p_name: name("Unique") });
+    const { error: signedInError } = await holder.client.rpc("display_name_taken", { p_name: name("Unique") });
+    check("Logged-out visitors can't call display_name_taken", Boolean(anonError), "it answered");
+    check("Signed-in people can't call display_name_taken", Boolean(signedInError), "it answered");
+  }
+
+  // confirm_my_name.
+  const fresh = await google("NameFresh", name("Fresh start"));
+  {
+    const { error } = await confirm(fresh, name("Fresh"));
+    const row = await profileOf(fresh);
+    check(
+      "confirm_my_name saves a free name and marks the profile confirmed",
+      !error && row?.display_name === name("Fresh") && row?.name_confirmed === true,
+      error?.message ?? JSON.stringify(row),
+    );
+  }
+  {
+    const { error } = await rename(other, name("FRESH"));
+    check("...after which the name is taken", duplicate(error), error?.code ?? "it was saved");
+  }
+  {
+    const { error } = await loggedOut.rpc("confirm_my_name", { p_name: name("Nobody") });
+    check("Logged-out visitors can't call confirm_my_name", Boolean(error), "it answered");
+  }
+  {
+    const first = await google("NameRaceOne", name("Racer one"));
+    const second = await google("NameRaceTwo", name("Racer two"));
+    const results = await Promise.all([first, second].map((person) => confirm(person, name("Photo finish"))));
+    const won = results.filter((result) => !result.error).length;
+    const lost = results.filter((result) => duplicate(result.error)).length;
+    check(
+      "Two confirmations of the same free name at once: exactly one succeeds, and the other gets 23505",
+      won === 1 && lost === 1,
+      JSON.stringify(results.map((result) => result.error?.code ?? "ok")),
+    );
+  }
+
+  // Name search.
+  {
+    const hidden = await google("NameHidden", name("Hideaway"));
+    const found = async () => {
+      const { data, error } = await holder.client.rpc("search_people", { p_query: `hideaway ${runId}` });
+      return error ? `error: ${error.message}` : data;
+    };
+    const before = await found();
+    check("An unconfirmed Google account isn't in name search", Array.isArray(before) && before.length === 0, JSON.stringify(before));
+    const { error } = await confirm(hidden, name("Hideaway"));
+    const after = await found();
+    check(
+      "...until it confirms its name",
+      !error && Array.isArray(after) && after.length === 1 && after[0].person_id === hidden.id,
+      error?.message ?? JSON.stringify(after),
+    );
+  }
+
+  // purge_unconfirmed_accounts.
+  console.log("\nClearing away sign-ups that never confirmed their name");
+  for (const [who, client] of [["Logged-out visitors", loggedOut], ["Signed-in people", holder.client]]) {
+    // A long p_older_than, so even a wrongly allowed call deletes nothing.
+    const { error } = await client.rpc("purge_unconfirmed_accounts", { p_older_than: "36500 days" });
+    check(`${who} can't run purge_unconfirmed_accounts`, Boolean(error), "it ran");
+  }
+  if (IS_LIVE) {
+    console.log("  (The rest is skipped on the live database: it would delete real people's unfinished sign-ups.)");
+    return;
+  }
+  const abandoned = await google("PurgeAbandoned", name("Abandoned"), { logIn: false });
+  const emailLogin = await google("PurgeEmailLogin", name("Has email login"), { logIn: false });
+  await admin.auth.admin.updateUserById(emailLogin.id, { app_metadata: { provider: "google", providers: ["google", "email"] } });
+  const exists = async (person) => {
+    const { data } = await admin.auth.admin.getUserById(person.id);
+    return Boolean(data?.user);
+  };
+  {
+    const { data, error } = await admin.rpc("purge_unconfirmed_accounts");
+    check(
+      "With its default of 24 hours, purge_unconfirmed_accounts leaves an unconfirmed account made just now",
+      !error && Number.isInteger(data) && (await exists(abandoned)),
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  {
+    const { data, error } = await admin.rpc("purge_unconfirmed_accounts", { p_older_than: "1 hour" });
+    check(
+      "...as does a shorter p_older_than the account is still within",
+      !error && Number.isInteger(data) && (await exists(abandoned)),
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  {
+    const { data: purged, error } = await admin.rpc("purge_unconfirmed_accounts", { p_older_than: "2 seconds" });
+    const profile = await profileOf(abandoned);
+    const { data: codes } = await admin.from("personal_codes").select("user_id").eq("user_id", abandoned.id);
+    check(
+      "It deletes an unconfirmed account older than p_older_than, with its profile and code",
+      !error && !(await exists(abandoned)) && profile === null && (codes ?? []).length === 0,
+      error?.message ?? JSON.stringify({ profile, codes }),
+    );
+    check("...and says how many accounts it deleted", Number.isInteger(purged) && purged >= 1, JSON.stringify(purged));
+    check("It never deletes a Google account that has confirmed its name", await exists(fresh));
+    check("...or an email account", await exists(holder));
+    check("...or an account with an email login, even an unconfirmed one", await exists(emailLogin));
+  }
+  // Forget the accounts it deleted, so the tidy-up doesn't try again.
+  for (const person of googles) {
+    if (!(await exists(person)) && createdUserIds.includes(person.id)) {
+      createdUserIds.splice(createdUserIds.indexOf(person.id), 1);
+    }
+  }
+}
+
+// Friend suggestions ("People you might know"): friend_suggestions(max_count)
+// ranks people by 20 × mutual friends + their stored activity score, which
+// refresh_activity_scores() works out (as the server or Cron only) from the
+// 28 days before it runs and keeps in profiles.activity_score, a column
+// nobody signed in can read or change. dismiss_friend_suggestion(target)
+// hides someone from the caller's own suggestions, in
+// friend_suggestion_dismissals, which only the person who dismissed can read.
+//
+// The candidate pool is everyone on the (shared) test project, so the checks
+// look only at this run's people, and give the ones whose place matters
+// enough mutual friends to rank above any stranger (a stranger's ranking is
+// at most 100). Only three accounts log in: Viewer (the caller), Target
+// (dismissed by Viewer) and a new Google account. Everyone else is made with
+// the secret key, which also fills in their picks, comments, likes, plays and
+// visits. The people who only carry a score part send Viewer a friend
+// request, so they never crowd Viewer's suggestions.
+async function friendSuggestions() {
+  console.log("\nFriend suggestions");
+  const HOUR = 60 * 60 * 1000;
+  const MINUTE = 60 * 1000;
+  const DISMISSALS = "friend_suggestion_dismissals";
+  const brisbaneDate = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Brisbane" }).format(ms);
+  const daysAgo = (count) => brisbaneDate(serverNow() - count * DAY); // a Brisbane date
+  const ago = (ms) => new Date(serverNow() - ms).toISOString();
+  const sectionPeople = [];
+  const person = async (label, options) => {
+    const made = await createTestPerson(label, options);
+    sectionPeople.push(made);
+    return made;
+  };
+  const silent = (label) => person(label, { logIn: false });
+  const setupProblem = (what, result) => {
+    if (result?.error) throw new Error(`Couldn't set up friend suggestions (${what}): ${result.error.message}`);
+  };
+  const befriend = async (one, other) =>
+    setupProblem(
+      "friendship",
+      await admin.from("friendships").insert([
+        { user_id: one.id, friend_id: other.id },
+        { user_id: other.id, friend_id: one.id },
+      ]),
+    );
+  const befriendAll = async (one, others) => {
+    for (const other of others) await befriend(one, other);
+  };
+  const unfriend = (one, other) =>
+    admin
+      .from("friendships")
+      .delete()
+      .or(`and(user_id.eq.${one.id},friend_id.eq.${other.id}),and(user_id.eq.${other.id},friend_id.eq.${one.id})`);
+  // Every account is the owner's friend while the owner switch is on, which
+  // would give everyone a mutual friend. This section's people aren't.
+  const leaveOwner = async (people) => {
+    if (!ownerId) return;
+    for (const one of people) await unfriend(one, { id: ownerId });
+  };
+
+  // What's stored, read as the server.
+  const storedScore = async (one) => {
+    const { data, error } = await admin.from("profiles").select("activity_score, activity_score_updated_at").eq("id", one.id).maybeSingle();
+    return error || !data ? { error: error?.message ?? "no profile" } : data;
+  };
+  const scoreOf = async (one) => {
+    const row = await storedScore(one);
+    return row.error ? `unreadable: ${row.error}` : row.activity_score === null ? null : Number(row.activity_score);
+  };
+  const storedDismissals = async (filters) => {
+    let query = admin.from(DISMISSALS).select("user_id, dismissed_id");
+    for (const [column, value] of Object.entries(filters)) query = query.eq(column, value);
+    const { data, error } = await query;
+    return error ? null : data;
+  };
+  const suggestionsFor = async (caller, args) => {
+    const { data, error } = args === undefined ? await caller.client.rpc("friend_suggestions") : await caller.client.rpc("friend_suggestions", args);
+    return error ? { error } : data;
+  };
+  const idsOf = (rows) => (Array.isArray(rows) ? rows.map((row) => row.user_id) : []);
+  const rowFor = (rows, one) => (Array.isArray(rows) ? rows.find((row) => row.user_id === one.id) : undefined);
+  const show = (rows) => (Array.isArray(rows) ? JSON.stringify(rows.map((row) => [row.display_name, row.mutual_count])) : JSON.stringify(rows));
+  // A refusal for lack of permission, rather than a missing function or column.
+  const refused = (error) => error?.code === "42501";
+  const runRefresh = async () => {
+    const { error } = await admin.rpc("refresh_activity_scores");
+    return error;
+  };
+
+  console.log("Creating the people for friend suggestions…");
+  const viewer = await person("SugViewer");
+  const target = await person("SugTarget");
+  // Viewer's friends. F1 is also friends with F2 to F7, so F1 shares six of
+  // Viewer's friends (and would rank high if friends weren't left out).
+  const friends = [];
+  for (let i = 1; i <= 7; i += 1) friends.push(await silent(`SugF${i}`));
+  const [f1] = friends;
+  const first = (count) => friends.slice(0, count);
+  const candA = await silent("SugA"); // 7 mutual, idle: 140
+  const candB = await silent("SugB"); // 6 mutual, score 30: 150
+  const candC = await silent("SugC"); // 6 mutual, score 10: 130
+  const tieOne = await silent("SugTieOne"); // 5 mutual, idle: 100
+  const tieTwo = await silent("SugTieTwo"); // 5 mutual, idle: 100
+  const mate = await silent("SugMate"); // Viewer's group-mate, 4 mutual, idle: 80
+  const extras = [];
+  for (let i = 1; i <= 5; i += 1) extras.push(await silent(`SugExtra${i}`)); // 1 mutual, idle: 20
+  const pendOut = await silent("SugPendOut"); // 7 mutual, Viewer asked them
+  const pendIn = await silent("SugPendIn"); // 7 mutual, they asked Viewer
+  const unconfirmed = await silent("SugUnconfirmed"); // 7 mutual, then unconfirmed
+  const veryActive = await silent("SugVeryActive"); // no mutual friends, score 100
+  const idle = await silent("SugIdle"); // no mutual friends, no activity
+  const poster = await silent("SugPoster"); // old picks for the likes and comments
+  // One account per score part (each sends Viewer a friend request).
+  const parts = {};
+  for (const label of [
+    "Picks", "PickFew", "Upcoming", "JustRevealed", "Comments", "CommentsMany", "Likes", "LikesMany",
+    "Plays", "PlaysMany", "Visits", "VisitsMany",
+    "Seen23h", "Seen25h", "Seen71h", "Seen73h", "Seen6d23h", "Seen7d1h", "Seen27d23h", "Seen28d1h",
+  ]) {
+    parts[label] = await silent(`Sug${label}`);
+  }
+  await leaveOwner(sectionPeople);
+
+  // Who's connected to whom.
+  await befriendAll(viewer, friends);
+  await befriendAll(f1, friends.slice(1));
+  await befriendAll(candA, first(7));
+  await befriendAll(candB, first(6));
+  await befriendAll(candC, first(6));
+  await befriendAll(tieOne, first(5));
+  await befriendAll(tieTwo, first(5));
+  await befriendAll(mate, first(4));
+  for (const extra of extras) await befriend(extra, friends[6]);
+  await befriendAll(target, first(7));
+  await befriendAll(pendOut, first(7));
+  await befriendAll(pendIn, first(7));
+  await befriendAll(unconfirmed, first(7));
+  setupProblem("unconfirming", await admin.from("profiles").update({ name_confirmed: false }).eq("id", unconfirmed.id));
+  setupProblem("Viewer's request", await admin.from("friend_requests").insert({ from_id: viewer.id, to_id: pendOut.id }));
+  setupProblem("a request to Viewer", await admin.from("friend_requests").insert({ from_id: pendIn.id, to_id: viewer.id }));
+  for (const part of Object.values(parts)) {
+    setupProblem("a score part's request", await admin.from("friend_requests").insert({ from_id: part.id, to_id: viewer.id }));
+  }
+  const { data: groupId, error: groupError } = await viewer.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Suggest` });
+  setupProblem("Viewer's group", { error: groupError });
+  setupProblem("Mate joining", await admin.from("group_members").insert({ group_id: groupId, user_id: mate.id }));
+  const photoPath = `${candB.id}/${randomUUID()}.jpg`;
+  setupProblem("B's photo", await admin.from("profiles").update({ avatar_url: photoPath }).eq("id", candB.id));
+
+  // The poster's old picks, long revealed, for others to like and comment on.
+  const oldPicks = [];
+  {
+    const base = Date.parse("2003-01-05T03:00:00Z");
+    const rows = [];
+    for (let i = 0; i < 25; i += 1) rows.push({ ...testPick(new Date(base + i * 7 * DAY)), user_id: poster.id });
+    const { data, error } = await admin.from("picks").insert(rows).select("id");
+    setupProblem("the poster's picks", { error });
+    oldPicks.push(...data.map((row) => row.id));
+  }
+  check("A new account's activity score starts at 0", (await scoreOf(idle)) === 0, String(await scoreOf(idle)));
+
+  // The activity, timed from now (just before the refresh runs).
+  const picksAt = async (one, offsets) =>
+    setupProblem(
+      "picks",
+      await admin.from("picks").insert(offsets.map((offset) => ({ ...testPick(new Date(serverNow() + offset)), user_id: one.id }))),
+    );
+  const commentsAt = async (one, offsets) =>
+    setupProblem(
+      "comments",
+      await admin
+        .from("comments")
+        .insert(offsets.map((offset, i) => ({ pick_id: oldPicks[i % oldPicks.length], user_id: one.id, body: "Suggestion test", created_at: ago(offset) }))),
+    );
+  const likesAt = async (one, offsets) =>
+    setupProblem(
+      "likes",
+      await admin.from("likes").insert(offsets.map((offset, i) => ({ pick_id: oldPicks[i], user_id: one.id, created_at: ago(offset) }))),
+    );
+  const plays = async (one, rows) =>
+    setupProblem("plays", await admin.from("playback_days").insert(rows.map(([day, count]) => ({ user_id: one.id, day, plays: count }))));
+  const visits = async (one, rows) =>
+    setupProblem(
+      "visits",
+      await admin.from("activity_days").insert(rows.map(([day, count, lastSeen]) => ({ user_id: one.id, day, visits: count, last_seen_at: lastSeen }))),
+    );
+  const recent = (count, step = HOUR) => Array.from({ length: count }, (_, i) => (i + 1) * step);
+  const longAgo = () => ago(40 * DAY);
+
+  await picksAt(parts.Picks, [-1, -3, -8, -15, -22, -27].map((days) => days * DAY));
+  await picksAt(parts.PickFew, [-2 * DAY, -29 * DAY, -(28 * DAY + HOUR)]);
+  await picksAt(parts.Upcoming, [6 * HOUR]);
+  await picksAt(parts.JustRevealed, [-MINUTE]);
+  await commentsAt(parts.Comments, [DAY, 5 * DAY, 20 * DAY, 29 * DAY]);
+  await commentsAt(parts.CommentsMany, recent(10));
+  await likesAt(parts.Likes, [...recent(7), 29 * DAY]);
+  await likesAt(parts.LikesMany, recent(20));
+  await plays(parts.Plays, [[daysAgo(0), 3], [daysAgo(27), 2], [daysAgo(28), 100]]);
+  await plays(parts.PlaysMany, [[daysAgo(1), 30]]);
+  await visits(parts.Visits, [[daysAgo(1), 3, longAgo()], [daysAgo(27), 4, longAgo()], [daysAgo(28), 50, longAgo()]]);
+  await visits(parts.VisitsMany, [[daysAgo(2), 25, longAgo()]]);
+  const seen = { Seen23h: 23 * HOUR, Seen25h: 25 * HOUR, Seen71h: 71 * HOUR, Seen73h: 73 * HOUR, Seen6d23h: 7 * DAY - HOUR, Seen7d1h: 7 * DAY + HOUR, Seen27d23h: 28 * DAY - HOUR, Seen28d1h: 28 * DAY + HOUR };
+  for (const [label, age] of Object.entries(seen)) await visits(parts[label], [[daysAgo(0), 0, ago(age)]]);
+  // Every part at its cap: 100.
+  await picksAt(veryActive, [-1, -2, -3, -4].map((days) => days * DAY));
+  await commentsAt(veryActive, recent(8));
+  await likesAt(veryActive, recent(15));
+  await plays(veryActive, [[daysAgo(0), 20]]);
+  await visits(veryActive, [[daysAgo(0), 20, ago(HOUR)]]);
+  await visits(candB, [[daysAgo(0), 10, ago(HOUR)]]); // 10 + 20
+  await likesAt(candC, recent(10)); // 10
+
+  // The score, as the server works it out.
+  {
+    const error = await runRefresh();
+    check("The server can run refresh_activity_scores", !error, error?.message);
+  }
+  const expected = [
+    ["Revealed picks are 5 points each, capped at 20 (six in the last 28 days)", parts.Picks, 20],
+    ["A revealed pick is 5 points; picks over 28 days old don't count", parts.PickFew, 5],
+    ["A pick for the upcoming reveal doesn't count", parts.Upcoming, 0],
+    ["A pick revealed a minute before the refresh counts (reveal_at <= now())", parts.JustRevealed, 5],
+    ["Comments written are 2 points each; ones over 28 days old don't count", parts.Comments, 6],
+    ["Comments are capped at 15", parts.CommentsMany, 15],
+    ["Likes given are 1 point each; ones over 28 days old don't count", parts.Likes, 7],
+    ["Likes are capped at 15", parts.LikesMany, 15],
+    ["Preview plays are half a point each, over the last 28 Brisbane dates only", parts.Plays, 2.5],
+    ["Preview plays are capped at 10", parts.PlaysMany, 10],
+    ["Visits are 1 point each, over the last 28 Brisbane dates only", parts.Visits, 7],
+    ["Visits are capped at 20", parts.VisitsMany, 20],
+    ["Last seen 23 hours before the refresh: 20 points", parts.Seen23h, 20],
+    ["Last seen 25 hours before: 15 points", parts.Seen25h, 15],
+    ["Last seen 71 hours before: 15 points", parts.Seen71h, 15],
+    ["Last seen 73 hours before: 10 points", parts.Seen73h, 10],
+    ["Last seen 6 days 23 hours before: 10 points", parts.Seen6d23h, 10],
+    ["Last seen 7 days 1 hour before: 5 points", parts.Seen7d1h, 5],
+    ["Last seen 27 days 23 hours before: 5 points", parts.Seen27d23h, 5],
+    ["Last seen 28 days 1 hour before: 0 points", parts.Seen28d1h, 0],
+    ["Every part at its cap adds up to 100", veryActive, 100],
+    ["The parts add up (10 visits, and last seen an hour ago: 30)", candB, 30],
+    ["Someone with no activity scores 0", idle, 0],
+  ];
+  const firstScores = new Map();
+  for (const [description, one, score] of expected) {
+    const actual = await scoreOf(one);
+    firstScores.set(one.id, actual);
+    check(description, actual === score, `stored ${actual}, expected ${score}`);
+  }
+  {
+    const row = await storedScore(parts.Picks);
+    const at = Date.parse(row.activity_score_updated_at ?? "");
+    check(
+      "The refresh records when it ran (activity_score_updated_at)",
+      !row.error && Math.abs(at - serverNow()) < 10 * MINUTE,
+      row.error ?? String(row.activity_score_updated_at),
+    );
+  }
+
+  // Nobody signed in can read or change the score, their own included.
+  for (const [who, one] of [["their own", viewer], ["a friend's", f1], ["a group-mate's", mate], ["a stranger's", idle]]) {
+    const { error } = await viewer.client.from("profiles").select("activity_score").eq("id", one.id);
+    check(`Selecting ${who} activity_score is refused`, refused(error), error?.code ?? "it answered");
+  }
+  {
+    const { error } = await viewer.client.from("profiles").select("activity_score_updated_at").eq("id", viewer.id);
+    check("Selecting one's own activity_score_updated_at is refused", refused(error), error?.code ?? "it answered");
+    const { data, error: everyError } = await viewer.client.from("profiles").select("*").eq("id", viewer.id);
+    check(
+      "...and selecting every column doesn't reveal either",
+      Boolean(everyError) || (data ?? []).every((row) => !("activity_score" in row) && !("activity_score_updated_at" in row)),
+      JSON.stringify(data),
+    );
+  }
+  {
+    await viewer.client.from("profiles").update({ activity_score: 99 }).eq("id", viewer.id);
+    check("People can't change their own activity_score", (await scoreOf(viewer)) === 0, String(await scoreOf(viewer)));
+    await viewer.client.from("profiles").update({ activity_score_updated_at: "2000-01-01T00:00:00Z" }).eq("id", viewer.id);
+    const row = await storedScore(viewer);
+    check(
+      "...or its activity_score_updated_at",
+      !row.error && !String(row.activity_score_updated_at ?? "").startsWith("2000-01-01"),
+      row.error ?? String(row.activity_score_updated_at),
+    );
+  }
+  {
+    const signedIn = await viewer.client.rpc("refresh_activity_scores");
+    check("Signed-in people can't run refresh_activity_scores", refused(signedIn.error), signedIn.error?.code ?? "it ran");
+    const anon = await loggedOut.rpc("refresh_activity_scores");
+    check("Logged-out visitors can't run refresh_activity_scores", refused(anon.error), anon.error?.code ?? "it ran");
+  }
+
+  // Dismissing: Target is suggested, until Viewer dismisses them.
+  {
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    check("Before being dismissed, a person is suggested (Target, 7 mutual friends)", rowFor(rows, target)?.mutual_count === 7, show(rows));
+  }
+  {
+    const once = await viewer.client.rpc("dismiss_friend_suggestion", { target: target.id });
+    const twice = await viewer.client.rpc("dismiss_friend_suggestion", { target: target.id });
+    const stored = await storedDismissals({ user_id: viewer.id, dismissed_id: target.id });
+    check("People can dismiss a suggestion", !once.error && stored?.length === 1, once.error?.message ?? JSON.stringify(stored));
+    check("...and dismissing it again is fine, and stores nothing more", !twice.error && stored?.length === 1, twice.error?.message ?? JSON.stringify(stored));
+  }
+
+  // Viewer's suggestions: who's left out, and the order.
+  const ten = await suggestionsFor(viewer, { max_count: 10 });
+  const tenIds = idsOf(ten);
+  const [tieLow, tieHigh] = [tieOne, tieTwo].sort((one, other) => (one.id < other.id ? -1 : 1));
+  check("friend_suggestions answers Viewer with a list", Array.isArray(ten) && ten.length > 0, JSON.stringify(ten?.error ?? ten));
+  check("It never suggests the caller", Array.isArray(ten) && !tenIds.includes(viewer.id), show(ten));
+  check("...or one of their friends (F1, who shares six of their friends)", Array.isArray(ten) && !tenIds.includes(f1.id), show(ten));
+  check("...or someone whose name isn't confirmed", Array.isArray(ten) && !tenIds.includes(unconfirmed.id), show(ten));
+  check("...or someone the caller has sent a friend request", Array.isArray(ten) && !tenIds.includes(pendOut.id), show(ten));
+  check("...or someone who has sent the caller a friend request", Array.isArray(ten) && !tenIds.includes(pendIn.id), show(ten));
+  check("...or someone the caller has dismissed", Array.isArray(ten) && !tenIds.includes(target.id), show(ten));
+  check(
+    "Ordered by 20 × mutual friends + activity score: B (6, 30), A (7, 0), C (6, 10), then the two 5-mutual people",
+    isDeepStrictEqual(tenIds.slice(0, 5), [candB.id, candA.id, candC.id, tieLow.id, tieHigh.id]),
+    show(ten),
+  );
+  check(
+    "Ties are broken by user id, after more mutual friends",
+    tenIds.indexOf(tieLow.id) !== -1 && tenIds.indexOf(tieLow.id) < tenIds.indexOf(tieHigh.id),
+    show(ten),
+  );
+  check(
+    "Each suggestion gives the number of mutual friends",
+    Array.isArray(ten) && isDeepStrictEqual(ten.slice(0, 5).map((row) => row.mutual_count), [6, 7, 6, 5, 5]),
+    show(ten),
+  );
+  check("A group-mate who isn't a friend yet is suggested like anyone else", rowFor(ten, mate)?.mutual_count === 4, show(ten));
+  {
+    const active = tenIds.indexOf(veryActive.id);
+    check(
+      "A very active stranger (no mutual friends, score 100) is suggested, after a tie on ranking with more mutual friends",
+      active !== -1 && active > tenIds.indexOf(tieHigh.id) && rowFor(ten, veryActive)?.mutual_count === 0,
+      show(ten),
+    );
+    const extraPlaces = extras.map((extra) => tenIds.indexOf(extra.id)).filter((place) => place !== -1);
+    check(
+      "...and comes before people with one mutual friend and no activity (100 against 20)",
+      active !== -1 && extraPlaces.every((place) => place > active),
+      show(ten),
+    );
+  }
+  check("A stranger with no mutual friends and no activity isn't suggested", Array.isArray(ten) && !tenIds.includes(idle.id), show(ten));
+  {
+    const rows = Array.isArray(ten) ? ten : [];
+    check(
+      "Each suggestion holds only user_id, display_name, avatar_url and mutual_count (no score, ranking or last seen)",
+      rows.length > 0 && rows.every((row) => isDeepStrictEqual(Object.keys(row).sort(), ["avatar_url", "display_name", "mutual_count", "user_id"])),
+      JSON.stringify(rows[0]),
+    );
+    const b = rowFor(ten, candB);
+    const { data: found } = await viewer.client.rpc("search_people", { p_query: `Test SugB ${runId}` });
+    const searched = (found ?? []).find((row) => row.person_id === candB.id);
+    check(
+      "...with the person's name, and the same photo name search shows",
+      b?.display_name === `Test SugB ${runId}` && b?.avatar_url === photoPath && searched?.person_photo === photoPath,
+      JSON.stringify({ b, searched }),
+    );
+  }
+
+  // How many come back.
+  {
+    const byDefault = await suggestionsFor(viewer);
+    check(
+      "Five suggestions by default",
+      isDeepStrictEqual(idsOf(byDefault), [candB.id, candA.id, candC.id, tieLow.id, tieHigh.id]),
+      show(byDefault),
+    );
+    const three = await suggestionsFor(viewer, { max_count: 3 });
+    check("max_count 3 gives the top three", isDeepStrictEqual(idsOf(three), [candB.id, candA.id, candC.id]), show(three));
+    const zero = await suggestionsFor(viewer, { max_count: 0 });
+    check("max_count 0 is raised to 1", isDeepStrictEqual(idsOf(zero), [candB.id]), show(zero));
+    const negative = await suggestionsFor(viewer, { max_count: -4 });
+    check("...as is a negative max_count", isDeepStrictEqual(idsOf(negative), [candB.id]), show(negative));
+    const fifty = await suggestionsFor(viewer, { max_count: 50 });
+    check("max_count 50 is lowered to 10", Array.isArray(fifty) && fifty.length === 10, show(fifty));
+  }
+
+  // The owner account counts as a mutual friend like anyone else (borrowing
+  // the owner setting for a moment, with its switch off).
+  if (IS_LIVE) {
+    console.log("  (The owner check is skipped on the live database: it's Lewis's real setting.)");
+  } else {
+    const { data: settings, error } = await admin.from("app_settings").select("owner_id, auto_friend_owner").single();
+    if (error) throw new Error(`Couldn't read app_settings: ${error.message}`);
+    settingsToRestore = { owner_id: settings.owner_id, auto_friend_owner: settings.auto_friend_owner };
+    try {
+      await admin.from("app_settings").update({ owner_id: f1.id, auto_friend_owner: false }).eq("id", true);
+      const rows = await suggestionsFor(viewer, { max_count: 10 });
+      check("The owner account counts as a mutual friend like anyone else", rowFor(rows, candA)?.mutual_count === 7, show(rows));
+    } finally {
+      await restoreSettings();
+    }
+  }
+
+  // Dismissals are private to the person who made them.
+  {
+    const { data, error } = await viewer.client.from(DISMISSALS).select("user_id, dismissed_id");
+    check(
+      "People can read their own dismissals",
+      !error && (data ?? []).some((row) => row.user_id === viewer.id && row.dismissed_id === target.id),
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  {
+    const rows = await suggestionsFor(target, { max_count: 10 });
+    check("Dismissing affects only the caller's suggestions: Viewer is still suggested to Target", rowFor(rows, viewer)?.mutual_count === 7, show(rows));
+  }
+  const othersSee = async () => {
+    const { data, error } = await target.client.from(DISMISSALS).select("user_id, dismissed_id");
+    return { error, rows: data ?? [] };
+  };
+  {
+    const { error, rows } = await othersSee();
+    check(
+      "The dismissed person (a stranger) can't read the dismissal",
+      !rows.some((row) => row.user_id === viewer.id || row.dismissed_id === target.id),
+      error?.message ?? JSON.stringify(rows),
+    );
+  }
+  await befriend(viewer, target);
+  {
+    const { error, rows } = await othersSee();
+    check("...nor once they're friends", !rows.some((row) => row.user_id === viewer.id), error?.message ?? JSON.stringify(rows));
+  }
+  setupProblem("unfriending Target", await unfriend(viewer, target));
+  setupProblem("Target joining", await admin.from("group_members").insert({ group_id: groupId, user_id: target.id }));
+  {
+    const { error, rows } = await othersSee();
+    check("...nor as a group-mate", !rows.some((row) => row.user_id === viewer.id), error?.message ?? JSON.stringify(rows));
+  }
+  {
+    await target.client.from(DISMISSALS).insert({ user_id: viewer.id, dismissed_id: mate.id });
+    const forged = await storedDismissals({ user_id: viewer.id, dismissed_id: mate.id });
+    check("Nobody can add a dismissal for someone else", Array.isArray(forged) && forged.length === 0, JSON.stringify(forged));
+    await target.client.from(DISMISSALS).delete().eq("user_id", viewer.id);
+    const kept = await storedDismissals({ user_id: viewer.id, dismissed_id: target.id });
+    check("...or remove someone else's", kept?.length === 1, JSON.stringify(kept));
+  }
+  {
+    const unknown = randomUUID();
+    const { error } = await viewer.client.rpc("dismiss_friend_suggestion", { target: unknown });
+    const stored = await storedDismissals({ user_id: viewer.id, dismissed_id: unknown });
+    check("Dismissing an unknown person does nothing, without an error", !error && Array.isArray(stored) && stored.length === 0, error?.message ?? JSON.stringify(stored));
+    const self = await viewer.client.rpc("dismiss_friend_suggestion", { target: viewer.id });
+    const selfStored = await storedDismissals({ user_id: viewer.id, dismissed_id: viewer.id });
+    check("...as does dismissing oneself", !self.error && Array.isArray(selfStored) && selfStored.length === 0, self.error?.message ?? JSON.stringify(selfStored));
+  }
+  {
+    const list = await loggedOut.rpc("friend_suggestions");
+    check("Logged-out visitors can't call friend_suggestions", refused(list.error), list.error?.code ?? "it answered");
+    const dismiss = await loggedOut.rpc("dismiss_friend_suggestion", { target: target.id });
+    check("Logged-out visitors can't call dismiss_friend_suggestion", refused(dismiss.error), dismiss.error?.code ?? "it answered");
+    const { data, error } = await loggedOut.from(DISMISSALS).select("user_id");
+    check("...or read any dismissals", Boolean(error) || (data ?? []).length === 0, JSON.stringify(data));
+  }
+
+  // The score is read as stored: new activity counts from the next refresh.
+  const newcomer = await silent("SugNewcomer"); // 4 mutual: 80 now, 130 after the refresh
+  await leaveOwner([newcomer]);
+  await befriendAll(newcomer, first(4));
+  await visits(newcomer, [[daysAgo(0), 25, ago(MINUTE)]]);
+  await plays(newcomer, [[daysAgo(0), 30]]);
+  check("A new account stays at 0 until the next refresh, whatever it does", (await scoreOf(newcomer)) === 0, String(await scoreOf(newcomer)));
+  {
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    const ids = idsOf(rows);
+    check(
+      "Suggestions use the stored score, not today's activity (the newcomer ranks on 4 mutual friends alone, after the very active stranger)",
+      ids.includes(newcomer.id) && ids.indexOf(newcomer.id) > ids.indexOf(veryActive.id) && ids.indexOf(veryActive.id) !== -1,
+      show(rows),
+    );
+  }
+  {
+    const error = await runRefresh();
+    const changed = [];
+    for (const [, one] of expected) {
+      const again = await scoreOf(one);
+      if (again !== firstScores.get(one.id) || typeof again !== "number") changed.push(`${one.label}: ${firstScores.get(one.id)} → ${again}`);
+    }
+    check("Running the refresh again gives the same scores", !error && changed.length === 0, error?.message ?? changed.join(", "));
+    check("...and the next refresh scores the newcomer (25 visits, 30 plays, seen a minute ago: 50)", (await scoreOf(newcomer)) === 50, String(await scoreOf(newcomer)));
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    const ids = idsOf(rows);
+    check(
+      "...after which the newcomer ranks above the 5-mutual people (130 against 100)",
+      ids.includes(newcomer.id) && ids.indexOf(newcomer.id) < ids.indexOf(tieLow.id),
+      show(rows),
+    );
+  }
+
+  // Mutual friends and requests are always current.
+  {
+    const cancelled = await viewer.client.rpc("cancel_friend_request", { p_person_id: pendOut.id });
+    const declined = await viewer.client.rpc("decline_friend_request", { p_person_id: pendIn.id });
+    if (cancelled.error || declined.error) throw new Error(`Couldn't answer the requests: ${(cancelled.error ?? declined.error).message}`);
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    check("A cancelled friend request no longer keeps someone out", rowFor(rows, pendOut)?.mutual_count === 7, show(rows));
+    check("...nor does a declined one", rowFor(rows, pendIn)?.mutual_count === 7, show(rows));
+  }
+  {
+    await befriend(viewer, candA);
+    const asked = await viewer.client.rpc("send_friend_request", { p_person_id: candC.id });
+    if (asked.error) throw new Error(`Couldn't ask C: ${asked.error.message}`);
+    await befriend(candB, friends[6]); // B now shares all seven
+    const rows = await suggestionsFor(viewer, { max_count: 10 });
+    const ids = idsOf(rows);
+    check("Someone who has just become a friend drops out", Array.isArray(rows) && !ids.includes(candA.id), show(rows));
+    check("...as does someone just sent a friend request (Add friend)", Array.isArray(rows) && !ids.includes(candC.id), show(rows));
+    check("A new mutual friend counts at once", rowFor(rows, candB)?.mutual_count === 7, show(rows));
+  }
+
+  // A new Google account: nothing until it confirms its name, then only
+  // active strangers, as it has no friends.
+  const google = await createGooglePerson("SugGoogle", `Test SugGoogle ${runId}`);
+  {
+    const { data, error } = await google.client.rpc("friend_suggestions", { max_count: 10 });
+    check("Someone whose name isn't confirmed gets no suggestions", !error && Array.isArray(data) && data.length === 0, error?.message ?? show(data));
+    await google.client.rpc("dismiss_friend_suggestion", { target: veryActive.id });
+    const stored = await storedDismissals({ user_id: google.id });
+    check("...and can't dismiss anyone", Array.isArray(stored) && stored.length === 0, JSON.stringify(stored));
+  }
+  {
+    const { error } = await google.client.rpc("confirm_my_name", { p_name: `Test SugGoogle ${runId}` });
+    if (error) throw new Error(`Couldn't confirm the Google account's name: ${error.message}`);
+    await leaveOwner([google]);
+    const rows = await suggestionsFor(google, { max_count: 10 });
+    const list = Array.isArray(rows) ? rows : [];
+    check(
+      "Someone new with no friends gets only active strangers (no mutual friends, the very active one included)",
+      list.length > 0 && list.every((row) => row.mutual_count === 0) && idsOf(list).includes(veryActive.id) && !idsOf(list).includes(idle.id),
+      show(rows),
+    );
+  }
+}
+
 // The owner switch, on the test database only. The real setting is put back
 // afterwards (and again at the very end, if a check stops the run early).
 async function ownerSwitch(settings) {
@@ -6346,9 +7747,35 @@ async function ownerSwitch(settings) {
     check("...and nobody else's", (await friendsOf(newcomer.id)).length === 1 && !(await areFriends(newcomer.id, someone.id)));
     check("...so they can see each other", await canSeeProfile(newcomer.client, owner.id));
 
+    // Unique display names: a new Google account isn't anyone's friend until
+    // it confirms its name.
+    const googleNewcomer = await createGooglePerson("OwnerGoogle", `Owner Google ${runId}`);
+    check(
+      "With the switch on, a new Google account isn't made the owner's friend before it confirms its name",
+      (await friendsOf(googleNewcomer.id)).length === 0,
+    );
+    {
+      const { error } = await googleNewcomer.client.rpc("confirm_my_name", { p_name: `Owner Google ${runId}` });
+      check(
+        "...but becomes the owner's friend when it confirms (confirm_my_name)",
+        !error && (await areFriends(googleNewcomer.id, owner.id)),
+        error?.message,
+      );
+      check("...and nobody else's", (await friendsOf(googleNewcomer.id)).length === 1);
+    }
+
     await admin.from("app_settings").update({ auto_friend_owner: false }).eq("id", true);
     const later = await createTestPerson("Later");
     check("With the switch off, a new account isn't made anyone's friend", (await friendsOf(later.id)).length === 0);
+    {
+      const googleLater = await createGooglePerson("OwnerGoogleLater", `Owner Google Later ${runId}`);
+      const { error } = await googleLater.client.rpc("confirm_my_name", { p_name: `Owner Google Later ${runId}` });
+      check(
+        "With the switch off, confirming a name doesn't make anyone a friend",
+        !error && (await friendsOf(googleLater.id)).length === 0,
+        error?.message,
+      );
+    }
 
     {
       const { data, error } = await later.client.from("app_settings").select("*");

@@ -71,6 +71,27 @@ describe("changing your name", () => {
     signOut();
     await expect(updateDisplayName({}, nameForm("Sam"))).rejects.toMatchObject({ url: "/login" });
   });
+
+  // Unique display names: the database refuses a name someone else has
+  // (ignoring case) with unique_violation, 23505.
+  it("says a name is taken when the database refuses it as a duplicate, keeping what was typed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fake().answer("table:profiles", { error: { code: "23505", message: "duplicate key value violates unique constraint" } });
+    expect(await updateDisplayName({}, nameForm("  Sam   Smith "))).toEqual({
+      error: "That name’s already taken. Please choose another.",
+      values: { displayName: "Sam Smith" },
+    });
+  });
+
+  it("keeps the existing message for other errors, never the taken message", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fake().answer("table:profiles", { error: { code: "23514", message: "check" } }, { error: { code: "23505", message: "duplicate key" } });
+    expect(await updateDisplayName({}, nameForm("Sam"))).toEqual({
+      error: "We couldn’t save your name. Please try again.",
+      values: { displayName: "Sam" },
+    });
+    expect((await updateDisplayName({}, nameForm("Sam"))).error).toBe("That name’s already taken. Please choose another.");
+  });
 });
 
 describe("uploading a photo", () => {

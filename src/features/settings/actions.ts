@@ -4,7 +4,11 @@ import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { MAX_DISPLAY_NAME_LENGTH } from "@/features/auth/rules";
+import {
+  DUPLICATE_ERROR_CODE,
+  MAX_DISPLAY_NAME_LENGTH,
+  NAME_TAKEN_MESSAGE,
+} from "@/features/auth/rules";
 import { characterCount } from "@/lib/text-length";
 import { imageKind } from "@/features/settings/photo-kind";
 import { createClient } from "@/lib/supabase/server";
@@ -15,7 +19,8 @@ export type NameFormState = {
   values?: { displayName: string };
 };
 
-// Changes your display name. The database only lets people change their own.
+// Changes your display name. The database only lets people change their own,
+// and only to a name nobody else has (ignoring case).
 export async function updateDisplayName(
   _previous: NameFormState,
   formData: FormData,
@@ -41,6 +46,10 @@ export async function updateDisplayName(
     .update({ display_name: displayName })
     .eq("id", user.id);
   if (error) {
+    // Names are unique, ignoring case: the database refuses a taken one.
+    if (error.code === DUPLICATE_ERROR_CODE) {
+      return { error: NAME_TAKEN_MESSAGE, values };
+    }
     console.error("Changing a name failed:", error.code, error.message);
     return { error: "We couldn’t save your name. Please try again.", values };
   }

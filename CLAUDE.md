@@ -90,7 +90,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 
 - **`src/app/`** holds routes only: pages, layouts and API routes.
 - **`src/features/<area>/`** holds everything for one area: its components, its logic and its server actions (`actions.ts`).
-  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run`, `settings`, `mix` (the Midweek Mix), `analytics` (recording visits and timings) and `admin` (the admin centre).
+  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run`, `settings`, `mix` (the Midweek Mix), `suggestions` (friend suggestions), `analytics` (recording visits and timings) and `admin` (the admin centre).
   - File names don't repeat the folder's name, so it's `features/posts/card.tsx`, not `post-card.tsx`.
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`). `src/lib/db/` is a typed data layer (`getPick`, `listComments`, `callRpc`…): each function takes the client to use, so row-level security still applies, and throws `DbError` on errors.
@@ -106,6 +106,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 1. **Login / Sign-up.**
    - "Continue with Google" (Google's own white button), then name, email and password, with a show/hide eye.
    - A new Google account confirms its name once, on `/welcome`.
+   - "Forgot your password?" emails a reset link (email accounts only; setup in `docs/password-reset-email.md`).
    - Invite links show who invited you, and shared in a chat app they show a preview card naming them.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
 2. **Home.**
@@ -115,12 +116,13 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 4. **Feed.**
    - At the top, the Midweek Mix story bar: "Your mix", then a CD for each of your people who has answered (rainbow until you've viewed it, then silver). It scrolls away with the Feed, and hides during the reveal animation and before the first prompt.
    - The latest revealed week, as compact, Instagram-style posts.
+   - "People you might know" at the bottom (hidden while the reveal animation plays).
    - Likes, and comments in a slide-up sheet.
    - A reveal animation on the first visit after a reveal.
    - Coming back from a post, a profile or Home returns to the same post.
 5. **Post.** One pick on its own page, with its likes and comments.
 6. **People.**
-   - Friend requests, name search, and your code (its QR code and link open in a sheet).
+   - Friend requests, name search, "People you might know" (up to 5, with "Add friend" and ×; "Add friend" turns the row into a jade "Requested ✓", which swipes away to bring in the next of up to 5 spares, for this visit only), and your code (its QR code and link open in a sheet).
    - Your friends (a jade ring on each one who's locked in) and groups. Tapping a person opens their profile, and tapping a group opens its page.
    - Buttons to create or join a group and to add a friend.
 7. **Group page.** "7/12 locked in" with a bar in the group's colour, members (a jade ring around the photo of each one who's picked), the invite code, the creator's controls and "Leave group".
@@ -139,7 +141,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
   - Near-black plum backgrounds, with a "dusk sky" gradient (`bg-sky`) behind Home and profiles.
   - **Lilac means "do something":** primary buttons, play buttons, links, the active tab, the dial needle and the small caps labels.
   - **Rose means "people and urgency":** streaks, the friend-request dot, your own avatar, the countdown digits and the last seconds before the reveal.
-  - **Jade (`#5FD3A0`) means "locked in", and nothing else:** the ring around friends and group members who've picked, and the number in Home's "X of your friends have locked in" line.
+  - **Jade (`#5FD3A0`) means "locked in":** the ring around friends and group members who've picked, and the number in Home's "X of your friends have locked in" line. Its one other job (Ben, 14 December 2026) is the "Requested ✓" or "Friends ✓" on a "People you might know" row after "Add friend".
   - Keep the jobs apart. Group colours are soft tones that sit with the palette.
 - **Fonts:** Outfit for everything, Damion for the "Radia" name, Share Tech Mono for the countdown and codes, Barlow Condensed only for the printing on the stereo, and Permanent Marker only for the words "Midweek Mix".
 - **Shared looks:** `PRIMARY_BUTTON` (one lilac pill per screen), `SECONDARY_BUTTON` and `CAPS_LABEL` in `src/components/buttons.ts`; cards (`src/components/card.tsx`) are rounded 18px on `surface` with a `line` border.

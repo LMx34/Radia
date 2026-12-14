@@ -9,7 +9,6 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: '17.1'
   }
-  
   "public": {
           Tables: {
             "activity_days": {
@@ -119,6 +118,32 @@ isOneToOne: false
     },{
       foreignKeyName: "friend_requests_to_id_fkey"
       columns: ["to_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"friend_suggestion_dismissals": {
+                  Row: {
+                    "dismissed_at": string,"dismissed_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "dismissed_at"?: string,"dismissed_id": string,"user_id": string
+                  }
+                  Update: {
+                    "dismissed_at"?: string,"dismissed_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "friend_suggestion_dismissals_dismissed_id_fkey"
+      columns: ["dismissed_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "friend_suggestion_dismissals_user_id_fkey"
+      columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -422,14 +447,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"display_name": string,"id": string,"preferences": NonNullable<Json>
+                    "activity_score": number,"activity_score_updated_at": string | null,"avatar_url": string | null,"created_at": string,"display_name": string,"id": string,"name_confirmed": boolean,"preferences": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string,"preferences"?: NonNullable<Json>
+                    "activity_score"?: number,"activity_score_updated_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"preferences"?: NonNullable<Json>
+                    "activity_score"?: number,"activity_score_updated_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
                   }
                   Relationships: [
                     
@@ -453,6 +478,20 @@ isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
+                  ]
+                },"sent_announcements": {
+                  Row: {
+                    "announcement": string,"devices": number | null,"sent_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "announcement": string,"devices"?: number | null,"sent_at"?: string
+                  }
+                  Update: {
+                    "announcement"?: string,"devices"?: number | null,"sent_at"?: string
+                  }
+                  Relationships: [
+
                   ]
                 },"sent_notifications": {
                   Row: {
@@ -482,6 +521,32 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "spotify_open_days_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"suggestion_friend_requests": {
+                  Row: {
+                    "accepted_at": string | null,"requested_at": string,"suggested_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"requested_at"?: string,"suggested_id": string,"user_id": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"requested_at"?: string,"suggested_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "suggestion_friend_requests_suggested_id_fkey"
+      columns: ["suggested_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "suggestion_friend_requests_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
@@ -537,6 +602,11 @@ isOneToOne: false
               "day": string,"opens": number
             }[]
                            },
+"admin_daily_suggestion_friends":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "accepted": number,"day": string,"requests": number
+            }[]
+                           },
 "admin_pick_rate":
 { Args: { "p_reveal_at": string }; Returns: {
               "eligible": number,"picked": number
@@ -550,6 +620,11 @@ isOneToOne: false
 "admin_spotify_open_months":
 { Args: { "p_today": string }; Returns: {
               "last_month": number,"this_month": number
+            }[]
+                           },
+"admin_suggestion_friend_totals":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "accepted": number,"requests": number
             }[]
                            },
 "admin_timing_breakdown":
@@ -574,7 +649,7 @@ isOneToOne: false
                            },
 "admin_users":
 { Args: Record<PropertyKey, never>; Returns: {
-              "comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"playbacks": number,"sign_up_method": string,"spotify_opens": number,"user_id": string,"visits_30d": number,"visits_7d": number
+              "activity_score": number,"comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"playbacks": number,"sign_up_method": string,"spotify_opens": number,"user_id": string,"visits_30d": number,"visits_7d": number
             }[]
                            },
 "before_user_created":
@@ -588,6 +663,9 @@ isOneToOne: false
               "kind": string,"member_count": number,"status": string,"target_id": string,"target_name": string
             }[]
                            },
+"confirm_my_name":
+{ Args: { "p_name": string }; Returns: undefined
+                           },
 "connect_new_account":
 { Args: { "p_code": string,"p_user_id": string }; Returns: {
               "kind": string,"target_id": string,"target_name": string
@@ -599,9 +677,20 @@ isOneToOne: false
 "decline_friend_request":
 { Args: { "p_person_id": string }; Returns: string
                            },
+"dismiss_friend_suggestion":
+{ Args: { "target": string }; Returns: undefined
+                           },
+"display_name_taken":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
 "friend_lock_ins":
 { Args: { "reveal": string }; Returns: {
               "locked_in": boolean,"user_id": string
+            }[]
+                           },
+"friend_suggestions":
+{ Args: { "max_count"?: number }; Returns: {
+              "avatar_url": string,"display_name": string,"mutual_count": number,"user_id": string
             }[]
                            },
 "group_lock_ins":
@@ -652,6 +741,9 @@ isOneToOne: false
               "cron_secret": string,"vapid_private_key": string,"vapid_public_key": string
             }[]
                            },
+"password_reset_allowed":
+{ Args: { "p_email": string }; Returns: boolean
+                           },
 "pick_streaks":
 { Args: { "latest": string,"people": (string)[],"step"?: string }; Returns: {
               "streak": number,"user_id": string
@@ -670,6 +762,9 @@ isOneToOne: false
 "purge_old_timings":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"purge_unconfirmed_accounts":
+{ Args: { "p_older_than"?: string }; Returns: number
+                           },
 "record_playback":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -685,6 +780,9 @@ isOneToOne: false
 "record_visit":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"refresh_activity_scores":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "remove_friend":
 { Args: { "p_friend_id": string }; Returns: undefined
                            },
@@ -693,6 +791,9 @@ isOneToOne: false
                            },
 "remove_push_subscription":
 { Args: { "p_endpoint": string }; Returns: undefined
+                           },
+"request_friend_from_suggestion":
+{ Args: { "p_person_id": string }; Returns: string
                            },
 "save_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined

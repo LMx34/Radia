@@ -2,7 +2,7 @@
 // to confirm their name (needsNameConfirmation), and the name a new Google
 // account starts with (googleName).
 import { describe, expect, it } from "vitest";
-import { googleName, needsNameConfirmation } from "@/features/auth/rules";
+import { googleName, NAME_TAKEN_MESSAGE, needsNameConfirmation } from "@/features/auth/rules";
 
 describe("needsNameConfirmation", () => {
   it("is true for a Google-only account whose name isn't confirmed yet", () => {
@@ -68,5 +68,11 @@ describe("googleName", () => {
     expect(googleName(null)).toBe("");
     expect(googleName(undefined)).toBe("");
     expect(googleName({ full_name: "   " })).toBe("");
+  });
+});
+
+describe("NAME_TAKEN_MESSAGE", () => {
+  it("tells people the name is someone else's, in British English with a curly apostrophe", () => {
+    expect(NAME_TAKEN_MESSAGE).toBe("That name’s already taken. Please choose another.");
   });
 });

@@ -26,6 +26,7 @@ const userRow = (id: string, name: string, playbacks: number, createdAt: string)
   sign_up_method: "email",
   created_at: createdAt,
   last_seen_at: null,
+  activity_score: 0,
   visits_7d: 0,
   visits_30d: 0,
   friends: 0,

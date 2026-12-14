@@ -1,6 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { needsNameConfirmation } from "@/features/auth/rules";
+import { cookies } from "next/headers";
+import {
+  PENDING_INVITE_COOKIE,
+  PENDING_INVITE_COOKIE_PATH,
+  needsNameConfirmation,
+} from "@/features/auth/rules";
 import { cleanCode, isCode, isInvitePath } from "@/features/codes/codes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -10,8 +15,8 @@ const GOOGLE_FAILED = "/login?error=google";
 // Where Supabase sends people back after Google's login (see
 // continueWithGoogle in src/features/auth/actions.ts). It swaps the code for
 // a login, then:
-// - a new Google account is connected through the invite it came with (if
-//   any) and goes to /welcome to confirm its name;
+// - a new Google account goes to /welcome to confirm its name, carrying the
+//   invite it came with (if any): it's connected once it has confirmed;
 // - an email account logging in with Google for the first time loses its
 //   password and every other login. Radia never checked email addresses,
 //   so this locks out anyone who registered someone else's address before
@@ -42,17 +47,20 @@ export async function GET(request: NextRequest): Promise<Response> {
   const afterwards = isInvitePath(next) ? next : "/";
 
   if (needsNameConfirmation(appMetadata)) {
+    // It stays hidden, and connected to nobody, until it confirms its name,
+    // so its invite goes along to /welcome (confirmName connects it).
     const invite = cleanCode(query.get("invite") ?? "");
-    if (isCode(invite)) {
-      const { error: connectError } = await createAdminClient().rpc("connect_new_account", {
-        p_user_id: user.id,
-        p_code: invite,
-      });
-      if (connectError) {
-        console.error("Connecting a new Google account failed:", connectError.code, connectError.message);
-      }
-    }
-    return goTo("/welcome");
+    // Also kept in a cookie, as the proxy sends them back to /welcome
+    // without it if they leave and come back before confirming. Without an
+    // invite, any older one in this browser is cleared.
+    (await cookies()).set(PENDING_INVITE_COOKIE, isCode(invite) ? invite : "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+      path: PENDING_INVITE_COOKIE_PATH,
+      maxAge: isCode(invite) ? 60 * 60 * 24 : 0,
+    });
+    return goTo(isCode(invite) ? `/welcome?invite=${invite}` : "/welcome");
   }
 
   const providers: unknown = appMetadata.providers;

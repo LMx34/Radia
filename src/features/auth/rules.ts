@@ -31,3 +31,36 @@ export function googleName(userMetadata: Record<string, unknown> | null | undefi
   }
   return "";
 }
+
+// What people are told when the name they chose is already someone else's.
+// Names are unique ignoring case, which the database enforces (a clash is
+// Postgres error 23505).
+export const NAME_TAKEN_MESSAGE = "That name’s already taken. Please choose another.";
+export const DUPLICATE_ERROR_CODE = "23505";
+
+// A new Google account's invite code, kept for a day after /auth/callback in
+// case they leave /welcome and come back without the ?invite= in its address.
+// It's cleared once they confirm or cancel, and when a new Google account
+// arrives without an invite, so it never carries over to someone else.
+export const PENDING_INVITE_COOKIE = "radia-pending-invite";
+export const PENDING_INVITE_COOKIE_PATH = "/welcome";
+
+// Whether an account may reset a forgotten password: it has an email login
+// and hasn't been linked to Google (which removed its password, so it logs in
+// only with Google). The database's password_reset_allowed applies the same
+// rule to an email address.
+export function canResetPassword(
+  appMetadata: Record<string, unknown> | null | undefined,
+): boolean {
+  const providers = appMetadata?.providers;
+  const hasEmailLogin = Array.isArray(providers) && providers.includes("email");
+  return hasEmailLogin && appMetadata?.google_linked !== true;
+}
+
+// What /forgot-password always says, whether or not an email was sent, so it
+// never tells anyone who has an account.
+export const PASSWORD_RESET_SENT_MESSAGE =
+  "If there’s a Radia account with that email, we’ve sent it a link to reset your password. The link works for an hour.";
+
+// What /reset-password says when its link has lost its token_hash.
+export const RESET_LINK_INCOMPLETE_MESSAGE = "This reset link isn’t complete. Please ask for a new one.";

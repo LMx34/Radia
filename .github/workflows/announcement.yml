@@ -1,0 +1,69 @@
+# The one-off Midweek Mix announcement: "A new way to share music, check out
+# the first Midweek Mix!" to every device with notifications on, opening /mix.
+#
+# Scheduled for 22:30 UTC on 14 December 2026, which is 8:30am on Tuesday
+# 15 December in Brisbane (UTC+10, no daylight saving). GitHub can start a
+# scheduled run some minutes late.
+#
+# The app sends it at most once ever (sent_announcements, see
+# src/app/api/notifications/announcement), so a late, repeated or manual run
+# can't send it twice. The cron line would match again next December, so a
+# scheduled run outside 2026 does nothing. Remove this file once it's gone out.
+#
+# By hand (Actions → "Midweek Mix announcement" → Run workflow):
+#   dry-run  sends nothing; says how many devices it would reach, and
+#            whether it's already gone (checks the secret and the live route);
+#   send     sends it now, unless it's already gone.
+#
+# The password is the ANNOUNCEMENT_SECRET repository secret, the same value as
+# ANNOUNCEMENT_SECRET in Vercel (Production).
+
+name: Midweek Mix announcement
+
+on:
+  schedule:
+    - cron: '30 22 14 12 *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "dry-run sends nothing; send sends it now (unless it's already gone)"
+        type: choice
+        options: [dry-run, send]
+        default: dry-run
+
+permissions: {}
+
+concurrency:
+  group: midweek-mix-announcement
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Call the live site
+        env:
+          SECRET: ${{ secrets.ANNOUNCEMENT_SECRET }}
+          EVENT: ${{ github.event_name }}
+          MODE: ${{ github.event_name == 'schedule' && 'send' || inputs.mode }}
+        run: |
+          if [ "$EVENT" = "schedule" ] && [ "$(date -u +%Y)" != "2026" ]; then
+            echo "This announcement was for December 2026 only. Nothing sent."
+            exit 0
+          fi
+          if [ -z "$SECRET" ]; then
+            echo "::error::The ANNOUNCEMENT_SECRET repository secret isn't set."
+            exit 1
+          fi
+
+          url="https://radia-omega.vercel.app/api/notifications/announcement"
+          if [ "$MODE" != "send" ]; then url="$url?dry=1"; fi
+          echo "Mode: ${MODE}. Calling ${url} at $(date -u '+%Y-%m-%d %H:%M:%S') UTC"
+
+          # Retrying is safe: the app records the announcement before sending,
+          # so a repeat answers "already sent".
+          curl --silent --show-error --fail-with-body \
+            --max-time 90 --retry 3 --retry-all-errors --retry-delay 20 \
+            -X POST -H "Authorization: Bearer ${SECRET}" "$url"
+          echo

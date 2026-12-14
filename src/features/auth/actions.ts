@@ -1,12 +1,20 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import {
+  DUPLICATE_ERROR_CODE,
   MAX_DISPLAY_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
+  NAME_TAKEN_MESSAGE,
+  PENDING_INVITE_COOKIE,
+  PASSWORD_RESET_SENT_MESSAGE,
+  PENDING_INVITE_COOKIE_PATH,
+  RESET_LINK_INCOMPLETE_MESSAGE,
   SERVER_SIGN_UP_MARK,
+  canResetPassword,
+  needsNameConfirmation,
 } from "@/features/auth/rules";
 import { characterCount } from "@/lib/text-length";
 import { cleanCode, isCode, isInvitePath } from "@/features/codes/codes";
@@ -18,6 +26,8 @@ import { createClient } from "@/lib/supabase/server";
 export type AuthFormState = {
   error?: string;
   values?: Record<string, string>;
+  // A message that isn't an error, such as /forgot-password's answer.
+  message?: string;
 };
 
 export async function signUp(
@@ -61,6 +71,12 @@ export async function signUp(
   // made with the secret key, like this one. The mark in app_metadata just
   // labels it as Radia's own, and the hook would let it through if it did.)
   const admin = createAdminClient();
+  // Names are unique (ignoring case), so check before making the account.
+  // The database enforces it too, which catches a name taken in between.
+  if (await nameTaken(displayName)) {
+    return { error: NAME_TAKEN_MESSAGE, values };
+  }
+
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email,
     password,
@@ -80,6 +96,11 @@ export async function signUp(
     }
     if (createError?.code === "email_address_invalid") {
       return { error: "Please enter a valid email address.", values };
+    }
+    // Supabase reports the database refusing the new profile only as a
+    // general database error, so ask again whether the name was taken.
+    if (await nameTaken(displayName)) {
+      return { error: NAME_TAKEN_MESSAGE, values };
     }
     console.error("Sign-up failed:", createError?.code, createError?.message);
     return {
@@ -153,6 +174,19 @@ function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? "").trim();
 }
 
+// Whether a confirmed account already has this name, ignoring case. If the
+// check itself fails it says no, and the database still refuses a clash.
+async function nameTaken(displayName: string): Promise<boolean> {
+  const { data, error } = await createAdminClient().rpc("display_name_taken", {
+    p_name: displayName,
+  });
+  if (error) {
+    console.error("Checking whether a name is taken failed:", error.code, error.message);
+    return false;
+  }
+  return data === true;
+}
+
 
 // "Continue with Google", on the log-in and sign-up pages. Supabase sends
 // the browser to Google, then back to /auth/callback, carrying the invite
@@ -216,12 +250,14 @@ export async function confirmName(
     };
   }
 
+  // Saves the name and marks the profile confirmed, which reserves the name
+  // and, the first time, makes them the owner's friend (if the switch is on).
   const supabase = await createClient();
-  const { error: nameError } = await supabase
-    .from("profiles")
-    .update({ display_name: displayName })
-    .eq("id", user.id);
+  const { error: nameError } = await supabase.rpc("confirm_my_name", { p_name: displayName });
   if (nameError) {
+    if (nameError.code === DUPLICATE_ERROR_CODE) {
+      return { error: NAME_TAKEN_MESSAGE, values };
+    }
     console.error("Confirming a name failed:", nameError.code, nameError.message);
     return { error: "We couldn’t save your name. Please try again.", values };
   }
@@ -235,11 +271,158 @@ export async function confirmName(
     console.error("Marking a name confirmed failed:", markError.code, markError.message);
     return { error: "We couldn’t save your name. Please try again.", values };
   }
+
+  // Connected through the invite link they arrived with (carried here from
+  // /auth/callback), now that they're no longer hidden. If its code was
+  // replaced meanwhile, this connects nobody, and they carry on all the same.
+  const inviteCode = cleanCode(field(formData, "code"));
+  if (isCode(inviteCode)) {
+    const { error: connectError } = await createAdminClient().rpc("connect_new_account", {
+      p_user_id: user.id,
+      p_code: inviteCode,
+    });
+    if (connectError) {
+      console.error("Connecting a new Google account failed:", connectError.code, connectError.message);
+    }
+  }
   const { error: refreshError } = await supabase.auth.refreshSession();
   if (refreshError) {
     // Without the refresh, the proxy would send them straight back here.
     console.error("Refreshing the login after confirming a name failed:", refreshError.message);
     return { error: "We couldn’t finish setting up. Please try again.", values };
+  }
+  await forgetPendingInvite();
+  redirect("/");
+}
+
+// /welcome's "Cancel": deletes a new Google account that hasn't confirmed its
+// name yet (its profile, code and everything else go with it), logs it out
+// and goes back to the log-in page. Any other account is never deleted here:
+// it just goes Home.
+export async function cancelSignUp(): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  // The account as the server has it now, not as the login cookie last saw it.
+  const admin = createAdminClient();
+  const { data, error } = await admin.auth.admin.getUserById(user.id);
+  if (error || !data?.user) {
+    console.error("Looking up an account to cancel failed:", error?.code, error?.message);
+    redirect("/welcome");
+  }
+  if (!needsNameConfirmation(data.user.app_metadata)) redirect("/");
+
+  const { error: deleteError } = await admin.auth.admin.deleteUser(user.id);
+  if (deleteError) {
+    console.error("Cancelling a sign-up failed:", deleteError.code, deleteError.message);
+    redirect("/welcome");
+  }
+  const supabase = await createClient();
+  await supabase.auth.signOut({ scope: "local" });
+  await forgetPendingInvite();
+  redirect("/login");
+}
+
+// Clears the invite /auth/callback kept for /welcome (see
+// PENDING_INVITE_COOKIE), so it can't carry over to a later sign-up.
+async function forgetPendingInvite(): Promise<void> {
+  (await cookies()).set(PENDING_INVITE_COOKIE, "", {
+    path: PENDING_INVITE_COOKIE_PATH,
+    maxAge: 0,
+  });
+}
+
+// /forgot-password: emails a link to reset the password, through Supabase's
+// recovery email, but only to an account that has a password to reset (not
+// a Google one). Whatever happens, it gives the same answer, so nobody can
+// use it to find out who has an account. Supabase itself allows one email a
+// minute per address.
+export async function requestPasswordReset(
+  _previous: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const email = field(formData, "email").toLowerCase();
+  const values = { email };
+  if (!email.includes("@")) {
+    return { error: "Please enter a valid email address.", values };
+  }
+  const sent = { message: PASSWORD_RESET_SENT_MESSAGE };
+
+  const { data: allowed, error: lookUpError } = await createAdminClient().rpc(
+    "password_reset_allowed",
+    { p_email: email },
+  );
+  if (lookUpError) {
+    // Never log the address: only the error's code.
+    console.error("Checking a password reset failed:", lookUpError.code);
+    return sent;
+  }
+  if (allowed !== true) return sent;
+
+  // The email's link (supabase/templates/recovery.html) goes to this site's
+  // /reset-password with its own token_hash, so it works in any browser.
+  const redirectTo = new URL("/reset-password", await siteOrigin()).toString();
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  if (error && error.code !== "over_email_send_rate_limit") {
+    console.error("Sending a password reset email failed:", error.code);
+  }
+  return sent;
+}
+
+// /reset-password's form: the link's token_hash and the new password. The
+// link is only used up here, not by opening the page, so email apps that
+// open links to check them don't spoil it. Afterwards they're logged in, every
+// other device is logged out, and they go Home. If anything fails once the
+// link has logged them in, that login ends again.
+export async function setNewPassword(
+  _previous: AuthFormState,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const tokenHash = field(formData, "token_hash");
+  const password = String(formData.get("password") ?? "");
+  if (!tokenHash) return { error: RESET_LINK_INCOMPLETE_MESSAGE };
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { error: `Your password needs at least ${MIN_PASSWORD_LENGTH} characters.` };
+  }
+
+  const supabase = await createClient();
+  const { data, error: verifyError } = await supabase.auth.verifyOtp({
+    token_hash: tokenHash,
+    type: "recovery",
+  });
+  if (verifyError || !data?.user) {
+    if (verifyError) console.error("Checking a reset link failed:", verifyError.code);
+    return { error: "This link has expired or has already been used. Please ask for a new one." };
+  }
+
+  const endThisLogin = () => supabase.auth.signOut({ scope: "local" });
+
+  // Linked to Google since the email was sent: it logs in only with Google.
+  if (!canResetPassword(data.user.app_metadata)) {
+    await endThisLogin();
+    return { error: "This account logs in with Google. Please use Continue with Google." };
+  }
+
+  const { error: updateError } = await supabase.auth.updateUser({ password });
+  if (updateError) {
+    await endThisLogin();
+    if (updateError.code === "same_password") {
+      return { error: "That’s your current password. Please choose a new one." };
+    }
+    if (updateError.code === "weak_password") {
+      return { error: "Please choose a stronger password." };
+    }
+    console.error("Setting a new password failed:", updateError.code);
+    return { error: "Something went wrong. Please try again." };
+  }
+
+  // Anyone who knew the old password loses their login too.
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "others" });
+  if (signOutError) {
+    console.error("Logging out other devices after a reset failed:", signOutError.code);
+    await endThisLogin();
+    return { error: "Something went wrong. Please try again." };
   }
   redirect("/");
 }

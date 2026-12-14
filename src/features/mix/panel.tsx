@@ -81,8 +81,12 @@ export function MixPanel({
   if (mix.status === "empty") {
     return (
       <div data-view="empty" className={PANEL}>
-        <div data-pull-scroll className={SCROLL}>
-          <p className="rounded-[18px] bg-surface-raised p-4 text-[19px] leading-snug font-semibold text-balance">
+        {/* The card sits in the middle of the pop-out (Lewis, 14 December 2026),
+            or at the top if the pop-out is too short for it, so it's never cut
+            off. Browsers without "safe" (iOS before 17.6) keep plain centring:
+            Tailwind puts justify-center-safe after justify-center. */}
+        <div data-pull-scroll className={`${SCROLL} flex flex-col justify-center justify-center-safe`}>
+          <p className="rounded-[18px] bg-surface-raised p-4 text-center text-[19px] leading-snug font-semibold text-balance">
             The first Midweek Mix drops on Tuesday
           </p>
         </div>

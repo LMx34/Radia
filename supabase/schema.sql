@@ -207,6 +207,64 @@ COMMENT ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to"
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "requests" integer, "accepted" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  first_day date := p_from;
+begin
+  perform private.require_admin();
+  if p_to is null then
+    raise exception 'An end date is needed' using errcode = '22023';
+  end if;
+  if first_day is null then
+    select greatest(
+             coalesce(least(min((records.requested_at at time zone 'Australia/Brisbane')::date), p_to), p_to),
+             p_to - 999
+           )
+      into first_day
+      from public.suggestion_friend_requests as records;
+  end if;
+  if p_to < first_day or p_to - first_day > 3660 then
+    raise exception 'The range must run forwards, over at most 3660 days' using errcode = '22023';
+  end if;
+
+  return query
+    with
+      sent as (
+        select (records.requested_at at time zone 'Australia/Brisbane')::date as day, count(*)::integer as n
+        from public.suggestion_friend_requests as records
+        where records.requested_at >= (first_day::timestamp at time zone 'Australia/Brisbane')
+          and records.requested_at < ((p_to + 1)::timestamp at time zone 'Australia/Brisbane')
+        group by 1
+      ),
+      accepted as (
+        select (records.accepted_at at time zone 'Australia/Brisbane')::date as day, count(*)::integer as n
+        from public.suggestion_friend_requests as records
+        where records.accepted_at >= (first_day::timestamp at time zone 'Australia/Brisbane')
+          and records.accepted_at < ((p_to + 1)::timestamp at time zone 'Australia/Brisbane')
+        group by 1
+      )
+    select dates.day::date,
+           coalesce(sent.n, 0),
+           coalesce(accepted.n, 0)
+      from generate_series(first_day, p_to, interval '1 day') as dates (day)
+      left join sent on sent.day = dates.day::date
+      left join accepted on accepted.day = dates.day::date
+      order by dates.day;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") IS 'Admins only: requests sent from friend suggestions and suggestion friendships accepted, per Brisbane date, zeros for empty days. Counts only.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) RETURNS TABLE("eligible" integer, "picked" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -294,6 +352,27 @@ ALTER FUNCTION "public"."admin_spotify_open_months"("p_today" "date") OWNER TO "
 
 
 COMMENT ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") IS 'Admins only: everyone''s "Open in Spotify" taps this calendar month so far (up to p_today) and in the whole of last month.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_suggestion_friend_totals"() RETURNS TABLE("requests" integer, "accepted" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin();
+  return query
+    select count(*)::integer,
+           (count(*) filter (where records.accepted_at is not null))::integer
+      from public.suggestion_friend_requests as records;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_suggestion_friend_totals"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_suggestion_friend_totals"() IS 'Admins only: all-time requests sent from friend suggestions, and how many were accepted. Counts only.';
 
 
 
@@ -420,7 +499,7 @@ COMMENT ON FUNCTION "public"."admin_user_totals"() IS 'Admins only: every accoun
 
 
 
-CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer)
+CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "activity_score" numeric, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
@@ -435,6 +514,7 @@ begin
            coalesce(users.raw_app_meta_data ->> 'provider', 'email'),
            profiles.created_at,
            activity.last_seen_at,
+           profiles.activity_score::numeric,
            coalesce(activity.visits_7d, 0)::integer,
            coalesce(activity.visits_30d, 0)::integer,
            (select count(*) from public.friendships where friendships.user_id = profiles.id)::integer,
@@ -465,7 +545,7 @@ $$;
 ALTER FUNCTION "public"."admin_users"() OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates and counts (playbacks and Spotify opens included). Never email addresses or songs.';
+COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates, activity score and counts (playbacks and Spotify opens included). Never email addresses or songs.';
 
 
 
@@ -567,6 +647,42 @@ $$;
 
 
 ALTER FUNCTION "public"."check_code"("p_code" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."confirm_my_name"("p_name" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  was_confirmed boolean;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+
+  select profiles.name_confirmed into was_confirmed
+  from public.profiles
+  where profiles.id = me
+  for update;
+
+  if was_confirmed is null then
+    raise exception 'No profile for this account.' using errcode = 'P0002';
+  end if;
+
+  update public.profiles
+  set display_name = btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')),
+      name_confirmed = true
+  where profiles.id = me;
+
+  if not was_confirmed then
+    perform private.befriend_owner(me);
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."confirm_my_name"("p_name" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") RETURNS TABLE("kind" "text", "target_id" "uuid", "target_name" "text")
@@ -674,6 +790,57 @@ $$;
 ALTER FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if target is null or target = me then
+    return;
+  end if;
+  if not exists (select 1 from public.profiles where profiles.id = me and profiles.name_confirmed) then
+    return;
+  end if;
+  if not exists (select 1 from public.profiles where profiles.id = target) then
+    return;
+  end if;
+
+  insert into public.friend_suggestion_dismissals (user_id, dismissed_id)
+  values (me, target)
+  on conflict (user_id, dismissed_id) do nothing;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") IS 'Hides someone from the caller''s friend suggestions for good. Affects only the caller''s own suggestions.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."display_name_taken"("p_name" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select exists (
+    select 1
+    from public.profiles
+    where profiles.name_confirmed
+      and lower(profiles.display_name)
+        = lower(btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')))
+  );
+$$;
+
+
+ALTER FUNCTION "public"."display_name_taken"("p_name" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) RETURNS TABLE("user_id" "uuid", "locked_in" boolean)
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -696,6 +863,73 @@ ALTER FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) OWN
 
 
 COMMENT ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) IS 'For each of the caller''s friends: whether they have picked for the given upcoming reveal (yes or no only, never the song). Nothing about anyone else, or for a reveal that has passed.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."friend_suggestions"("max_count" integer DEFAULT 5) RETURNS TABLE("user_id" "uuid", "display_name" "text", "avatar_url" "text", "mutual_count" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  how_many integer := least(greatest(coalesce(max_count, 5), 1), 10);
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.profiles where profiles.id = me and profiles.name_confirmed) then
+    return;
+  end if;
+
+  return query
+    with
+      my_friends as (
+        select friendships.friend_id as id
+        from public.friendships
+        where friendships.user_id = me
+      ),
+      mutuals as (
+        select theirs.user_id as id, count(*)::integer as n
+        from public.friendships as theirs
+        join my_friends on my_friends.id = theirs.friend_id
+        group by theirs.user_id
+      )
+    select
+      profiles.id,
+      profiles.display_name,
+      profiles.avatar_url,
+      coalesce(mutuals.n, 0)
+    from public.profiles
+    left join mutuals on mutuals.id = profiles.id
+    where profiles.id <> me
+      and profiles.name_confirmed
+      and (coalesce(mutuals.n, 0) > 0 or profiles.activity_score > 0)
+      and not exists (select 1 from my_friends where my_friends.id = profiles.id)
+      and not exists (
+        select 1
+        from public.friend_requests
+        where (friend_requests.from_id = me and friend_requests.to_id = profiles.id)
+           or (friend_requests.from_id = profiles.id and friend_requests.to_id = me)
+      )
+      and not exists (
+        select 1
+        from public.friend_suggestion_dismissals as dismissed
+        where dismissed.user_id = me and dismissed.dismissed_id = profiles.id
+      )
+    order by
+      20 * coalesce(mutuals.n, 0) + profiles.activity_score desc,
+      coalesce(mutuals.n, 0) desc,
+      profiles.activity_score desc,
+      profiles.id
+    limit how_many;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."friend_suggestions"("max_count" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."friend_suggestions"("max_count" integer) IS 'People the caller might know, best first: id, name, photo and mutual friend count only. Ranked by 20 x mutual friends + stored activity score.';
 
 
 
@@ -791,11 +1025,8 @@ CREATE OR REPLACE FUNCTION "public"."handle_new_user"() RETURNS "trigger"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
-declare
-  owner_account uuid;
-  befriend_owner boolean;
 begin
-  insert into public.profiles (id, display_name)
+  insert into public.profiles (id, display_name, name_confirmed)
   values (
     new.id,
     coalesce(
@@ -804,19 +1035,12 @@ begin
       private.tidy_new_name(new.raw_user_meta_data ->> 'name'),
       private.tidy_new_name(split_part(new.email, '@', 1)),
       'Friend'
-    )
+    ),
+    false
   );
 
   insert into public.personal_codes (user_id, code)
   values (new.id, private.new_code());
-
-  select app_settings.owner_id, app_settings.auto_friend_owner
-  into owner_account, befriend_owner
-  from public.app_settings;
-
-  if befriend_owner and owner_account is not null and owner_account <> new.id then
-    perform private.befriend(new.id, owner_account);
-  end if;
 
   return new;
 end;
@@ -905,7 +1129,6 @@ $$;
 ALTER FUNCTION "public"."leave_group"("p_group_id" "uuid") OWNER TO "postgres";
 
 
-
 CREATE OR REPLACE FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text")
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -925,12 +1148,11 @@ CREATE OR REPLACE FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") RETURN
 $$;
 
 
-
 ALTER FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") OWNER TO "postgres";
 
 
-
 COMMENT ON FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") IS 'The caller''s connections who have answered a Midweek Mix prompt, earliest first: ID, name and photo only, never the song. Nothing for a prompt that hasn''t opened.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."my_friend_requests"() RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text", "requested_at" timestamp with time zone, "connected" boolean)
@@ -1040,6 +1262,24 @@ $$;
 
 
 ALTER FUNCTION "public"."notification_keys"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."password_reset_allowed"("p_email" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select exists (
+    select 1
+    from auth.users
+    where lower(users.email) = lower(btrim(coalesce(p_email, '')))
+      and users.deleted_at is null
+      and coalesce(users.raw_app_meta_data -> 'providers', '[]'::jsonb) ? 'email'
+      and coalesce(users.raw_app_meta_data -> 'google_linked', 'false'::jsonb) <> 'true'::jsonb
+  );
+$$;
+
+
+ALTER FUNCTION "public"."password_reset_allowed"("p_email" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval DEFAULT '7 days'::interval) RETURNS TABLE("user_id" "uuid", "streak" integer)
@@ -1165,6 +1405,32 @@ ALTER FUNCTION "public"."purge_old_timings"() OWNER TO "postgres";
 
 COMMENT ON FUNCTION "public"."purge_old_timings"() IS 'Deletes timings over 90 days old and returns how many. Secret key (and Cron) only. Never touches activity_days.';
 
+
+
+CREATE OR REPLACE FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval DEFAULT '24:00:00'::interval) RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  deleted integer;
+begin
+  with gone as (
+    delete from auth.users
+    using public.profiles
+    where profiles.id = users.id
+      and not profiles.name_confirmed
+      and private.google_only(users.raw_app_meta_data)
+      and coalesce(users.raw_app_meta_data ->> 'name_confirmed', '') <> 'true'
+      and users.created_at < now() - p_older_than
+    returning users.id
+  )
+  select count(*)::integer into deleted from gone;
+  return deleted;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."record_playback"() RETURNS "void"
@@ -1361,6 +1627,92 @@ COMMENT ON FUNCTION "public"."record_visit"() IS 'Records that the caller is usi
 
 
 
+CREATE OR REPLACE FUNCTION "public"."refresh_activity_scores"() RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  ran_at timestamptz := now();
+  since timestamptz := ran_at - interval '28 days';
+  -- The last 28 Brisbane dates: today and the 27 before it.
+  first_day date := (ran_at at time zone 'Australia/Brisbane')::date - 27;
+begin
+  with
+    pick_counts as (
+      select picks.user_id, count(*) as n
+      from public.picks
+      where picks.reveal_at > since and picks.reveal_at <= ran_at
+      group by picks.user_id
+    ),
+    comment_counts as (
+      select comments.user_id, count(*) as n
+      from public.comments
+      where comments.created_at > since and comments.created_at <= ran_at
+      group by comments.user_id
+    ),
+    like_counts as (
+      select likes.user_id, count(*) as n
+      from public.likes
+      where likes.created_at > since and likes.created_at <= ran_at
+      group by likes.user_id
+    ),
+    play_counts as (
+      select playback_days.user_id, sum(playback_days.plays) as n
+      from public.playback_days
+      where playback_days.day >= first_day
+      group by playback_days.user_id
+    ),
+    visit_counts as (
+      select activity_days.user_id, sum(activity_days.visits) as n
+      from public.activity_days
+      where activity_days.day >= first_day
+      group by activity_days.user_id
+    ),
+    last_seen as (
+      select activity_days.user_id, max(activity_days.last_seen_at) as at
+      from public.activity_days
+      group by activity_days.user_id
+    ),
+    scores as (
+      select
+        profiles.id,
+        least(coalesce(pick_counts.n, 0) * 5, 20)
+          + least(coalesce(comment_counts.n, 0) * 2, 15)
+          + least(coalesce(like_counts.n, 0), 15)
+          + least(coalesce(play_counts.n, 0) * 0.5, 10)
+          + least(coalesce(visit_counts.n, 0), 20)
+          + case
+              when last_seen.at is null then 0
+              when last_seen.at > ran_at - interval '24 hours' then 20
+              when last_seen.at > ran_at - interval '3 days' then 15
+              when last_seen.at > ran_at - interval '7 days' then 10
+              when last_seen.at > ran_at - interval '28 days' then 5
+              else 0
+            end as score
+      from public.profiles
+      left join pick_counts on pick_counts.user_id = profiles.id
+      left join comment_counts on comment_counts.user_id = profiles.id
+      left join like_counts on like_counts.user_id = profiles.id
+      left join play_counts on play_counts.user_id = profiles.id
+      left join visit_counts on visit_counts.user_id = profiles.id
+      left join last_seen on last_seen.user_id = profiles.id
+    )
+  update public.profiles
+  set activity_score = scores.score,
+      activity_score_updated_at = ran_at
+  from scores
+  where profiles.id = scores.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."refresh_activity_scores"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."refresh_activity_scores"() IS 'Recomputes every profile''s activity_score from the last 28 days. Secret key and the daily Cron job only.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."remove_friend"("p_friend_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -1427,6 +1779,42 @@ $$;
 ALTER FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  before text;
+  linked text;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  before := private.relation(me, p_person_id);
+  linked := public.send_friend_request(p_person_id);
+
+  if before = 'none' and linked = 'sent' then
+    insert into public.suggestion_friend_requests (user_id, suggested_id, requested_at)
+    values (me, p_person_id, now())
+    on conflict (user_id, suggested_id) do nothing;
+  elsif before = 'received' and linked = 'friend' then
+    insert into public.suggestion_friend_requests (user_id, suggested_id, requested_at, accepted_at)
+    values (me, p_person_id, now(), now())
+    on conflict (user_id, suggested_id) do nothing;
+  end if;
+  return linked;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") IS '"Add friend" on a friend suggestion: send_friend_request, and a record of it for the admin centre''s counts (the caller as the asker).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."save_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -1489,6 +1877,7 @@ begin
       profiles.id in (select private.my_people())
     from public.profiles
     where profiles.id <> me
+      and profiles.name_confirmed
       and lower(profiles.display_name) like ('%' || pattern || '%')
     order by
       case
@@ -1798,6 +2187,21 @@ COMMENT ON TABLE "public"."friend_requests" IS 'Friend requests waiting for an a
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."friend_suggestion_dismissals" (
+    "user_id" "uuid" NOT NULL,
+    "dismissed_id" "uuid" NOT NULL,
+    "dismissed_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "friend_suggestion_dismissals_not_self" CHECK (("user_id" <> "dismissed_id"))
+);
+
+
+ALTER TABLE "public"."friend_suggestion_dismissals" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."friend_suggestion_dismissals" IS 'People someone has dismissed from their friend suggestions, for good. Readable only by the person who dismissed; written only by dismiss_friend_suggestion().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."friendships" (
     "user_id" "uuid" NOT NULL,
     "friend_id" "uuid" NOT NULL,
@@ -1894,9 +2298,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_answers" (
 );
 
 
-
 ALTER TABLE "public"."mix_answers" OWNER TO "postgres";
-
 
 
 COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. While the prompt is open, only people who have answered it can read their connections'' answers.';
@@ -1917,9 +2319,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_comments" (
 );
 
 
-
 ALTER TABLE "public"."mix_comments" OWNER TO "postgres";
-
 
 
 COMMENT ON TABLE "public"."mix_comments" IS 'Comments on Midweek Mix answers. Readable if you can read the answer and are connected to the commenter.';
@@ -1939,9 +2339,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_prompts" (
 );
 
 
-
 ALTER TABLE "public"."mix_prompts" OWNER TO "postgres";
-
 
 
 COMMENT ON TABLE "public"."mix_prompts" IS 'Midweek Mix prompts, one per week. To add one, fill in only opens_on (a Tuesday) and prompt. Hidden from everyone until opens_at.';
@@ -1967,9 +2365,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_views" (
 );
 
 
-
 ALTER TABLE "public"."mix_views" OWNER TO "postgres";
-
 
 
 COMMENT ON TABLE "public"."mix_views" IS 'Which Midweek Mix answers each person has viewed, and when they first did. Readable only by that person.';
@@ -2096,6 +2492,10 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "avatar_url" "text",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "preferences" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "name_confirmed" boolean DEFAULT true NOT NULL,
+    "activity_score" numeric(4,1) DEFAULT 0 NOT NULL,
+    "activity_score_updated_at" timestamp with time zone,
+    CONSTRAINT "profiles_activity_score_range" CHECK ((("activity_score" >= (0)::numeric) AND ("activity_score" <= (100)::numeric))),
     CONSTRAINT "profiles_avatar_url_own_folder" CHECK ((("avatar_url" IS NULL) OR ("avatar_url" ~ (('^'::"text" || ("id")::"text") || '/[0-9a-f-]{36}\.(jpg|png|webp)$'::"text")))),
     CONSTRAINT "profiles_display_name_length" CHECK (((("char_length"("display_name") >= 1) AND ("char_length"("display_name") <= 30)) AND ("btrim"("display_name") <> ''::"text"))),
     CONSTRAINT "profiles_preferences_object" CHECK (("jsonb_typeof"("preferences") = 'object'::"text")),
@@ -2114,6 +2514,18 @@ COMMENT ON COLUMN "public"."profiles"."preferences" IS 'The owner''s preferences
 
 
 
+COMMENT ON COLUMN "public"."profiles"."name_confirmed" IS 'False for a new Google account until it confirms its name on /welcome. Only the server and database functions change it.';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."activity_score" IS 'How active the person was over the 28 days before the last refresh (0-100). Written only by refresh_activity_scores() (daily Cron); never readable through the Data API. Used inside friend_suggestions() for ranking, and shown to admins only by admin_users().';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."activity_score_updated_at" IS 'When refresh_activity_scores() last set activity_score. Not readable through the Data API.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."push_subscriptions" (
     "endpoint" "text" NOT NULL,
     "user_id" "uuid" NOT NULL,
@@ -2128,6 +2540,26 @@ ALTER TABLE "public"."push_subscriptions" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."push_subscriptions" IS 'Devices with notifications turned on: one row per phone or computer.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."sent_announcements" (
+    "announcement" "text" NOT NULL,
+    "sent_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "devices" integer,
+    CONSTRAINT "sent_announcements_devices" CHECK (("devices" >= 0)),
+    CONSTRAINT "sent_announcements_name" CHECK (("announcement" ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::"text"))
+);
+
+
+ALTER TABLE "public"."sent_announcements" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."sent_announcements" IS 'One-off announcements already sent (or being sent), one row each. Written before sending, so each goes out at most once.';
+
+
+
+COMMENT ON COLUMN "public"."sent_announcements"."devices" IS 'How many devices it reached, filled in once sending finished. Empty while it''s being sent, or if sending stopped part way.';
 
 
 
@@ -2158,6 +2590,23 @@ ALTER TABLE "public"."spotify_open_days" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."spotify_open_days" IS 'One row per person per Brisbane date they tapped "Open in Spotify" on a post: how many times (at most 200 a day). Never which song or post. Written only by record_spotify_open().';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."suggestion_friend_requests" (
+    "user_id" "uuid" NOT NULL,
+    "suggested_id" "uuid" NOT NULL,
+    "requested_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "accepted_at" timestamp with time zone,
+    CONSTRAINT "suggestion_friend_requests_accepted_after" CHECK ((("accepted_at" IS NULL) OR ("accepted_at" >= "requested_at"))),
+    CONSTRAINT "suggestion_friend_requests_not_self" CHECK (("user_id" <> "suggested_id"))
+);
+
+
+ALTER TABLE "public"."suggestion_friend_requests" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."suggestion_friend_requests" IS 'Friend requests sent with "Add friend" on a friend suggestion (one row per asker and person asked, the first time), and when they were accepted. Written only by request_friend_from_suggestion() and its trigger; read only by the admin_* functions, as counts.';
 
 
 
@@ -2215,6 +2664,11 @@ ALTER TABLE ONLY "public"."comments"
 
 ALTER TABLE ONLY "public"."friend_requests"
     ADD CONSTRAINT "friend_requests_pkey" PRIMARY KEY ("from_id", "to_id");
+
+
+
+ALTER TABLE ONLY "public"."friend_suggestion_dismissals"
+    ADD CONSTRAINT "friend_suggestion_dismissals_pkey" PRIMARY KEY ("user_id", "dismissed_id");
 
 
 
@@ -2318,6 +2772,11 @@ ALTER TABLE ONLY "public"."push_subscriptions"
 
 
 
+ALTER TABLE ONLY "public"."sent_announcements"
+    ADD CONSTRAINT "sent_announcements_pkey" PRIMARY KEY ("announcement");
+
+
+
 ALTER TABLE ONLY "public"."sent_notifications"
     ADD CONSTRAINT "sent_notifications_pkey" PRIMARY KEY ("kind", "reveal_at");
 
@@ -2325,6 +2784,11 @@ ALTER TABLE ONLY "public"."sent_notifications"
 
 ALTER TABLE ONLY "public"."spotify_open_days"
     ADD CONSTRAINT "spotify_open_days_pkey" PRIMARY KEY ("user_id", "day");
+
+
+
+ALTER TABLE ONLY "public"."suggestion_friend_requests"
+    ADD CONSTRAINT "suggestion_friend_requests_pkey" PRIMARY KEY ("user_id", "suggested_id");
 
 
 
@@ -2346,6 +2810,10 @@ CREATE INDEX "comments_user_id_idx" ON "public"."comments" USING "btree" ("user_
 
 
 CREATE INDEX "friend_requests_to_id_idx" ON "public"."friend_requests" USING "btree" ("to_id");
+
+
+
+CREATE INDEX "friend_suggestion_dismissals_dismissed_id_idx" ON "public"."friend_suggestion_dismissals" USING "btree" ("dismissed_id");
 
 
 
@@ -2401,11 +2869,27 @@ CREATE INDEX "post_listens_user_id_idx" ON "public"."post_listens" USING "btree"
 
 
 
+CREATE UNIQUE INDEX "profiles_display_name_unique" ON "public"."profiles" USING "btree" ("lower"("display_name")) WHERE "name_confirmed";
+
+
+
 CREATE INDEX "push_subscriptions_user_id_idx" ON "public"."push_subscriptions" USING "btree" ("user_id");
 
 
 
 CREATE INDEX "spotify_open_days_day_idx" ON "public"."spotify_open_days" USING "btree" ("day");
+
+
+
+CREATE INDEX "suggestion_friend_requests_accepted_at_idx" ON "public"."suggestion_friend_requests" USING "btree" ("accepted_at") WHERE ("accepted_at" IS NOT NULL);
+
+
+
+CREATE INDEX "suggestion_friend_requests_requested_at_idx" ON "public"."suggestion_friend_requests" USING "btree" ("requested_at");
+
+
+
+CREATE INDEX "suggestion_friend_requests_suggested_id_idx" ON "public"."suggestion_friend_requests" USING "btree" ("suggested_id");
 
 
 
@@ -2425,11 +2909,27 @@ CREATE OR REPLACE TRIGGER "app_settings_set_updated_at" BEFORE UPDATE ON "public
 
 
 
+CREATE OR REPLACE TRIGGER "friend_requests_confirmed_only" BEFORE INSERT ON "public"."friend_requests" FOR EACH ROW EXECUTE FUNCTION "private"."refuse_unconfirmed_people"();
+
+
+
+CREATE CONSTRAINT TRIGGER "friend_requests_mark_suggestion_accepted" AFTER DELETE ON "public"."friend_requests" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "private"."after_friend_request_removed"();
+
+
+
 CREATE OR REPLACE TRIGGER "friendships_after_insert" AFTER INSERT ON "public"."friendships" FOR EACH ROW EXECUTE FUNCTION "private"."after_friendship_made"();
 
 
 
+CREATE OR REPLACE TRIGGER "friendships_confirmed_only" BEFORE INSERT ON "public"."friendships" FOR EACH ROW EXECUTE FUNCTION "private"."refuse_unconfirmed_people"();
+
+
+
 CREATE OR REPLACE TRIGGER "group_members_after_leave" AFTER DELETE ON "public"."group_members" FOR EACH ROW EXECUTE FUNCTION "private"."after_group_member_leaves"();
+
+
+
+CREATE OR REPLACE TRIGGER "group_members_confirmed_only" BEFORE INSERT ON "public"."group_members" FOR EACH ROW EXECUTE FUNCTION "private"."refuse_unconfirmed_people"();
 
 
 
@@ -2450,6 +2950,10 @@ CREATE OR REPLACE TRIGGER "notification_settings_set_updated_at" BEFORE UPDATE O
 
 
 CREATE OR REPLACE TRIGGER "picks_set_updated_at" BEFORE UPDATE ON "public"."picks" FOR EACH ROW EXECUTE FUNCTION "public"."set_updated_at"();
+
+
+
+CREATE CONSTRAINT TRIGGER "profiles_settle_new" AFTER INSERT ON "public"."profiles" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "private"."settle_new_profile"();
 
 
 
@@ -2485,6 +2989,16 @@ ALTER TABLE ONLY "public"."friend_requests"
 
 ALTER TABLE ONLY "public"."friend_requests"
     ADD CONSTRAINT "friend_requests_to_id_fkey" FOREIGN KEY ("to_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."friend_suggestion_dismissals"
+    ADD CONSTRAINT "friend_suggestion_dismissals_dismissed_id_fkey" FOREIGN KEY ("dismissed_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."friend_suggestion_dismissals"
+    ADD CONSTRAINT "friend_suggestion_dismissals_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -2598,6 +3112,16 @@ ALTER TABLE ONLY "public"."spotify_open_days"
 
 
 
+ALTER TABLE ONLY "public"."suggestion_friend_requests"
+    ADD CONSTRAINT "suggestion_friend_requests_suggested_id_fkey" FOREIGN KEY ("suggested_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."suggestion_friend_requests"
+    ADD CONSTRAINT "suggestion_friend_requests_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."timings"
     ADD CONSTRAINT "timings_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
@@ -2646,6 +3170,10 @@ CREATE POLICY "Like revealed picks you can see, as yourself, except your own" ON
 
 
 CREATE POLICY "People can update their own profile" ON "public"."profiles" FOR UPDATE TO "authenticated" USING (("id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK (("id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "People read their own dismissals" ON "public"."friend_suggestion_dismissals" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
 
 
 
@@ -2744,6 +3272,9 @@ ALTER TABLE "public"."comments" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."friend_requests" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."friend_suggestion_dismissals" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."friendships" ENABLE ROW LEVEL SECURITY;
 
 
@@ -2756,17 +3287,13 @@ ALTER TABLE "public"."groups" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."likes" ENABLE ROW LEVEL SECURITY;
 
 
-
 ALTER TABLE "public"."mix_answers" ENABLE ROW LEVEL SECURITY;
-
 
 
 ALTER TABLE "public"."mix_comments" ENABLE ROW LEVEL SECURITY;
 
 
-
 ALTER TABLE "public"."mix_prompts" ENABLE ROW LEVEL SECURITY;
-
 
 
 ALTER TABLE "public"."mix_views" ENABLE ROW LEVEL SECURITY;
@@ -2793,10 +3320,16 @@ ALTER TABLE "public"."profiles" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."push_subscriptions" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."sent_announcements" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."sent_notifications" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."spotify_open_days" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."suggestion_friend_requests" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."timings" ENABLE ROW LEVEL SECURITY;
@@ -2835,6 +3368,11 @@ GRANT ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_t
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) TO "authenticated";
 
@@ -2847,6 +3385,11 @@ GRANT ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") TO "aut
 
 REVOKE ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_suggestion_friend_totals"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_suggestion_friend_totals"() TO "authenticated";
 
 
 
@@ -2892,6 +3435,11 @@ GRANT ALL ON FUNCTION "public"."check_code"("p_code" "text") TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."confirm_my_name"("p_name" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."confirm_my_name"("p_name" "text") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code" "text") TO "service_role";
 
@@ -2907,8 +3455,23 @@ GRANT ALL ON FUNCTION "public"."decline_friend_request"("p_person_id" "uuid") TO
 
 
 
+REVOKE ALL ON FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."display_name_taken"("p_name" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."display_name_taken"("p_name" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."friend_suggestions"("max_count" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."friend_suggestions"("max_count" integer) TO "authenticated";
 
 
 
@@ -2973,6 +3536,11 @@ GRANT ALL ON FUNCTION "public"."notification_keys"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."password_reset_allowed"("p_email" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."password_reset_allowed"("p_email" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) TO "authenticated";
 
@@ -2990,6 +3558,11 @@ GRANT ALL ON FUNCTION "public"."post_listen_counts"("pick_ids" "uuid"[]) TO "aut
 
 REVOKE ALL ON FUNCTION "public"."purge_old_timings"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."purge_old_timings"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval) TO "service_role";
 
 
 
@@ -3018,6 +3591,11 @@ GRANT ALL ON FUNCTION "public"."record_visit"() TO "authenticated";
 
 
 
+REVOKE ALL ON FUNCTION "public"."refresh_activity_scores"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."refresh_activity_scores"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."remove_friend"("p_friend_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."remove_friend"("p_friend_id" "uuid") TO "authenticated";
 
@@ -3030,6 +3608,11 @@ GRANT ALL ON FUNCTION "public"."remove_group_member"("p_group_id" "uuid", "p_mem
 
 REVOKE ALL ON FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") TO "authenticated";
 
 
 
@@ -3080,8 +3663,43 @@ GRANT ALL ON TABLE "public"."app_settings" TO "service_role";
 
 
 
-GRANT SELECT ON TABLE "public"."mix_answers" TO "authenticated";
+GRANT ALL ON TABLE "public"."comments" TO "service_role";
+GRANT SELECT,INSERT,DELETE ON TABLE "public"."comments" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."friend_requests" TO "service_role";
+GRANT SELECT ON TABLE "public"."friend_requests" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."friend_suggestion_dismissals" TO "service_role";
+GRANT SELECT ON TABLE "public"."friend_suggestion_dismissals" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."friendships" TO "service_role";
+GRANT SELECT ON TABLE "public"."friendships" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."group_members" TO "service_role";
+GRANT SELECT ON TABLE "public"."group_members" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."groups" TO "service_role";
+GRANT SELECT ON TABLE "public"."groups" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."likes" TO "service_role";
+GRANT SELECT,INSERT,DELETE ON TABLE "public"."likes" TO "authenticated";
+
+
+
 GRANT ALL ON TABLE "public"."mix_answers" TO "service_role";
+GRANT SELECT ON TABLE "public"."mix_answers" TO "authenticated";
 
 
 
@@ -3133,8 +3751,8 @@ GRANT INSERT("caption"),UPDATE("caption") ON TABLE "public"."mix_answers" TO "au
 
 
 
-GRANT SELECT ON TABLE "public"."mix_comments" TO "authenticated";
 GRANT ALL ON TABLE "public"."mix_comments" TO "service_role";
+GRANT SELECT ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 
@@ -3150,13 +3768,13 @@ GRANT INSERT("body") ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 
-GRANT SELECT ON TABLE "public"."mix_prompts" TO "authenticated";
 GRANT ALL ON TABLE "public"."mix_prompts" TO "service_role";
+GRANT SELECT ON TABLE "public"."mix_prompts" TO "authenticated";
 
 
 
-GRANT SELECT ON TABLE "public"."mix_views" TO "authenticated";
 GRANT ALL ON TABLE "public"."mix_views" TO "service_role";
+GRANT SELECT ON TABLE "public"."mix_views" TO "authenticated";
 
 
 
@@ -3165,36 +3783,6 @@ GRANT INSERT("user_id") ON TABLE "public"."mix_views" TO "authenticated";
 
 
 GRANT INSERT("answer_id") ON TABLE "public"."mix_views" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."comments" TO "service_role";
-GRANT SELECT,INSERT,DELETE ON TABLE "public"."comments" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."friend_requests" TO "service_role";
-GRANT SELECT ON TABLE "public"."friend_requests" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."friendships" TO "service_role";
-GRANT SELECT ON TABLE "public"."friendships" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."group_members" TO "service_role";
-GRANT SELECT ON TABLE "public"."group_members" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."groups" TO "service_role";
-GRANT SELECT ON TABLE "public"."groups" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."likes" TO "service_role";
-GRANT SELECT,INSERT,DELETE ON TABLE "public"."likes" TO "authenticated";
 
 
 
@@ -3241,8 +3829,16 @@ GRANT SELECT("created_at") ON TABLE "public"."profiles" TO "authenticated";
 
 
 
+GRANT SELECT("name_confirmed") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
 GRANT ALL ON TABLE "public"."push_subscriptions" TO "service_role";
 GRANT SELECT ON TABLE "public"."push_subscriptions" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."sent_announcements" TO "service_role";
 
 
 
@@ -3251,6 +3847,10 @@ GRANT ALL ON TABLE "public"."sent_notifications" TO "service_role";
 
 
 GRANT ALL ON TABLE "public"."spotify_open_days" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."suggestion_friend_requests" TO "service_role";
 
 
 

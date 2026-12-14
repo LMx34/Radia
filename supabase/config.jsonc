@@ -282,13 +282,15 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Radia's own password reset email. The hosted projects don't read this
+      // file: paste the template and subject into each project's dashboard
+      // (see docs/password-reset-email.md).
+      "template": {
+        "recovery": {
+          "subject": "Reset your Radia password",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
