@@ -950,6 +950,7 @@ async function run() {
   const figures = await adminFigures(seeing);
   await playbacks(seeing, figures);
   await spotifyOpens(seeing, figures);
+  await suggestionFriends(seeing, figures);
   await adminPerformance(seeing, figures);
   await friendSuggestions();
   if (IS_LIVE) {
@@ -5828,6 +5829,455 @@ async function spotifyOpens({ sam, friend, groupMate: mate, stranger }, { boss, 
         isDeepStrictEqual(day, [{ day: `${Y}-12-31`, opens: 2 }]) &&
         isDeepStrictEqual(month, { this_month: 4, last_month: 5 }),
       JSON.stringify({ day, month }),
+    );
+  }
+}
+
+// Friends via suggestions: suggestion_friend_requests (one row per asker and
+// person asked: requested_at, and accepted_at once they became friends while
+// that request waited), request_friend_from_suggestion(p_person_id) ("Add
+// friend" on a "People you might know" row: exactly send_friend_request, and
+// a record of it), and the admin-only functions behind the Overview's
+// "Friends via suggestions" card and chart (admin_daily_suggestion_friends,
+// admin_suggestion_friend_totals). Nobody reads or writes the table
+// directly, their own rows included. Four new accounts log in: Pat (who asks
+// from suggestions), Quinn (accepts), Rory (asks Pat back) and Wren
+// (declines). The rest are made with the secret key and never log in. The
+// figures are filled in with the secret key in December of a year chosen
+// from this run's id (1950 to 1989) and the January after, so nobody else's
+// fall on those days.
+async function suggestionFriends({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  console.log("\nFriends via suggestions");
+  const TABLE = "suggestion_friend_requests";
+  const MINUTE = 60 * 1000;
+  const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+  const refused = (error) => Boolean(error) && !NOT_THERE.includes(error.code);
+  const Y = 1950 + (parseInt(runId, 16) % 40);
+  const N = Y + 1;
+
+  const pat = await createTestPerson("SfrPat");
+  const quinn = await createTestPerson("SfrQuinn");
+  const rory = await createTestPerson("SfrRory");
+  const wren = await createTestPerson("SfrWren");
+  const vale = await createTestPerson("SfrVale", { logIn: false });
+  const yael = await createTestPerson("SfrYael", { logIn: false });
+  const zed = await createTestPerson("SfrZed", { logIn: false });
+  const unconfirmed = await createGooglePerson("SfrGoogle", `Sfr Google ${runId}`, { logIn: false });
+
+  const fromSuggestion = (asker, person) => asker.client.rpc("request_friend_from_suggestion", { p_person_id: person.id });
+  const ordinary = (asker, person) => asker.client.rpc("send_friend_request", { p_person_id: person.id });
+  // What's stored, read as the server (ignoring the rules).
+  const recordsBetween = async (asker, person) => {
+    const { data, error } = await admin
+      .from(TABLE)
+      .select("user_id, suggested_id, requested_at, accepted_at")
+      .eq("user_id", asker.id)
+      .eq("suggested_id", person.id);
+    return error ? { error: error.message } : data;
+  };
+  const recordsInvolving = async (person) => {
+    const { data, error } = await admin.from(TABLE).select("user_id, suggested_id").or(`user_id.eq.${person.id},suggested_id.eq.${person.id}`);
+    return error ? { error: error.message } : data;
+  };
+  const oneRecord = (rows) => (Array.isArray(rows) && rows.length === 1 ? rows[0] : null);
+  const isNow = (stamp) => typeof stamp === "string" && Math.abs(Date.parse(stamp) - serverNow()) < 2 * MINUTE;
+  const requestWaiting = async (from, to) => {
+    const { data } = await admin.from("friend_requests").select("from_id").eq("from_id", from.id).eq("to_id", to.id);
+    return (data ?? []).length === 1;
+  };
+
+  // --- Asking from a suggestion ---------------------------------------------------------
+  {
+    const { data, error } = await loggedOut.rpc("request_friend_from_suggestion", { p_person_id: quinn.id });
+    const rows = await recordsInvolving(quinn);
+    check(
+      "Logged-out visitors can't call request_friend_from_suggestion, and nothing is recorded",
+      refused(error) && Array.isArray(rows) && rows.length === 0,
+      error ? `${error.code} ${error.message}` : `it answered ${JSON.stringify(data)}`,
+    );
+  }
+  {
+    const { data, error } = await fromSuggestion(pat, quinn);
+    check(
+      "request_friend_from_suggestion sends the request as send_friend_request does, answering \"sent\"",
+      !error && data === "sent" && (await requestWaiting(pat, quinn)),
+      error ? `${error.code} ${error.message}` : JSON.stringify(data),
+    );
+    const record = oneRecord(await recordsBetween(pat, quinn));
+    check(
+      "...and records it: the caller as the asker, the person asked, when, and not yet accepted",
+      Boolean(record) && record.user_id === pat.id && record.suggested_id === quinn.id && isNow(record.requested_at) && record.accepted_at === null,
+      JSON.stringify(await recordsBetween(pat, quinn)),
+    );
+  }
+  {
+    const { data: firstRows } = await admin.from(TABLE).select("*").eq("user_id", pat.id).limit(1);
+    const columns = firstRows?.[0] ? Object.keys(firstRows[0]).sort().join() : null;
+    check(
+      "suggestion_friend_requests keeps only who asked whom, when it was sent and when it was accepted",
+      columns === "accepted_at,requested_at,suggested_id,user_id",
+      JSON.stringify(columns),
+    );
+  }
+  {
+    const before = oneRecord(await recordsBetween(pat, quinn));
+    const { data, error } = await fromSuggestion(pat, quinn);
+    const after = await recordsBetween(pat, quinn);
+    check(
+      "Asking the same person again from a suggestion answers \"sent\" as before, and records nothing new",
+      Boolean(before) && !error && data === "sent" && isDeepStrictEqual(after, [before]),
+      JSON.stringify({ data, error: error?.code, after }),
+    );
+  }
+  {
+    const { data, error } = await quinn.client.rpc("accept_friend_request", { p_person_id: pat.id });
+    const record = oneRecord(await recordsBetween(pat, quinn));
+    check(
+      "When the person asked accepts, the record is marked accepted, with the time",
+      !error && data === "friend" && (await areFriends(pat.id, quinn.id)) && Boolean(record) && isNow(record.accepted_at),
+      JSON.stringify({ data, error: error?.code, record }),
+    );
+  }
+  {
+    const viaSuggestion = await fromSuggestion(pat, quinn);
+    const viaOrdinary = await ordinary(pat, quinn);
+    const rows = await recordsBetween(pat, quinn);
+    check(
+      "Asking an existing friend answers \"friend\", the same as send_friend_request, and adds no record",
+      !viaSuggestion.error && viaSuggestion.data === "friend" && !viaOrdinary.error && viaOrdinary.data === "friend" &&
+        Array.isArray(rows) && rows.length === 1,
+      JSON.stringify({ viaSuggestion, viaOrdinary, rows }),
+    );
+  }
+  {
+    const { data, error } = await fromSuggestion(pat, rory);
+    const { data: back, error: backError } = await ordinary(rory, pat);
+    const record = oneRecord(await recordsBetween(pat, rory));
+    check(
+      "When the person asked asks back instead (becoming friends another way), the record is marked accepted",
+      !error && data === "sent" && !backError && back === "friend" && (await areFriends(pat.id, rory.id)) &&
+        Boolean(record) && isNow(record.requested_at) && isNow(record.accepted_at),
+      JSON.stringify({ data, back, backError: backError?.code, record }),
+    );
+    const rorys = await recordsBetween(rory, pat);
+    check(
+      "...and Rory's ordinary send_friend_request records nothing for Rory",
+      Array.isArray(rorys) && rorys.length === 0,
+      JSON.stringify(rorys),
+    );
+  }
+  {
+    // Vale had already asked Pat, so Pat's tap makes them friends straight away.
+    const { error: setError } = await admin.from("friend_requests").insert({ from_id: vale.id, to_id: pat.id });
+    const { data, error } = await fromSuggestion(pat, vale);
+    const record = oneRecord(await recordsBetween(pat, vale));
+    check(
+      "Asking someone who'd already asked you makes you friends, answering \"friend\" as send_friend_request does",
+      !setError && !error && data === "friend" && (await areFriends(pat.id, vale.id)) && !(await requestWaiting(vale, pat)),
+      setError?.message ?? (error ? `${error.code} ${error.message}` : JSON.stringify(data)),
+    );
+    check(
+      "...and is recorded as both sent and accepted, at that moment",
+      Boolean(record) && isNow(record.requested_at) && Boolean(record.accepted_at) && Date.parse(record.requested_at) === Date.parse(record.accepted_at),
+      JSON.stringify(await recordsBetween(pat, vale)),
+    );
+  }
+  {
+    const { data, error } = await fromSuggestion(pat, yael);
+    const before = oneRecord(await recordsBetween(pat, yael));
+    const { error: cancelError } = await pat.client.rpc("cancel_friend_request", { p_person_id: yael.id });
+    const afterCancel = await recordsBetween(pat, yael);
+    check(
+      "Cancelling a request made from a suggestion leaves its record as it was, never accepted",
+      !error && data === "sent" && !cancelError && !(await requestWaiting(pat, yael)) && Boolean(before) &&
+        before.accepted_at === null && isDeepStrictEqual(afterCancel, [before]),
+      JSON.stringify({ data, error: error?.code, cancelError: cancelError?.code, afterCancel }),
+    );
+    const again = await fromSuggestion(pat, yael);
+    const afterAgain = await recordsBetween(pat, yael);
+    check(
+      "Asking again from a suggestion after cancelling sends a new request but keeps the first record unchanged",
+      !again.error && again.data === "sent" && (await requestWaiting(pat, yael)) && Boolean(before) && isDeepStrictEqual(afterAgain, [before]),
+      JSON.stringify({ again, afterAgain }),
+    );
+    const viaOrdinary = await ordinary(pat, yael);
+    check(
+      "...and a request already waiting answers \"sent\" from both functions",
+      !viaOrdinary.error && viaOrdinary.data === "sent" && isDeepStrictEqual(await recordsBetween(pat, yael), [before]),
+      JSON.stringify(viaOrdinary),
+    );
+  }
+  {
+    const { data, error } = await fromSuggestion(pat, wren);
+    const { error: declineError } = await wren.client.rpc("decline_friend_request", { p_person_id: pat.id });
+    const afterDecline = oneRecord(await recordsBetween(pat, wren));
+    check(
+      "Declining a request made from a suggestion leaves it unaccepted",
+      !error && data === "sent" && !declineError && Boolean(afterDecline) && afterDecline.accepted_at === null,
+      JSON.stringify({ data, error: error?.code, declineError: declineError?.code, afterDecline }),
+    );
+    // Later they become friends with Pat's code: the declined request was never accepted.
+    const { data: added } = await addFriend(wren, pat.code);
+    const later = await recordsBetween(pat, wren);
+    check(
+      "...and it stays unaccepted when they become friends later another way (it wasn't waiting any more)",
+      (await areFriends(pat.id, wren.id)) && Boolean(afterDecline) && isDeepStrictEqual(later, [afterDecline]),
+      JSON.stringify({ added, later }),
+    );
+  }
+  {
+    const { data, error } = await ordinary(pat, zed);
+    const rows = await recordsInvolving(zed);
+    check(
+      "An ordinary send_friend_request (search, profiles) records nothing",
+      !error && data === "sent" && Array.isArray(rows) && rows.length === 0,
+      JSON.stringify({ data, error: error?.code, rows }),
+    );
+  }
+  {
+    const viaSuggestion = await fromSuggestion(pat, pat);
+    const viaOrdinary = await ordinary(pat, pat);
+    check(
+      "Asking yourself from a suggestion is refused, as send_friend_request refuses it, and nothing is recorded",
+      Boolean(viaSuggestion.error) && viaSuggestion.error.code === viaOrdinary.error?.code && !NOT_THERE.includes(viaSuggestion.error.code) &&
+        isDeepStrictEqual(await recordsBetween(pat, pat), []),
+      JSON.stringify({ viaSuggestion: viaSuggestion.error?.code, viaOrdinary: viaOrdinary.error?.code }),
+    );
+  }
+  {
+    const nobody = { id: "00000000-0000-4000-8000-0000000000aa" };
+    const viaSuggestion = await fromSuggestion(pat, nobody);
+    const viaOrdinary = await ordinary(pat, nobody);
+    check(
+      "Asking an unknown id from a suggestion is refused as send_friend_request refuses it, and nothing is recorded",
+      Boolean(viaSuggestion.error) && viaSuggestion.error.code === viaOrdinary.error?.code && !NOT_THERE.includes(viaSuggestion.error.code) &&
+        isDeepStrictEqual(await recordsBetween(pat, nobody), []),
+      JSON.stringify({ viaSuggestion: viaSuggestion.error?.code, viaOrdinary: viaOrdinary.error?.code }),
+    );
+  }
+  {
+    const viaSuggestion = await fromSuggestion(pat, unconfirmed);
+    const viaOrdinary = await ordinary(pat, unconfirmed);
+    check(
+      "Asking someone who hasn't confirmed their name is refused as send_friend_request refuses it, and nothing is recorded",
+      Boolean(viaSuggestion.error) && viaSuggestion.error.code === viaOrdinary.error?.code && !NOT_THERE.includes(viaSuggestion.error.code) &&
+        isDeepStrictEqual(await recordsInvolving(unconfirmed), []),
+      JSON.stringify({ viaSuggestion: viaSuggestion.error?.code, viaOrdinary: viaOrdinary.error?.code }),
+    );
+  }
+  {
+    // There's no way to name a different asker: the extra argument doesn't fit the function.
+    await pat.client.rpc("request_friend_from_suggestion", { p_person_id: zed.id, p_user_id: stranger.id });
+    await pat.client.rpc("request_friend_from_suggestion", { p_person_id: zed.id, user_id: stranger.id });
+    const strangers = await recordsInvolving(stranger);
+    const all = await admin.from(TABLE).select("user_id").in("suggested_id", [quinn.id, rory.id, vale.id, yael.id, wren.id]);
+    check(
+      "Records are only ever made with the caller as the asker",
+      Array.isArray(strangers) && strangers.length === 0 && !all.error && all.data.length === 5 && all.data.every((row) => row.user_id === pat.id),
+      JSON.stringify({ strangers, all: all.data ?? all.error?.message }),
+    );
+  }
+
+  // --- Reading and writing the table directly ---------------------------------------------
+  {
+    const read = async (client) => {
+      const { data, error } = await client.from(TABLE).select("user_id").eq("user_id", pat.id);
+      return error ? 0 : data.length;
+    };
+    const stored = await recordsInvolving(pat);
+    check("Pat can't read even their own suggestion_friend_requests rows", Array.isArray(stored) && stored.length > 0 && (await read(pat.client)) === 0);
+    for (const [who, client] of [
+      ["the person they asked", quinn.client],
+      ["a friend", friend.client],
+      ["a group-mate", mate.client],
+      ["a stranger", stranger.client],
+      ["an admin", boss.client],
+      ["a logged-out visitor", loggedOut],
+    ]) {
+      check(`...nor can ${who}`, (await read(client)) === 0);
+    }
+  }
+  {
+    const before = JSON.stringify(await recordsBetween(pat, quinn));
+    const made = new Date(serverNow()).toISOString();
+    await pat.client.from(TABLE).insert({ user_id: pat.id, suggested_id: zed.id, requested_at: made });
+    await stranger.client.from(TABLE).insert({ user_id: stranger.id, suggested_id: zed.id, requested_at: made });
+    await loggedOut.from(TABLE).insert({ user_id: pat.id, suggested_id: zed.id, requested_at: made });
+    check("Nobody can add suggestion_friend_requests rows directly, their own or anyone's", isDeepStrictEqual(await recordsInvolving(zed), []));
+    await pat.client.from(TABLE).update({ accepted_at: null, requested_at: "2000-01-01T00:00:00Z" }).eq("user_id", pat.id);
+    await quinn.client.from(TABLE).update({ accepted_at: null }).eq("suggested_id", quinn.id);
+    await loggedOut.from(TABLE).update({ accepted_at: null }).eq("user_id", pat.id);
+    check("...or change them", JSON.parse(before).length === 1 && JSON.stringify(await recordsBetween(pat, quinn)) === before, JSON.stringify(await recordsBetween(pat, quinn)));
+    await pat.client.from(TABLE).delete().eq("user_id", pat.id);
+    await quinn.client.from(TABLE).delete().eq("suggested_id", quinn.id);
+    await loggedOut.from(TABLE).delete().eq("user_id", pat.id);
+    check("...or remove them", JSON.parse(before).length === 1 && JSON.stringify(await recordsBetween(pat, quinn)) === before);
+  }
+
+  // --- Refused for everyone but admins ------------------------------------------
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["someone who asked from a suggestion", pat.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  for (const [name, args] of [
+    ["admin_daily_suggestion_friends", { p_from: `${Y}-12-01`, p_to: `${N}-01-03` }],
+    ["admin_suggestion_friend_totals", undefined],
+  ]) {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = args === undefined ? await client.rpc(name) : await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+    const { error } = args === undefined ? await boss.client.rpc(name) : await boss.client.rpc(name, args);
+    check(`...and ${name}() answers for an admin`, !error, error ? `${error.code} ${error.message}` : undefined);
+  }
+
+  // --- Setting up the figures ------------------------------------------------------------
+  // Brisbane is UTC+10 all year: 13:59 UTC is 23:59 there, and 14:00 UTC is midnight.
+  const one = await createTestPerson("SfrOne", { logIn: false });
+  const two = await createTestPerson("SfrTwo", { logIn: false });
+  const three = await createTestPerson("SfrThree", { logIn: false });
+  {
+    const { error } = await admin.from(TABLE).insert([
+      // The earliest record: 1 December (10am in Brisbane), never accepted.
+      { user_id: three.id, suggested_id: two.id, requested_at: `${Y}-12-01T00:00:00.000Z`, accepted_at: null },
+      // Sent on 30 December, accepted at 23:59 on 31 December.
+      { user_id: one.id, suggested_id: two.id, requested_at: `${Y}-12-30T02:00:00.000Z`, accepted_at: `${Y}-12-31T13:59:00.000Z` },
+      // Sent at 23:59 on 31 December, never accepted.
+      { user_id: one.id, suggested_id: three.id, requested_at: `${Y}-12-31T13:59:00.000Z`, accepted_at: null },
+      // Sent and accepted at midnight, so on 1 January.
+      { user_id: two.id, suggested_id: three.id, requested_at: `${Y}-12-31T14:00:00.000Z`, accepted_at: `${Y}-12-31T14:00:00.000Z` },
+      // Sent on 1 January, accepted on 3 January.
+      { user_id: three.id, suggested_id: one.id, requested_at: `${N}-01-01T05:00:00.000Z`, accepted_at: `${N}-01-03T01:00:00.000Z` },
+    ]);
+    check("(Setting up the suggestion records with the secret key worked)", !error, error?.message);
+  }
+  const answer = async (name, args) => {
+    const { data, error } = args === undefined ? await boss.client.rpc(name) : await boss.client.rpc(name, args);
+    return error ? { error: error.code, message: error.message } : data;
+  };
+  const daily = (from, to) => answer("admin_daily_suggestion_friends", { p_from: from, p_to: to });
+  const totals = async () => {
+    const data = await answer("admin_suggestion_friend_totals");
+    return Array.isArray(data) && data.length === 1 ? data[0] : data;
+  };
+  const stored = async () => {
+    const all = await admin.from(TABLE).select("user_id", { count: "exact", head: true });
+    const accepted = await admin.from(TABLE).select("user_id", { count: "exact", head: true }).not("accepted_at", "is", null);
+    return all.error || accepted.error ? null : { requests: all.count, accepted: accepted.count };
+  };
+
+  // --- admin_daily_suggestion_friends -------------------------------------------------------
+  {
+    const rows = await daily(`${Y}-12-30`, `${N}-01-03`);
+    check(
+      "admin_daily_suggestion_friends() gives every Brisbane day in order with requests sent and friendships accepted, zeros included",
+      isDeepStrictEqual(rows, [
+        { day: `${Y}-12-30`, requests: 1, accepted: 0 },
+        { day: `${Y}-12-31`, requests: 1, accepted: 1 },
+        { day: `${N}-01-01`, requests: 2, accepted: 1 },
+        { day: `${N}-01-02`, requests: 0, accepted: 0 },
+        { day: `${N}-01-03`, requests: 0, accepted: 1 },
+      ]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const rows = await daily(`${Y}-12-31`, `${Y}-12-31`);
+    check(
+      "...counting 23:59 in Brisbane on that day (and midnight on the next), for a one-day range",
+      isDeepStrictEqual(rows, [{ day: `${Y}-12-31`, requests: 1, accepted: 1 }]),
+      JSON.stringify(rows),
+    );
+  }
+  {
+    // Nobody else has records before this run's December, so the first day with one is 1 December.
+    const rows = await daily(null, `${N}-01-03`);
+    check(
+      "...with no start date, it starts from the first day with a record",
+      Array.isArray(rows) && rows.length === 34 && isDeepStrictEqual(rows[0], { day: `${Y}-12-01`, requests: 1, accepted: 0 }) &&
+        isDeepStrictEqual(rows[1], { day: `${Y}-12-02`, requests: 0, accepted: 0 }) &&
+        isDeepStrictEqual(rows.at(-1), { day: `${N}-01-03`, requests: 0, accepted: 1 }) &&
+        rows.reduce((sum, row) => sum + row.requests, 0) === 5 && rows.reduce((sum, row) => sum + row.accepted, 0) === 3,
+      Array.isArray(rows) ? JSON.stringify({ rows: rows.length, first: rows[0], last: rows.at(-1) }) : JSON.stringify(rows),
+    );
+  }
+  {
+    // 1 500 days after the earliest record: no start date gives only the last 1 000 days.
+    const end = new Date(Date.parse(`${Y}-12-01T00:00:00Z`) + 1500 * DAY).toISOString().slice(0, 10);
+    const start = new Date(Date.parse(`${end}T00:00:00Z`) - 999 * DAY).toISOString().slice(0, 10);
+    const rows = await daily(null, end);
+    check(
+      "...going back at most 1 000 days",
+      Array.isArray(rows) && rows.length === 1000 && rows[0]?.day === start && rows.at(-1)?.day === end,
+      Array.isArray(rows) ? JSON.stringify({ rows: rows.length, first: rows[0], last: rows.at(-1) }) : JSON.stringify(rows),
+    );
+  }
+  {
+    const rows = await daily(`${Y}-12-30`, `${Y}-12-30`);
+    check(
+      "...and gives counts only, never who asked whom",
+      Array.isArray(rows) && rows.length === 1 && Object.keys(rows[0]).sort().join() === "accepted,day,requests",
+      JSON.stringify(rows),
+    );
+  }
+  {
+    // Today's row includes the records Pat's taps made in this run.
+    const today = new Date(serverNow() + 10 * 60 * MINUTE).toISOString().slice(0, 10);
+    const midnight = new Date(Date.parse(`${today}T00:00:00+10:00`)).toISOString();
+    const rows = await daily(today, today);
+    const sent = await admin.from(TABLE).select("user_id", { count: "exact", head: true }).gte("requested_at", midnight);
+    const accepted = await admin.from(TABLE).select("user_id", { count: "exact", head: true }).gte("accepted_at", midnight);
+    check(
+      "...and today's row counts the requests sent and accepted from suggestions today (this run's among them)",
+      Array.isArray(rows) && rows.length === 1 && rows[0].day === today && rows[0].requests === sent.count && rows[0].accepted === accepted.count &&
+        sent.count >= 5 && accepted.count >= 3,
+      JSON.stringify({ rows, sent: sent.count, accepted: accepted.count }),
+    );
+  }
+
+  // --- admin_suggestion_friend_totals --------------------------------------------------------
+  {
+    const row = await totals();
+    const expected = await stored();
+    check(
+      "admin_suggestion_friend_totals() gives one row: every request sent from a suggestion, and how many were accepted, all time",
+      Boolean(row) && !row.error && Object.keys(row).sort().join() === "accepted,requests" && Boolean(expected) &&
+        row.requests === expected.requests && row.accepted === expected.accepted && expected.requests >= 10 && expected.accepted >= 6,
+      JSON.stringify({ row, expected }),
+    );
+  }
+
+  // --- A deleted account's records disappear ---------------------------------------------------
+  {
+    const before = await recordsInvolving(two);
+    const totalsBefore = await totals();
+    await deletePerson(two);
+    const after = await recordsInvolving(two);
+    check(
+      "Deleting an account deletes the suggestion records it made and the ones made about it",
+      Array.isArray(before) && before.length === 3 && isDeepStrictEqual(after, []),
+      JSON.stringify({ before, after }),
+    );
+    const rows = await daily(`${Y}-12-30`, `${N}-01-03`);
+    const totalsAfter = await totals();
+    check(
+      "...and takes them out of the daily figures and the totals",
+      isDeepStrictEqual(rows, [
+        { day: `${Y}-12-30`, requests: 0, accepted: 0 },
+        { day: `${Y}-12-31`, requests: 1, accepted: 0 },
+        { day: `${N}-01-01`, requests: 1, accepted: 0 },
+        { day: `${N}-01-02`, requests: 0, accepted: 0 },
+        { day: `${N}-01-03`, requests: 0, accepted: 1 },
+      ]) &&
+        Boolean(totalsBefore) && Boolean(totalsAfter) && !totalsBefore.error && !totalsAfter.error &&
+        totalsBefore.requests - totalsAfter.requests === 3 && totalsBefore.accepted - totalsAfter.accepted === 2,
+      JSON.stringify({ rows, totalsBefore, totalsAfter }),
     );
   }
 }
