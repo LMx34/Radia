@@ -84,6 +84,7 @@ Load all through `next/font/google`.
 | Countdown digits | Share Tech Mono | Only on the stereo |
 | Personal and group codes (e.g. K7MP-3QXR) | Share Tech Mono | So codes are easy to read out and type |
 | The words "Midweek Mix" | Permanent Marker | Handwriting, about 11px on the CD's tape; never for anything else (prompts are in Outfit) |
+| The notifications setup headline ("Radia works better with notifications on") | Bebas Neue | 48px, line height 0.95, letter-spacing 0.02em, capitals, "ON" in lilac; never for anything else. Loaded by `src/features/first-run/notifications-step.tsx`, not the root layout, so only Home preloads it |
 
 Outfit sizes: page titles 24px/600 (letter-spacing −0.3px); Home heading 22px/600; song titles 16–17px/500–600; body 14–15px; meta 13px; small caps labels 11px/600, uppercase, letter-spacing 1px, in lilac (e.g. "YOUR PICK · LOCKS SUNDAY", "SEARCH SPOTIFY", "3 COMMENTS", "PAST PICKS").
 

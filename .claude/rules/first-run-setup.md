@@ -26,11 +26,16 @@ A device only ever needs one step at a time.
 
 ## Step 1
 
-- **iPhone.**
-  - The opening line: "Radia works best from your Home Screen: it opens like an app and can tell you when the songs drop."
-  - Then a note that they'll log in once more inside the app, because it doesn't share Safari's login.
-  - Then illustrated steps: ⋯ → Share → Add to Home Screen → keep "Open as Web App" on → Add → open Radia from the Home Screen and log in.
-  - "I’ve added it" marks it done in that browser, because Safari can't tell.
+- **iPhone, in Safari** (Lewis, 14 December 2026).
+  - "Add Radia to your Home Screen", then "It opens like an app and tells you when the songs drop. Three taps:".
+  - Three big numbered cards, stepping down from left to right with a curved lilac arrow between each, each a copy of what to tap:
+    1. Safari's round ⋯ button, then Share. Underneath, "No ⋯? Tap [Share] Share straight away" for iPhones not yet on iOS 26.
+    2. The "Add to Home Screen" row of the share sheet ("Scroll down the list to find it").
+    3. The top bar of the "Add to Home Screen" sheet, with a ring round the blue "Add" (`IOS_BLUE` in `art.tsx`, Apple's colour, used nowhere else).
+  - Then "Then open Radia from your Home Screen and log in once more."
+  - It fits a 390×844 screen without scrolling. Check that again after changing it (and at 393×852).
+- **iPhone, in another browser** (Chrome, Firefox, Edge…): the opening line "Radia works best from your Home Screen: it opens like an app and can tell you when the songs drop.", a note that they'll log in once more inside the app, then written steps (Share → Add to Home Screen → keep "Open as Web App" on → Add → open Radia and log in).
+- **Either way,** "I’ve added it" marks it done in that browser, because the browser can't tell.
 - **Android.**
   - Chrome's install offer is caught early by a script in the root layout, and becomes an "Install Radia" button.
   - Written steps are the fallback.
@@ -38,7 +43,7 @@ A device only ever needs one step at a time.
 
 ## Step 2
 
-- **What they'll get.** It explains the Sunday 10am reminder, the 1pm reveal and friend requests. On iPhone, it adds that the phone only asks once.
+- **What they'll get.** The headline "RADIA WORKS BETTER WITH NOTIFICATIONS ON" (Bebas Neue, "ON" in lilac; it's the `#setup-title` the window focuses), a picture of the reveal notification, then three rows: the Sunday 10am nudge (rose), the 1pm reveal and friend requests and comments (lilac), with the times from `REVEAL_SCHEDULE`. On iPhone, it adds that the phone only asks once. Like step 1 in Safari, it fits a 390×844 screen without scrolling, counting the iPhone's status bar and home bar.
 - **Turning them on.** "Turn on notifications" uses the same code as Settings (`src/features/notifications/push-device.ts`), then sends the usual test notification.
 - **If they're refused or blocked,** it shows how to allow them (iPhone: Settings → Notifications → Radia), with "Done, check again".
 - **The end.** "You’re all set" → Home.
