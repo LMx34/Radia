@@ -121,7 +121,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - Coming back from a post, a profile or Home returns to the same post.
 5. **Post.** One pick on its own page, with its likes and comments.
 6. **People.**
-   - Friend requests, name search, "People you might know" (up to 5, with "Add friend" and ×), and your code (its QR code and link open in a sheet).
+   - Friend requests, name search, "People you might know" (up to 5, with "Add friend" and ×; "Add friend" turns the row into a jade "Requested ✓", which swipes away to bring in the next of up to 5 spares, for this visit only), and your code (its QR code and link open in a sheet).
    - Your friends (a jade ring on each one who's locked in) and groups. Tapping a person opens their profile, and tapping a group opens its page.
    - Buttons to create or join a group and to add a friend.
 7. **Group page.** "7/12 locked in" with a bar in the group's colour, members (a jade ring around the photo of each one who's picked), the invite code, the creator's controls and "Leave group".
@@ -140,7 +140,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
   - Near-black plum backgrounds, with a "dusk sky" gradient (`bg-sky`) behind Home and profiles.
   - **Lilac means "do something":** primary buttons, play buttons, links, the active tab, the dial needle and the small caps labels.
   - **Rose means "people and urgency":** streaks, the friend-request dot, your own avatar, the countdown digits and the last seconds before the reveal.
-  - **Jade (`#5FD3A0`) means "locked in", and nothing else:** the ring around friends and group members who've picked, and the number in Home's "X of your friends have locked in" line.
+  - **Jade (`#5FD3A0`) means "locked in":** the ring around friends and group members who've picked, and the number in Home's "X of your friends have locked in" line. Its one other job (Ben, 14 December 2026) is the "Requested ✓" or "Friends ✓" on a "People you might know" row after "Add friend".
   - Keep the jobs apart. Group colours are soft tones that sit with the palette.
 - **Fonts:** Outfit for everything, Damion for the "Radia" name, Share Tech Mono for the countdown and codes, Barlow Condensed only for the printing on the stereo, and Permanent Marker only for the words "Midweek Mix".
 - **Shared looks:** `PRIMARY_BUTTON` (one lilac pill per screen), `SECONDARY_BUTTON` and `CAPS_LABEL` in `src/components/buttons.ts`; cards (`src/components/card.tsx`) are rounded 18px on `surface` with a `line` border.

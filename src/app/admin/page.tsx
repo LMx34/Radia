@@ -55,7 +55,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       </>
     );
   }
-  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks, spotifyOpens } = overview;
+  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks, spotifyOpens, suggestionFriends } = overview;
 
   // Complete days only: yesterday against the same weekday a week earlier,
   // so a morning's partial count never shows as a drop.
@@ -81,6 +81,17 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
   const opensLastWeek = sumWindow(opensFortnight, 1, 7);
   const opensWeekBefore = sumWindow(opensFortnight, 8, 7);
   const opensTotal = opens.reduce((sum, value) => sum + value, 0);
+  // Friendships that began with "Add friend" on a suggestion, counted on the
+  // day they were accepted; days before tracking began count as 0, as above.
+  const accepted = suggestionFriends.daily.map((day) => day.accepted);
+  const requests = suggestionFriends.daily.map((day) => day.requests);
+  const padding = (values: number[]) => Array<number>(Math.max(0, 15 - values.length)).fill(0);
+  const acceptedFortnight = [...padding(accepted), ...accepted];
+  const requestsFortnight = [...padding(requests), ...requests];
+  const acceptedLastWeek = sumWindow(acceptedFortnight, 1, 7);
+  const acceptedWeekBefore = sumWindow(acceptedFortnight, 8, 7);
+  const requestsLastWeek = sumWindow(requestsFortnight, 1, 7) ?? 0;
+  const acceptedTotal = accepted.reduce((sum, value) => sum + value, 0);
 
   return (
     <>
@@ -162,6 +173,19 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
           detail={`${describeCount(spotifyOpens.thisMonth)} this month · ${describeCount(spotifyOpens.lastMonth)} in all of last month`}
           trend={{ values: opens, label: `Spotify opens per day over ${RANGE_WORDS[range]}` }}
         />
+
+        <KpiCard
+          label="Friends via suggestions · last 7 days"
+          value={acceptedLastWeek === null ? "–" : describeCount(acceptedLastWeek)}
+          unit="to yesterday"
+          change={
+            acceptedLastWeek !== null && acceptedWeekBefore !== null
+              ? { ...describeChange(acceptedLastWeek - acceptedWeekBefore), against: `vs the 7 days before (${describeCount(acceptedWeekBefore)})` }
+              : undefined
+          }
+          detail={`${describeCount(requestsLastWeek)} requests sent in the same 7 days · ${describeCount(suggestionFriends.totalAccepted)} of ${describeCount(suggestionFriends.totalRequests)} accepted all time`}
+          trend={{ values: accepted, label: `Friends added via suggestions per day over ${RANGE_WORDS[range]}` }}
+        />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
@@ -200,6 +224,21 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
             valueName="Spotify opens"
             emptyText="No Spotify opens recorded yet"
             days={spotifyOpens.daily.map((day) => ({ day: day.day, value: day.opens }))}
+          />
+        </Panel>
+        <Panel
+          title="Friends via suggestions per day"
+          subtitle={`Friend requests from “People you might know” that were accepted · ${describeCount(acceptedTotal)} over ${RANGE_WORDS[range]}`}
+        >
+          <DailyLineChart
+            title="Friends via suggestions per day"
+            valueName="friends added"
+            emptyText="No friends added via suggestions yet"
+            days={suggestionFriends.daily.map((day) => ({
+              day: day.day,
+              value: day.accepted,
+              details: [{ name: "requests sent", value: day.requests }],
+            }))}
           />
         </Panel>
       </div>

@@ -58,6 +58,7 @@ function overview(spotifyOpens: Overview["spotifyOpens"]): Overview {
     latency: { overall: "no-data", actions: [] },
     playbacks: { daily: plays, thisMonth: 1, lastMonth: 1 },
     spotifyOpens,
+    suggestionFriends: { daily: plays.map(({ day }) => ({ day, requests: 0, accepted: 0 })), totalRequests: 0, totalAccepted: 0 },
   };
 }
 
