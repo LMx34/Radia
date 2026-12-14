@@ -10,10 +10,13 @@
 // and only the dial inside it moves up out of sight until you pull. How it
 // looks while pulling is checked by hand; the arrival is checked in a browser
 // by npm run test:feed-position ("S2c").
-import { createElement } from "react";
+import { createElement, type ComponentType, type RefObject } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PullToRefresh } from "@/components/pull-to-refresh";
+
+// Its props are optional as a whole (`= {}`), which createElement can't see.
+const Dial = PullToRefresh as ComponentType<{ within?: RefObject<HTMLElement | null> }>;
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {}, push() {} }) }));
 
@@ -33,8 +36,8 @@ function dial(markup: string) {
 }
 
 describe.each([
-  ["on a page", () => renderToStaticMarkup(createElement(PullToRefresh))],
-  ["in a panel (the Midweek Mix pop-out)", () => renderToStaticMarkup(createElement(PullToRefresh, { within: { current: null } }))],
+  ["on a page", () => renderToStaticMarkup(createElement(Dial))],
+  ["in a panel (the Midweek Mix pop-out)", () => renderToStaticMarkup(createElement(Dial, { within: { current: null } }))],
 ])("pull to refresh's dial, %s, before any pull", (_where, render) => {
   it("comes first, in a box pinned to the top that isn't moved up or out", () => {
     const { style, className } = dial(render());
