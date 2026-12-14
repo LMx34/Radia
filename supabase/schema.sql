@@ -2500,7 +2500,7 @@ COMMENT ON COLUMN "public"."profiles"."name_confirmed" IS 'False for a new Googl
 
 
 
-COMMENT ON COLUMN "public"."profiles"."activity_score" IS 'How active the person was over the 28 days before the last refresh (0-100). Written only by refresh_activity_scores() (daily Cron); never readable through the Data API, only used inside friend_suggestions().';
+COMMENT ON COLUMN "public"."profiles"."activity_score" IS 'How active the person was over the 28 days before the last refresh (0-100). Written only by refresh_activity_scores() (daily Cron); never readable through the Data API. Used inside friend_suggestions() for ranking, and shown to admins only by admin_users().';
 
 
 
