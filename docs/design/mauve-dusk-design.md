@@ -65,7 +65,7 @@ Put these in one place (CSS variables in the Tailwind 4 theme) and use the names
   - `rose` `#f08aa2`
   - `rose-tint` background `#3a2530` with text `#f5bccb`, border `#57374a`
 
-- **Jade means "locked in", and nothing else**: the ring around a friend or group member who's picked for the upcoming reveal, and the number in Home's "3 of your friends have locked in…" line.
+- **Jade means "locked in"**: the ring around a friend or group member who's picked for the upcoming reveal, and the number in Home's "3 of your friends have locked in…" line. Its one exception (Ben, 14 December 2026): the "Requested ✓" or "Friends ✓" that replaces "Add friend" on a "People you might know" row.
   - `jade` `#5FD3A0`
 
 - **The Midweek Mix CD** has its own colours, used only on it: a rainbow shimmer while the mix is open (`shimmer-pink` `#f0c3d3`, `shimmer-lilac` `#c4a6e6`, `shimmer-sky` `#9fd8e6`, `shimmer-butter` `#e8e0a6`), silver once it's closed (`silver-light` `#e6e3ea` to `silver-dark` `#9c97a3`), and its masking tape (`tape` `#e3d6bf`, with `tape-ink` `#2a1f2e`).

@@ -9,9 +9,9 @@ export type Suggestion = {
   connected: boolean;
 };
 
+// Each page view shows SUGGESTION_COUNT people and keeps the rest of the
+// SUGGESTION_POOL as spares, which take the place of cleared rows.
 export const SUGGESTION_COUNT = 5;
-
-// Stub for /feature suggestion-requested: replaced by the implementation.
 export const SUGGESTION_POOL = 10;
 
 // "People you might know", best first, from the database (which ranks them
@@ -21,7 +21,7 @@ export const SUGGESTION_POOL = 10;
 export async function getFriendSuggestions(): Promise<Suggestion[]> {
   try {
     const supabase = await createClient();
-    const { data, error } = await supabase.rpc("friend_suggestions", { max_count: SUGGESTION_COUNT });
+    const { data, error } = await supabase.rpc("friend_suggestions", { max_count: SUGGESTION_POOL });
     if (error) {
       console.error("Loading friend suggestions failed:", error.code, error.message);
       return [];

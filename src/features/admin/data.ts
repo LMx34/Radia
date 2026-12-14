@@ -61,6 +61,8 @@ export type DailyPlaybacks = { day: string; plays: number };
 
 export type DailySpotifyOpens = { day: string; opens: number };
 
+export type DailySuggestionFriends = { day: string; requests: number; accepted: number };
+
 export type KeyActionLatency = {
   kind: keyof typeof LATENCY_TARGETS_MS;
   targetMs: number;
@@ -89,8 +91,9 @@ export type Overview = {
   playbacks: { daily: DailyPlaybacks[]; thisMonth: number; lastMonth: number };
   // "Open in Spotify" taps, over the same periods as playbacks.
   spotifyOpens: { daily: DailySpotifyOpens[]; thisMonth: number; lastMonth: number };
-  // Stub for /feature suggestion-requested: replaced by the implementation.
-  suggestionFriends: { daily: { day: string; requests: number; accepted: number }[]; totalRequests: number; totalAccepted: number };
+  // "Add friend" on a friend suggestion: requests sent and friendships
+  // accepted per Brisbane day over the chart's period, and all-time totals.
+  suggestionFriends: { daily: DailySuggestionFriends[]; totalRequests: number; totalAccepted: number };
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -112,7 +115,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const from = range === "all" ? null : daysBefore(today, Number(range) - 1);
   const earlierReveals = Array.from({ length: PICK_HISTORY_WEEKS - 1 }, (_, index) => previous - (index + 1) * WEEK_MS);
 
-  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, spotifyOpens, spotifyMonths, users, ...earlierWeeks] = await Promise.all([
+  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, spotifyOpens, spotifyMonths, suggestionDaily, suggestionTotals, users, ...earlierWeeks] = await Promise.all([
     supabase.rpc("admin_user_totals"),
     // The "all" range is limited only by the Data API's 1 000-row answers
     // (about 2.7 years of days).
@@ -127,6 +130,9 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     // "Open in Spotify" taps, over the same periods as playbacks.
     supabase.rpc("admin_daily_spotify_opens", { p_from: from as string, p_to: today }),
     supabase.rpc("admin_spotify_open_months", { p_today: today }),
+    // Friends added via suggestions, over the same period, and all time.
+    supabase.rpc("admin_daily_suggestion_friends", { p_from: from as string, p_to: today }),
+    supabase.rpc("admin_suggestion_friend_totals"),
     // Everyone's join date, for new accounts by day.
     supabase.rpc("admin_users"),
     ...earlierReveals.map((revealAt) => supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(revealAt).toISOString() })),
@@ -141,6 +147,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     ["the month's playbacks", months],
     ["daily Spotify opens", spotifyOpens],
     ["the month's Spotify opens", spotifyMonths],
+    ["daily friends via suggestions", suggestionDaily],
+    ["friends via suggestions totals", suggestionTotals],
     ["the users list", users],
     ...earlierWeeks.map((week) => ["earlier weeks' picks", week] as const),
   ] as const) {
@@ -195,8 +203,11 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       thisMonth: spotifyMonths.data?.[0]?.this_month ?? 0,
       lastMonth: spotifyMonths.data?.[0]?.last_month ?? 0,
     },
-    // Stub for /feature suggestion-requested: replaced by the implementation.
-    suggestionFriends: { daily: [], totalRequests: 0, totalAccepted: 0 },
+    suggestionFriends: {
+      daily: (suggestionDaily.data ?? []).map((row) => ({ day: row.day, requests: row.requests, accepted: row.accepted })),
+      totalRequests: suggestionTotals.data?.[0]?.requests ?? 0,
+      totalAccepted: suggestionTotals.data?.[0]?.accepted ?? 0,
+    },
   };
 }
 
