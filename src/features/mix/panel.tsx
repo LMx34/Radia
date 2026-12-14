@@ -81,8 +81,9 @@ export function MixPanel({
   if (mix.status === "empty") {
     return (
       <div data-view="empty" className={PANEL}>
-        <div data-pull-scroll className={SCROLL}>
-          <p className="rounded-[18px] bg-surface-raised p-4 text-[19px] leading-snug font-semibold text-balance">
+        {/* The card sits in the middle of the pop-out (Lewis, 14 December 2026). */}
+        <div data-pull-scroll className={`${SCROLL} flex flex-col justify-center`}>
+          <p className="rounded-[18px] bg-surface-raised p-4 text-center text-[19px] leading-snug font-semibold text-balance">
             The first Midweek Mix drops on Tuesday
           </p>
         </div>
