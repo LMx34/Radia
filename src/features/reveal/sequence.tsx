@@ -1,8 +1,9 @@
 "use client";
 
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Burst } from "@/features/reveal/burst";
 import { markRevealSeen, usePrefersReducedMotion } from "@/features/reveal/clock";
+import { setNothingToReveal, setRevealPlaying } from "@/features/reveal/playing";
 import { saveRevealProgress, useRevealProgress } from "@/features/reveal/progress";
 
 // A pause before each post unveils, so they arrive one at a time.
@@ -64,6 +65,14 @@ export function RevealSequence({
   const animating = play && !reduced;
   const finished = shown >= posts.length;
 
+  // Tells what steps aside while the reveal plays (the Midweek Mix bar)
+  // whether it is, before the screen is drawn (see playing.ts).
+  const playing = !animating ? "over" : finished ? "finished" : "playing";
+  useLayoutEffect(() => {
+    setRevealPlaying(revealAt, playing);
+    return () => setRevealPlaying(revealAt, null);
+  }, [revealAt, playing]);
+
   return (
     <>
       {animating && (
@@ -114,6 +123,16 @@ export function RevealSequence({
       {animating && unveiled >= posts.length && posts.length > 0 && <Burst key={round} className="fixed inset-0 z-30" />}
     </>
   );
+}
+
+// For the Feed with no posts, or when they couldn't load: there's nothing to reveal, so what steps aside
+// while a reveal plays (the Midweek Mix bar) needn't (see playing.ts).
+export function NothingToReveal() {
+  useLayoutEffect(() => {
+    setNothingToReveal(true);
+    return () => setNothingToReveal(false);
+  }, []);
+  return null;
 }
 
 // What a post looks like before it's unveiled: a spinning record. `instant`

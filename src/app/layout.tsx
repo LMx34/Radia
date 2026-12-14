@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Barlow_Condensed, Damion, Outfit, Share_Tech_Mono } from "next/font/google";
+import { Barlow_Condensed, Damion, Outfit, Permanent_Marker, Share_Tech_Mono } from "next/font/google";
 import Script from "next/script";
 import { SHARE_DESCRIPTION } from "@/features/codes/invite-preview";
 import { INSTALL_OFFER_SCRIPT } from "@/features/first-run/memory";
@@ -32,6 +32,13 @@ const barlowCondensed = Barlow_Condensed({
   weight: "600",
 });
 
+// Handwriting, for the words "Midweek Mix" only (on its CD's masking tape).
+const permanentMarker = Permanent_Marker({
+  variable: "--font-permanent-marker",
+  subsets: ["latin"],
+  weight: "400",
+});
+
 export const metadata: Metadata = {
   title: { default: "Radia", template: "%s · Radia" },
   description: "One song each, revealed together every Sunday.",
@@ -56,7 +63,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en-GB"
-      className={`${outfit.variable} ${damion.variable} ${shareTechMono.variable} ${barlowCondensed.variable} h-full antialiased`}
+      className={`${outfit.variable} ${damion.variable} ${shareTechMono.variable} ${barlowCondensed.variable} ${permanentMarker.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         {/* Catches Android's offer to install Radia, which can come before the
