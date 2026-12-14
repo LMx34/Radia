@@ -106,6 +106,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 1. **Login / Sign-up.**
    - "Continue with Google" (Google's own white button), then name, email and password, with a show/hide eye.
    - A new Google account confirms its name once, on `/welcome`.
+   - "Forgot your password?" emails a reset link (email accounts only; setup in `docs/password-reset-email.md`).
    - Invite links show who invited you, and shared in a chat app they show a preview card naming them.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
 2. **Home.**
