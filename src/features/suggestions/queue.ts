@@ -42,14 +42,15 @@ export function clearRow(queue: SuggestionQueue, id: string): SuggestionQueue {
 
 // Undoes clearRow for someone whose hiding failed: they go back at `index`,
 // and the spare that took their place (when the list was full, so one did)
-// goes back to the front of the spares.
+// goes back to the front of the spares. If that spare has already been
+// asked ("Requested ✓"), it stays on show, next to them.
 export function restoreRow(queue: SuggestionQueue, person: Suggestion, index: number): SuggestionQueue {
   if (queue.rows.some((row) => row.person.id === person.id)) return queue;
   const rows = [...queue.rows];
   const spares = [...queue.spares];
   const at = Math.max(0, Math.min(index, rows.length));
   const restored: SuggestionRow = { person, status: "suggested" };
-  if (rows.length >= SHOWN && at < rows.length) {
+  if (rows.length >= SHOWN && at < rows.length && rows[at].status === "suggested") {
     const [replaced] = rows.splice(at, 1, restored);
     spares.unshift(replaced.person);
   } else {
