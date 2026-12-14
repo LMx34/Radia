@@ -1,8 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { Bebas_Neue } from "next/font/google";
+import { useState, type ReactNode } from "react";
 import { sendTestNotification } from "@/features/notifications/actions";
-import { AppIcon, BellIcon, NotificationArt, SettingsIcon } from "@/features/first-run/art";
+import {
+  AppIcon,
+  BellIcon,
+  ClockIcon,
+  MusicNoteIcon,
+  NotificationArt,
+  PersonPlusIcon,
+  SettingsIcon,
+} from "@/features/first-run/art";
 import {
   Actions,
   Callout,
@@ -18,6 +27,11 @@ import type { Platform } from "@/features/first-run/device";
 import { turnOnThisDevice } from "@/features/notifications/push-device";
 import { saveNotificationsSetup } from "@/features/first-run/actions";
 import type { NotificationsSetupChoice } from "@/features/first-run/preferences";
+
+// Bebas Neue, for this step's headline only (Lewis, 14 December 2026). It's
+// loaded here rather than in the root layout, so only Home, where the setup
+// shows, preloads it.
+const bebasNeue = Bebas_Neue({ subsets: ["latin"], weight: "400" });
 
 export type NotificationsStepDetails = {
   platform: Platform;
@@ -139,20 +153,34 @@ export function NotificationsStep({
 
   return (
     <>
-      <div className="mt-6">
-        <NotificationArt />
+      {/* The setup window focuses the title (#setup-title) when it opens. On a
+          phone it reads RADIA WORKS / BETTER WITH / NOTIFICATIONS / ON: 6em
+          is too narrow for a third word on the first line. */}
+      <h2
+        id="setup-title"
+        tabIndex={-1}
+        className={`${bebasNeue.className} mx-auto mt-1 max-w-[6em] text-center text-[48px] leading-[0.95] tracking-[0.02em] uppercase outline-none`}
+      >
+        Radia works better with notifications
+        <br />
+        <span className="text-lilac">on</span>
+      </h2>
+      <div className="mt-4">
+        <NotificationArt wide />
       </div>
-      <StepTitle>Turn on notifications</StepTitle>
-      <StepLead>
-        We’ll nudge you at {reminder} on {day} if you haven’t picked a song, tell you at {reveal} when the songs
-        drop, and let you know about friend requests.
-      </StepLead>
+      <ul className="mt-3 flex flex-col gap-1.5">
+        <WhatYouGet icon={<ClockIcon />} tone="rose">
+          A nudge at {reminder} {day} if you haven’t picked
+        </WhatYouGet>
+        <WhatYouGet icon={<MusicNoteIcon />}>The moment the songs drop at {reveal}</WhatYouGet>
+        <WhatYouGet icon={<PersonPlusIcon />}>Friend requests and comments on your song</WhatYouGet>
+      </ul>
       {details.platform === "iphone" && (
         <Callout>
           Your {details.device} only asks once, so tap <strong>Allow</strong> when it does.
         </Callout>
       )}
-      <Actions onNotNow={onNotNow} notNowLabel="Maybe later" onNeverAsk={() => answer("declined")}>
+      <Actions onNotNow={onNotNow} notNowLabel="Maybe later" onNeverAsk={() => answer("declined")} space="none">
         <StatusNote>{note}</StatusNote>
         <PrimaryButton onClick={() => void turnOn()} disabled={phase === "working"}>
           <BellIcon />
@@ -161,6 +189,21 @@ export function NotificationsStep({
         <SecondaryButton onClick={() => answer("done")}>I’ve already done this</SecondaryButton>
       </Actions>
     </>
+  );
+}
+
+// One thing notifications bring, with its icon on a 36px tile: rose for the
+// Sunday nudge (urgency), lilac for the rest.
+function WhatYouGet({ icon, tone = "lilac", children }: { icon: ReactNode; tone?: "lilac" | "rose"; children: ReactNode }) {
+  return (
+    <li className="flex items-center gap-3 text-sm leading-snug text-text">
+      <span
+        className={`grid size-9 shrink-0 place-items-center rounded-[10px] ${tone === "rose" ? "bg-rose-tint text-rose" : "bg-lilac-tint text-lilac"}`}
+      >
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 text-balance">{children}</span>
+    </li>
   );
 }
 

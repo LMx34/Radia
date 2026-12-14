@@ -277,7 +277,8 @@
    (font-script) for the "Radia" name, Share Tech Mono (font-mono) for the
    countdown and codes, Barlow Condensed (font-stereo) only for the printing
    on the stereo, and Permanent Marker (font-marker) only for the words
-   "Midweek Mix". */
+   "Midweek Mix". Bebas Neue, only for the notifications setup headline, is
+   loaded by src/features/first-run/notifications-step.tsx instead. */
 @theme inline {
   --font-sans: var(--font-outfit);
   --font-mono: var(--font-share-tech-mono);
