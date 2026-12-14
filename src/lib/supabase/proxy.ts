@@ -88,6 +88,8 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   if (path === OAUTH_CALLBACK) return response;
+  // Before /welcome's redirect too: a reset link never goes anywhere else first.
+  if (path === RESET_PASSWORD) return response;
 
   // A new Google account confirms its name before anything else (the app's
   // data requests still work). Nobody else has anything to do there.
@@ -100,8 +102,6 @@ export async function updateSession(request: NextRequest) {
       return keepLogin(NextResponse.redirect(urlFor("/", request)), response, authHeaders);
     }
   }
-
-  if (path === RESET_PASSWORD) return response;
 
   const isPublic = PUBLIC_PATHS.some(
     (publicPath) => path === publicPath || path.startsWith(`${publicPath}/`),

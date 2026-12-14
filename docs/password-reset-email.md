@@ -25,7 +25,8 @@ In the Supabase dashboard for the project:
    - Keep the two the same: when the file changes, paste it again in both projects.
 3. **Authentication → URL Configuration → Redirect URLs:** add where the email's link may go.
    - Live: `https://radia-omega.vercel.app/reset-password`.
-   - Test: `http://localhost:3000/reset-password`, and the previews' address with a wildcard (`https://*.vercel.app/reset-password`, or narrower if your previews share a prefix).
+   - Test: `http://localhost:3000/reset-password`, and Radia's own previews only. Vercel names them `radia-git-<branch>-<team>.vercel.app`, so use the team's own ending, for example `https://radia-*-<team>.vercel.app/reset-password` (copy `<team>` from any preview's address).
+   - **Never `https://*.vercel.app/…`.** Anyone can ask Supabase for a reset email directly, naming where its link goes. With a wildcard over every Vercel site, they could send a real reset email whose link hands the code to a site of their own, and take over the account. Every address on the list must be one only Radia's team controls.
    - Supabase only sends people back to these, so a forged address can't send the link elsewhere. An address that isn't on the list falls back to the project's Site URL, and the link won't work.
 4. **Authentication → Rate Limits:** "Rate limit for sending emails" starts at 30 an hour across the whole project. That's plenty for now.
 
