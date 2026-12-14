@@ -5,6 +5,8 @@
 //   - deadlineLabel, spelt out on the pinned prompt so nobody misses the
 //     deadline (Lewis, 15 December 2026): "Submissions close Thursday night
 //     11:59pm", with "night" from 6pm ("Submissions close Saturday 2:23pm").
+//     It's null once closed, so the card picks its look from that, never
+//     from the wording.
 const TIME_ZONE = "Australia/Brisbane";
 
 const SHORT = new Intl.DateTimeFormat("en-GB", {
@@ -46,9 +48,9 @@ export function closesLabel(closesAt: string | null, now: number): string {
   return `Closes ${day} ${time}`;
 }
 
-export function deadlineLabel(closesAt: string | null, now: number): string {
+export function deadlineLabel(closesAt: string | null, now: number): string | null {
   const closes = stillOpen(closesAt, now);
-  if (closes === null) return "Closed";
+  if (closes === null) return null;
   const { day, time } = dayAndTime(closes, LONG);
   const night = Number(HOUR.format(closes)) >= NIGHT_FROM ? " night" : "";
   return `Submissions close ${day}${night} ${time}`;

@@ -4,7 +4,7 @@
 //   - closesLabel, above the rack: "Closes Thu 11:59pm" (short weekday,
 //     12-hour time without seconds, lowercase am/pm with no space);
 //   - deadlineLabel, on the pinned prompt: "Submissions close Thursday night
-//     11:59pm" (the whole weekday, and "night" from 6pm).
+//     11:59pm" (the whole weekday, and "night" from 6pm), or null once closed.
 import { describe, expect, it, vi } from "vitest";
 import { closesLabel, deadlineLabel } from "@/features/mix/closes";
 import { brisbane, stored } from "./answer-kit";
@@ -82,10 +82,11 @@ describe("the deadline on the pinned prompt (deadlineLabel)", () => {
     expect(deadlineLabel(REAL_CLOSES, CLOSES_AT - 1)).toBe("Submissions close Thursday night 11:59pm");
   });
 
-  it("says \"Closed\" from the moment it closes, or with no closing time", () => {
-    expect(deadlineLabel(REAL_CLOSES, CLOSES_AT)).toBe("Closed");
-    expect(deadlineLabel(REAL_CLOSES, brisbane("2026-12-21T09:00:00"))).toBe("Closed");
-    expect(deadlineLabel(null, brisbane("2026-12-16T12:00:00"))).toBe("Closed");
+  it("is null from the moment it closes, or with no closing time (the card then says \"Closed\")", () => {
+    expect(deadlineLabel(REAL_CLOSES, CLOSES_AT)).toBeNull();
+    expect(deadlineLabel(REAL_CLOSES, brisbane("2026-12-21T09:00:00"))).toBeNull();
+    expect(deadlineLabel(null, brisbane("2026-12-16T12:00:00"))).toBeNull();
+    expect(deadlineLabel("not a time", brisbane("2026-12-16T12:00:00"))).toBeNull();
   });
 
   it("is in Brisbane time whatever the server's own time zone", () => {

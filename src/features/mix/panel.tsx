@@ -352,8 +352,8 @@ function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }
       />
       <p className={CAPS_LABEL}>This week’s prompt</p>
       <p className="mt-1.5 text-[21px] leading-tight font-semibold text-balance break-words">{prompt.prompt}</p>
-      {deadline === "Closed" ? (
-        <p className="mt-2 text-sm text-text-muted">{deadline}</p>
+      {deadline === null ? (
+        <p className="mt-2 text-sm text-text-muted">Closed</p>
       ) : (
         // While it's open, the deadline stands out in rose, Radia's colour
         // for urgency, with a clock (Lewis, 15 December 2026).
