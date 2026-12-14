@@ -40,11 +40,6 @@ export function Instruction({ icon, children }: { icon: ReactNode; children: Rea
   );
 }
 
-// Smaller text under an instruction.
-export function Hint({ children }: { children: ReactNode }) {
-  return <span className="mt-1 block text-sm text-text-muted">{children}</span>;
-}
-
 // The buttons at the bottom of a screen, with "Not now" last (left out once
 // the step is done).
 // The notifications step calls it "Maybe later", and adds "Don’t ask me again"

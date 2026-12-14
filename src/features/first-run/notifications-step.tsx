@@ -159,13 +159,13 @@ export function NotificationsStep({
       <h2
         id="setup-title"
         tabIndex={-1}
-        className={`${bebasNeue.className} mx-auto mt-1 max-w-[6em] text-center text-[48px] leading-[0.95] tracking-[0.02em] uppercase outline-none`}
+        className={`${bebasNeue.className} mx-auto mt-0 max-w-[6em] text-center text-[48px] leading-[0.95] tracking-[0.02em] uppercase outline-none`}
       >
         Radia works better with notifications
         <br />
         <span className="text-lilac">on</span>
       </h2>
-      <div className="mt-4">
+      <div className="mt-3">
         <NotificationArt wide />
       </div>
       <ul className="mt-3 flex flex-col gap-1.5">
