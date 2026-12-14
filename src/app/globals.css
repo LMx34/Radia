@@ -112,8 +112,10 @@
   --animate-mix-pulse: mix-pulse 2.2s ease-out infinite;
 
   /* "Your mix" on the Feed's story bar while the mix is open and you haven't
-     answered: it swells a little as a lilac ring ripples out and fades. The
-     ring stays within 5px, the room the bar's scrolling row leaves above it. */
+     answered: it swells a little as a lilac ring ripples out and fades. Ring
+     and swell together reach about 5.3px beyond the CD, inside the room the
+     bar's scrolling row (which clips) leaves above it: 8px, or 6px while a
+     mouse lifts the CD 2px. */
   @keyframes mix-pulse {
     0% {
       transform: scale(1);

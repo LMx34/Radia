@@ -53,7 +53,7 @@ export function StoryBar({ bar, reveal }: { bar: ReadyBar; reveal: boolean }) {
           {bar.prompt.prompt}
         </span>
       </p>
-      <ul className="mt-3 flex gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-0.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <ul className="mt-3 flex gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <li className="shrink-0">
           <YourMixCd mix={mine} href={yourMixHref(bar.you.id, mine)} you={bar.you} />
         </li>
