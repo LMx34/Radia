@@ -479,6 +479,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"sent_announcements": {
+                  Row: {
+                    "announcement": string,"devices": number | null,"sent_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "announcement": string,"devices"?: number | null,"sent_at"?: string
+                  }
+                  Update: {
+                    "announcement"?: string,"devices"?: number | null,"sent_at"?: string
+                  }
+                  Relationships: [
+
+                  ]
                 },"sent_notifications": {
                   Row: {
                     "kind": string,"reveal_at": string,"sent_at": string

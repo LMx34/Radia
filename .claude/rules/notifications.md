@@ -32,6 +32,16 @@ Web Push, with the `web-push` library.
 - **Privacy.** The pick's owner is looked up with the commenter's own login, so row-level security still applies. Comments are only possible after the reveal, so this never points at an unrevealed pick.
 - **The switch** is "Comments on your song" (Lewis's wording, 7 December 2026), `notification_settings.comment`.
 
+## Announcements
+
+One-off app updates, sent once to every device with notifications on, whatever its switches say (Lewis, 14 December 2026). They aren't one of the five kinds and have no switch.
+
+- **The first** was the Midweek Mix's launch: "A new way to share music, check out the first Midweek Mix!", opening `/mix`, at 8:30am Brisbane on Tuesday 15 December 2026 (22:30 UTC on the 14th).
+- **The text** is `ANNOUNCEMENT` in `src/features/notifications/server.ts`, and `sendAnnouncement` sends it. A new announcement needs a new `name`, because the name is its row in `sent_announcements`.
+- **At most once ever.** The row is written *before* sending, so a second call, a retry or two calls at once send nothing. If sending can't start (no keys, or the devices couldn't be read), the row is removed so a later call can try. Once delivery has started, the row stays.
+- **The address** is `POST /api/notifications/announcement`, with `Authorization: Bearer <ANNOUNCEMENT_SECRET>`. That password lives only in Vercel (Production) and in the repository's Actions secrets, and anything shorter than 32 characters refuses everyone. It sends only when called with no query string: anything else (such as `?dry=1`) is a dry run, which sends and records nothing and says how many devices it would reach and whether it has already gone. "Already sent" comes with the device count, which is empty while another call is still sending (or if it stopped part way).
+- **The schedule** is `.github/workflows/announcement.yml` (GitHub Actions, which only runs schedules from `main`). It can also be run by hand from the Actions tab, as a dry run (the default) or a real send. GitHub can start a scheduled run some minutes late. Remove it once the announcement has gone out.
+
 ## Switches
 
 - **Turning them on.** Each person turns notifications on per device, in the first-run setup or in Settings. Both use `src/features/notifications/push-device.ts`.
