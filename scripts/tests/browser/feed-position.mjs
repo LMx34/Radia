@@ -132,6 +132,11 @@ await withBrowser({}, async (k) => {
   await sleep(3000);
   v = await inView();
   check("S2c control: without the note the Feed doesn't come back by itself", !(v?.id === T && near(v?.top, 100)), JSON.stringify(v));
+  // ...and opens at the very top, with the "Radia" header and the Midweek Mix
+  // bar on screen. (Pull to refresh's dial once sat above the screen, so
+  // Next.js scrolled the Feed "into view" and hid them: Lewis, 15 December 2026.)
+  const top = await evaluate(`({ scrollY: Math.round(scrollY), header: Math.round(document.querySelector('[data-site-header]').getBoundingClientRect().top) })`);
+  check("S2c without the note the Feed opens at the very top, header showing", top.scrollY === 0 && top.header >= 0, JSON.stringify(top));
   await noAnchoring();
   await scrollPostTo(T, 100);
 
@@ -308,7 +313,12 @@ await withBrowser({}, async (k) => {
   await tapNav("/people");
   await waitPath("/people");
   await sleep(2500);
-  await tap(`[...document.querySelectorAll('main a[href^="/people/"]')].find(a => a.getClientRects().length)`);
+  // Your friends are below the screen on People ("People you might know"
+  // comes first), and a tap doesn't scroll, so bring the first one into view.
+  const friendLink = `[...document.querySelectorAll('main a[href^="/people/"]')].find(a => a.getClientRects().length)`;
+  await evaluate(`${friendLink}.scrollIntoView({ block: "center" }); true`);
+  await sleep(500);
+  await tap(friendLink);
   await waitFor(`location.pathname.startsWith('/people/')`);
   await sleep(2000);
   await tap(`document.querySelector('nav[aria-label="Main"] a[href="/"]')`);
