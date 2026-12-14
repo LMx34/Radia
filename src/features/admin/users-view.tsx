@@ -5,7 +5,8 @@ import { filterUsers, sortUsers, type AdminUserRow, type UserFilters, type UserS
 import { FIELD } from "./ui";
 
 // The admin centre's Users table, built for a desktop screen: click a heading
-// to sort by it (click again to reverse), and narrow it down with the filters
+// to sort by it (click again to reverse; most recently seen first to start
+// with), and narrow it down with the filters
 // above. Every heading and value is centred. The headings stay in view as
 // the table scrolls, and so do the names as it scrolls sideways.
 
@@ -14,6 +15,7 @@ const COLUMNS: { key: UserSortColumn; label: string }[] = [
   { key: "signUpMethod", label: "Sign-up" },
   { key: "createdAt", label: "Joined" },
   { key: "lastSeenAt", label: "Last seen" },
+  { key: "activityScore", label: "Activity score" },
   { key: "visits7d", label: "Visits (7 days)" },
   { key: "visits30d", label: "Visits (30 days)" },
   { key: "friends", label: "Friends" },
@@ -40,11 +42,14 @@ const DATE_TIME = new Intl.DateTimeFormat("en-GB", {
   timeZone: ZONE,
 });
 
+// Scores are stored to one decimal place (0–100).
+const SCORE = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 const METHOD_NAMES: Record<string, string> = { email: "Email", google: "Google" };
 
 export function UsersView({ users }: { users: AdminUserRow[] }) {
   const [sort, setSort] = useState<{ column: UserSortColumn; direction: "asc" | "desc" }>({
-    column: "createdAt",
+    column: "lastSeenAt",
     direction: "desc",
   });
   const [filters, setFilters] = useState<UserFilters>(NO_FILTERS);
@@ -131,7 +136,7 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
         <p className="rounded-lg border border-admin-border bg-admin-card p-5 text-admin-text-2">No one matches these filters.</p>
       ) : (
         <div className="max-h-[calc(100dvh-15rem)] min-h-80 overflow-auto rounded-lg border border-admin-border bg-admin-card">
-          <table className="w-full min-w-[72rem] border-separate border-spacing-0 text-center text-sm tabular-nums">
+          <table className="w-full min-w-[78rem] border-separate border-spacing-0 text-center text-sm tabular-nums">
             <thead>
               <tr>
                 {COLUMNS.map(({ key, label }) => {
@@ -180,6 +185,7 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
                   <Cell>
                     {user.lastSeenAt ? DATE_TIME.format(Date.parse(user.lastSeenAt)) : <span className="text-admin-text-2">Never</span>}
                   </Cell>
+                  <Cell muted={user.activityScore === 0}>{SCORE.format(user.activityScore)}</Cell>
                   {NUMBER_COLUMNS.map((key) => (
                     <Cell key={key} muted={user[key] === 0}>{user[key]}</Cell>
                   ))}

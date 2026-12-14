@@ -4654,10 +4654,13 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     return error ? { error: error.code } : data;
   };
   {
+    // Alpha's stored activity score (normally set by the daily refresh).
+    const { error: scoreError } = await admin.from("profiles").update({ activity_score: 37.5 }).eq("id", alpha.id);
+    if (scoreError) throw new Error(`Setting Alpha's activity score failed: ${scoreError.message}`);
     const rows = await usersList();
     const list = Array.isArray(rows) ? rows : [];
     const row = list.find((entry) => entry.user_id === alpha.id);
-    const columns = "comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,playbacks,sign_up_method,spotify_opens,user_id,visits_30d,visits_7d";
+    const columns = "activity_score,comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,playbacks,sign_up_method,spotify_opens,user_id,visits_30d,visits_7d";
     const expectedFriends = 1 + (ownerId && ownerId !== alpha.id ? 1 : 0);
     check(
       "admin_users() gives one row per profile, with exactly the agreed columns",
@@ -4671,6 +4674,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
       JSON.stringify(row && { name: row.display_name, method: row.sign_up_method, created: row.created_at }),
     );
     check("...last seen at their latest last_seen_at", sameTime(row?.last_seen_at, iso(now - 5 * MINUTE)), row?.last_seen_at);
+    check("...their stored activity score", Number(row?.activity_score) === 37.5, JSON.stringify(row?.activity_score));
     check(
       "...visits on the last 7 and last 30 Brisbane dates, today included",
       row?.visits_7d === 5 && row?.visits_30d === 14,
@@ -4683,7 +4687,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     );
     check("...and only picks whose reveal has passed (not the upcoming one)", row?.picks === 2, JSON.stringify(row?.picks));
     const lateRow = list.find((entry) => entry.user_id === late.id);
-    check("...and null last seen, with zero visits, for someone with no activity", lateRow?.last_seen_at === null && lateRow?.visits_7d === 0 && lateRow?.visits_30d === 0, JSON.stringify(lateRow && { seen: lateRow.last_seen_at, d7: lateRow.visits_7d }));
+    check("...and null last seen, with zero visits and a score of 0, for someone with no activity", lateRow?.last_seen_at === null && lateRow?.visits_7d === 0 && lateRow?.visits_30d === 0 && Number(lateRow?.activity_score) === 0, JSON.stringify(lateRow && { seen: lateRow.last_seen_at, d7: lateRow.visits_7d, score: lateRow.activity_score }));
     const text = JSON.stringify(list);
     check(
       "...and never email addresses, songs, captions or comment text",

@@ -8,6 +8,7 @@ export type AdminUserRow = {
   signUpMethod: string; // "email", later "google"
   createdAt: string; // ISO
   lastSeenAt: string | null; // ISO, or null if never seen
+  activityScore: number; // 0–100, from the daily refresh (last 28 days)
   visits7d: number;
   visits30d: number;
   friends: number;
