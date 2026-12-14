@@ -14,9 +14,9 @@ import { primeStoryAudio } from "./story-audio";
 type ReadyBar = Extract<LoadedBar, { status: "ready" }>;
 
 // The Midweek Mix's story bar, at the very top of the Feed's content (it
-// scrolls away with the Feed): "Midweek Mix" in handwriting and this week's
-// prompt (cut off with "…" if it's long), then a row of CDs that scrolls
-// sideways. First "Your mix" (see YourMix in bar.ts), then each of your
+// scrolls away with the Feed): "Midweek Mix" in handwriting, this week's
+// prompt on the line below (whole, wrapping onto more lines if it's long:
+// Lewis, 15 December 2026), then a row of CDs that scrolls sideways. First "Your mix" (see YourMix in bar.ts), then each of your
 // people who has answered, unviewed (a rainbow rim) before viewed (silver),
 // each with their photo in the middle and their name underneath.
 //
@@ -44,9 +44,12 @@ export function StoryBar({ bar, reveal }: { bar: ReadyBar; reveal: boolean }) {
 
   return (
     <section data-part="story-bar" aria-label="Midweek Mix" className="-mx-4 mb-5 border-b border-divider pb-3.5">
-      <p className="flex min-w-0 items-baseline gap-2 px-4">
-        <span className="shrink-0 font-marker text-[15px] leading-tight text-wordmark">Midweek Mix</span>
-        <span data-part="bar-prompt" className="min-w-0 truncate text-[13px] font-medium text-text">
+      <p className="px-4">
+        <span className="block font-marker text-[15px] leading-tight text-wordmark">Midweek Mix</span>
+        <span
+          data-part="bar-prompt"
+          className="mt-0.5 block text-[13px] leading-snug font-medium text-pretty break-words text-text"
+        >
           {bar.prompt.prompt}
         </span>
       </p>

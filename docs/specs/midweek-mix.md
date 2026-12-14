@@ -140,7 +140,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 ## Feed story bar (permanent)
 
 - **Placement:** a row at the very top of the Feed's content, above the posts. It scrolls away with the Feed and is not pinned. It shows all week.
-- **The line above the CDs:** "Midweek Mix" in handwriting (lilac-pink), then the prompt in Outfit, cut off with "…" if too long.
+- **The lines above the CDs:** "Midweek Mix" in handwriting (lilac-pink), then the prompt in Outfit on the line below, whole, wrapping onto more lines if it's long (Lewis, 15 December 2026: it used to share the first line and be cut off with "…", which hid most of a typical prompt).
 - **The CDs:** about 66px, with the person's photo in the middle. A rainbow rim means unviewed, a silver rim means viewed, and the name sits underneath. The row scrolls sideways.
 - **First CD, "Your mix":**
   - open and you haven't answered: a dashed outline with a "+", which opens answering;

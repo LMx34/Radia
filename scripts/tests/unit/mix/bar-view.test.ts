@@ -62,16 +62,21 @@ function links(markup: string) {
 }
 
 describe("the line above the CDs", () => {
-  it("says \"Midweek Mix\" in handwriting, then the prompt on one line", () => {
+  it("says \"Midweek Mix\" in handwriting, then the prompt on the line below", () => {
     const markup = render(bar());
     expect(words(markup)).toMatch(/^Midweek Mix A song for driving home at 2am /);
-    expect(markup).toMatch(/class="[^"]*font-marker[^"]*"[^>]*>Midweek Mix</);
-    expect(markup).toMatch(/data-part="bar-prompt" class="[^"]*\btruncate\b[^"]*"/);
+    expect(markup).toMatch(/class="[^"]*\bblock\b[^"]*font-marker[^"]*"[^>]*>Midweek Mix</);
+    expect(markup).toMatch(/data-part="bar-prompt" class="[^"]*\bblock\b[^"]*"/);
   });
 
-  it("keeps a long prompt whole in the markup, for the screen to cut off with \"…\"", () => {
-    const long = "A song that sounds exactly like the drive home after the best night out of the whole year";
-    expect(words(render(bar({ prompt: long })))).toContain(long);
+  it("shows a long prompt whole, wrapping rather than cut off with \"…\"", () => {
+    const long =
+      "The song that was playing the first time you realised you'd grown up, the one that takes you straight back to that exact room, that exact year, and the people who were there with you";
+    const markup = render(bar({ prompt: long }));
+    expect(words(markup)).toContain(long);
+    const classes = markup.match(/data-part="bar-prompt" class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    expect(classes).not.toEqual([]);
+    expect(classes.filter((name) => /^(truncate|line-clamp-\d+|whitespace-nowrap|text-ellipsis)$/.test(name))).toEqual([]);
   });
 });
 
