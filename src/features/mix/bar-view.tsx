@@ -93,9 +93,11 @@ function YourMixCd({ mix, href, you }: { mix: YourMix; href: string; you: ReadyB
         ) : mix === "missed" ? (
           <PlainDisc className="size-[66px]" hole="bg-bg" />
         ) : (
+          // Open and you haven't answered: it pulses until you do (Lewis,
+          // 15 December 2026), unless the phone asks for reduced motion.
           <span
             aria-hidden="true"
-            className="relative grid size-[66px] place-items-center rounded-full border-2 border-dashed border-text-muted/60 bg-surface"
+            className="relative grid size-[66px] place-items-center rounded-full border-2 border-dashed border-text-muted/60 bg-surface motion-safe:animate-mix-pulse"
           >
             <Avatar name={you.name} photo={you.photo} size="story" own />
             <span className="absolute -right-0.5 -bottom-0.5 grid size-[22px] place-items-center rounded-full border-2 border-bg bg-lilac text-[15px] leading-none font-bold text-on-lilac">

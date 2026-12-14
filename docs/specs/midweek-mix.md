@@ -143,7 +143,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - **The lines above the CDs:** "Midweek Mix" in handwriting (lilac-pink), then the prompt in Outfit on the line below, whole, wrapping onto more lines if it's long (Lewis, 15 December 2026: it used to share the first line and be cut off with "…", which hid most of a typical prompt).
 - **The CDs:** about 66px, with the person's photo in the middle. A rainbow rim means unviewed, a silver rim means viewed, and the name sits underneath. The row scrolls sideways.
 - **First CD, "Your mix":**
-  - open and you haven't answered: a dashed outline with a "+", which opens answering;
+  - open and you haven't answered: a dashed outline with a "+", which opens answering. It pulses gently (a lilac ring rippling out) until you answer or the mix closes, unless the phone asks for reduced motion (Lewis, 15 December 2026);
   - you've answered: your CD, which opens the player at yours;
   - closed and you didn't answer: an empty silver CD, which opens the rack.
 - **Then everyone else:** unviewed first, then earliest answer first.

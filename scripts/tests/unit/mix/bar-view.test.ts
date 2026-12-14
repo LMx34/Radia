@@ -104,6 +104,22 @@ describe("\"Your mix\", the first CD", () => {
   it("is there even when nobody else has answered", () => {
     expect(links(render(bar())).map((link) => link.part)).toEqual(["your-mix"]);
   });
+
+  // Every class in the markup that animates something.
+  const animations = (markup: string) =>
+    [...markup.matchAll(/class="([^"]*)"/g)].flatMap(([, classes]) => classes.split(/\s+/)).filter((name) => /animate-/.test(name));
+
+  it("pulses while it's open and you haven't answered, unless the phone asks for reduced motion", () => {
+    const people = [person(ALEX, "Alex", false, null)];
+    expect(animations(render(bar({ people })))).toEqual(["motion-safe:animate-mix-pulse"]);
+  });
+
+  it("stops pulsing once you've answered, or once it has closed", () => {
+    const people = [person(ALEX, "Alex", false)];
+    for (const changes of [{ answered: true }, { answered: true, now: FRIDAY_MORNING }, { now: FRIDAY_MORNING }]) {
+      expect(animations(render(bar({ ...changes, people })))).toEqual([]);
+    }
+  });
 });
 
 describe("everyone else", () => {
