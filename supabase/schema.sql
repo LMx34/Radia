@@ -1780,11 +1780,9 @@ begin
     values (me, p_person_id, now())
     on conflict (user_id, suggested_id) do nothing;
   elsif before = 'received' and linked = 'friend' then
-    insert into public.suggestion_friend_requests as records (user_id, suggested_id, requested_at, accepted_at)
+    insert into public.suggestion_friend_requests (user_id, suggested_id, requested_at, accepted_at)
     values (me, p_person_id, now(), now())
-    on conflict (user_id, suggested_id) do update
-      set accepted_at = now()
-      where records.accepted_at is null;
+    on conflict (user_id, suggested_id) do nothing;
   end if;
   return linked;
 end;
