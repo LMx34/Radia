@@ -1264,6 +1264,24 @@ $$;
 ALTER FUNCTION "public"."notification_keys"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."password_reset_allowed"("p_email" "text") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select exists (
+    select 1
+    from auth.users
+    where lower(users.email) = lower(btrim(coalesce(p_email, '')))
+      and users.deleted_at is null
+      and coalesce(users.raw_app_meta_data -> 'providers', '[]'::jsonb) ? 'email'
+      and coalesce(users.raw_app_meta_data -> 'google_linked', 'false'::jsonb) <> 'true'::jsonb
+  );
+$$;
+
+
+ALTER FUNCTION "public"."password_reset_allowed"("p_email" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval DEFAULT '7 days'::interval) RETURNS TABLE("user_id" "uuid", "streak" integer)
     LANGUAGE "sql" STABLE
     SET "search_path" TO ''
@@ -3515,6 +3533,11 @@ GRANT ALL ON FUNCTION "public"."new_personal_code"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."notification_keys"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."notification_keys"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."password_reset_allowed"("p_email" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."password_reset_allowed"("p_email" "text") TO "service_role";
 
 
 

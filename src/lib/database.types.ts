@@ -736,6 +736,9 @@ isOneToOne: false
               "cron_secret": string,"vapid_private_key": string,"vapid_public_key": string
             }[]
                            },
+"password_reset_allowed":
+{ Args: { "p_email": string }; Returns: boolean
+                           },
 "pick_streaks":
 { Args: { "latest": string,"people": (string)[],"step"?: string }; Returns: {
               "streak": number,"user_id": string

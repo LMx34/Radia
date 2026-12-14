@@ -6,8 +6,14 @@ import type { Database } from "@/lib/database.types";
 import { needsNameConfirmation } from "@/features/auth/rules";
 import { RESUMABLE_PATH, RESUME_COOKIE } from "@/features/navigation/resume";
 
-// Pages that logged-out visitors may see. Everything else needs a login.
-const PUBLIC_PATHS = ["/login", "/signup"];
+// Pages that logged-out visitors may see (logged-in people go Home from
+// them). Everything else needs a login.
+const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password"];
+
+// Where a password reset email's link goes. It opens logged in or out, as
+// someone may open the email on a device where they (or someone else) are
+// logged in, and saving the new password logs in as the link's account.
+const RESET_PASSWORD = "/reset-password";
 
 // Called from outside the app with their own password instead of a login:
 // the database's timer (see src/app/api/notifications/scheduled) and the
@@ -82,6 +88,8 @@ export async function updateSession(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
   if (path === OAUTH_CALLBACK) return response;
+  // Before /welcome's redirect too: a reset link never goes anywhere else first.
+  if (path === RESET_PASSWORD) return response;
 
   // A new Google account confirms its name before anything else (the app's
   // data requests still work). Nobody else has anything to do there.

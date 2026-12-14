@@ -935,6 +935,7 @@ async function run() {
   await preferences(seeing);
   await signUpCodes(a);
   await whoCreatesAccounts(a);
+  await passwordResets(a);
   await findingFriends();
   await uniqueDisplayNames();
   await notifications();
@@ -2567,6 +2568,54 @@ async function whoCreatesAccounts(someone) {
       error?.message ?? `got ${JSON.stringify(name)}`,
     );
   }
+}
+
+// Resetting a forgotten password: password_reset_allowed(p_email) says
+// whether an address belongs to an account that may reset its password (an
+// email login, not linked to Google). It reveals whether an address has an
+// account, so only the server's secret key may call it, and it answers only
+// true or false.
+async function passwordResets(someone) {
+  console.log("\nResetting a forgotten password (password_reset_allowed)");
+  const emailOf = (label) => `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`;
+  const allowed = (client, email) => client.rpc("password_reset_allowed", { p_email: email });
+
+  await createTestPerson("ResetEmail", { logIn: false });
+  const linked = await createTestPerson("ResetLinked", { logIn: false });
+  await admin.auth.admin.updateUserById(linked.id, {
+    app_metadata: { provider: "email", providers: ["email", "google"], google_linked: true },
+  });
+  await createGooglePerson("ResetGoogle", `Test ResetGoogle ${runId}`, { logIn: false });
+
+  {
+    const { data, error } = await allowed(loggedOut, emailOf("ResetEmail"));
+    check("Logged-out visitors can't call password_reset_allowed", Boolean(error) && data === null, JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(someone.client, emailOf("ResetEmail"));
+    check("Signed-in people can't call password_reset_allowed", Boolean(error) && data === null, JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetEmail"));
+    check("With the secret key, it's true for an email account", !error && data === true, error?.message ?? JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetEmail").toUpperCase());
+    check("...ignoring the case of the address", !error && data === true, error?.message ?? JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetNobody"));
+    check("It's false for an address with no account", !error && data === false, error?.message ?? JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetLinked"));
+    check("It's false for an email account marked google_linked", !error && data === false, error?.message ?? JSON.stringify(data));
+  }
+  {
+    const { data, error } = await allowed(admin, emailOf("ResetGoogle"));
+    check("It's false for a Google-only account", !error && data === false, error?.message ?? JSON.stringify(data));
+  }
+  check("It answers only true or false, never the account", typeof (await allowed(admin, emailOf("ResetEmail"))).data === "boolean");
 }
 
 // Stage 5: finding people by name, and friend requests. Everyone here has a
