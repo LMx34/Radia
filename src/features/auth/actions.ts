@@ -23,6 +23,7 @@ import { createClient } from "@/lib/supabase/server";
 export type AuthFormState = {
   error?: string;
   values?: Record<string, string>;
+  message?: string;
 };
 
 export async function signUp(
@@ -325,4 +326,20 @@ async function forgetPendingInvite(): Promise<void> {
     path: PENDING_INVITE_COOKIE_PATH,
     maxAge: 0,
   });
+}
+
+// Stub for /feature password-reset: replaced by the implementation.
+export async function requestPasswordReset(
+  _previous: AuthFormState,
+  _formData: FormData,
+): Promise<AuthFormState> {
+  return {};
+}
+
+// Stub for /feature password-reset: replaced by the implementation.
+export async function setNewPassword(
+  _previous: AuthFormState,
+  _formData: FormData,
+): Promise<AuthFormState> {
+  return {};
 }

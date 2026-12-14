@@ -44,3 +44,13 @@ export const DUPLICATE_ERROR_CODE = "23505";
 // arrives without an invite, so it never carries over to someone else.
 export const PENDING_INVITE_COOKIE = "radia-pending-invite";
 export const PENDING_INVITE_COOKIE_PATH = "/welcome";
+
+// Stub for /feature password-reset: replaced by the implementation.
+export function canResetPassword(
+  _appMetadata: Record<string, unknown> | null | undefined,
+): boolean {
+  return false;
+}
+
+// Stub for /feature password-reset: replaced by the implementation.
+export const PASSWORD_RESET_SENT_MESSAGE = "";
