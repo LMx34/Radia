@@ -499,7 +499,7 @@ COMMENT ON FUNCTION "public"."admin_user_totals"() IS 'Admins only: every accoun
 
 
 
-CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer)
+CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "activity_score" numeric, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
@@ -514,6 +514,7 @@ begin
            coalesce(users.raw_app_meta_data ->> 'provider', 'email'),
            profiles.created_at,
            activity.last_seen_at,
+           profiles.activity_score::numeric,
            coalesce(activity.visits_7d, 0)::integer,
            coalesce(activity.visits_30d, 0)::integer,
            (select count(*) from public.friendships where friendships.user_id = profiles.id)::integer,
@@ -544,7 +545,7 @@ $$;
 ALTER FUNCTION "public"."admin_users"() OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates and counts (playbacks and Spotify opens included). Never email addresses or songs.';
+COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates, activity score and counts (playbacks and Spotify opens included). Never email addresses or songs.';
 
 
 
@@ -2499,7 +2500,7 @@ COMMENT ON COLUMN "public"."profiles"."name_confirmed" IS 'False for a new Googl
 
 
 
-COMMENT ON COLUMN "public"."profiles"."activity_score" IS 'How active the person was over the 28 days before the last refresh (0-100). Written only by refresh_activity_scores() (daily Cron); never readable through the Data API, only used inside friend_suggestions().';
+COMMENT ON COLUMN "public"."profiles"."activity_score" IS 'How active the person was over the 28 days before the last refresh (0-100). Written only by refresh_activity_scores() (daily Cron); never readable through the Data API. Used inside friend_suggestions() for ranking, and shown to admins only by admin_users().';
 
 
 

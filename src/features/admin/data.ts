@@ -35,6 +35,7 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     signUpMethod: row.sign_up_method,
     createdAt: row.created_at,
     lastSeenAt: (row.last_seen_at as string | null) ?? null,
+    activityScore: Number(row.activity_score),
     visits7d: row.visits_7d,
     visits30d: row.visits_30d,
     friends: row.friends,
