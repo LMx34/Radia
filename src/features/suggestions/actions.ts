@@ -20,3 +20,11 @@ export async function dismissSuggestion(userId: string): Promise<{ ok: boolean }
   }
   return { ok: true };
 }
+
+// Stub for /feature suggestion-requested: replaced by the implementation.
+export async function requestSuggestedFriend(
+  personId: string,
+): Promise<{ ok: true; relation: "sent" | "friend" } | { ok: false }> {
+  void personId;
+  return { ok: true, relation: "sent" };
+}

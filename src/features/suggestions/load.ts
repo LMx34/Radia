@@ -11,6 +11,9 @@ export type Suggestion = {
 
 export const SUGGESTION_COUNT = 5;
 
+// Stub for /feature suggestion-requested: replaced by the implementation.
+export const SUGGESTION_POOL = 10;
+
 // "People you might know", best first, from the database (which ranks them
 // by mutual friends and how active they've been, and gives back only names,
 // photos and mutual friend counts). Empty if they can't be loaded, so the

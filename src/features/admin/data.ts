@@ -89,6 +89,8 @@ export type Overview = {
   playbacks: { daily: DailyPlaybacks[]; thisMonth: number; lastMonth: number };
   // "Open in Spotify" taps, over the same periods as playbacks.
   spotifyOpens: { daily: DailySpotifyOpens[]; thisMonth: number; lastMonth: number };
+  // Stub for /feature suggestion-requested: replaced by the implementation.
+  suggestionFriends: { daily: { day: string; requests: number; accepted: number }[]; totalRequests: number; totalAccepted: number };
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -193,6 +195,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       thisMonth: spotifyMonths.data?.[0]?.this_month ?? 0,
       lastMonth: spotifyMonths.data?.[0]?.last_month ?? 0,
     },
+    // Stub for /feature suggestion-requested: replaced by the implementation.
+    suggestionFriends: { daily: [], totalRequests: 0, totalAccepted: 0 },
   };
 }
 
