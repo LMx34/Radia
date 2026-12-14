@@ -66,3 +66,4 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
   - Pulling down from the very top fetches the page's data again without reloading the app.
   - A small stereo dial drops in, turns as you pull, and spins while it refreshes.
   - It never starts partway down the page, or while a slide-up sheet or the first-run setup is open.
+  - The dial's own box stays at the top of the screen, and only the dial inside it moves out of sight. It comes first on its pages, and Next.js scrolls a page into view as you arrive if any of its top-level elements starts above the screen: a box tucked above it once hid the "Radia" header and the Midweek Mix bar on the Feed (December 2026). `unit/navigation/pull-to-refresh.test.ts` and `test:feed-position` (S2c) check this.
