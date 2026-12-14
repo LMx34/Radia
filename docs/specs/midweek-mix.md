@@ -85,6 +85,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - Give it its own address, so the phone's back gesture closes it and links work.
 - The title is "Midweek Mix" in handwriting.
 - **This week's prompt is pinned at the top** of every view in the pop-out except the stories, on a card with a small strip of masking tape on its top edge. In the stories it's on a strip of masking tape under the answerer's name and scrolls with the story.
+- **The deadline on the card** is spelt out so nobody misses it (Lewis, 15 December 2026): "Submissions close Thursday night 11:59pm", in rose and semibold with a small clock, while it's open ("night" only from 6pm, for test prompts with other times). Once it closes, a quiet grey "Closed".
 - Comments are part of the stories, under each answer on the same screen. Never open a second pop-out or a separate comments screen.
 
 ### Answering (open, and you haven't answered)
@@ -106,7 +107,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 
 ### The rack (overview)
 
-- **A meta line** under the prompt: "8 answers · 4 new" and "Closes Thu 11:59pm", or "Closed" after it closes.
+- **A meta line** under the prompt: "8 answers · 4 new" and "Closes Thu 11:59pm", or "Closed" after it closes. (It stays short: the card above already spells the deadline out.)
 - **A grid of CDs**, three across. Each CD has:
   - the album art cropped into a circle as its label, with the centre hole;
   - its rim: **rose-gold** for your own, **rainbow** if it has an answer you haven't viewed, **silver** once viewed;

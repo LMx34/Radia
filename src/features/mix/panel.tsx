@@ -16,7 +16,7 @@ import type { SongSummary } from "@/lib/music/service";
 import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
 import { answerersLine } from "./answerers";
 import { useMixBack } from "./back";
-import { closesLabel } from "./closes";
+import { closesLabel, deadlineLabel } from "./closes";
 import type { LoadedMix } from "./load";
 import type { AnswerDetails, LoadedRack } from "./load-rack";
 import { PlayerView, sourcesFor } from "./player-view";
@@ -338,6 +338,7 @@ function Notice({ text }: { text?: string }) {
 // case. Swiping down on it closes the pop-out (data-drag-handle), so it
 // doesn't scroll or pan.
 function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }) {
+  const deadline = deadlineLabel(prompt.closes_at, now);
   return (
     <section
       data-part="prompt"
@@ -351,8 +352,35 @@ function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }
       />
       <p className={CAPS_LABEL}>This week’s prompt</p>
       <p className="mt-1.5 text-[21px] leading-tight font-semibold text-balance break-words">{prompt.prompt}</p>
-      <p className="mt-2 text-sm text-text-muted">{closesLabel(prompt.closes_at, now)}</p>
+      {deadline === null ? (
+        <p className="mt-2 text-sm text-text-muted">Closed</p>
+      ) : (
+        // While it's open, the deadline stands out in rose, Radia's colour
+        // for urgency, with a clock (Lewis, 15 December 2026).
+        <p data-part="deadline" className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-rose">
+          <ClockIcon />
+          {deadline}
+        </p>
+      )}
     </section>
+  );
+}
+
+function ClockIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="size-4 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.5 2" />
+    </svg>
   );
 }
 
