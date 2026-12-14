@@ -527,6 +527,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"suggestion_friend_requests": {
+                  Row: {
+                    "accepted_at": string | null,"requested_at": string,"suggested_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"requested_at"?: string,"suggested_id": string,"user_id": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"requested_at"?: string,"suggested_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "suggestion_friend_requests_suggested_id_fkey"
+      columns: ["suggested_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "suggestion_friend_requests_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"timings": {
                   Row: {
                     "detail": string | null,"id": number,"kind": string,"ms": number,"ok": boolean,"recorded_at": string,"user_id": string
@@ -576,6 +602,11 @@ isOneToOne: false
               "day": string,"opens": number
             }[]
                            },
+"admin_daily_suggestion_friends":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "accepted": number,"day": string,"requests": number
+            }[]
+                           },
 "admin_pick_rate":
 { Args: { "p_reveal_at": string }; Returns: {
               "eligible": number,"picked": number
@@ -589,6 +620,11 @@ isOneToOne: false
 "admin_spotify_open_months":
 { Args: { "p_today": string }; Returns: {
               "last_month": number,"this_month": number
+            }[]
+                           },
+"admin_suggestion_friend_totals":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "accepted": number,"requests": number
             }[]
                            },
 "admin_timing_breakdown":
@@ -747,6 +783,9 @@ isOneToOne: false
                            },
 "remove_push_subscription":
 { Args: { "p_endpoint": string }; Returns: undefined
+                           },
+"request_friend_from_suggestion":
+{ Args: { "p_person_id": string }; Returns: string
                            },
 "save_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
