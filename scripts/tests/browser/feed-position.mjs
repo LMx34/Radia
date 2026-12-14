@@ -137,6 +137,21 @@ await withBrowser({}, async (k) => {
   // Next.js scrolled the Feed "into view" and hid them: Lewis, 15 December 2026.)
   const top = await evaluate(`({ scrollY: Math.round(scrollY), header: Math.round(document.querySelector('[data-site-header]').getBoundingClientRect().top) })`);
   check("S2c without the note the Feed opens at the very top, header showing", top.scrollY === 0 && top.header >= 0, JSON.stringify(top));
+
+  // S2d the same from a page scrolled only a little: Next.js leaves that
+  // scroll alone (nothing on the Feed starts above the screen), so the Feed
+  // starts at the top itself (the code-reviewer's case, 15 December 2026).
+  await tapNav("/people");
+  await waitPath("/people");
+  await sleep(1500);
+  await evaluate(`window.dispatchEvent(new WheelEvent("wheel")); window.scrollTo(0, 40); true`);
+  await sleep(400);
+  await evaluate(`sessionStorage.removeItem('radia:feed-place'); true`);
+  await tapNav("/feed");
+  await waitPath("/feed");
+  await sleep(3000);
+  const top2 = await evaluate(`({ scrollY: Math.round(scrollY), header: Math.round(document.querySelector('[data-site-header]').getBoundingClientRect().top) })`);
+  check("S2d from People scrolled 40px, without the note: the Feed opens at the very top", top2.scrollY === 0 && top2.header >= 0, JSON.stringify(top2));
   await noAnchoring();
   await scrollPostTo(T, 100);
 
