@@ -207,6 +207,64 @@ COMMENT ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to"
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "requests" integer, "accepted" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  first_day date := p_from;
+begin
+  perform private.require_admin();
+  if p_to is null then
+    raise exception 'An end date is needed' using errcode = '22023';
+  end if;
+  if first_day is null then
+    select greatest(
+             coalesce(least(min((records.requested_at at time zone 'Australia/Brisbane')::date), p_to), p_to),
+             p_to - 999
+           )
+      into first_day
+      from public.suggestion_friend_requests as records;
+  end if;
+  if p_to < first_day or p_to - first_day > 3660 then
+    raise exception 'The range must run forwards, over at most 3660 days' using errcode = '22023';
+  end if;
+
+  return query
+    with
+      sent as (
+        select (records.requested_at at time zone 'Australia/Brisbane')::date as day, count(*)::integer as n
+        from public.suggestion_friend_requests as records
+        where records.requested_at >= (first_day::timestamp at time zone 'Australia/Brisbane')
+          and records.requested_at < ((p_to + 1)::timestamp at time zone 'Australia/Brisbane')
+        group by 1
+      ),
+      accepted as (
+        select (records.accepted_at at time zone 'Australia/Brisbane')::date as day, count(*)::integer as n
+        from public.suggestion_friend_requests as records
+        where records.accepted_at >= (first_day::timestamp at time zone 'Australia/Brisbane')
+          and records.accepted_at < ((p_to + 1)::timestamp at time zone 'Australia/Brisbane')
+        group by 1
+      )
+    select dates.day::date,
+           coalesce(sent.n, 0),
+           coalesce(accepted.n, 0)
+      from generate_series(first_day, p_to, interval '1 day') as dates (day)
+      left join sent on sent.day = dates.day::date
+      left join accepted on accepted.day = dates.day::date
+      order by dates.day;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") IS 'Admins only: requests sent from friend suggestions and suggestion friendships accepted, per Brisbane date, zeros for empty days. Counts only.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) RETURNS TABLE("eligible" integer, "picked" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -294,6 +352,27 @@ ALTER FUNCTION "public"."admin_spotify_open_months"("p_today" "date") OWNER TO "
 
 
 COMMENT ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") IS 'Admins only: everyone''s "Open in Spotify" taps this calendar month so far (up to p_today) and in the whole of last month.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_suggestion_friend_totals"() RETURNS TABLE("requests" integer, "accepted" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin();
+  return query
+    select count(*)::integer,
+           (count(*) filter (where records.accepted_at is not null))::integer
+      from public.suggestion_friend_requests as records;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_suggestion_friend_totals"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_suggestion_friend_totals"() IS 'Admins only: all-time requests sent from friend suggestions, and how many were accepted. Counts only.';
 
 
 
@@ -1681,6 +1760,44 @@ $$;
 ALTER FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  before text;
+  linked text;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  before := private.relation(me, p_person_id);
+  linked := public.send_friend_request(p_person_id);
+
+  if before = 'none' and linked = 'sent' then
+    insert into public.suggestion_friend_requests (user_id, suggested_id, requested_at)
+    values (me, p_person_id, now())
+    on conflict (user_id, suggested_id) do nothing;
+  elsif before = 'received' and linked = 'friend' then
+    insert into public.suggestion_friend_requests as records (user_id, suggested_id, requested_at, accepted_at)
+    values (me, p_person_id, now(), now())
+    on conflict (user_id, suggested_id) do update
+      set accepted_at = now()
+      where records.accepted_at is null;
+  end if;
+  return linked;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") IS '"Add friend" on a friend suggestion: send_friend_request, and a record of it for the admin centre''s counts (the caller as the asker).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."save_push_subscription"("p_endpoint" "text", "p_p256dh" "text", "p_auth" "text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -2439,6 +2556,23 @@ COMMENT ON TABLE "public"."spotify_open_days" IS 'One row per person per Brisban
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."suggestion_friend_requests" (
+    "user_id" "uuid" NOT NULL,
+    "suggested_id" "uuid" NOT NULL,
+    "requested_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "accepted_at" timestamp with time zone,
+    CONSTRAINT "suggestion_friend_requests_accepted_after" CHECK ((("accepted_at" IS NULL) OR ("accepted_at" >= "requested_at"))),
+    CONSTRAINT "suggestion_friend_requests_not_self" CHECK (("user_id" <> "suggested_id"))
+);
+
+
+ALTER TABLE "public"."suggestion_friend_requests" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."suggestion_friend_requests" IS 'Friend requests sent with "Add friend" on a friend suggestion (one row per asker and person asked, the first time), and when they were accepted. Written only by request_friend_from_suggestion() and its trigger; read only by the admin_* functions, as counts.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."timings" (
     "id" bigint NOT NULL,
     "user_id" "uuid" NOT NULL,
@@ -2611,6 +2745,11 @@ ALTER TABLE ONLY "public"."spotify_open_days"
 
 
 
+ALTER TABLE ONLY "public"."suggestion_friend_requests"
+    ADD CONSTRAINT "suggestion_friend_requests_pkey" PRIMARY KEY ("user_id", "suggested_id");
+
+
+
 ALTER TABLE ONLY "public"."timings"
     ADD CONSTRAINT "timings_pkey" PRIMARY KEY ("id");
 
@@ -2700,6 +2839,18 @@ CREATE INDEX "spotify_open_days_day_idx" ON "public"."spotify_open_days" USING "
 
 
 
+CREATE INDEX "suggestion_friend_requests_accepted_at_idx" ON "public"."suggestion_friend_requests" USING "btree" ("accepted_at") WHERE ("accepted_at" IS NOT NULL);
+
+
+
+CREATE INDEX "suggestion_friend_requests_requested_at_idx" ON "public"."suggestion_friend_requests" USING "btree" ("requested_at");
+
+
+
+CREATE INDEX "suggestion_friend_requests_suggested_id_idx" ON "public"."suggestion_friend_requests" USING "btree" ("suggested_id");
+
+
+
 CREATE INDEX "timings_kind_recorded_at_idx" ON "public"."timings" USING "btree" ("kind", "recorded_at");
 
 
@@ -2717,6 +2868,10 @@ CREATE OR REPLACE TRIGGER "app_settings_set_updated_at" BEFORE UPDATE ON "public
 
 
 CREATE OR REPLACE TRIGGER "friend_requests_confirmed_only" BEFORE INSERT ON "public"."friend_requests" FOR EACH ROW EXECUTE FUNCTION "private"."refuse_unconfirmed_people"();
+
+
+
+CREATE CONSTRAINT TRIGGER "friend_requests_mark_suggestion_accepted" AFTER DELETE ON "public"."friend_requests" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "private"."after_friend_request_removed"();
 
 
 
@@ -2912,6 +3067,16 @@ ALTER TABLE ONLY "public"."push_subscriptions"
 
 ALTER TABLE ONLY "public"."spotify_open_days"
     ADD CONSTRAINT "spotify_open_days_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."suggestion_friend_requests"
+    ADD CONSTRAINT "suggestion_friend_requests_suggested_id_fkey" FOREIGN KEY ("suggested_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."suggestion_friend_requests"
+    ADD CONSTRAINT "suggestion_friend_requests_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -3119,6 +3284,9 @@ ALTER TABLE "public"."sent_notifications" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."spotify_open_days" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."suggestion_friend_requests" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."timings" ENABLE ROW LEVEL SECURITY;
 
 
@@ -3155,6 +3323,11 @@ GRANT ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_t
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) TO "authenticated";
 
@@ -3167,6 +3340,11 @@ GRANT ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") TO "aut
 
 REVOKE ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_suggestion_friend_totals"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_suggestion_friend_totals"() TO "authenticated";
 
 
 
@@ -3380,6 +3558,11 @@ GRANT ALL ON FUNCTION "public"."remove_group_member"("p_group_id" "uuid", "p_mem
 
 REVOKE ALL ON FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."remove_push_subscription"("p_endpoint" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."request_friend_from_suggestion"("p_person_id" "uuid") TO "authenticated";
 
 
 
@@ -3610,6 +3793,10 @@ GRANT ALL ON TABLE "public"."sent_notifications" TO "service_role";
 
 
 GRANT ALL ON TABLE "public"."spotify_open_days" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."suggestion_friend_requests" TO "service_role";
 
 
 
