@@ -154,26 +154,36 @@ export function PullToRefresh({ within }: { within?: RefObject<HTMLElement | nul
 
   return (
     <>
+      {/* The outer box stays put at the top of the screen (or the panel), and
+          only the dial inside it moves. Next.js scrolls a page into view as
+          you arrive if any of its top-level elements starts above the screen,
+          and this comes first on its pages: a box tucked above the screen
+          pushed the "Radia" header and the Midweek Mix bar off the Feed
+          (Lewis, 15 December 2026). */}
       <div
         aria-hidden="true"
         data-pull-refresh={refreshing ? "refreshing" : pull > 0 ? (ready ? "ready" : "pulling") : "idle"}
-        className={`pointer-events-none ${within ? "absolute z-10" : "fixed z-40"} inset-x-0 top-0 flex justify-center ${pull > 0 ? "" : "transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none"}`}
-        style={{
-          // Tucked just above the screen (or the panel) until you pull.
-          transform: within
-            ? `translateY(${offset - 48}px)`
-            : `translateY(calc(env(safe-area-inset-top) + ${offset - 48}px))`,
-          opacity: refreshing ? 1 : pull > 0 ? Math.max(0.35, Math.min(1, pull / TRIGGER)) : 0,
-        }}
+        className={`pointer-events-none ${within ? "absolute z-10" : "fixed z-40"} inset-x-0 top-0 flex justify-center`}
       >
         <div
-          className={`grid size-11 place-items-center rounded-full bg-surface shadow-lg shadow-black/50 ring-1 transition-[box-shadow] ${ready || refreshing ? "ring-lilac/60" : "ring-lilac/20"}`}
+          className={pull > 0 ? "" : "transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none"}
+          style={{
+            // Tucked just above the screen (or the panel) until you pull.
+            transform: within
+              ? `translateY(${offset - 48}px)`
+              : `translateY(calc(env(safe-area-inset-top) + ${offset - 48}px))`,
+            opacity: refreshing ? 1 : pull > 0 ? Math.max(0.35, Math.min(1, pull / TRIGGER)) : 0,
+          }}
         >
           <div
-            className={refreshing ? "motion-safe:animate-spin motion-reduce:animate-pulse" : ""}
-            style={refreshing ? undefined : { transform: `rotate(${(pull / TRIGGER) * 300}deg)` }}
+            className={`grid size-11 place-items-center rounded-full bg-surface shadow-lg shadow-black/50 ring-1 transition-[box-shadow] ${ready || refreshing ? "ring-lilac/60" : "ring-lilac/20"}`}
           >
-            <DialKnob />
+            <div
+              className={refreshing ? "motion-safe:animate-spin motion-reduce:animate-pulse" : ""}
+              style={refreshing ? undefined : { transform: `rotate(${(pull / TRIGGER) * 300}deg)` }}
+            >
+              <DialKnob />
+            </div>
           </div>
         </div>
       </div>

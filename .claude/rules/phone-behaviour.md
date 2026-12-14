@@ -23,6 +23,7 @@ Within Radia, going from the Feed to a post, its comments, a profile or Home, th
 - **It starts at the top:**
   - after a new reveal (the note is for an older one);
   - when you arrive from the reveal notification or Home's banner (`/feed?reveal=1`), but not when you come Back to that address;
+  - when you tap a link to the Feed (the bottom bar) with no place noted, such as on a fresh visit (`arrivedByLink` in `coming-back.ts`). Next.js only scrolls a page to the top when its content starts above the screen, so a page scrolled a little would otherwise leave the "Radia" header partly hidden;
   - after Radia has been fully closed.
 - **Back or a link.** `src/features/navigation/coming-back.ts` tells them apart: the browser's `popstate` (or a page loaded by Back) counts as Back for 10 seconds, and tapping any link clears it.
 - **Hidden pages.** Next keeps recent pages in the background, hidden, so the Feed's setup runs each time it's shown again. Leaving the Feed stops a playing preview (`src/features/pick/preview-button.tsx`).
@@ -66,3 +67,4 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
   - Pulling down from the very top fetches the page's data again without reloading the app.
   - A small stereo dial drops in, turns as you pull, and spins while it refreshes.
   - It never starts partway down the page, or while a slide-up sheet or the first-run setup is open.
+  - The dial's own box stays at the top of the screen, and only the dial inside it moves out of sight. It comes first on its pages, and Next.js scrolls a page into view as you arrive if any of its top-level elements starts above the screen: a box tucked above it once hid the "Radia" header and the Midweek Mix bar on the Feed (December 2026). `unit/navigation/pull-to-refresh.test.ts` and `test:feed-position` (S2c) check this.

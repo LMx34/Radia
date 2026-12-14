@@ -1,6 +1,6 @@
 // Where the Feed opens when you arrive (src/features/navigation/feed-place.ts):
-// your place when coming back, the top for a new reveal or the reveal link,
-// and the note of your place in sessionStorage.
+// your place when coming back, the top for a new reveal, the reveal link or a
+// link with no place noted, and the note of your place in sessionStorage.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FEED_PLACE_KEY,
@@ -25,28 +25,41 @@ function fakeStorage() {
 }
 
 describe("where the Feed opens", () => {
-  it("returns to your post for the same reveal", () => {
-    expect(placeOnArrival({ revealAt, fromRevealLink: false, comingBack: false, saved: place })).toEqual(place);
-    expect(placeOnArrival({ revealAt, fromRevealLink: false, comingBack: true, saved: place })).toEqual(place);
+  const arrive = (over: Partial<Parameters<typeof placeOnArrival>[0]>) =>
+    placeOnArrival({ revealAt, fromRevealLink: false, comingBack: false, byLink: false, saved: place, ...over });
+
+  it("returns to your post for the same reveal, by a link or coming back", () => {
+    expect(arrive({})).toEqual(place);
+    expect(arrive({ byLink: true })).toEqual(place);
+    expect(arrive({ comingBack: true })).toEqual(place);
   });
 
   it("starts at the top once a new reveal has happened", () => {
-    expect(placeOnArrival({ revealAt: revealAt + WEEK, fromRevealLink: false, comingBack: false, saved: place })).toBe("top");
-    expect(placeOnArrival({ revealAt: revealAt + WEEK, fromRevealLink: false, comingBack: true, saved: place })).toBe("top");
+    expect(arrive({ revealAt: revealAt + WEEK })).toBe("top");
+    expect(arrive({ revealAt: revealAt + WEEK, byLink: true })).toBe("top");
+    expect(arrive({ revealAt: revealAt + WEEK, comingBack: true })).toBe("top");
   });
 
   it("starts at the top from the reveal notification or Home's banner", () => {
-    expect(placeOnArrival({ revealAt, fromRevealLink: true, comingBack: false, saved: place })).toBe("top");
-    expect(placeOnArrival({ revealAt, fromRevealLink: true, comingBack: false, saved: null })).toBe("top");
+    expect(arrive({ fromRevealLink: true })).toBe("top");
+    expect(arrive({ fromRevealLink: true, saved: null })).toBe("top");
   });
 
   it("but Back to the reveal link returns to your post", () => {
-    expect(placeOnArrival({ revealAt, fromRevealLink: true, comingBack: true, saved: place })).toEqual(place);
+    expect(arrive({ fromRevealLink: true, comingBack: true })).toEqual(place);
   });
 
-  it("leaves you where Radia puts you when there's no place noted", () => {
-    expect(placeOnArrival({ revealAt, fromRevealLink: false, comingBack: false, saved: null })).toBe("stay");
-    expect(placeOnArrival({ revealAt, fromRevealLink: true, comingBack: true, saved: null })).toBe("stay");
+  // A fresh visit by the bottom bar: Next.js leaves a little scroll from the
+  // page before alone, which hid the "Radia" header (Lewis, 15 December 2026).
+  it("starts at the top when you tap a link to it with no place noted", () => {
+    expect(arrive({ byLink: true, saved: null })).toBe("top");
+  });
+
+  it("otherwise leaves you where Radia puts you when there's no place noted (opening Radia on the Feed, or coming back)", () => {
+    expect(arrive({ saved: null })).toBe("stay");
+    expect(arrive({ comingBack: true, saved: null })).toBe("stay");
+    expect(arrive({ fromRevealLink: true, comingBack: true, saved: null })).toBe("stay");
+    expect(arrive({ byLink: true, comingBack: true, saved: null })).toBe("stay");
   });
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect } from "react";
-import { comingBack } from "@/features/navigation/coming-back";
+import { arrivedByLink, comingBack } from "@/features/navigation/coming-back";
 import { clearFeedPlace, placeOnArrival, readFeedPlace, saveFeedPlace, type FeedPlace } from "@/features/navigation/feed-place";
 import { postInView } from "@/features/navigation/post-in-view";
 
@@ -21,6 +21,7 @@ export function FeedPlaceKeeper({ revealAt, fromRevealLink }: { revealAt: number
       revealAt,
       fromRevealLink,
       comingBack: comingBack(window.location.href),
+      byLink: arrivedByLink(window.location.href),
       saved: readFeedPlace(),
     });
     let hold: Hold | null = null;
