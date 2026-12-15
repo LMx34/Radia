@@ -2,7 +2,7 @@
 // (Lewis, 15 December 2026: you couldn't see the results while typing).
 // On a phone, while you search, the pinned prompt and the "have answered"
 // line step aside so the search box sits under the top bar, and the caption
-// and Submit step aside while the keyboard is up. answeringLayout in
+// and Submit step aside until you've chosen a song. answeringLayout in
 // src/features/mix/search-room.ts decides; the panel's markup is checked for
 // how it starts (nothing focused yet). Focusing and typing are checked by
 // hand in a browser.
@@ -25,35 +25,46 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 
 describe("answeringLayout", () => {
+  const layout = (phone: boolean, focused: boolean, query: string, chosen = false) =>
+    answeringLayout({ phone, focused, query, chosen });
+  const ALL = { showTop: true, showForm: true };
+  const NONE = { showTop: false, showForm: false };
+
   it("on a computer, keeps everything in place whatever you're doing", () => {
     for (const focused of [false, true]) {
       for (const query of ["", "olivia"]) {
-        expect(answeringLayout({ phone: false, focused, query }), `focused ${focused}, "${query}"`).toEqual({
-          showTop: true,
-          showForm: true,
-        });
+        for (const chosen of [false, true]) {
+          expect(layout(false, focused, query, chosen), `focused ${focused}, "${query}", chosen ${chosen}`).toEqual(ALL);
+        }
       }
     }
   });
 
   it("on a phone, before you search, keeps everything in place", () => {
-    expect(answeringLayout({ phone: true, focused: false, query: "" })).toEqual({ showTop: true, showForm: true });
+    expect(layout(true, false, "")).toEqual(ALL);
   });
 
   it("on a phone, while the search box has the keyboard, moves the top and the caption and Submit aside", () => {
-    expect(answeringLayout({ phone: true, focused: true, query: "" })).toEqual({ showTop: false, showForm: false });
-    expect(answeringLayout({ phone: true, focused: true, query: "olivia" })).toEqual({ showTop: false, showForm: false });
+    expect(layout(true, true, "")).toEqual(NONE);
+    expect(layout(true, true, "olivia")).toEqual(NONE);
+    expect(layout(true, true, "olivia", true)).toEqual(NONE);
   });
 
-  // Tapping a result takes the keyboard away first. If the top came back
-  // then, the results would jump down under your finger before the tap
-  // landed, so it stays aside until the search box is empty again.
-  it("on a phone, once the keyboard has gone with words still in the box, brings back the caption and Submit but not the top", () => {
-    expect(answeringLayout({ phone: true, focused: false, query: "olivia" })).toEqual({ showTop: false, showForm: true });
+  // Tapping a result takes the keyboard away before the tap lands. If the
+  // top came back then, the results would jump down under your finger; if
+  // the caption and Submit did, they'd cover the lower results. Either way
+  // the tap would miss the song.
+  it("on a phone, keeps both aside when the keyboard goes with words in the box and no song chosen", () => {
+    expect(layout(true, false, "olivia")).toEqual(NONE);
   });
 
-  it("counts a box holding only spaces as empty", () => {
-    expect(answeringLayout({ phone: true, focused: false, query: "   " })).toEqual({ showTop: true, showForm: true });
+  it("on a phone, brings back the caption and Submit once a song is chosen, the top staying aside", () => {
+    expect(layout(true, false, "olivia", true)).toEqual({ showTop: false, showForm: true });
+  });
+
+  it("on a phone, brings everything back once the box is empty (spaces count as empty)", () => {
+    expect(layout(true, false, "")).toEqual(ALL);
+    expect(layout(true, false, "   ")).toEqual(ALL);
   });
 });
 
