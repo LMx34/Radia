@@ -1,25 +1,29 @@
 "use client";
 
 import type { MouseEvent } from "react";
+import { recordMixSpotifyOpen } from "@/features/analytics/mix-events";
 import { recordSpotifyOpen } from "@/features/analytics/spotify-opens";
 
 // A post's small secondary "Open in Spotify" pill, with Spotify's logo. Each
 // click (a tap, Ctrl/⌘-click or Enter, which the browser turns into a click)
 // or middle-click counts one Spotify open for the admin centre, without ever
-// stopping or delaying the link.
-// Stub for /feature mix-metrics: replaced by the implementation (mixAnswerId is accepted but not used yet).
+// stopping or delaying the link. In the Midweek Mix player, `mixAnswerId`
+// makes each one count as a mix Spotify open of that answer's prompt too.
 export function SpotifyPill({ href, song, mixAnswerId }: { href: string; song: string; mixAnswerId?: string }) {
-  void mixAnswerId;
+  const record = () => {
+    recordSpotifyOpen();
+    if (mixAnswerId) recordMixSpotifyOpen(mixAnswerId);
+  };
   return (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
       data-action="spotify"
-      onClick={() => recordSpotifyOpen()}
+      onClick={record}
       onAuxClick={(event: MouseEvent) => {
         // The middle button opens the link in a new tab; right-click doesn't.
-        if (event.button === 1) recordSpotifyOpen();
+        if (event.button === 1) record();
       }}
       className="ml-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong pr-3 pl-1.5 text-[0.8125rem] font-medium text-text transition hover:border-focus hover:bg-surface-raised active:scale-95"
     >
