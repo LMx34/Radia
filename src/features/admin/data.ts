@@ -7,6 +7,7 @@ import { countBetween, pickPercent, runningTotals, shiftDay } from "./overview";
 import { PERFORMANCE_AREAS, type PerformanceArea, type PerformancePeriod } from "./performance";
 import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
+import type { MixPromptFigures } from "./mix";
 
 // The admin centre's data. Every call goes through the logged-in person's
 // own client (never the secret key), so the database's admin_* functions
@@ -45,7 +46,23 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     comments: row.comments,
     playbacks: row.playbacks,
     spotifyOpens: row.spotify_opens,
+    // Stub for /feature mix-metrics: replaced by the implementation.
+    mixAnswers: 0,
+    mixListens: 0,
   }));
+}
+
+// --- Midweek Mix -------------------------------------------------------------------
+
+// Stub for /feature mix-metrics: replaced by the implementation.
+export async function loadMixPrompts(): Promise<MixPromptFigures[]> {
+  return [];
+}
+
+// Stub for /feature mix-metrics: replaced by the implementation.
+export async function loadMixTimeline(promptId: string): Promise<{ hour: string; opens: number; answers: number }[]> {
+  void promptId;
+  return [];
 }
 
 // --- Overview ----------------------------------------------------------------------

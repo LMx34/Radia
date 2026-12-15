@@ -496,3 +496,17 @@ export function HorizontalBarChart({
     </figure>
   );
 }
+
+// Stub for /feature mix-metrics: replaced by the implementation.
+export function ColumnChart(props: {
+  title: string;
+  categories: { key: string; label: string; highlighted?: boolean; dimmed?: boolean }[];
+  series: { key: string; label: string; color: string }[];
+  values: Record<string, Record<string, number | null>>;
+  stacked?: boolean;
+  unit?: "%" | "";
+  emptyText: string;
+}) {
+  void props;
+  return null;
+}

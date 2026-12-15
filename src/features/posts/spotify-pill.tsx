@@ -7,7 +7,9 @@ import { recordSpotifyOpen } from "@/features/analytics/spotify-opens";
 // click (a tap, Ctrl/⌘-click or Enter, which the browser turns into a click)
 // or middle-click counts one Spotify open for the admin centre, without ever
 // stopping or delaying the link.
-export function SpotifyPill({ href, song }: { href: string; song: string }) {
+// Stub for /feature mix-metrics: replaced by the implementation (mixAnswerId is accepted but not used yet).
+export function SpotifyPill({ href, song, mixAnswerId }: { href: string; song: string; mixAnswerId?: string }) {
+  void mixAnswerId;
   return (
     <a
       href={href}
