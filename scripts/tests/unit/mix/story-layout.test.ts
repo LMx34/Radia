@@ -1,0 +1,303 @@
+// The Midweek Mix redesign (Lewis, 15 December 2026), rendered to markup:
+// - each story (PlayerView in src/features/mix/player-view.tsx) is one
+//   layout, with or without comments: the prompt card first, in full; the
+//   progress bar and who answered; the cover, with the arrows beside it; the
+//   song, Open in Spotify and, only when there are comments, "N comments"
+//   under it; the caption with no quotation marks; a thin line; then the
+//   comments, if any, and nothing at all if not. The comment box is pinned
+//   under the story;
+// - the pop-out fills the whole screen in the mix's own colours;
+// - those colours are tokens, used only on the mix's own screens (not Home's
+//   CD or the Feed's story bar, which sit on shared pages).
+// How the story fits a phone's screen (the cover shrinking before the space
+// round it, nothing scrolling without comments) is checked in a browser.
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { LoadedMix } from "@/features/mix/load";
+import type { AnswerDetails, LoadedRack, RackComment } from "@/features/mix/load-rack";
+import { MixPanel } from "@/features/mix/panel";
+import { MixPopout } from "@/features/mix/popout";
+import type { RackAnswer } from "@/features/mix/rack";
+import { STORY } from "@/features/mix/story-sizes";
+import { answerRow, COVER, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
+import { at, rackAnswer } from "./rack-kit";
+import { testUser } from "../support/user";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => createElement("a", { href, ...rest }, children),
+}));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh() {}, push() {}, replace() {}, back() {}, forward() {}, prefetch() {} }),
+  usePathname: () => "/mix",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const project = (path: string) => fileURLToPath(new URL(`../../../../${path}`, import.meta.url));
+const read = (path: string) => readFileSync(project(path), "utf8");
+
+const YOU = { id: testUser.id, name: "Test Person", photo: null };
+const YOURS = rackAnswer("you", { userId: testUser.id, name: "Test Person", trackId: "T-MINE", createdAt: at(4), mine: true });
+const SAM = rackAnswer("sam", { userId: "user-sam", name: "Sam", trackId: "T-SAM", createdAt: at(2), albumArt: COVER });
+const ALEX = rackAnswer("alex", { userId: "user-alex", name: "Alex", trackId: "T-ALEX", createdAt: at(1), viewed: true });
+
+const comment = (id: string, answerId: string, name: string, body: string, minute: number): RackComment => ({
+  id,
+  answerId,
+  authorId: `user-${name.toLowerCase()}`,
+  name,
+  photo: null,
+  body,
+  postedAt: at(minute),
+});
+const ON_SAM = [
+  comment("c1", SAM.id, "Riley", "no shot you picked this again", 5),
+  comment("c2", SAM.id, "Casey", "the album art goes hard", 6),
+  comment("c3", SAM.id, "Alex", "🤷‍♂️🤷‍♂️🤷‍♂️", 7),
+];
+
+const details = (caption: string | null): Record<string, AnswerDetails> =>
+  Object.fromEntries(
+    [YOURS, SAM, ALEX].map((answer) => [answer.id, { caption, previewSources: ["https://example.com/preview.m4a"], spotifyUrl: "https://open.spotify.com/track/x" }]),
+  );
+
+// The stories, opened at one person's answer (yours first, then Sam, then Alex).
+function storyAt(
+  person: string,
+  { comments = [] as RackComment[], caption = "it's just what he does" as string | null, prompt = PROMPT.prompt } = {},
+) {
+  const mix: LoadedMix = { status: "ready", prompt: { ...PROMPT, prompt }, answer: answerRow(), answerers: [], now: WEDNESDAY_NOON };
+  const rack: LoadedRack = { status: "ready", answers: [YOURS, SAM, ALEX], comments, you: YOU, now: WEDNESDAY_NOON };
+  const markup = renderToStaticMarkup(createElement(MixPanel, { mix, rack, details: details(caption), person }));
+  expect(markup.indexOf('data-part="player"'), "the stories are showing").toBeGreaterThan(-1);
+  return markup;
+}
+
+const words = (markup: string) =>
+  markup
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+
+// An element by its data-part: its opening tag and everything up to its
+// matching closing tag.
+function part(markup: string, name: string): { open: string; whole: string; start: number; end: number } | null {
+  const start = markup.search(new RegExp(`<([a-z0-9]+)(?=[^>]*data-part="${name}")[^>]*>`));
+  if (start < 0) return null;
+  const tag = markup.slice(start).match(/^<([a-z0-9]+)/)?.[1] ?? "";
+  const open = markup.slice(start, markup.indexOf(">", start) + 1);
+  let depth = 0;
+  const pattern = new RegExp(`<(/?)${tag}\\b[^>]*>`, "g");
+  pattern.lastIndex = start;
+  for (let match = pattern.exec(markup); match; match = pattern.exec(markup)) {
+    depth += match[1] ? -1 : 1;
+    if (depth === 0) {
+      const end = match.index + match[0].length;
+      return { open, whole: markup.slice(start, end), start, end };
+    }
+  }
+  return null;
+}
+
+const LONG_PROMPT =
+  "A song you would play on a long drive through the hills at dusk, windows down, with the people you love most asleep in the back seat and nowhere you need to be until Monday";
+
+describe("a story's layout", () => {
+  it("starts with the prompt card, in full and never cut off, above the progress bar and who answered", () => {
+    const markup = storyAt("user-sam", { prompt: LONG_PROMPT });
+    const card = part(markup, "prompt");
+    expect(card, "the prompt card").not.toBeNull();
+    expect(markup.split('data-part="prompt"')).toHaveLength(2);
+    expect(words(card?.whole ?? "")).toBe(`This week’s prompt ${LONG_PROMPT}`);
+    expect(card?.whole).not.toMatch(/\b(truncate|line-clamp-\d)\b|text-ellipsis|clip-path/);
+    const player = part(markup, "player");
+    expect(card?.start).toBeGreaterThan(player?.start ?? Infinity);
+    expect(card?.end).toBeLessThan(markup.indexOf('aria-label="Answer 2 of 3"'));
+    expect(markup.indexOf('aria-label="Answer 2 of 3"')).toBeLessThan(markup.indexOf(">Sam<"));
+  });
+
+  it("has no strip of masking tape: the prompt is only on the card", () => {
+    const markup = storyAt("user-sam");
+    expect(words(markup).split(PROMPT.prompt)).toHaveLength(2);
+    expect(markup).not.toMatch(/clip-path:polygon/);
+  });
+
+  it("shows the caption with no quotation marks, after the song and before the line", () => {
+    const markup = storyAt("user-sam", { caption: "it's just what he does 🤷‍♂️" });
+    const player = part(markup, "player")?.whole ?? "";
+    const text = words(player);
+    expect(text).toContain("it's just what he does 🤷‍♂️");
+    expect(text).not.toMatch(/[“"‘']it's just what he does|does 🤷‍♂️[”"’']/);
+    expect(player.indexOf("just what he does")).toBeGreaterThan(player.indexOf('data-action="spotify"'));
+    expect(player.indexOf("just what he does")).toBeLessThan(player.indexOf("bg-mix-rule"));
+  });
+
+  it("ends the story with a thin line in the mix's rule colour", () => {
+    const player = part(storyAt("user-sam"), "player")?.whole ?? "";
+    const rule = player.match(/<div aria-hidden="true" class="([^"]*\bbg-mix-rule\b[^"]*)"><\/div><\/div>$/);
+    expect(rule, "the line, last in the story").not.toBeNull();
+    expect(rule?.[1].split(/\s+/)).toContain("h-px");
+  });
+
+  it("keeps the arrows in the cover's row, so they move with the cover when the story scrolls", () => {
+    const stage = part(storyAt("user-sam"), "stage")?.whole ?? "";
+    expect(stage).toContain('alt="Album cover for');
+    expect(stage).toContain('aria-label="Previous answer"');
+    expect(stage).toContain('aria-label="Next answer"');
+    expect(stage).not.toMatch(/\bfixed\b/);
+  });
+
+  it("fills the screen between the top bar and the comment box, whatever the comments", () => {
+    for (const comments of [[], ON_SAM]) {
+      const player = part(storyAt("user-sam", { comments }), "player");
+      expect(player?.open).toMatch(/style="min-height:calc\(100dvh/);
+    }
+  });
+});
+
+describe("\"N comments\"", () => {
+  it("says how many, in the mix's accent, right under Open in Spotify", () => {
+    const markup = storyAt("user-sam", { comments: ON_SAM });
+    const count = part(markup, "comment-count");
+    expect(count, "the count").not.toBeNull();
+    expect(words(count?.whole ?? "")).toBe("3 comments");
+    expect(count?.open).toMatch(/^<button type="button"/);
+    expect(count?.open).toMatch(/\btext-mix-accent\b/);
+    const spotify = markup.indexOf('data-action="spotify"');
+    expect(spotify).toBeGreaterThan(-1);
+    expect(count?.start).toBeGreaterThan(spotify);
+    // In the same right-aligned column as the Spotify pill.
+    const column = markup.lastIndexOf("<div", spotify);
+    expect(markup.slice(column, spotify)).toMatch(/flex-col items-end/);
+  });
+
+  it("says \"1 comment\" for one", () => {
+    const markup = storyAt("user-sam", { comments: ON_SAM.slice(0, 1) });
+    expect(words(part(markup, "comment-count")?.whole ?? "")).toBe("1 comment");
+  });
+
+  it("isn't there at all with no comments", () => {
+    const markup = storyAt("user-sam");
+    expect(part(markup, "comment-count")).toBeNull();
+    expect(words(part(markup, "player")?.whole ?? "")).not.toMatch(/\bcomments?\b/i);
+  });
+
+  it("counts only the comments on the answer showing", () => {
+    expect(part(storyAt("user-alex", { comments: ON_SAM }), "comment-count")).toBeNull();
+  });
+});
+
+describe("the comments", () => {
+  it("come after the story's line, in order: each name, then the words, then when", () => {
+    const markup = storyAt("user-sam", { comments: ON_SAM });
+    const player = part(markup, "player");
+    const list = part(markup, "comments");
+    expect(list, "the comments").not.toBeNull();
+    expect(list?.start).toBeGreaterThanOrEqual(player?.end ?? Infinity);
+    const text = words(list?.whole ?? "");
+    // (Each photo is a letter here, as the test people have none.)
+    expect(text).toMatch(/^Comments R Riley no shot you picked this again \S+ C Casey the album art goes hard \S+ A Alex 🤷‍♂️🤷‍♂️🤷‍♂️ \S+$/);
+    // "Comments" is a heading for screen readers only.
+    expect(list?.whole).toMatch(/<h3[^>]*class="sr-only"[^>]*>Comments<\/h3>/);
+  });
+
+  it("with none: nothing at all after the line, not even a line saying there are none", () => {
+    const markup = storyAt("user-sam");
+    expect(part(markup, "comments")).toBeNull();
+    expect(words(markup)).not.toMatch(/No comments yet|Start the conversation/);
+    const player = part(markup, "player");
+    const box = markup.indexOf("data-comment-box");
+    expect(markup.slice(player?.end ?? 0, box)).toMatch(/^(<\/div>)+<form[^>]*$/);
+  });
+});
+
+describe("the comment box", () => {
+  it("is pinned under the story, outside the part that scrolls, with a thin line above it", () => {
+    const markup = storyAt("user-sam", { comments: ON_SAM });
+    const scroller = markup.indexOf("data-pull-scroll");
+    const box = markup.match(/<form[^>]*data-comment-box[^>]*class="([^"]*)"/);
+    expect(box, "the comment box").not.toBeNull();
+    expect(box?.[1].split(/\s+/)).toEqual(expect.arrayContaining(["shrink-0", "border-t"]));
+    expect(markup.indexOf("data-comment-box")).toBeGreaterThan(part(markup, "comments")?.end ?? Infinity);
+    expect(scroller).toBeLessThan(markup.indexOf("data-comment-box"));
+  });
+
+  it("is 40px tall with one line: the box and its button", () => {
+    const markup = storyAt("user-sam");
+    const field = markup.match(/<textarea[^>]*id="mix-comment"[^>]*class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    expect(field).toContain("min-h-10");
+    expect(field).toContain("py-[7px]");
+    const button = markup.match(/<button(?=[^>]*aria-label="Post comment")[^>]*class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    expect(button).toContain("size-10");
+  });
+});
+
+describe("the story's sizes (story-sizes.ts)", () => {
+  it("keep the space round the cover bigger than its least, and the cover's least size in Lewis's 220–240px", () => {
+    expect(STORY.gapMin).toBeLessThan(STORY.gap);
+    expect(STORY.artMin).toBeLessThan(STORY.artMax);
+    expect(STORY.artMin).toBeGreaterThanOrEqual(220);
+    expect(STORY.artMin).toBeLessThanOrEqual(240);
+  });
+});
+
+describe("the pop-out", () => {
+  const popout = () => renderToStaticMarkup(createElement(MixPopout, null, createElement("p", null, "inside")));
+
+  it("fills the whole screen in the mix's background, with no rounded edges, border or margins", () => {
+    const screen = part(popout(), "mix-screen");
+    expect(screen, "the screen").not.toBeNull();
+    const classes = screen?.open.match(/class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    expect(classes).toEqual(expect.arrayContaining(["absolute", "inset-0", "bg-mix-bg"]));
+    expect(classes.filter((name) => /^(rounded|border|shadow|inset-x-|top-|bottom-|max-w-|mx-)/.test(name))).toEqual([]);
+  });
+
+  it("keeps its top bar as the part you swipe down to close it, with \"Midweek Mix\" in the mix's accent", () => {
+    const markup = popout();
+    expect(markup).toMatch(/<div data-drag-handle[^>]*>/);
+    expect(markup).toMatch(/<h2[^>]*class="[^"]*\btext-mix-accent\b[^"]*"[^>]*>Midweek Mix<\/h2>/);
+  });
+});
+
+describe("the mix's colours", () => {
+  const css = read("src/app/globals.css");
+
+  it.each([
+    ["mix-bg", "#0d0a10"],
+    ["mix-card", "#1f1826"],
+    ["mix-accent", "#f0a8bb"],
+    ["mix-label", "#b9a8d9"],
+    ["mix-rule", "rgb(196 166 230 / 0.35)"],
+  ])("--color-%s is %s in globals.css", (name, value) => {
+    expect(css).toMatch(new RegExp(`--color-${name}: ${value.replace(/[()/.]/g, "\\$&")};`));
+  });
+
+  it("are used only on the mix's own screens: not Home's CD, the Feed's story bar or any other page", () => {
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (/\.(tsx?|css)$/.test(entry.name)) files.push(path);
+      }
+    };
+    walk(project("src"));
+    const users = files
+      .filter((file) => /\b(?:bg|text|border|ring|from|via|to|fill|stroke|outline)-mix-(?:bg|card|accent|label|rule)\b/.test(readFileSync(file, "utf8")))
+      .map((file) => relative(project(""), file).replace(/\\/g, "/"))
+      .sort();
+    expect(users.length).toBeGreaterThan(0);
+    const shared = ["cd.tsx", "home-cd.tsx", "live-cd.tsx", "bar-view.tsx", "feed-bar.tsx"].map((name) => `src/features/mix/${name}`);
+    for (const file of users) {
+      expect(file.startsWith("src/features/mix/"), file).toBe(true);
+      expect(shared, file).not.toContain(file);
+    }
+  });
+});

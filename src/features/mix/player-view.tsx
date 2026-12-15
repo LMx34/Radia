@@ -7,23 +7,34 @@ import { ExplicitBadge } from "@/components/explicit-badge";
 import { REVEAL_SCHEDULE } from "@/config";
 import { SpotifyPill } from "@/features/posts/spotify-pill";
 import { describeAgo } from "@/features/reveal/weekly-time";
+import type { Row } from "@/lib/db/types";
 import { EMPTY_DRAFT, MixCommentBox, MixCommentList, useMixComments, type CommentDraft } from "./comments-view";
 import { RecordDisc } from "./disc";
 import type { AnswerDetails, RackComment } from "./load-rack";
 import { stepFrom, tapSide } from "./player";
+import { PromptCard } from "./prompt-card";
 import type { RackAnswer } from "./rack";
 import type { StoryAudio } from "./story-audio";
-import { TORN_TAPE } from "./tape";
+import { ART_LIMIT, STORY, STORY_HEIGHT } from "./story-sizes";
 
 // The stories: one answer at a time, tapped through. Tapping the right half
 // of the story goes on, the left half goes back, and after the last answer
 // it returns to the rack. Faint arrows either side of the cover show this
 // (and are how screen readers move between answers: each new answer is
-// announced). Under the story are its comments, on the same screen (scroll
-// down for more), with the comment box pinned at the bottom.
+// announced). They're beside the cover, and scroll with it.
+//
+// Each story is one layout (Lewis, 15 December 2026; sizes in
+// story-sizes.ts): the prompt card, the progress bar, who answered, the
+// cover with clear space above and below it, the song with Open in Spotify
+// (and "N comments" under it when there are any, which scrolls down to
+// them), the caption and a thin line. That part fills the screen between
+// the top bar and the comment box (pinned at the bottom), so with no
+// comments nothing scrolls; comments come after the line, and scrolling
+// down shows them.
+//
 // Each answer's preview starts by itself (see story-audio.ts): the faint
 // button over the middle of the sleeve pauses and plays it, and the small
-// one under the record mutes it. While you're typing a comment, a tap on the
+// one in its corner mutes it. While you're typing a comment, a tap on the
 // story only puts the keyboard away.
 
 const NO_DETAILS: AnswerDetails = { caption: null, previewSources: [], spotifyUrl: "" };
@@ -57,7 +68,7 @@ export function PlayerView({
   details: Record<string, AnswerDetails>;
   comments: RackComment[]; // every answer's, oldest first
   you: { id: string; name: string; photo: string | null };
-  prompt: string;
+  prompt: Row<"mix_prompts">;
   now: number;
   audio: StoryAudio; // the stories' sound, started by whoever opens them
   onIndex: (index: number) => void;
@@ -67,6 +78,7 @@ export function PlayerView({
   const answer = queue[index];
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const commentsRef = useRef<HTMLElement>(null);
   const { shown, post } = useMixComments(comments, you);
   const theirs = answer ? shown.filter((comment) => comment.answerId === answer.id) : [];
   const last = theirs.at(-1);
@@ -151,6 +163,19 @@ export function PlayerView({
   const ago = describeAgo(answer.createdAt, Math.max(now, answer.createdAt), REVEAL_SCHEDULE.timeZone);
   const song = `${answer.title} by ${answer.artist}`;
 
+  // "N comments": down to the comments (only the story's own scrolling part
+  // moves, never the page behind the pop-out), and the keyboard's focus
+  // with them.
+  function toComments() {
+    const box = scroller.current;
+    const list = commentsRef.current;
+    if (!box || !list) return;
+    const top = box.scrollTop + list.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    box.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
+    list.focus({ preventScroll: true });
+  }
+
   function changeDraft(id: string, change: (draft: CommentDraft) => CommentDraft) {
     setDrafts((all) => ({ ...all, [id]: change(all[id] ?? EMPTY_DRAFT) }));
   }
@@ -189,21 +214,30 @@ export function PlayerView({
     step(tapSide(event.clientX, box.left, box.width));
   }
 
+  const hasPreview = detail.previewSources.length > 0;
+  const count = theirs.length;
+
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
       {/* Each new answer, for screen readers. */}
       <p aria-live="polite" className="sr-only">
         {`${answer.mine ? "Your" : `${answer.name}’s`} answer, ${index + 1} of ${queue.length}`}
       </p>
-      <div ref={scroller} data-pull-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div ref={scroller} data-pull-scroll className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+        {/* The story, filling the screen down to the comment box. The cover
+            and the space either side of it take what the rest leaves: the
+            spaces grow first (up to GAP), then the cover (up to its limit),
+            so on a short screen the cover gives way before the spaces do. */}
         <div
           data-part="player"
           onPointerDown={press}
           onClick={tap}
-          className="flex flex-col gap-2.5 px-4 pt-1 pb-4 select-none"
-          style={{ ["--art" as string]: "min(260px, 33dvh)" }}
+          className="flex flex-col px-4 pt-1 pb-4 select-none"
+          style={{ minHeight: STORY_HEIGHT }}
         >
-          <div role="group" aria-label={`Answer ${index + 1} of ${queue.length}`} className="flex gap-1">
+          <PromptCard prompt={prompt} now={now} inStory />
+
+          <div role="group" aria-label={`Answer ${index + 1} of ${queue.length}`} className="mt-3 flex shrink-0 gap-1">
             {queue.map((item, slot) => (
               <span
                 key={`${item.id}-${slot}`}
@@ -212,7 +246,7 @@ export function PlayerView({
             ))}
           </div>
 
-          <div className="flex min-h-11 items-center gap-3">
+          <div className="mt-3 flex min-h-11 shrink-0 items-center gap-3">
             <Avatar name={answer.name} photo={answer.photo} size="md" own={answer.mine} />
             <p className="min-w-0 flex-1 truncate text-sm">
               <span className="font-semibold">{answer.mine ? "You" : answer.name}</span>
@@ -220,59 +254,50 @@ export function PlayerView({
             </p>
           </div>
 
-          {/* This week's prompt, on masking tape like the Home CD's label. */}
-          <p
-            className="w-fit max-w-full -rotate-1 truncate bg-tape px-3.5 py-1.5 text-[15px] leading-tight font-semibold text-tape-ink shadow-sm shadow-black/40"
-            style={{ clipPath: TORN_TAPE }}
+          <Gap />
+          {/* The cover's row: its height is the cover's size (size-[100cqh]). */}
+          <div
+            data-part="stage"
+            className="relative [container-type:size]"
+            style={{ flex: "1 0 0px", minHeight: STORY.artMin, maxHeight: ART_LIMIT }}
           >
-            <span className="sr-only">This week’s prompt: </span>
-            {prompt}
-          </p>
-
-          <div className="relative grid place-items-center py-1">
             <StoryArrow side="back" inactive={index === 0} onStep={() => arrow("back")} />
-            <div className="relative" style={{ width: "calc(var(--art) * 1.25)", height: "var(--art)" }}>
+            <div className="absolute top-0 left-1/2 size-[100cqh] -translate-x-1/2">
+              {/* The record, peeking out to the right of its sleeve. */}
               <span
-                className="absolute top-[2%] left-0 block transition-transform duration-500 ease-out motion-reduce:transition-none"
-                style={{ width: "calc(var(--art) * 0.96)", transform: slid ? "translateX(30%)" : "translateX(0)" }}
+                className="absolute top-[2%] left-0 block w-[96%] transition-transform duration-500 ease-out motion-reduce:transition-none"
+                style={{ transform: slid ? "translateX(19%)" : "translateX(0)" }}
               >
                 <RecordDisc className="w-full" />
               </span>
-              <span
-                className="absolute top-0 left-0 block overflow-hidden rounded-[18px] bg-surface-raised shadow-xl shadow-black/50"
-                style={{ width: "var(--art)", height: "var(--art)" }}
-              >
+              <span className="absolute inset-0 block overflow-hidden rounded-[18px] bg-mix-card shadow-xl shadow-black/50">
                 {answer.albumArt && (
                   <Image
                     src={answer.albumArt}
                     alt={`Album cover for ${answer.title}`}
                     fill
-                    sizes="280px"
+                    sizes={`${STORY.artMax}px`}
                     unoptimized
                     loading="eager"
                     className="object-cover"
                   />
                 )}
-                {detail.previewSources.length > 0 && (
-                  <span className="absolute inset-0 grid place-items-center">
-                    <SleevePlay audio={audio} song={song} />
-                  </span>
+                {hasPreview && (
+                  <>
+                    <span className="absolute inset-0 grid place-items-center">
+                      <SleevePlay audio={audio} song={song} />
+                    </span>
+                    {/* Mute, small, in the sleeve's corner. */}
+                    <MuteButton muted={audio.muted} onMuted={audio.setMuted} className="absolute top-1 right-1" />
+                  </>
                 )}
               </span>
             </div>
             <StoryArrow side="next" last={index + 1 >= queue.length} onStep={() => arrow("next")} />
-            {/* Mute, as on Instagram: in the corner under the record, above
-                Open in Spotify. */}
-            {detail.previewSources.length > 0 && (
-              <MuteButton
-                muted={audio.muted}
-                onMuted={audio.setMuted}
-                className="absolute -right-1.5 -bottom-1.5"
-              />
-            )}
           </div>
+          <Gap />
 
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-end gap-3">
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-1.5 text-lg leading-tight font-semibold">
                 <span className="truncate">{answer.title}</span>
@@ -280,14 +305,28 @@ export function PlayerView({
               </p>
               <p className="truncate text-sm text-text-muted">{answer.artist}</p>
             </div>
-            <SpotifyPill href={spotify} song={song} />
+            <div className="flex shrink-0 flex-col items-end gap-1">
+              <SpotifyPill href={spotify} song={song} />
+              {/* Only when there are comments: nothing at all otherwise. */}
+              {count > 0 && (
+                <button
+                  type="button"
+                  data-part="comment-count"
+                  onClick={toComments}
+                  className="relative rounded-full px-1 text-[13px] leading-snug font-semibold text-mix-accent after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
+                >
+                  {count === 1 ? "1 comment" : `${count} comments`}
+                </button>
+              )}
+            </div>
           </div>
 
-          {detail.caption && <p className="text-sm break-words text-text-2">{`“${detail.caption}”`}</p>}
-          {detail.previewSources.length === 0 && <p className="text-xs text-text-muted">No preview for this one</p>}
+          {detail.caption && <p className="mt-2.5 shrink-0 text-[15px] leading-snug break-words text-text-2">{detail.caption}</p>}
+          {!hasPreview && <p className="mt-2 shrink-0 text-xs text-text-muted">No preview for this one</p>}
+          <div aria-hidden="true" className="mt-3.5 h-px shrink-0 bg-mix-rule" />
         </div>
 
-        <MixCommentList comments={theirs} now={now} />
+        <MixCommentList ref={commentsRef} comments={theirs} now={now} />
       </div>
 
       <MixCommentBox
@@ -297,6 +336,12 @@ export function PlayerView({
       />
     </div>
   );
+}
+
+// The clear space above or below the cover: GAP_MIN to start with, then
+// first to grow (its grow factor dwarfs the cover's), up to GAP.
+function Gap() {
+  return <span aria-hidden="true" className="block" style={{ flex: `1000 0 ${STORY.gapMin}px`, maxHeight: STORY.gap }} />;
 }
 
 // A faint arrow at one side of the cover (Lewis, 15 December 2026: a friend
@@ -324,7 +369,7 @@ function StoryArrow({
       onClick={onStep}
       aria-disabled={inactive || undefined}
       aria-label={label}
-      className={`group/arrow absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-none aria-disabled:opacity-35 ${side === "back" ? "-left-2.5" : "-right-2.5"}`}
+      className={`group/arrow absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-none aria-disabled:opacity-35 ${side === "back" ? "-left-3.5" : "-right-3.5"}`}
     >
       <span
         className={`grid size-[34px] place-items-center rounded-full group-focus-visible/arrow:outline-2 group-focus-visible/arrow:outline-offset-2 group-focus-visible/arrow:outline-lilac ${inactive ? FAINT_LOOK : `group-active/arrow:scale-90 ${FAINT}`}`}

@@ -6,10 +6,12 @@ import { PullToRefresh } from "@/components/pull-to-refresh";
 import { useSlidingDialog } from "@/components/sliding-dialog";
 import { MixBackContext, type StepBack } from "./back";
 
-// The Midweek Mix pop-out, at /mix: a panel that nearly fills the screen over
-// the dimmed page (about 56px shows above it, 8px at the sides and below),
-// with rounded corners, a back arrow and "Midweek Mix" in handwriting at the
-// top, and `children` (MixPanel) below.
+// The Midweek Mix pop-out, at /mix. It fills the whole screen in the mix's
+// own colours, with no rounded edges and nothing of the page behind showing,
+// so it looks like a page of its own (Lewis, 15 December 2026): a back arrow
+// and "Midweek Mix" in handwriting at the top, and `children` (MixPanel)
+// below. On a computer its contents sit in the middle, as narrow as the rest
+// of Radia.
 //
 // - Opened from a page in Radia (Next.js intercepts /mix), it sits over that
 //   page, which stays where it was. Closing goes Back to it.
@@ -17,12 +19,14 @@ import { MixBackContext, type StepBack } from "./back";
 //   it), it sits over the empty app, and closing goes to Home.
 //
 // The back arrow, Esc and Android's back button go back one layer (from the
-// stories to the rack, see back.ts), and from the rack close it. Tapping the
-// dimmed page or swiping down on its top part (the top bar and the pinned
-// prompt, marked data-drag-handle) always closes it, sliding away first; the
-// phone's back gesture closes it at once. Pulling down in its scrolling part
-// refreshes it. While it's open, the page behind can't be scrolled or tapped,
-// and it fits the part of the screen above the phone's keyboard.
+// stories to the rack, see back.ts), and from the rack close it. Swiping
+// down on its top part (marked data-drag-handle: the top bar, and the rack's
+// and answering's pinned prompt, none of which ever scrolls) always closes
+// it, sliding away over the dimmed page; the phone's back gesture closes it
+// at once. Pulling down in its scrolling part only refreshes it, and only
+// from the very top, so scrolling the stories' comments never closes it.
+// While it's open, the page behind can't be scrolled or tapped, and it fits
+// the part of the screen above the phone's keyboard.
 export function MixPopout({ children, direct = false }: { children: ReactNode; direct?: boolean }) {
   const router = useRouter();
   // Next.js keeps a pop-out slot as it was when moving to a page that has no
@@ -71,44 +75,48 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
       }}
       className="group/popout fixed inset-x-0 top-[var(--dialog-top,0px)] m-0 h-[var(--dialog-height,100dvh)] max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-text backdrop:bg-transparent"
     >
-      {/* The dimmed page behind: tapping it closes the pop-out. */}
+      {/* The page behind, dimmed: only seen while the pop-out slides in or
+          away, or is being swiped down. */}
       <div
         aria-hidden="true"
-        onClick={close}
         className={`absolute inset-0 touch-none bg-black/60 transition-opacity duration-300 motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"}`}
       />
+      {/* The whole screen, under the status bar and down to the home bar's
+          space (none while the keyboard is up). */}
       <div
-        ref={panelRef}
         {...dragProps}
-        className={`absolute inset-x-2 top-[max(3.5rem,calc(env(safe-area-inset-top)+0.5rem))] bottom-2 mx-auto flex max-w-[27rem] flex-col overflow-hidden rounded-[24px] border border-line bg-surface pb-[max(0px,calc(env(safe-area-inset-bottom)-0.5rem))] shadow-2xl shadow-black/60 group-data-[keyboard]/popout:pb-0 motion-reduce:transition-none ${dragging ? "" : "transition-transform duration-300 ease-out"}`}
+        data-part="mix-screen"
+        className={`absolute inset-0 flex flex-col overflow-hidden bg-mix-bg pt-[env(safe-area-inset-top)] pb-[max(0px,calc(env(safe-area-inset-bottom)-0.75rem))] group-data-[keyboard]/popout:pb-0 motion-reduce:transition-none ${dragging ? "" : "transition-transform duration-300 ease-out"}`}
         style={{ transform: `translateY(${offset})` }}
       >
-        <PullToRefresh within={panelRef} />
-        <div data-drag-handle className="grid shrink-0 cursor-grab touch-none grid-cols-[2.75rem_1fr_2.75rem] items-center px-2 pt-2 pb-2 select-none active:cursor-grabbing">
-          <button
-            type="button"
-            onClick={back}
-            aria-label="Back"
-            className="grid size-11 place-items-center rounded-full text-text transition hover:bg-surface-raised active:scale-90"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              className="size-[22px]"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+        <div ref={panelRef} className="relative mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col">
+          <PullToRefresh within={panelRef} />
+          <div data-drag-handle className="grid shrink-0 cursor-grab touch-none grid-cols-[2.75rem_1fr_2.75rem] items-center px-2 pt-2 pb-2 select-none active:cursor-grabbing">
+            <button
+              type="button"
+              onClick={back}
+              aria-label="Back"
+              className="grid size-11 place-items-center rounded-full text-text transition hover:bg-mix-card active:scale-90"
             >
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-          </button>
-          <h2 id={titleId} tabIndex={-1} className="text-center font-marker text-[21px] leading-tight text-wordmark outline-none">
-            Midweek Mix
-          </h2>
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="size-[22px]"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+            <h2 id={titleId} tabIndex={-1} className="text-center font-marker text-[22px] leading-tight text-mix-accent outline-none">
+              Midweek Mix
+            </h2>
+          </div>
+          <MixBackContext value={setStepBack}>{children}</MixBackContext>
         </div>
-        <MixBackContext value={setStepBack}>{children}</MixBackContext>
       </div>
     </dialog>
   );

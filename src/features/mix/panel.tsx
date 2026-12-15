@@ -3,7 +3,7 @@
 import { useActionState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
-import { CAPS_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
 import { ExplicitBadge } from "@/components/explicit-badge";
 import { requestRefresh } from "@/components/pull-to-refresh";
 import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
@@ -16,19 +16,18 @@ import type { SongSummary } from "@/lib/music/service";
 import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
 import { answerersLine } from "./answerers";
 import { useMixBack } from "./back";
-import { closesLabel, deadlineLabel } from "./closes";
 import type { LoadedMix } from "./load";
 import type { AnswerDetails, LoadedRack } from "./load-rack";
 import { PlayerView, sourcesFor } from "./player-view";
-import { buildRack, newCount, playLabel, playQueue, playQueueAt, type RackAnswer } from "./rack";
+import { buildRack, playQueue, playQueueAt, type RackAnswer } from "./rack";
 import { RackSection, UNLOADED } from "./rack-view";
 import { markMixViewed } from "./view-actions";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { noteSeen } from "./seen";
 import { searchMakesRoom, SETTLE_MS } from "./search-room";
+import { MIX_LABEL, PromptCard } from "./prompt-card";
 import { mixState } from "./state";
 import { useStoryAudio, useStoryAudioElement } from "./story-audio";
-import { TORN_TAPE } from "./tape";
 import { mixView } from "./view";
 
 type Ready = Extract<LoadedMix, { status: "ready" }>;
@@ -90,7 +89,7 @@ export function MixPanel({
             off. Browsers without "safe" (iOS before 17.6) keep plain centring:
             Tailwind puts justify-center-safe after justify-center. */}
         <div data-pull-scroll className={`${SCROLL} flex flex-col justify-center justify-center-safe`}>
-          <p className="rounded-[18px] bg-surface-raised p-4 text-center text-[19px] leading-snug font-semibold text-balance">
+          <p className="rounded-[18px] bg-mix-card p-4 text-center text-[19px] leading-snug font-semibold text-balance">
             The first Midweek Mix drops on Tuesday
           </p>
         </div>
@@ -184,10 +183,10 @@ function ReadyPanel({
     void markMixViewed(answer.id).catch(() => {});
   }
 
-  // Opening the stories starts the first preview from this very tap (see
-  // story-audio.ts).
-  function openPlayer(choice: "new" | "all" | { cd: string }) {
-    const { queue, start } = playQueue(cds, choice);
+  // Tapping a CD opens the stories at it, starting its preview from this
+  // very tap (see story-audio.ts).
+  function openPlayer(cd: string) {
+    const { queue, start } = playQueue(cds, cd);
     if (queue.length === 0) return;
     audio.start(sourcesFor(queue[start], details));
     setDealt(true);
@@ -195,9 +194,7 @@ function ReadyPanel({
   }
 
   const stage = inRack && ready && mode.kind !== "rack" ? mode : null;
-  const closes = closesLabel(mix.prompt.closes_at, now);
   const open = mixState(mix.prompt, now) === "open";
-  const fresh = newCount(answers);
   const racked = inRack && rack;
 
   // In the stories, the pop-out's back arrow (and Esc) steps back to the
@@ -236,7 +233,7 @@ function ReadyPanel({
           details={details}
           comments={ready.comments}
           you={ready.you}
-          prompt={mix.prompt.prompt}
+          prompt={mix.prompt}
           now={now}
           audio={audio}
           onIndex={(index) => setMode({ ...stage, index })}
@@ -255,15 +252,13 @@ function ReadyPanel({
                   rack={rack}
                   cds={cds}
                   answers={answers}
-                  closes={closes}
                   open={open}
                   deal={!dealt}
-                  onOpen={(key) => openPlayer({ cd: key })}
+                  onOpen={openPlayer}
                 />
               )
             }
           />
-          {ready && answers.length > 0 && <PlayBar label={playLabel(fresh)} onPlay={() => openPlayer(fresh > 0 ? "new" : "all")} />}
         </>
       ) : (
         <>
@@ -275,16 +270,14 @@ function ReadyPanel({
                 rack={rack}
                 cds={cds}
                 answers={answers}
-                closes={closes}
                 open={open}
                 deal={!dealt}
-                onOpen={(key) => openPlayer({ cd: key })}
+                onOpen={openPlayer}
               />
             ) : (
               <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>
             )}
           </div>
-          {ready && answers.length > 0 && <PlayBar label={playLabel(fresh)} onPlay={() => openPlayer(fresh > 0 ? "new" : "all")} />}
         </>
       )}
     </div>
@@ -296,7 +289,6 @@ function RackOrError({
   rack,
   cds,
   answers,
-  closes,
   open,
   deal,
   onOpen,
@@ -304,7 +296,6 @@ function RackOrError({
   rack: LoadedRack;
   cds: ReturnType<typeof buildRack>;
   answers: RackAnswer[];
-  closes: string;
   open: boolean;
   deal: boolean;
   onOpen: (key: string) => void;
@@ -316,18 +307,7 @@ function RackOrError({
       </p>
     );
   }
-  return <RackSection cds={cds} answers={answers} closes={closes} open={open} deal={deal} onOpen={onOpen} />;
-}
-
-// The one lilac button of the view, pinned under the rack.
-function PlayBar({ label, onPlay }: { label: string; onPlay: () => void }) {
-  return (
-    <div className="shrink-0 border-t border-divider px-4 pt-3 pb-3">
-      <button type="button" onClick={onPlay} className={`w-full ${PRIMARY_BUTTON}`}>
-        {label}
-      </button>
-    </div>
-  );
+  return <RackSection cds={cds} answers={answers} open={open} deal={deal} onOpen={onOpen} />;
 }
 
 // Why your answer wasn't saved, once the view has moved on from answering.
@@ -337,56 +317,6 @@ function Notice({ text }: { text?: string }) {
     <p role="alert" className="mt-4 px-1 text-sm font-medium text-rose-tint-text">
       {text}
     </p>
-  );
-}
-
-// This week's prompt, pinned at the top, taped up like a note in a mixtape
-// case. Swiping down on it closes the pop-out (data-drag-handle), so it
-// doesn't scroll or pan.
-function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }) {
-  const deadline = deadlineLabel(prompt.closes_at, now);
-  return (
-    <section
-      data-part="prompt"
-      data-drag-handle
-      className="relative mx-4 mb-1 shrink-0 touch-none rounded-[18px] bg-surface-raised p-4 select-none"
-    >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-1.5 right-6 h-4 w-14 rotate-[4deg] bg-tape shadow-sm shadow-black/30"
-        style={{ clipPath: TORN_TAPE, backgroundImage: "linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent 55%)" }}
-      />
-      <p className={CAPS_LABEL}>This week’s prompt</p>
-      <p className="mt-1.5 text-[21px] leading-tight font-semibold text-balance break-words">{prompt.prompt}</p>
-      {deadline === null ? (
-        <p className="mt-2 text-sm text-text-muted">Closed</p>
-      ) : (
-        // While it's open, the deadline stands out in rose, Radia's colour
-        // for urgency, with a clock (Lewis, 15 December 2026).
-        <p data-part="deadline" className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-rose">
-          <ClockIcon />
-          {deadline}
-        </p>
-      )}
-    </section>
-  );
-}
-
-function ClockIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className="size-4 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3.5 2" />
-    </svg>
   );
 }
 
@@ -545,7 +475,7 @@ function Answerers({ people }: { people: MixAnswerer[] }) {
       {shown.length > 0 && (
         <div className="flex shrink-0 -space-x-2.5">
           {shown.map((person) => (
-            <span key={person.person_id} className="rounded-full ring-2 ring-surface">
+            <span key={person.person_id} className="rounded-full ring-2 ring-mix-bg">
               <Avatar name={person.person_name} photo={person.person_photo} size="sm" />
             </span>
           ))}
@@ -556,8 +486,9 @@ function Answerers({ people }: { people: MixAnswerer[] }) {
   );
 }
 
-// You've answered (open or closed): your song, which can't change, and your
-// caption, which you can add or edit at any time. `above` is the rack, shown
+// You've answered (open or closed): your song, which can't change, in full
+// (title and artist wrap rather than being cut off), and your caption, which
+// you can add or edit at any time. `above` is the rack, shown
 // first; without one, `placeholder` says everyone's answers will show here
 // soon. `notice` says why an answer just sent wasn't saved (you'd already
 // answered).
@@ -577,20 +508,20 @@ function YourAnswer({
     <div data-pull-scroll className={SCROLL}>
       <Notice text={notice} />
       {above}
-      <p className={`mt-6 ${CAPS_LABEL}`}>Your answer</p>
-      <div className="mt-2 flex items-center gap-3 rounded-[14px] border border-line bg-surface-raised p-2">
+      <p className={`mt-6 ${MIX_LABEL}`}>Your answer</p>
+      <div data-part="your-answer" className="mt-2 flex items-center gap-3 rounded-[14px] bg-mix-card p-2">
         <Cover
           src={answer.album_art_url}
           size={56}
           alt={`Album cover for ${answer.album_name}`}
           className="size-14 rounded-[10px]"
         />
-        <div className="min-w-0">
-          <p className="flex min-w-0 items-center gap-1.5 font-semibold">
-            <span className="truncate">{answer.track_name}</span>
-            {isExplicitPick(answer) && <ExplicitBadge />}
+        <div className="min-w-0 flex-1">
+          <p className="leading-snug font-semibold break-words">
+            {answer.track_name}
+            {isExplicitPick(answer) && <ExplicitBadge className="ml-1.5 align-[-0.125em]" />}
           </p>
-          <p className="truncate text-sm text-text-muted">{answer.artist_name}</p>
+          <p className="text-sm break-words text-text-muted">{answer.artist_name}</p>
         </div>
       </div>
 
@@ -598,7 +529,7 @@ function YourAnswer({
         <CaptionEditor answer={answer} onDone={() => setEditing(false)} />
       ) : (
         <>
-          {answer.caption && <p className="mt-3 px-1 text-sm break-words text-text-2">“{answer.caption}”</p>}
+          {answer.caption && <p className="mt-3 px-1 text-sm break-words text-text-2">{answer.caption}</p>}
           <button type="button" onClick={() => setEditing(true)} className={`mt-3 w-full ${SECONDARY_BUTTON}`}>
             {answer.caption ? "Edit caption" : "Add caption"}
           </button>

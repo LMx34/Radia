@@ -1,10 +1,11 @@
 // The rack in the Midweek Mix pop-out (MixPanel with a `rack`, in
 // src/features/mix/panel.tsx), rendered to markup. In the "answered" and
 // "missed" views the rack replaces the "answers will show here soon" line:
-// a meta line (the count and when it closes), a CD for each song (a button
-// that names the song, who chose it and whether it's yours or new), and the
-// play button. The other views show no rack. Looks, taps and the player are
-// checked by hand in a browser.
+// a meta line (the count), then a CD for each song (a button that names the
+// song, who chose it and whether it's yours or new). There's no play button
+// (Lewis, 15 December 2026), and when it closes is only on the prompt card.
+// The other views show no rack. Looks, taps and the player are checked by
+// hand in a browser.
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -116,8 +117,9 @@ const regionOf = (markup: string, tag: Tag) => markup.slice(tag.start, closeOf(m
 const part = (markup: string, name: string) => tagsOf(markup).filter((tag) => tag.attrs["data-part"] === name);
 const cds = (markup: string) => part(markup, "cd");
 const wordsBefore = (markup: string, position: number) => words(markup.slice(0, position)).length;
-const playButtons = (markup: string) =>
-  tagsOf(markup).filter((tag) => tag.name === "button" && /^Play (the .+|all)$/.test(textOf(markup, tag)));
+// Any button that plays a list of answers ("Play all", "Play the 3 new
+// ones"): there should be none.
+const playButtons = (markup: string) => tagsOf(markup).filter((tag) => tag.name === "button" && /^Play\b/.test(textOf(markup, tag)));
 const classesIn = (markup: string, tag: Tag) =>
   tagsOf(markup)
     .filter((other) => other.start >= tag.start && other.start < closeOf(markup, tag))
@@ -168,7 +170,7 @@ describe("which views show the rack", () => {
 });
 
 describe("the meta line", () => {
-  it("is the first thing in the rack, with the count and when it closes", () => {
+  it("is the first thing in the rack, with the count", () => {
     const markup = render(answeredOpen, rackOf(FULL));
     const rack = part(markup, "rack")[0];
     const meta = part(markup, "rack-meta")[0];
@@ -178,28 +180,31 @@ describe("the meta line", () => {
     expect(meta.start).toBeGreaterThan(rack.start);
     expect(meta.start).toBeLessThan(closeOf(markup, rack));
     expect(meta.start).toBeLessThan(cds(markup)[0]?.start ?? Infinity);
-    const text = textOf(markup, meta);
     // Four answers (yours included), two of them new (Sam's; Riley's is viewed).
-    expect(text).toContain("4 answers · 1 new");
-    expect(text).toContain("Closes Thu 11:59pm");
-    expect(text.indexOf("4 answers")).toBeLessThan(text.indexOf("Closes"));
+    expect(textOf(markup, meta)).toBe("4 answers · 1 new");
   });
 
-  it("says \"Closed\" once the mix has closed, and leaves out \"new\" when nothing is", () => {
+  it("leaves out \"new\" when nothing is", () => {
     const seen = [{ ...SAM, viewed: true }, RILEY, ALEX, YOURS];
-    const markup = render(answeredClosed, rackOf(seen));
-    const meta = part(markup, "rack-meta")[0];
-    const text = meta ? textOf(markup, meta) : "";
-    expect(text).toContain("4 answers");
-    expect(text).not.toContain("new");
-    expect(text).toContain("Closed");
-    expect(text).not.toContain("Closes");
+    const meta = part(render(answeredClosed, rackOf(seen)), "rack-meta")[0];
+    expect(meta ? textOf(render(answeredClosed, rackOf(seen)), meta) : "").toBe("4 answers");
   });
 
   it("says \"1 answer\" for one, with \" · 1 new\" when it's someone else's", () => {
     const markup = render(missed, rackOf([SAM]));
     const meta = part(markup, "rack-meta")[0];
     expect(meta ? textOf(markup, meta) : "").toContain("1 answer · 1 new");
+  });
+
+  it("never says when the mix closes: that's only on the prompt card, once", () => {
+    for (const mix of [answeredOpen, answeredClosed, missed]) {
+      const markup = render(mix, rackOf(FULL));
+      const rack = part(markup, "rack")[0];
+      const text = rack ? textOf(markup, rack) : "";
+      expect(text).not.toMatch(/Closes|Closed|Submissions close/);
+    }
+    const open = words(render(answeredOpen, rackOf(FULL)));
+    expect(open.split("Submissions close Thursday night 11:59pm")).toHaveLength(2);
   });
 });
 
@@ -301,29 +306,18 @@ describe("the CDs", () => {
   });
 });
 
-describe("the play button", () => {
-  it("says how many are new: \"Play the N new ones\"", () => {
-    const fresh = [SAM, rackAnswer("x", { trackId: "T-X" }), rackAnswer("y", { trackId: "T-Y" }), ALEX];
-    const buttons = playButtons(render(missed, rackOf(fresh)));
-    expect(buttons.map((tag) => textOf(render(missed, rackOf(fresh)), tag))).toEqual(["Play the 3 new ones"]);
-  });
-
-  it("says \"Play the new one\" when exactly one is new", () => {
-    const markup = render(missed, rackOf([SAM, ALEX]));
-    expect(playButtons(markup).map((tag) => textOf(markup, tag))).toEqual(["Play the new one"]);
-  });
-
-  it("says \"Play all\" when nothing is new (yours isn't)", () => {
-    const markup = render(answeredOpen, rackOf([RILEY, ALEX, YOURS]));
-    expect(playButtons(markup).map((tag) => textOf(markup, tag))).toEqual(["Play all"]);
-  });
-
-  it("is the one lilac primary button of the view, and is absent with no answers", () => {
-    const markup = render(answeredOpen, rackOf(FULL));
-    const [button] = playButtons(markup);
-    expect(button, "the play button").toBeDefined();
-    expect(button?.attrs.class).toMatch(/bg-lilac/);
-    expect(playButtons(render(missed, rackOf([])))).toEqual([]);
+describe("no play button", () => {
+  it("in any view with a rack, whether answers are new or not", () => {
+    const fresh = [SAM, rackAnswer("x", { trackId: "T-X" }), ALEX];
+    for (const markup of [
+      render(missed, rackOf(fresh)),
+      render(answeredOpen, rackOf(FULL)),
+      render(answeredOpen, rackOf([RILEY, ALEX, YOURS])),
+      render(answeredClosed, rackOf(FULL)),
+    ]) {
+      expect(playButtons(markup)).toEqual([]);
+      expect(words(markup)).not.toMatch(/Play all|Play the/);
+    }
   });
 });
 
