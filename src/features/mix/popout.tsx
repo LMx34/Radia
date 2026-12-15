@@ -20,14 +20,29 @@ import { MixBackContext, type StepBack } from "./back";
 // The back arrow, Esc and Android's back button go back one layer (from the
 // stories to the rack, see back.ts), and from the rack close it. Swiping
 // down closes it, sliding away over the dimmed page, like an Instagram story
-// (Lewis, 15 December 2026): always on its top part (marked data-drag-handle:
+// (Lewis, 15 December 2026): from its top part (marked data-drag-handle:
 // the top bar, and the rack's and answering's pinned prompt, none of which
 // ever scrolls), and anywhere in a scrolling part that's already at its very
 // top as the finger goes down (see useSlidingDialog's `pullFrom`), so
-// scrolling back up through a story's comments never closes it. It has no
+// scrolling back up through a story's comments never closes it. While
+// there's something to keep (a chosen song, a caption, a comment being
+// written: data-keep-open), only the top bar closes it. It has no
 // pull to refresh for that reason. The phone's back gesture closes it at
 // once. While it's open, the page behind can't be scrolled or tapped, and it
 // fits the part of the screen above the phone's keyboard.
+// Whether a finger (or mouse) on `target` can start swiping the pop-out
+// closed from its top part (data-drag-handle): the top bar, always, and the
+// rack's and answering's pinned prompt card, except while a part below it
+// says it has something to keep (data-keep-open: a song chosen or a caption
+// typed in answering, a caption being edited on the rack), so swiping down
+// never throws that away. Never from a button, link or text box. The
+// scrolling parts are left to useSlidingDialog's `pullFrom`.
+export function swipeClosesFrom(target: Element, topBar: Element | null, panel: Element | null): boolean {
+  const handle = target.closest("[data-drag-handle]");
+  if (!handle || target.closest("button, a, input, textarea")) return false;
+  return handle === topBar || !panel?.querySelector("[data-keep-open]");
+}
+
 export function MixPopout({ children, direct = false }: { children: ReactNode; direct?: boolean }) {
   const router = useRouter();
   // Next.js keeps a pop-out slot as it was when moving to a page that has no
@@ -35,6 +50,7 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
   const away = usePathname() !== "/mix";
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const topBarRef = useRef<HTMLDivElement>(null);
   // What's open inside (the stories) can step back a layer before the
   // pop-out itself closes: see back.ts.
   const stepBackRef = useRef<StepBack | null>(null);
@@ -48,8 +64,8 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
     // never goes back a second time.
     enabled: !away,
     onClosed: () => (direct ? router.replace("/") : router.back()),
-    // The top part (not a button or link in it).
-    canDrag: (target) => Boolean(target.closest("[data-drag-handle]")) && !target.closest("button, a, input, textarea"),
+    // The top part (see swipeClosesFrom).
+    canDrag: (target) => swipeClosesFrom(target, topBarRef.current, panelRef.current),
     // And the top of its scrolling parts.
     pullFrom: panelRef,
   });
@@ -93,7 +109,7 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
         style={{ transform: `translateY(${offset})` }}
       >
         <div ref={panelRef} className="relative mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col">
-          <div data-drag-handle className="grid shrink-0 cursor-grab touch-none grid-cols-[2.75rem_1fr_2.75rem] items-center px-2 pt-2 pb-2 select-none active:cursor-grabbing">
+          <div ref={topBarRef} data-drag-handle className="grid shrink-0 cursor-grab touch-none grid-cols-[2.75rem_1fr_2.75rem] items-center px-2 pt-2 pb-2 select-none active:cursor-grabbing">
             <button
               type="button"
               onClick={back}

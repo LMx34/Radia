@@ -82,9 +82,9 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 ## The pop-out
 
 - The mix opens as a pop-out that fills the whole screen, with no rounded edges and nothing of the page behind showing, so it looks like a page of its own (Lewis, 15 December 2026, as the framed sheet felt cramped). It's still a pop-out over the page it was opened from, which stays where it was underneath (so the Feed doesn't move, and the stories' sound still starts on an iPhone). On a computer, its contents sit in the middle, as narrow as the rest of Radia.
-- **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down always closes it, straight to Home, sliding it away over the dimmed page.
+- **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down closes the whole pop-out at once, straight to Home, sliding it away over the dimmed page.
 - **Swiping down closes it, like an Instagram story** (Lewis, 15 December 2026):
-  - always on the parts that never scroll (the top bar, and the pinned prompt card in the rack and answering);
+  - from the parts that never scroll (the top bar, and the pinned prompt card in the rack and answering) wherever the finger starts on them;
   - anywhere else only when that part is already scrolled to its very top as your finger goes down, and the first movement is downward. So scrolling back up through a story's comments never closes anything, and neither does a sideways swipe;
   - never from the comment box or the search box, while the keyboard is up, on a story whose comment box has words in it, on the answer page once you've searched, chosen a song or written a caption, or while your caption is being edited, so nothing you've typed or chosen is thrown away (the top bar still closes it);
   - a short pull springs back.

@@ -10,7 +10,8 @@ export const MIX_LABEL = "text-[11px] font-semibold tracking-[1px] text-mix-labe
 // always in full (never cut off).
 // - Pinned at the top of the rack and of answering: taped up like a note in
 //   a mixtape case, with the deadline under the prompt. Swiping down on it
-//   closes the pop-out (data-drag-handle), so it doesn't scroll or pan.
+//   closes the pop-out (data-drag-handle, unless there's a song or caption
+//   to keep: see swipeClosesFrom in popout.tsx), so it doesn't scroll or pan.
 // - `inStory`: the first thing in each story (Lewis, 15 December 2026, in
 //   place of the strip of masking tape that cut long prompts off). It
 //   scrolls with the story, and is smaller, with no tape or deadline, as

@@ -20,7 +20,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { LoadedMix } from "@/features/mix/load";
 import type { AnswerDetails, LoadedRack, RackComment } from "@/features/mix/load-rack";
 import { MixPanel } from "@/features/mix/panel";
-import { MixPopout } from "@/features/mix/popout";
+import { MixPopout, swipeClosesFrom } from "@/features/mix/popout";
 import { ART_FLOOR, STORY, STORY_HEIGHT } from "@/features/mix/story-sizes";
 import { answerRow, COVER, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { at, rackAnswer } from "./rack-kit";
@@ -403,6 +403,66 @@ describe("the pop-out", () => {
   it("has no pull to refresh, as pulling down from the top of its content closes it", () => {
     expect(popout()).not.toContain("data-pull-refresh");
     expect(read("src/features/mix/popout.tsx")).toMatch(/pullFrom: panelRef/);
+  });
+
+  // The spec: swiping down never closes answering once you've chosen a song
+  // or typed (nor the rack while you edit your caption): only the top bar
+  // still does. The pinned prompt card is a place to swipe from too, so it
+  // has to give way. (Touches in the scrolling part itself are checked by
+  // useSlidingDialog's pullFrom, in a browser.)
+  describe("swiping down from its top part", () => {
+    // Just enough of a page for closest() and querySelector() with the simple
+    // selectors the pop-out uses: tag names and [attribute]s, comma-separated.
+    type Fake = { tag: string; attrs: Set<string>; parent: Fake | null; children: Fake[] };
+    const matches = (node: Fake, selectors: string) =>
+      selectors.split(",").some((one) => {
+        const s = one.trim();
+        return s.startsWith("[") ? node.attrs.has(s.slice(1, -1)) : node.tag === s;
+      });
+    function element(tag: string, attrs: string[] = [], parent: Fake | null = null): Fake & Element {
+      const node: Fake = { tag, attrs: new Set(attrs), parent, children: [] };
+      parent?.children.push(node);
+      return Object.assign(node, {
+        closest(selectors: string) {
+          for (let at: Fake | null = node; at; at = at.parent) if (matches(at, selectors)) return at;
+          return null;
+        },
+        querySelector(selectors: string) {
+          const below = [...node.children];
+          for (let next = below.shift(); next; next = below.shift()) {
+            if (matches(next, selectors)) return next;
+            below.push(...next.children);
+          }
+          return null;
+        },
+      }) as unknown as Fake & Element;
+    }
+    function page() {
+      const panel = element("div");
+      const topBar = element("div", ["data-drag-handle"], panel);
+      const backButton = element("button", [], topBar);
+      const title = element("h2", [], topBar);
+      const card = element("section", ["data-drag-handle"], panel);
+      const prompt = element("p", [], card);
+      const scroller = element("div", ["data-pull-scroll"], panel);
+      const inScroll = element("p", [], scroller);
+      return { panel, topBar, backButton, title, prompt, scroller, inScroll };
+    }
+
+    it("closes from the top bar or the pinned prompt card, but not a button, nor the scrolling part (which pullFrom handles)", () => {
+      const { panel, topBar, backButton, title, prompt, inScroll } = page();
+      expect(swipeClosesFrom(title, topBar, panel)).toBe(true);
+      expect(swipeClosesFrom(prompt, topBar, panel)).toBe(true);
+      expect(swipeClosesFrom(backButton, topBar, panel)).toBe(false);
+      expect(swipeClosesFrom(inScroll, topBar, panel)).toBe(false);
+    });
+
+    it("never closes from the pinned prompt card while something below says to keep it open, though the top bar still does", () => {
+      const { panel, topBar, title, prompt, scroller } = page();
+      scroller.attrs.add("data-keep-open");
+      expect(swipeClosesFrom(prompt, topBar, panel)).toBe(false);
+      expect(swipeClosesFrom(title, topBar, panel)).toBe(true);
+    });
   });
 });
 
