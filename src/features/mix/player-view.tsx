@@ -297,7 +297,8 @@ export function PlayerView({
           </div>
           <Gap />
 
-          <div className="flex shrink-0 items-end gap-3">
+          {/* With comments, a little space under it for "N comments"'s tap area. */}
+          <div data-part="song" className={`flex shrink-0 items-end gap-3 ${count > 0 ? "pb-4" : ""}`}>
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-1.5 text-lg leading-tight font-semibold">
                 <span className="truncate">{answer.title}</span>
@@ -308,14 +309,15 @@ export function PlayerView({
             <div className="flex shrink-0 flex-col items-end gap-1">
               <SpotifyPill href={spotify} song={song} />
               {/* Only when there are comments: nothing at all otherwise. Its
-                  larger tap area fills the space between Open in Spotify
-                  (gap-1) and the words under it (mt-2), never over them. */}
+                  tap area, 44px tall, fills the space between Open in Spotify
+                  (gap-1) and what's under it (pb-4, then at least mt-2),
+                  never over them. */}
               {count > 0 && (
                 <button
                   type="button"
                   data-part="comment-count"
                   onClick={toComments}
-                  className="relative rounded-full px-1 text-[13px] leading-snug font-semibold text-mix-accent after:absolute after:-inset-x-3 after:-top-1 after:-bottom-2 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
+                  className="relative rounded-full px-1 text-[13px] leading-snug font-semibold text-mix-accent after:absolute after:-inset-x-3 after:-top-1 after:-bottom-6 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
                 >
                   {count === 1 ? "1 comment" : `${count} comments`}
                 </button>
