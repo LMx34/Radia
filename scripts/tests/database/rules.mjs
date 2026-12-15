@@ -5,8 +5,9 @@
 // comments, likes, photos, friendships, friend requests and groups), even if a
 // check fails. On the
 // test database it also borrows the app_settings row to check the owner
-// switch, and puts it back afterwards, and adds Midweek Mix prompts ("DB test
-// …"), which it removes again. Nothing else is changed.
+// switch and the Midweek Mix tracking start (mix_tracking_started_at), and
+// puts them back afterwards, and adds Midweek Mix prompts ("DB test …"),
+// which it removes again. Nothing else is changed.
 //
 // Run it with: npm run test:db          (the TEST database, like npm run dev)
 //         or:  npm run test:db -- --live (the live database)
@@ -60,6 +61,7 @@ let failures = 0;
 let clockOffset = 0;
 let ownerId = null; // the app owner, who every new account may be friends with
 let settingsToRestore = null;
+let mixTrackingToRestore; // app_settings.mix_tracking_started_at, while mixMetrics() has moved it
 
 function check(description, passed, detail) {
   const extra = !passed && detail ? ` (${detail})` : "";
@@ -952,6 +954,12 @@ async function run() {
   await playbacks(seeing, figures);
   await spotifyOpens(seeing, figures);
   await suggestionFriends(seeing, figures);
+  // Before adminPerformance(), which takes Boss out of admins at the end.
+  if (IS_LIVE) {
+    console.log("\nMidweek Mix metrics: skipped on the live database (everyone signed in could read its test prompts).");
+  } else {
+    await mixMetrics(seeing, figures);
+  }
   await adminPerformance(seeing, figures);
   await friendSuggestions();
   if (IS_LIVE) {
@@ -6335,6 +6343,719 @@ async function suggestionFriends({ sam, friend, groupMate: mate, stranger }, { b
   }
 }
 
+// Midweek Mix metrics for the admin centre (docs: the mix-metrics spec):
+// mix_opens, mix_listens and mix_spotify_open_days, written only by
+// record_mix_open(p_prompt_id), record_mix_listen(p_answer_id) and
+// record_mix_spotify_open(p_answer_id), always for the caller; and the
+// admin-only admin_mix_prompts() and admin_mix_timeline(p_prompt_id), plus
+// admin_users()'s mix_answers and mix_listens. Nobody reads or writes the
+// three tables directly, their own rows included. A listen or a Spotify tap
+// counts only for an answer the caller may read (the mix's own rules), so they
+// can't be used to probe answers.
+//
+// It reuses whoCanSeeWhat()'s Sam, friend, group-mate and stranger, and
+// adminFigures()'s Boss (an admin, whose friend and group-mate are
+// whoCanSeeWhat()'s). The figures use accounts made with the secret key that
+// never log in (MixAnn, MixBob…), with their connections, answers, opens,
+// views, comments, listens and Spotify taps written with the secret key, on
+// prompts filed under free Tuesdays from 1970 to 1989 (so they're never
+// anyone's current mix). To check the tracking states it moves
+// app_settings.mix_tracking_started_at into that time for a moment, and puts
+// it back afterwards (and in cleanUp, if it stops early).
+async function mixMetrics({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  console.log("\nMidweek Mix metrics");
+  try {
+    await mixMetricsChecks({ sam, friend, mate, stranger, boss });
+  } catch (error) {
+    check("The Midweek Mix metrics checks ran to the end", false, error.message);
+  } finally {
+    await restoreMixTracking();
+  }
+}
+
+async function restoreMixTracking() {
+  if (mixTrackingToRestore === undefined) return;
+  const { error } = await admin.from("app_settings").update({ mix_tracking_started_at: mixTrackingToRestore }).eq("id", true);
+  if (error) console.log(`Couldn't put mix_tracking_started_at back: ${error.message}`);
+  else mixTrackingToRestore = undefined;
+}
+
+async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
+  const WEEK = 7 * DAY;
+  const HOUR = 60 * 60 * 1000;
+  const MINUTE = 60 * 1000;
+  const iso = (time) => new Date(time).toISOString();
+  const brisbaneDay = (time) => new Date(time + 10 * HOUR).toISOString().slice(0, 10);
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+  const text = (label) => `${TEST_PROMPT_PREFIX} ${runId} metrics ${label}`;
+  const nothingUseful = (data) => data === null || data === undefined || data === "";
+  const others = [
+    ["a friend", friend],
+    ["a group-mate", mate],
+    ["a stranger", stranger],
+  ];
+
+  // Free Tuesdays from 1970 to 1989, in order, from a random one on.
+  const { data: usedDates } = await admin.from("mix_prompts").select("opens_on");
+  const used = new Set((usedDates ?? []).map((row) => row.opens_on));
+  const freeTuesdays = Array.from({ length: 1000 }, (_, week) => iso(Date.UTC(1970, 0, 6) + week * WEEK).slice(0, 10)).filter(
+    (date) => !used.has(date),
+  );
+  freeTuesdays.splice(0, randomBytes(2).readUInt16BE() % (freeTuesdays.length - 40));
+  const nextTuesday = () => freeTuesdays.shift();
+  const daysAfter = (date, days) => iso(Date.parse(`${date}T00:00:00Z`) + days * DAY).slice(0, 10);
+  // A Brisbane time (UTC+10) on a day counted from a Tuesday, e.g. at(date, 1, "09:30").
+  const at = (date, day, time) => Date.parse(`${daysAfter(date, day)}T${time}:00+10:00`);
+
+  const addPrompt = async (row) => {
+    const { data, error } = await admin.from("mix_prompts").insert(row).select("id, opens_on, prompt, opens_at, closes_at").maybeSingle();
+    if (data) createdPromptIds.push(data.id);
+    if (error) throw new Error(`Couldn't add a test prompt: ${error.message}`);
+    return data;
+  };
+  const song = (trackId) => ({
+    spotify_track_id: trackId,
+    track_name: "Mix metrics song",
+    artist_name: "Mix metrics artist",
+    album_name: "Mix metrics album",
+    album_art_url: "https://i.scdn.co/image/mixmetrics",
+    spotify_url: `https://open.spotify.com/track/${trackId}`,
+    preview_url: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/mixmetrics.m4a",
+    album_colour: "#3a86ff",
+    music: { v: 2, title: "Mix metrics song", explicit: false },
+  });
+
+  // What's really stored, read as the server (null if the table can't be read).
+  const stored = async (table, filters, columns = "*") => {
+    let query = admin.from(table).select(columns);
+    for (const [column, value] of Object.entries(filters)) query = query.eq(column, value);
+    const { data, error } = await query;
+    return error ? null : data;
+  };
+  const opensOf = (person, promptId) => stored("mix_opens", { user_id: person.id, prompt_id: promptId });
+  const listensOf = (person, answerId) => stored("mix_listens", { user_id: person.id, answer_id: answerId });
+  const spotifyOf = (person, promptId) => stored("mix_spotify_open_days", { user_id: person.id, prompt_id: promptId });
+  const none = (rows) => Array.isArray(rows) && rows.length === 0;
+  const one = (rows) => Array.isArray(rows) && rows.length === 1;
+
+  const recordOpen = (client, promptId) => client.rpc("record_mix_open", { p_prompt_id: promptId });
+  const recordListen = (client, answerId) => client.rpc("record_mix_listen", { p_answer_id: answerId });
+  const recordSpotify = (client, answerId) => client.rpc("record_mix_spotify_open", { p_answer_id: answerId });
+
+  // --- Prompts for recording ------------------------------------------------------------
+  const openDate = nextTuesday();
+  const open = await addPrompt({
+    opens_on: openDate,
+    prompt: text("open"),
+    opens_at: iso(at(openDate, 0, "00:00")),
+    closes_at: iso(serverNow() + DAY),
+  });
+  const closedDate = nextTuesday();
+  const closed = await addPrompt({ opens_on: closedDate, prompt: text("closed") });
+  const futureDate = nextTuesday();
+  const future = await addPrompt({
+    opens_on: futureDate,
+    prompt: text("not opened"),
+    opens_at: "2090-01-03T00:00:00+10:00",
+    closes_at: "2090-01-05T23:59:59+10:00",
+  });
+
+  // --- record_mix_open ---------------------------------------------------------------------
+  {
+    const { error } = await recordOpen(loggedOut, open.id);
+    check("Logged-out visitors can't record a Midweek Mix open", Boolean(error), "it answered");
+  }
+  {
+    const before = await opensOf(stranger, open.id);
+    await sam.client.rpc("record_mix_open", { p_prompt_id: open.id, p_user_id: stranger.id });
+    const after = await opensOf(stranger, open.id);
+    check("record_mix_open() takes no user id: Sam can't record an open for the stranger", none(before) && none(after), JSON.stringify(after));
+  }
+  {
+    const { data, error } = await recordOpen(sam.client, open.id);
+    const rows = await opensOf(sam, open.id);
+    check(
+      "Opening the mix while the prompt is open records the caller's open, now",
+      !error && one(rows) && Math.abs(Date.parse(rows[0].opened_at) - serverNow()) < 2 * MINUTE,
+      error ? why(error) : JSON.stringify(rows),
+    );
+    check("...and record_mix_open() returns nothing", !error && nothingUseful(data), error ? why(error) : JSON.stringify(data));
+  }
+  {
+    const first = await opensOf(sam, open.id);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const again = await recordOpen(sam.client, open.id);
+    const both = await Promise.all([recordOpen(sam.client, open.id), recordOpen(sam.client, open.id)]);
+    const rows = await opensOf(sam, open.id);
+    check(
+      "Opening it again, even twice at once, keeps one open at the first time",
+      one(first) && !again.error && both.every((result) => !result.error) && one(rows) && rows[0].opened_at === first[0].opened_at,
+      JSON.stringify({ errors: [again, ...both].map((result) => result.error?.code), first, rows }),
+    );
+  }
+  {
+    const errors = [];
+    for (const [, person] of others) errors.push((await recordOpen(person.client, open.id)).error);
+    const theirs = await Promise.all(others.map(([, person]) => opensOf(person, open.id)));
+    const samsRows = await opensOf(sam, open.id);
+    check(
+      "Friends, group-mates and strangers each record their own open (anyone signed in can open the mix), never on Sam's",
+      errors.every((error) => !error) && theirs.every(one) && one(samsRows),
+      JSON.stringify({ errors: errors.map((error) => error?.code), theirs }),
+    );
+  }
+  for (const [label, promptId] of [
+    ["a prompt that has closed", closed.id],
+    ["a prompt that hasn't opened yet", future.id],
+    ["a prompt that doesn't exist", randomUUID()],
+  ]) {
+    const { data, error } = await recordOpen(friend.client, promptId);
+    const rows = await opensOf(friend, promptId);
+    check(`Opening it for ${label} records nothing, without an error`, !error && nothingUseful(data) && none(rows), error ? why(error) : JSON.stringify(rows));
+  }
+
+  // --- record_mix_listen and record_mix_spotify_open, while it's open --------------------------
+  const { data: samsAnswer, error: samsAnswerError } = await sam.client
+    .from("mix_answers")
+    .insert({ prompt_id: open.id, ...song(`MixM${runId}Sam`) })
+    .select("id")
+    .maybeSingle();
+  check("(Set-up) Sam answers the open prompt", !samsAnswerError && Boolean(samsAnswer?.id), why(samsAnswerError));
+  const samsAnswerId = samsAnswer?.id ?? randomUUID();
+
+  {
+    const listen = await recordListen(loggedOut, samsAnswerId);
+    const spotify = await recordSpotify(loggedOut, samsAnswerId);
+    check("Logged-out visitors can't record a mix listen", Boolean(listen.error), "it answered");
+    check("...or a mix Spotify open", Boolean(spotify.error), "it answered");
+  }
+  {
+    const { data, error } = await recordListen(sam.client, samsAnswerId);
+    const rows = await listensOf(sam, samsAnswerId);
+    check("Listening to your own answer records nothing, without an error", !error && nothingUseful(data) && none(rows), error ? why(error) : JSON.stringify(rows));
+  }
+  for (const [who, person] of others) {
+    const { error } = await recordListen(person.client, samsAnswerId);
+    const rows = await listensOf(person, samsAnswerId);
+    check(
+      `While it's open, ${who} who hasn't answered can't record a listen of Sam's answer (no error, nothing stored)`,
+      !error && none(rows),
+      error ? why(error) : JSON.stringify(rows),
+    );
+    const spotify = await recordSpotify(person.client, samsAnswerId);
+    const spotifyRows = await spotifyOf(person, open.id);
+    check(`...or a Spotify open from it (${who})`, !spotify.error && none(spotifyRows), spotify.error ? why(spotify.error) : JSON.stringify(spotifyRows));
+  }
+  {
+    const { data, error } = await recordListen(friend.client, randomUUID());
+    check("A listen of an answer that doesn't exist records nothing, without an error", !error && nothingUseful(data), why(error));
+  }
+
+  // The friend answers too, so may now read Sam's answer.
+  {
+    const { error } = await friend.client.from("mix_answers").insert({ prompt_id: open.id, ...song(`MixM${runId}Friend`) });
+    check("(Set-up) The friend answers the open prompt", !error, why(error));
+  }
+  {
+    const { data, error } = await recordListen(friend.client, samsAnswerId);
+    const rows = await listensOf(friend, samsAnswerId);
+    check(
+      "Once a friend has answered, their listen of Sam's answer is recorded, now",
+      !error && one(rows) && Math.abs(Date.parse(rows[0].listened_at) - serverNow()) < 2 * MINUTE,
+      error ? why(error) : JSON.stringify(rows),
+    );
+    check("...and record_mix_listen() returns nothing", !error && nothingUseful(data), error ? why(error) : JSON.stringify(data));
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const again = await Promise.all([recordListen(friend.client, samsAnswerId), recordListen(friend.client, samsAnswerId)]);
+    const after = await listensOf(friend, samsAnswerId);
+    check(
+      "...and listening again, even twice at once, keeps one listen at the first time",
+      again.every((result) => !result.error) && one(rows) && one(after) && after[0].listened_at === rows[0].listened_at,
+      JSON.stringify({ errors: again.map((result) => result.error?.code), rows, after }),
+    );
+  }
+  {
+    const before = await listensOf(stranger, samsAnswerId);
+    await friend.client.rpc("record_mix_listen", { p_answer_id: samsAnswerId, p_user_id: stranger.id });
+    await friend.client.rpc("record_mix_spotify_open", { p_answer_id: samsAnswerId, p_user_id: stranger.id });
+    check(
+      "record_mix_listen() and record_mix_spotify_open() take no user id: the friend can't record for the stranger",
+      none(before) && none(await listensOf(stranger, samsAnswerId)) && none(await spotifyOf(stranger, open.id)),
+    );
+  }
+  {
+    const today = brisbaneDay(serverNow());
+    const { data, error } = await recordSpotify(friend.client, samsAnswerId);
+    const rows = await spotifyOf(friend, open.id);
+    check(
+      "A friend's Spotify tap on Sam's answer makes a row for the answer's prompt and today's Brisbane date, with 1",
+      !error && one(rows) && rows[0].day === today && rows[0].opens === 1,
+      error ? why(error) : JSON.stringify(rows),
+    );
+    check("...and record_mix_spotify_open() returns nothing", !error && nothingUseful(data), error ? why(error) : JSON.stringify(data));
+    const second = await recordSpotify(friend.client, samsAnswerId);
+    const both = await Promise.all([recordSpotify(friend.client, samsAnswerId), recordSpotify(friend.client, samsAnswerId)]);
+    const after = await spotifyOf(friend, open.id);
+    check(
+      "...another adds 1, and two at the same moment add 2",
+      !second.error && both.every((result) => !result.error) && one(after) && after[0].opens === 4,
+      JSON.stringify({ errors: [second, ...both].map((result) => result.error?.code), after }),
+    );
+  }
+  {
+    const today = brisbaneDay(serverNow());
+    const { error: setError } = await admin
+      .from("mix_spotify_open_days")
+      .update({ opens: 198 })
+      .eq("user_id", friend.id)
+      .eq("prompt_id", open.id)
+      .eq("day", today);
+    const first = await recordSpotify(friend.client, samsAnswerId);
+    const second = await recordSpotify(friend.client, samsAnswerId);
+    const atCap = await spotifyOf(friend, open.id);
+    check(
+      "Mix Spotify opens count up to 200 per person, prompt and Brisbane date",
+      !setError && !first.error && !second.error && one(atCap) && atCap[0].opens === 200,
+      setError ? why(setError) : JSON.stringify(atCap),
+    );
+    const beyond = [await recordSpotify(friend.client, samsAnswerId), await recordSpotify(friend.client, samsAnswerId)];
+    const together = await Promise.all([recordSpotify(friend.client, samsAnswerId), recordSpotify(friend.client, samsAnswerId)]);
+    const after = await spotifyOf(friend, open.id);
+    check(
+      "...and calls beyond 200 are accepted without an error but not counted, even two at once",
+      [...beyond, ...together].every((result) => !result.error && nothingUseful(result.data)) && one(after) && after[0].opens === 200,
+      JSON.stringify({ errors: [...beyond, ...together].map((result) => result.error?.code), after }),
+    );
+  }
+
+  // --- Once it has closed --------------------------------------------------------------------
+  {
+    const { error } = await admin.from("mix_prompts").update({ closes_at: iso(serverNow() - MINUTE) }).eq("id", open.id);
+    check("(Set-up) The prompt is closed", !error, why(error));
+  }
+  {
+    const listen = await recordListen(mate.client, samsAnswerId);
+    const spotify = await recordSpotify(mate.client, samsAnswerId);
+    check(
+      "Once it has closed, a group-mate who never answered records a listen of Sam's answer",
+      !listen.error && one(await listensOf(mate, samsAnswerId)),
+      why(listen.error),
+    );
+    check("...and a Spotify open from it", !spotify.error && (await spotifyOf(mate, open.id))?.[0]?.opens === 1, why(spotify.error));
+  }
+  {
+    const listen = await recordListen(stranger.client, samsAnswerId);
+    const spotify = await recordSpotify(stranger.client, samsAnswerId);
+    check(
+      "...but a stranger still records neither (no error, nothing stored)",
+      !listen.error && !spotify.error && none(await listensOf(stranger, samsAnswerId)) && none(await spotifyOf(stranger, open.id)),
+      why(listen.error ?? spotify.error),
+    );
+  }
+  {
+    const { error } = await recordOpen(mate.client, open.id);
+    const rows = await opensOf(mate, open.id);
+    check("...and opening it now it has closed changes nothing", !error && one(rows), error ? why(error) : JSON.stringify(rows));
+  }
+  {
+    const opensColumns = Object.keys((await stored("mix_opens", { user_id: sam.id, prompt_id: open.id }))?.[0] ?? {}).sort().join();
+    const listensColumns = Object.keys((await stored("mix_listens", { user_id: friend.id, answer_id: samsAnswerId }))?.[0] ?? {}).sort().join();
+    const spotifyColumns = Object.keys((await stored("mix_spotify_open_days", { user_id: friend.id, prompt_id: open.id }))?.[0] ?? {}).sort().join();
+    check(
+      "The three tables keep only who, which prompt or answer, when, and the count",
+      opensColumns === "opened_at,prompt_id,user_id" && listensColumns === "answer_id,listened_at,user_id" && spotifyColumns === "day,opens,prompt_id,user_id",
+      JSON.stringify({ opensColumns, listensColumns, spotifyColumns }),
+    );
+  }
+
+  // --- Reading and writing the three tables directly ------------------------------------------
+  const readers = [
+    ["Sam", sam.client],
+    ["a friend", friend.client],
+    ["a group-mate", mate.client],
+    ["a stranger", stranger.client],
+    ["an admin", boss.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  for (const [table, owner, filter] of [
+    ["mix_opens", sam, { prompt_id: open.id }],
+    ["mix_listens", friend, { answer_id: samsAnswerId }],
+    ["mix_spotify_open_days", friend, { prompt_id: open.id }],
+  ]) {
+    const storedRows = JSON.stringify(await stored(table, { user_id: owner.id, ...filter }));
+    const readBy = [];
+    for (const [who, client] of readers) {
+      const { data, error } = await client.from(table).select("*").eq("user_id", owner.id);
+      if (!error && data.length > 0) readBy.push(who);
+    }
+    check(`Nobody reads ${table} directly, not even the person whose rows they are, an admin or a logged-out visitor`, JSON.parse(storedRows)?.length > 0 && readBy.length === 0, readBy.join(", "));
+
+    const changes = { mix_opens: { opened_at: "1970-01-01T00:00:00Z" }, mix_listens: { listened_at: "1970-01-01T00:00:00Z" }, mix_spotify_open_days: { opens: 1 } }[table];
+    for (const [, client] of readers) {
+      await client.from(table).insert({ user_id: owner.id, ...filter, ...changes, ...(table === "mix_spotify_open_days" ? { day: "1971-01-01" } : {}) });
+      await client.from(table).update(changes).eq("user_id", owner.id);
+      await client.from(table).delete().eq("user_id", owner.id);
+    }
+    check(`...and nobody adds, changes or removes ${table} rows directly, their own included`, JSON.stringify(await stored(table, { user_id: owner.id, ...filter })) === storedRows && JSON.parse(storedRows)?.length > 0, storedRows);
+  }
+
+  // --- The admin functions: refused for everyone but admins --------------------------------------
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  for (const [name, args] of [
+    ["admin_mix_prompts", undefined],
+    ["admin_mix_timeline", { p_prompt_id: open.id }],
+  ]) {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+    const { error } = await boss.client.rpc(name, args);
+    check(`...and ${name}() answers for an admin`, !error, error ? `${error.code} ${error.message}` : undefined);
+  }
+
+  // --- Setting up the figures ------------------------------------------------------------------
+  const setUp = [];
+  const note = (label, { error }) => {
+    if (error) setUp.push(`${label}: ${error.message}`);
+  };
+  const createWithoutLogin = async (label) => {
+    const { data, error } = await admin.auth.admin.createUser({
+      email: `${TEST_EMAIL_PREFIX}${runId}-${label.toLowerCase()}@${TEST_EMAIL_DOMAIN}`,
+      password: randomBytes(24).toString("base64url"),
+      email_confirm: true,
+      user_metadata: { display_name: `Test ${label} ${runId}` },
+      app_metadata: { created_by: "radia-server" },
+    });
+    if (error) throw new Error(`Couldn't create test account ${label}: ${error.message}`);
+    createdUserIds.push(data.user.id);
+    // No connections but the ones made below (not even the owner's).
+    await admin.from("friendships").delete().eq("user_id", data.user.id);
+    await admin.from("friendships").delete().eq("friend_id", data.user.id);
+    return { id: data.user.id, label };
+  };
+  const people = {};
+  for (const name of ["Ann", "Bob", "Cat", "Dan", "Eve", "Fay", "Gus", "Hal", "Kim"]) people[name] = await createWithoutLogin(`Mix${name}`);
+  const { Ann, Bob, Cat, Dan, Eve, Fay, Gus, Hal, Kim } = people;
+
+  // Ann's connections: Bob, Dan, Eve, Fay and Hal (5). Bob's and Dan's: Ann
+  // (1 each). Cat has none.
+  for (const other of [Bob, Dan, Eve, Fay, Hal]) {
+    note(`Ann and ${other.label}`, await admin.from("friendships").insert([
+      { user_id: Ann.id, friend_id: other.id },
+      { user_id: other.id, friend_id: Ann.id },
+    ]));
+  }
+
+  // Three prompts in a row: closed before tracking started ("none"), open
+  // when it started ("partial"), and opened after ("full"), with tracking
+  // starting on the middle one's Wednesday at noon. And a short test prompt.
+  const noneDate = nextTuesday();
+  const partialDate = nextTuesday();
+  const fullDate = nextTuesday();
+  const shortDate = nextTuesday();
+  const pNone = await addPrompt({ opens_on: noneDate, prompt: text("before tracking") });
+  const pPartial = await addPrompt({ opens_on: partialDate, prompt: text("partly tracked") });
+  const pFull = await addPrompt({ opens_on: fullDate, prompt: text("fully tracked") });
+  const pShort = await addPrompt({
+    opens_on: shortDate,
+    prompt: text("short"),
+    opens_at: iso(at(shortDate, 0, "10:30")),
+    closes_at: iso(at(shortDate, 0, "13:20")),
+  });
+  const trackingStart = at(partialDate, 1, "12:00");
+  {
+    const { data, error } = await admin.from("app_settings").select("mix_tracking_started_at").single();
+    if (error) {
+      setUp.push(`reading mix_tracking_started_at: ${error.message}`);
+    } else {
+      mixTrackingToRestore = data.mix_tracking_started_at;
+      check("app_settings has mix_tracking_started_at, filled in", Boolean(data.mix_tracking_started_at), JSON.stringify(data));
+      note("moving mix_tracking_started_at", await admin.from("app_settings").update({ mix_tracking_started_at: iso(trackingStart) }).eq("id", true));
+    }
+  }
+
+  // Everyone joined before the first of these prompts, except Kim, who
+  // joined after the fully tracked one closed.
+  for (const person of [Ann, Bob, Cat, Dan, Eve, Fay, Gus, Hal]) {
+    note(`${person.label}'s created_at`, await admin.from("profiles").update({ created_at: iso(at(noneDate, -7, "09:00")) }).eq("id", person.id));
+  }
+  note("Kim's created_at", await admin.from("profiles").update({ created_at: iso(at(fullDate, 4, "09:00")) }).eq("id", Kim.id));
+
+  // Answers (created_at in Brisbane time): on the fully tracked prompt Ann
+  // on Tuesday, Bob on Wednesday, Dan on Thursday morning and Cat in the last
+  // 6 hours before it closed (Thursday 18:30).
+  const answerOf = {};
+  const addAnswer = async (key, person, prompt, time) => {
+    const { data, error } = await admin
+      .from("mix_answers")
+      .insert({ prompt_id: prompt.id, user_id: person.id, ...song(`MixM${runId}${key}`), created_at: iso(time) })
+      .select("id")
+      .maybeSingle();
+    if (error) setUp.push(`answer ${key}: ${error.message}`);
+    answerOf[key] = data?.id ?? randomUUID();
+  };
+  await addAnswer("AnnFull", Ann, pFull, at(fullDate, 0, "09:00"));
+  await addAnswer("BobFull", Bob, pFull, at(fullDate, 1, "10:00"));
+  await addAnswer("DanFull", Dan, pFull, at(fullDate, 2, "08:00"));
+  await addAnswer("CatFull", Cat, pFull, at(fullDate, 2, "18:30"));
+  await addAnswer("AnnPartial", Ann, pPartial, at(partialDate, 0, "10:00"));
+  await addAnswer("BobPartial", Bob, pPartial, at(partialDate, 1, "15:00"));
+  await addAnswer("AnnNone", Ann, pNone, at(noneDate, 0, "10:00"));
+
+  // Opens. On the fully tracked prompt: Ann (before answering), Cat (after
+  // answering), Dan, Eve, Fay and Gus; Bob answered without an open. Hal
+  // never opened it. On the partly tracked one, Eve after tracking started.
+  // On the short prompt, Fay at 12:10.
+  note("opens", await admin.from("mix_opens").insert([
+    { user_id: Ann.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 0, "08:30")) },
+    { user_id: Cat.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 2, "19:00")) },
+    { user_id: Dan.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 1, "12:00")) },
+    { user_id: Eve.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 0, "10:00")) },
+    { user_id: Fay.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 1, "09:00")) },
+    { user_id: Gus.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 2, "22:00")) },
+    { user_id: Eve.id, prompt_id: pPartial.id, opened_at: iso(at(partialDate, 1, "14:00")) },
+    { user_id: Fay.id, prompt_id: pShort.id, opened_at: iso(at(shortDate, 0, "12:10")) },
+  ]));
+
+  // Views. Ann's answer: Dan, Eve, Bob and Hal, and Ann herself (not
+  // counted). Bob's: Ann, Fay, Gus and Eve. Dan's: nobody. Cat's: only Cat.
+  // So 8 views of 4 answers; reach 4 of Ann's 5 connections (80%), Bob's 1
+  // of 1 (100%), Dan's 0 of 1 (0%), and Cat has no connections: 60% on
+  // average. Openers who viewed someone else's answer: Ann, Bob, Dan, Eve,
+  // Fay and Gus (Cat saw only her own; Hal never opened).
+  const viewedAt = iso(at(fullDate, 2, "12:00"));
+  note("views", await admin.from("mix_views").insert([
+    ...[Dan, Eve, Bob, Hal, Ann].map((person) => ({ user_id: person.id, answer_id: answerOf.AnnFull, viewed_at: viewedAt })),
+    ...[Ann, Fay, Gus, Eve].map((person) => ({ user_id: person.id, answer_id: answerOf.BobFull, viewed_at: viewedAt })),
+    { user_id: Cat.id, answer_id: answerOf.CatFull, viewed_at: viewedAt },
+  ]));
+  // Comments: Ann on her own answer (it counts: it's conversation), Dan on
+  // Ann's and on Bob's, Eve on Ann's. 4 comments from 3 people.
+  note("comments", await admin.from("mix_comments").insert([
+    { user_id: Ann.id, answer_id: answerOf.AnnFull, body: "Mix metrics secret comment" },
+    { user_id: Dan.id, answer_id: answerOf.AnnFull, body: "Mix metrics secret comment" },
+    { user_id: Dan.id, answer_id: answerOf.BobFull, body: "Mix metrics secret comment" },
+    { user_id: Eve.id, answer_id: answerOf.AnnFull, body: "Mix metrics secret comment" },
+  ]));
+  // Listens: Dan and Eve heard Ann's, Ann heard Bob's, Eve heard Dan's (4 on
+  // the fully tracked prompt); Dan heard Ann's on the partly tracked one.
+  note("listens", await admin.from("mix_listens").insert([
+    { user_id: Dan.id, answer_id: answerOf.AnnFull },
+    { user_id: Eve.id, answer_id: answerOf.AnnFull },
+    { user_id: Ann.id, answer_id: answerOf.BobFull },
+    { user_id: Eve.id, answer_id: answerOf.DanFull },
+    { user_id: Dan.id, answer_id: answerOf.AnnPartial },
+  ]));
+  // Spotify taps on the fully tracked prompt: Dan 3, Eve 1 + 4 on two days (8).
+  note("Spotify taps", await admin.from("mix_spotify_open_days").insert([
+    { user_id: Dan.id, prompt_id: pFull.id, day: fullDate, opens: 3 },
+    { user_id: Eve.id, prompt_id: pFull.id, day: fullDate, opens: 1 },
+    { user_id: Eve.id, prompt_id: pFull.id, day: daysAfter(fullDate, 1), opens: 4 },
+    { user_id: Dan.id, prompt_id: pPartial.id, day: partialDate, opens: 2 },
+  ]));
+  check("(Setting up the Midweek Mix figures with the secret key worked)", setUp.length === 0, setUp.join("; "));
+
+  const countProfiles = async (before) => {
+    const { count, error } = await admin.from("profiles").select("id", { count: "exact", head: true }).lte("created_at", before);
+    return error ? null : count;
+  };
+  const prompts = async () => {
+    const { data, error } = await boss.client.rpc("admin_mix_prompts");
+    return error ? { error: why(error) } : data;
+  };
+  const rowFor = (rows, prompt) => (Array.isArray(rows) ? rows.find((row) => row.prompt_id === prompt.id) : undefined);
+  const near = (value, expected, within) => value !== null && value !== undefined && Math.abs(Number(value) - expected) <= within;
+
+  // --- admin_mix_prompts ---------------------------------------------------------------------
+  {
+    const rows = await prompts();
+    const ids = Array.isArray(rows) ? rows.map((row) => row.prompt_id) : [];
+    const order = [pNone, pPartial, pFull].map((prompt) => ids.indexOf(prompt.id));
+    check(
+      "admin_mix_prompts() gives one row per opened prompt, oldest first",
+      Array.isArray(rows) && order.every((index) => index >= 0) && order[0] < order[1] && order[1] < order[2] &&
+        ids.includes(open.id) && ids.includes(closed.id) && new Set(ids).size === ids.length &&
+        rows.every((row, index) => index === 0 || Date.parse(rows[index - 1].opens_at) <= Date.parse(row.opens_at)),
+      JSON.stringify(Array.isArray(rows) ? { order, count: rows.length } : rows),
+    );
+    check("...and leaves out a prompt that hasn't opened yet", Array.isArray(rows) && !ids.includes(future.id));
+    const row = rowFor(rows, pFull);
+    const columns =
+      "answers,answers_day_1,answers_day_2,answers_day_3,answers_final_6h,avg_reach_percent,avg_views_per_answer,closes_at,commenters,comments,eligible,listens,opened,opens_at,opens_on,prompt,prompt_id,spotify_opens,tracking,views,viewers_who_opened";
+    check(
+      "...with only the prompt, its times, its tracking state and counts (no songs, captions, comments or people)",
+      Boolean(row) && Object.keys(row).sort().join() === columns,
+      JSON.stringify(row && Object.keys(row).sort()),
+    );
+    check(
+      "...and the prompt's date, words and times",
+      Boolean(row) && row.opens_on === fullDate && row.prompt === text("fully tracked") &&
+        Date.parse(row.opens_at) === Date.parse(pFull.opens_at) && Date.parse(row.closes_at) === Date.parse(pFull.closes_at),
+      JSON.stringify(row && { opens_on: row.opens_on, prompt: row.prompt, opens_at: row.opens_at, closes_at: row.closes_at }),
+    );
+    check(
+      "...and its tracking state: none for a prompt that closed before tracking began, partial for one open when it began, full after",
+      rowFor(rows, pNone)?.tracking === "none" && rowFor(rows, pPartial)?.tracking === "partial" && row?.tracking === "full",
+      JSON.stringify([rowFor(rows, pNone)?.tracking, rowFor(rows, pPartial)?.tracking, row?.tracking]),
+    );
+    const eligible = await countProfiles(pFull.closes_at);
+    check(
+      "eligible: the accounts that existed when the prompt closed (not someone who joined later)",
+      Boolean(row) && eligible !== null && row.eligible === eligible && eligible >= 8,
+      JSON.stringify({ got: row?.eligible, expected: eligible }),
+    );
+    check("answers: everyone who answered the prompt", row?.answers === 4, JSON.stringify(row?.answers));
+    check("opened: people with an open or an answer (Bob answered without an open; Hal only viewed)", row?.opened === 7, JSON.stringify(row?.opened));
+    check(
+      "viewers_who_opened: openers who viewed someone else's answer (not Cat, who saw only her own, nor Hal, who never opened)",
+      row?.viewers_who_opened === 6,
+      JSON.stringify(row?.viewers_who_opened),
+    );
+    check("views: views of answers, leaving out people viewing their own", row?.views === 8, JSON.stringify(row?.views));
+    check("listens: previews heard on the prompt's answers (not another prompt's)", row?.listens === 4, JSON.stringify(row?.listens));
+    check("comments and commenters: every comment, your own answer's included, and who wrote them", row?.comments === 4 && row?.commenters === 3, JSON.stringify(row && [row.comments, row.commenters]));
+    check("spotify_opens: the prompt's mix Spotify taps, over every day", row?.spotify_opens === 8, JSON.stringify(row?.spotify_opens));
+    check(
+      "answers by day: day 1 (Tuesday), day 2 (Wednesday), day 3 (Thursday), and the last 6 hours before close",
+      row?.answers_day_1 === 1 && row?.answers_day_2 === 1 && row?.answers_day_3 === 2 && row?.answers_final_6h === 1,
+      JSON.stringify(row && [row.answers_day_1, row.answers_day_2, row.answers_day_3, row.answers_final_6h]),
+    );
+    check("avg_views_per_answer: views ÷ answers", Boolean(row) && near(row.avg_views_per_answer, 2, 0.01), JSON.stringify(row?.avg_views_per_answer));
+    check(
+      "avg_reach_percent: the average share of each answerer's connections who viewed their answer, leaving out answerers with no connections",
+      Boolean(row) && row.avg_reach_percent !== null && near(row.avg_reach_percent, 60, 0.5),
+      JSON.stringify(row?.avg_reach_percent),
+    );
+    const partial = rowFor(rows, pPartial);
+    check(
+      "A partly tracked prompt's opened still includes everyone who answered (Ann and Bob, and Eve's open)",
+      partial?.answers === 2 && partial?.opened === 3,
+      JSON.stringify(partial && { answers: partial.answers, opened: partial.opened }),
+    );
+    const before = rowFor(rows, pNone);
+    check(
+      "A prompt from before tracking still has its answers and views, and nothing to average gives null",
+      before?.answers === 1 && before?.views === 0 && before?.avg_reach_percent === null,
+      JSON.stringify(before && { answers: before.answers, views: before.views, reach: before.avg_reach_percent }),
+    );
+    const empty = rowFor(rows, closed);
+    check(
+      "A prompt with no answers has null averages",
+      empty?.answers === 0 && empty?.avg_views_per_answer === null && empty?.avg_reach_percent === null,
+      JSON.stringify(empty && { answers: empty.answers, views: empty.avg_views_per_answer, reach: empty.avg_reach_percent }),
+    );
+  }
+  {
+    // The recording prompt is closed now, but was open a moment ago: check
+    // "accounts so far" on a prompt that's still open instead.
+    const stillOpenDate = nextTuesday();
+    const stillOpen = await addPrompt({
+      opens_on: stillOpenDate,
+      prompt: text("still open"),
+      opens_at: iso(at(stillOpenDate, 0, "00:00")),
+      closes_at: iso(serverNow() + DAY),
+    });
+    const low = await countProfiles(iso(serverNow() + DAY * 365 * 100));
+    const row = rowFor(await prompts(), stillOpen);
+    const high = await countProfiles(iso(serverNow() + DAY * 365 * 100));
+    check(
+      "eligible, while a prompt is still open: every account so far",
+      Boolean(row) && low !== null && high !== null && row.eligible >= low && row.eligible <= high,
+      JSON.stringify({ got: row?.eligible, low, high }),
+    );
+  }
+
+  // --- admin_mix_timeline -----------------------------------------------------------------------
+  {
+    const { data, error } = await boss.client.rpc("admin_mix_timeline", { p_prompt_id: pFull.id });
+    const rows = Array.isArray(data) ? data : [];
+    const expected = Array.from({ length: 72 }, (_, index) => ({ hour: Date.parse(pFull.opens_at) + index * HOUR, opens: 0, answers: 0 }));
+    const hourOf = (day, time) => (at(fullDate, day, time) - Date.parse(pFull.opens_at)) / HOUR;
+    // First opens: the earlier of each person's open and answer.
+    for (const [day, time] of [[0, "08:00"], [0, "10:00"], [1, "09:00"], [1, "10:00"], [1, "12:00"], [2, "18:00"], [2, "22:00"]]) {
+      expected[hourOf(day, time)].opens += 1;
+    }
+    for (const [day, time] of [[0, "09:00"], [1, "10:00"], [2, "08:00"], [2, "18:00"]]) expected[hourOf(day, time)].answers += 1;
+    const got = rows.map((row) => ({ hour: Date.parse(row.hour), opens: row.opens, answers: row.answers }));
+    check(
+      "admin_mix_timeline() gives every hour from the prompt opening to it closing (72 for Tuesday to Thursday), zeros included",
+      !error && rows.length === 72 && got[0]?.hour === Date.parse(pFull.opens_at) && got.at(-1)?.hour === at(fullDate, 2, "23:00"),
+      error ? why(error) : JSON.stringify({ rows: rows.length, first: rows[0], last: rows.at(-1) }),
+    );
+    check("...with only the hour and its counts", rows.length > 0 && Object.keys(rows[0]).sort().join() === "answers,hour,opens", JSON.stringify(rows[0]));
+    check(
+      "...counting each person's first open (the earlier of their open and their answer) and each answer in its hour",
+      isDeepStrictEqual(got, expected),
+      JSON.stringify(got.map((row, index) => [index, row.opens, row.answers]).filter(([, opens, answers]) => opens || answers)),
+    );
+  }
+  {
+    const { data, error } = await boss.client.rpc("admin_mix_timeline", { p_prompt_id: pShort.id });
+    const got = (Array.isArray(data) ? data : []).map((row) => ({ hour: Date.parse(row.hour), opens: row.opens, answers: row.answers }));
+    check(
+      "...and for a short test prompt (10:30 to 13:20), the hours from 10:00 to 13:00 whatever its length",
+      !error && isDeepStrictEqual(got, [
+        { hour: at(shortDate, 0, "10:00"), opens: 0, answers: 0 },
+        { hour: at(shortDate, 0, "11:00"), opens: 0, answers: 0 },
+        { hour: at(shortDate, 0, "12:00"), opens: 1, answers: 0 },
+        { hour: at(shortDate, 0, "13:00"), opens: 0, answers: 0 },
+      ]),
+      error ? why(error) : JSON.stringify(got),
+    );
+  }
+
+  // --- admin_users ---------------------------------------------------------------------------------
+  {
+    const { data, error } = await boss.client.rpc("admin_users");
+    const list = Array.isArray(data) ? data : [];
+    const find = (person) => list.find((entry) => entry.user_id === person.id);
+    check(
+      "admin_users() has each person's Midweek Mix answers and previews heard, all time",
+      !error && find(Ann)?.mix_answers === 3 && find(Ann)?.mix_listens === 1 && find(Dan)?.mix_answers === 1 && find(Dan)?.mix_listens === 2,
+      error ? why(error) : JSON.stringify({ ann: find(Ann) && [find(Ann).mix_answers, find(Ann).mix_listens], dan: find(Dan) && [find(Dan).mix_answers, find(Dan).mix_listens] }),
+    );
+    check("...and 0 for someone with none", find(Kim)?.mix_answers === 0 && find(Kim)?.mix_listens === 0, JSON.stringify(find(Kim)));
+    const columns =
+      "activity_score,comments,created_at,display_name,friends,groups,last_seen_at,likes,mix_answers,mix_listens,picks,playbacks,sign_up_method,spotify_opens,user_id,visits_30d,visits_7d";
+    check("...keeping every other column", Boolean(find(Ann)) && Object.keys(find(Ann)).sort().join() === columns, JSON.stringify(find(Ann) && Object.keys(find(Ann)).sort()));
+  }
+
+  // --- Deleted accounts ---------------------------------------------------------------------------
+  {
+    const eligibleBefore = rowFor(await prompts(), pFull)?.eligible;
+    await deletePerson(Gus);
+    const row = rowFor(await prompts(), pFull);
+    check(
+      "Deleting an account deletes its opens, and takes them out of the figures (opened, viewers who opened, views, eligible)",
+      none(await stored("mix_opens", { user_id: Gus.id })) &&
+        row?.opened === 6 && row?.viewers_who_opened === 5 && row?.views === 7 && typeof eligibleBefore === "number" && row.eligible === eligibleBefore - 1,
+      JSON.stringify(row && { opened: row.opened, viewers: row.viewers_who_opened, views: row.views, eligible: row.eligible, eligibleBefore }),
+    );
+  }
+  {
+    await deletePerson(Dan);
+    const row = rowFor(await prompts(), pFull);
+    check(
+      "Deleting an account deletes its listens, Spotify taps and answers, and listens of its answers",
+      none(await stored("mix_listens", { user_id: Dan.id })) && none(await stored("mix_spotify_open_days", { user_id: Dan.id })) &&
+        none(await stored("mix_listens", { answer_id: answerOf.DanFull })),
+    );
+    check(
+      "...and takes its answers, comments, listens and Spotify taps out of the figures",
+      row?.answers === 3 && row?.answers_day_3 === 1 && row?.comments === 2 && row?.commenters === 2 && row?.listens === 2 && row?.spotify_opens === 5 && row?.opened === 5,
+      JSON.stringify(row && { answers: row.answers, day3: row.answers_day_3, comments: row.comments, commenters: row.commenters, listens: row.listens, spotify: row.spotify_opens, opened: row.opened }),
+    );
+  }
+}
+
 async function notifications() {
   console.log("\nNotifications");
   const ann = await createTestPerson("Ann");
@@ -7710,6 +8431,7 @@ async function restoreSettings() {
 
 async function cleanUp() {
   await restoreSettings();
+  await restoreMixTracking();
   for (const id of createdUserIds) await removePhotos(id);
   for (const id of createdUserIds) {
     const { error } = await admin.auth.admin.deleteUser(id);
