@@ -53,7 +53,7 @@ Claude runs Radia's checks through one local MCP server, `radia-tests` (`scripts
 | `red_check` | `npm run red-check -- --expect fail\|pass <files>`. |
 | `run_script` | `notifications`, `feed-position` (needs `npm run dev`) or `link-previews` (`args: [preview address]`, or nothing for `npm run dev`). Refuses the live site. |
 | `run_review_test` | One of the code-reviewer's own scripts in `.review-tests/`, with Node. |
-| `lookup` | What's recorded for some code, without running anything: the working tree (no arguments), a `commit`, or a `base` plus a `diff`. |
+| `lookup` | What's recorded for some code, without running anything: the working tree (no arguments), a `commit`, or a `base` plus a `diff`. `base` must be the commit the diff was taken from: for `git diff main...HEAD` that's `git merge-base main HEAD`, not `main`. Include untracked files in the diff (`git add -N` first, or diff a temporary index). A diff can only be looked up, not run: to test it, apply it in a worktree and pass `worktree`. |
 | `get_run` | A run's report. With `step`, every failure of that check. With `wait_seconds`, waits for a run that's still going. |
 | `get_log` | A check's full output: `grep` (with 2 lines around each match), or page with `offset` and `limit`. |
 | `get_diff` | The code a run tested, as a diff from where its branch left `main` (`path` filter, `stat_only`). |
@@ -97,6 +97,7 @@ The key of a result is:
 |---|---|
 | lint, typecheck, unit, logic, build | as long as the code is the same |
 | lock-check | the same code, commit and `main` (it reads the branch's history) |
+| a check that timed out | never kept: the next request runs it again |
 | red-check | the same code and `main`; 2 hours if it includes `database/rules.mjs` |
 | `db` (`test:db`) | 2 hours: the shared test database can change without the code changing |
 | review tests | 2 hours, and the same contents of the script's `.review-tests/<folder>/` |
@@ -142,5 +143,8 @@ Then expose it through a tool in `server.mjs`, and add it to the table above.
 ## Setup
 
 - `.mcp.json` starts the server with `node scripts/test-server/server.mjs`.
-- `.claude/settings.json` turns it on (`enabledMcpjsonServers`) and allows its tools without a prompt. They only run the project's own checks.
+- `.claude/settings.json` turns it on (`enabledMcpjsonServers`), and lets its read-only tools run without a prompt: `lookup`, `get_run`, `get_log`, `get_diff`, `list_runs` and `compare_runs`.
+  - The tools that run code (`run_checks`, `red_check`, `run_script` and `run_review_test`) ask first, as `npm test` does in Bash, because they run test files and scripts that an agent may have written.
+  - The test-lock hook doesn't see MCP calls, so that prompt is the guard.
+  - A person may allow them in their own `.claude/settings.local.json`.
 - After pulling this change, restart Claude Code. `/mcp` should list `radia-tests` as connected. If Claude Code asks whether to trust the project's MCP servers, approve `radia-tests`.

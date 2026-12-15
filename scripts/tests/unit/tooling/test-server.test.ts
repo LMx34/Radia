@@ -21,7 +21,7 @@ import { commitTree, diffTree, envHash, workingTreeTree } from "../../../test-se
 import { cacheKey, isFresh, Store } from "../../../test-server/store.mjs";
 import { overallStatus, Runner } from "../../../test-server/runner.mjs";
 import { renderRun } from "../../../test-server/report.mjs";
-import { PRESETS, ttlFor } from "../../../test-server/steps.mjs";
+import { PRESETS, STEPS, ttlFor } from "../../../test-server/steps.mjs";
 
 const ROOT = "C:/work/radia";
 
@@ -211,7 +211,9 @@ describe("the fingerprint and the runner, in a temporary repository", () => {
     expect(envHash(repo)).not.toContain("SECRET");
   });
 
-  it("runs a check once, then hands its result back for the same code, and runs it again when asked with a reason", async () => {
+  // These start real Node processes, which take more than Vitest's default
+  // 5 seconds when the whole suite runs at once.
+  it("runs a check once, then hands its result back for the same code, and runs it again when asked with a reason", { timeout: 60_000 }, async () => {
     const store = new Store(join(repo, "ignored", "runs"));
     const runner = new Runner({ projectDir: repo, store });
     // A review script is the simplest check to run in a bare repository.
@@ -234,7 +236,7 @@ describe("the fingerprint and the runner, in a temporary repository", () => {
     expect(changed.tree).not.toBe(first.tree);
   });
 
-  it("marks a result stale, and doesn't keep it, when the files change while it runs", async () => {
+  it("marks a result stale, and doesn't keep it, when the files change while it runs", { timeout: 60_000 }, async () => {
     const store = new Store(join(repo, "ignored", "runs"));
     const runner = new Runner({ projectDir: repo, store });
     write("ignored/edit.mjs", `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(repo, "a.txt"))}, "edited\\n");\nconsole.log("  PASS  ran");`);
@@ -244,6 +246,24 @@ describe("the fingerprint and the runner, in a temporary repository", () => {
     expect(run.steps[0].stale).toBe(true);
     expect(store.getResult(run.steps[0].key)).toBeNull();
     expect(renderRun(run)).toMatch(/Not recorded: the code changed during the run/);
+  });
+
+  it("doesn't keep a check that timed out, so the next request runs it again", { timeout: 60_000 }, async () => {
+    const store = new Store(join(repo, "ignored", "runs"));
+    const runner = new Runner({ projectDir: repo, store });
+    write("ignored/slow.mjs", "setTimeout(() => {}, 20_000);");
+    const step = { step: "review", args: { path: "ignored/slow.mjs" }, extra: { reviewFolderHash: "h3" } };
+    const usual = STEPS.review.timeoutMinutes;
+    STEPS.review.timeoutMinutes = 0.02; // about a second
+    try {
+      const first = await runner.start({ dir: repo, kind: "review", steps: [step] }).done;
+      expect(first.steps[0].status).toBe("error");
+      expect(store.getResult(first.steps[0].key)).toBeNull();
+      const second = await runner.start({ dir: repo, kind: "review", steps: [step] }).done;
+      expect(second.steps[0].cached).toBe(false);
+    } finally {
+      STEPS.review.timeoutMinutes = usual;
+    }
   });
 });
 

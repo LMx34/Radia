@@ -198,7 +198,10 @@ export class Runner {
         entry.startedAt = new Date().toISOString();
         this.store.saveRun(run);
         const result = await this.#runStep(run, snap, dir, entry);
-        if (workingTreeTree(dir) !== snap.tree) {
+        if (result.status === "error") {
+          // A timeout or a check that couldn't start says nothing about the
+          // code: keep it in this run only, so the next request runs it again.
+        } else if (workingTreeTree(dir) !== snap.tree) {
           result.stale = true;
           result.note = "The files changed while this check ran, so it isn't recorded for either version. Ask again once the edits are done.";
         } else {
