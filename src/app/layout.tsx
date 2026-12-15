@@ -3,6 +3,7 @@ import { Barlow_Condensed, Damion, Outfit, Permanent_Marker, Share_Tech_Mono } f
 import Script from "next/script";
 import { SHARE_DESCRIPTION } from "@/features/codes/invite-preview";
 import { INSTALL_OFFER_SCRIPT } from "@/features/first-run/memory";
+import { NO_FOCUS_ZOOM_SCRIPT } from "@/lib/no-focus-zoom";
 import "./globals.css";
 
 // Outfit for everything you read.
@@ -70,6 +71,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             page is ready (for the first-run setup's "Install Radia" button). */}
         <Script id="radia-install-offer" strategy="beforeInteractive">
           {INSTALL_OFFER_SCRIPT}
+        </Script>
+        {/* Stops iPhones zooming in when a text box is tapped (pinching
+            still zooms). See src/lib/no-focus-zoom.ts. */}
+        <Script id="radia-no-focus-zoom" strategy="beforeInteractive">
+          {NO_FOCUS_ZOOM_SCRIPT}
         </Script>
         {children}
       </body>

@@ -20,7 +20,8 @@ export function useCloseSheet(): () => void {
 // or tapped.
 //
 // It always fits the part of the screen you can see, so with a phone's
-// keyboard up it sits just above the keyboard. `focusOnOpen` (a selector,
+// keyboard up it sits just above the keyboard, and its top never goes
+// under the phone's status bar. `focusOnOpen` (a selector,
 // e.g. "textarea") puts the cursor there as it opens; when the sheet is
 // opened by a tap, that brings the keyboard up straight away.
 export function BottomSheet({
@@ -67,7 +68,7 @@ export function BottomSheet({
       />
       <div
         data-sheet-panel
-        className={`absolute inset-x-0 bottom-0 mx-auto flex w-full max-w-md flex-col rounded-t-[24px] border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-black/60 group-data-[keyboard]/sheet:pb-0 motion-reduce:transition-none ${tall ? "h-[min(75svh,calc(100%-1.5rem))]" : "max-h-[min(85svh,calc(100%-1.5rem))]"} ${dragging ? "" : "transition-transform duration-300 ease-out"}`}
+        className={`absolute inset-x-0 bottom-0 mx-auto flex w-full max-w-md flex-col rounded-t-[24px] border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-2xl shadow-black/60 group-data-[keyboard]/sheet:pb-0 motion-reduce:transition-none ${tall ? "h-[min(75svh,calc(100%-max(1.5rem,env(safe-area-inset-top))))]" : "max-h-[min(85svh,calc(100%-max(1.5rem,env(safe-area-inset-top))))]"} ${dragging ? "" : "transition-transform duration-300 ease-out"}`}
         style={{ transform: `translateY(${offset})` }}
       >
         <div
