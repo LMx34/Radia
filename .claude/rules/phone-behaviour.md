@@ -55,10 +55,10 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
 - **A form's button** (such as "Save pick" under the caption) stays in view while you type, without pushing the box off the top.
 - **Search boxes** (Find friends, the song picker) move to the top while you type, so the results have room.
 - **The Midweek Mix's search** (Lewis, 15 December 2026) can't scroll up, as the prompt is pinned, so on a phone things step aside instead (`src/features/mix/search-room.ts`):
-  - the prompt and who has answered, from tapping the box until it's empty again;
-  - the caption and Submit, until you've chosen a song.
-  - Nothing comes back when the keyboard goes, as tapping a result takes the keyboard away before the tap lands: anything moving then makes it miss the song. Choosing a song puts the keyboard away.
-- **The search's status line** ("Searching…" and the like) is only read out while results are showing, so they sit right under the box.
+  - from tapping the box, the prompt, who has answered, and the caption and Submit all step aside, and the status line ("Searching…") is only read out while results show;
+  - nothing comes back until the search is settled: a song chosen, or the keyboard gone with one still chosen (after a moment). The keyboard going isn't enough, as tapping a result takes the keyboard away before the tap lands: anything moving then makes it miss the song. Choosing a song puts the keyboard away;
+  - then the prompt and the caption and Submit come back, but who has answered waits for the box to be empty, so the chosen song doesn't move;
+  - the prompt also hides while a keyboard is up (the pop-out's `data-keyboard`), so it waits for the keyboard to go and makes room while you type a caption.
 
 ## Gestures and dialogs
 

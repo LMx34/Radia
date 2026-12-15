@@ -25,7 +25,7 @@ import { RackSection, UNLOADED } from "./rack-view";
 import { markMixViewed } from "./view-actions";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { noteSeen } from "./seen";
-import { answeringLayout } from "./search-room";
+import { answeringLayout, SETTLE_MS } from "./search-room";
 import { mixState } from "./state";
 import { useStoryAudio, useStoryAudioElement } from "./story-audio";
 import { TORN_TAPE } from "./tape";
@@ -343,13 +343,13 @@ function Notice({ text }: { text?: string }) {
 // This week's prompt, pinned at the top, taped up like a note in a mixtape
 // case. Swiping down on it closes the pop-out (data-drag-handle), so it
 // doesn't scroll or pan.
-function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }) {
+function PromptCard({ prompt, now, className = "" }: { prompt: Row<"mix_prompts">; now: number; className?: string }) {
   const deadline = deadlineLabel(prompt.closes_at, now);
   return (
     <section
       data-part="prompt"
       data-drag-handle
-      className="relative mx-4 mb-1 shrink-0 touch-none rounded-[18px] bg-surface-raised p-4 select-none"
+      className={`relative mx-4 mb-1 shrink-0 touch-none rounded-[18px] bg-surface-raised p-4 select-none ${className}`}
     >
       <span
         aria-hidden="true"
@@ -410,19 +410,46 @@ function Answering({
 }) {
   const [selected, setSelected] = useState<SongSummary | null>(null);
   const [caption, setCaption] = useState("");
-  // On a phone, while you search, the top and the bottom step aside so the
-  // results have room above the keyboard (see search-room.ts).
+  // On a phone, while you search, the rest steps aside so the results have
+  // room above the keyboard, until the search is settled (see search-room.ts).
   const [focused, setFocused] = useState(false);
   const [phone, setPhone] = useState(false);
+  const [settled, setSettled] = useState(true);
+  // Which time the box has had the keyboard, so a wait from an earlier time
+  // (see SETTLE_MS) is dropped.
+  const focusCount = useRef(0);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
   // A new search clears the song you'd selected.
   const search = useSongSearch({ onQueryChange: () => setSelected(null) });
-  const { showTop, showForm } = answeringLayout({ phone, focused, query: search.query, chosen: selected !== null });
+  const { showPrompt, showAnswerers, showForm } = answeringLayout({ phone, focused, query: search.query, settled });
   const length = captionLength(caption);
 
-  // Choosing a song puts the keyboard away (if tapping it hasn't already),
-  // so the caption and Submit show.
+  function startSearching() {
+    setPhone(window.matchMedia("(pointer: coarse)").matches);
+    setFocused(true);
+    setSettled(false);
+    focusCount.current += 1;
+    clearTimeout(settleTimer.current);
+  }
+
+  // The keyboard going settles the search only if a song is still chosen
+  // from before, and only after a moment, so a tap on a result lands first.
+  function stopTyping() {
+    setFocused(false);
+    if (!selected) return;
+    const count = focusCount.current;
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      if (focusCount.current === count) setSettled(true);
+    }, SETTLE_MS);
+  }
+
+  // Choosing a song settles the search and puts the keyboard away (if
+  // tapping it hasn't already), so the caption and Submit show.
   function choose(track: SongSummary) {
     setSelected(track);
+    setSettled(true);
     if (document.activeElement instanceof HTMLElement && document.activeElement.id === "mix-search") {
       document.activeElement.blur();
     }
@@ -430,19 +457,19 @@ function Answering({
 
   return (
     <>
-      {showTop && <PromptCard prompt={prompt} now={now} />}
+      {/* It also waits for a phone's keyboard to go, and makes room while
+          you type a caption. */}
+      {showPrompt && <PromptCard prompt={prompt} now={now} className="group-data-[keyboard]/popout:hidden" />}
       <div data-pull-scroll className={SCROLL}>
-        {showTop && <Answerers people={answerers} />}
-        <div className={showTop ? "mt-5" : "mt-1"}>
+        {showAnswerers && <Answerers people={answerers} />}
+        <div className={showAnswerers ? "mt-5" : "mt-1"}>
           <SongSearchBox
             search={search}
             id="mix-search"
             label="Your answer"
-            onFocus={() => {
-              setPhone(window.matchMedia("(pointer: coarse)").matches);
-              setFocused(true);
-            }}
-            onBlur={() => setFocused(false)}
+            quiet={phone}
+            onFocus={startSearching}
+            onBlur={stopTyping}
           />
         </div>
         <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} />

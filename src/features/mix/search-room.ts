@@ -2,30 +2,41 @@
 // phone, so the results have room above the keyboard (Lewis, 15 December
 // 2026: with the keyboard up, only one result showed).
 //
-// - The top (the pinned prompt and who has answered) steps aside from the
-//   moment the search box has the keyboard until the box is empty again,
-//   so the search box sits under the top bar.
-// - The caption and Submit step aside from then until you've chosen a song
-//   (or emptied the box). They're no use before that, as Submit needs a song.
+// From the moment the search box has the keyboard, the prompt, who has
+// answered, and the caption and Submit all step aside, so the search box
+// sits under the top bar and about four results show.
 //
-// Nothing comes back when the keyboard goes: tapping a result takes the
-// keyboard away first, and if the top came back then, the results would
-// jump down under your finger, or if the caption and Submit did, they'd
-// cover the lower ones, before the tap landed (so it missed the song).
+// Nothing comes back until the search is settled: you chose a song, or the
+// keyboard went with a song still chosen (see SETTLE_MS). The keyboard going
+// isn't enough by itself, because tapping a result takes the keyboard away
+// before the tap lands: if anything came back then, the results would jump
+// under your finger or be covered, and the tap would miss the song.
+//
+// Once it's settled, the prompt and the caption and Submit come back. Who has
+// answered stays aside until the box is empty, so the songs don't move: the
+// one you chose stays where you tapped it. (The prompt also waits for the
+// keyboard to go, as the pop-out hides it while a keyboard is up.)
 //
 // On a computer nothing moves.
 export function answeringLayout({
   phone,
   focused,
   query,
-  chosen,
+  settled,
 }: {
   phone: boolean;
   focused: boolean; // the search box has the keyboard
   query: string; // what's typed in it
-  chosen: boolean; // a song is selected
-}): { showTop: boolean; showForm: boolean } {
-  if (!phone) return { showTop: true, showForm: true };
-  const searching = focused || query.trim() !== "";
-  return { showTop: !searching, showForm: !searching || (chosen && !focused) };
+  settled: boolean; // since it last had the keyboard, a song was chosen, or the keyboard went with one chosen
+}): { showPrompt: boolean; showAnswerers: boolean; showForm: boolean } {
+  const typed = query.trim() !== "";
+  if (!phone || (!focused && !typed)) return { showPrompt: true, showAnswerers: true, showForm: true };
+  if (focused || !settled) return { showPrompt: false, showAnswerers: false, showForm: false };
+  return { showPrompt: true, showAnswerers: false, showForm: true };
 }
+
+// When the keyboard goes without a song being tapped (Search pressed, or a
+// tap outside the results) but one is still chosen from before, the search
+// counts as settled this long afterwards. A tap on a result lands well
+// within it (phones send the tap's events together as the finger lifts).
+export const SETTLE_MS = 300;
