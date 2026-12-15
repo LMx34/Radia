@@ -21,7 +21,6 @@ import type { LoadedMix } from "@/features/mix/load";
 import type { AnswerDetails, LoadedRack, RackComment } from "@/features/mix/load-rack";
 import { MixPanel } from "@/features/mix/panel";
 import { MixPopout } from "@/features/mix/popout";
-import type { RackAnswer } from "@/features/mix/rack";
 import { STORY } from "@/features/mix/story-sizes";
 import { answerRow, COVER, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { at, rackAnswer } from "./rack-kit";
