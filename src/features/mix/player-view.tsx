@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Avatar } from "@/components/avatar";
 import { ExplicitBadge } from "@/components/explicit-badge";
 import { REVEAL_SCHEDULE } from "@/config";
+import { recordMixListen } from "@/features/analytics/mix-events";
 import { SpotifyPill } from "@/features/posts/spotify-pill";
 import { describeAgo } from "@/features/reveal/weekly-time";
 import type { Row } from "@/lib/db/types";
@@ -135,6 +136,13 @@ export function PlayerView({
     latest.current.onShown(answer);
     scroller.current?.scrollTo({ top: 0 });
   }, [answer]);
+
+  // An answer's preview that's playing (by itself or after a tap) counts as
+  // heard, for the admin centre (the database keeps the first per answer).
+  const playingId = answer && audio.status === "playing" ? answer.id : null;
+  useEffect(() => {
+    if (playingId) recordMixListen(playingId);
+  }, [playingId]);
 
   // After you post, show your comment at the end.
   useEffect(() => {
@@ -323,7 +331,7 @@ export function PlayerView({
               <p className="truncate text-sm text-text-muted">{answer.artist}</p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
-              <SpotifyPill href={spotify} song={song} />
+              <SpotifyPill href={spotify} song={song} mixAnswerId={answer.id} />
               {/* Only when there are comments: nothing at all otherwise. Its
                   tap area, 44px tall, fills the space between Open in Spotify
                   (gap-1) and what's under it (pb-3, then at least mt-2.5),

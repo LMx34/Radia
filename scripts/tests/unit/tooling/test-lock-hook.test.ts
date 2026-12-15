@@ -19,6 +19,19 @@ const call = (toolName: string, toolInput: object, state: object | null = locked
   decide({ toolName, toolInput, state, projectDir });
 const shell = (command: string) => call("Bash", { command });
 
+describe("the test server's results, at any time", () => {
+  it("refuses writes to .test-runs/ with or without a locked run, but lets Claude read them", () => {
+    for (const state of [null, locked]) {
+      expect(call("Write", { file_path: join(projectDir, ".test-runs/results/abc.json") }, state).deny).toBe(true);
+      expect(call("Edit", { file_path: ".test-runs/runs/x.json" }, state).reason).toMatch(/Only the test server writes/);
+      expect(call("Bash", { command: "rm -rf .test-runs" }, state).deny).toBe(true);
+      expect(call("PowerShell", { command: "Set-Content .test-runs/results/a.json '{}'" }, state).deny).toBe(true);
+    }
+    expect(call("Bash", { command: "cat .test-runs/runs/x.json" }, null)).toEqual({ deny: false });
+    expect(call("Read", { file_path: join(projectDir, ".test-runs/runs/x.json") }, null)).toEqual({ deny: false });
+  });
+});
+
 describe("outside a locked run", () => {
   it("allows everything when there's no run, or its tests aren't locked yet", () => {
     expect(call("Edit", { file_path: join(projectDir, LOCKED) }, null)).toEqual({ deny: false });

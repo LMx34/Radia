@@ -18,6 +18,8 @@ export type AdminUserRow = {
   comments: number; // written
   playbacks: number; // previews played, all time
   spotifyOpens: number; // "Open in Spotify" taps, all time
+  mixAnswers: number; // Midweek Mix answers, all time
+  mixListens: number; // mix answers whose preview they heard, all time
 };
 
 export type UserSortColumn = Exclude<keyof AdminUserRow, "id">;

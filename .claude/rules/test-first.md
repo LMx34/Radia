@@ -24,6 +24,10 @@ It's optional. Claude suggests it for complex tasks and asks first (see CLAUDE.m
 
 Pass each agent only what its description says. Never your reasoning, file lists or results: their value is in judging independently.
 
+Every check (the red check and the gate) runs through the test server, `radia-tests` (`.claude/rules/test-server.md`).
+- **The server is the witness, not the agents:** a result it hands back was run by it on exactly that code.
+- So each agent and the main session still checks for itself, but checking the same code again costs nothing.
+
 ## The run's files
 
 - `.claude/tdd/<slug>/` is git-ignored and holds `spec.md`, `state.json`, `test-review.md` and `code-review.md`.
@@ -37,7 +41,7 @@ Pass each agent only what its description says. Never your reasoning, file lists
 
 ## Fails for the right reason
 
-`npm run red-check -- --expect fail|pass <test files>` classifies every test:
+`npm run red-check -- --expect fail|pass <test files>` (for Claude, the test server's `red_check` tool) classifies every test:
 
 | Result | Meaning |
 |---|---|
@@ -56,15 +60,17 @@ Pass each agent only what its description says. Never your reasoning, file lists
 - **The lock commit:** approved tests are committed on their own, with a subject starting **`test(lock):`** and only files under `scripts/tests/`. Then run `state lock`.
 - **After the lock, on that branch, these must not change:**
   - the locked test files: every file from **every** lock commit, at the version in the newest lock commit that contains it, plus any changes `main` makes to them that arrive by merging it in (see "Keeping up with `main`"). Uncommitted edits count too;
-  - the **check machinery**: `vitest.config.mts`, `eslint.config.mjs`, `tsconfig.json`, `scripts/lib/vitest.mjs`, `scripts/tests/unit/support/`, `scripts/gate/`, `.github/workflows/`, and the test, lint and gate scripts in `package.json`. The list is in `scripts/gate/protected.mjs`. Changes that arrive by merging `main` are fine, and changes made in the branch's own commits (merge commits included) are not.
+  - the **check machinery**: `vitest.config.mts`, `eslint.config.mjs`, `tsconfig.json`, `scripts/lib/vitest.mjs`, `scripts/tests/unit/support/`, `scripts/gate/`, `scripts/test-server/`, `.github/workflows/`, and the test, lint and gate scripts in `package.json`. The list is in `scripts/gate/protected.mjs`. Changes that arrive by merging `main` are fine, and changes made in the branch's own commits (merge commits included) are not.
 - **Two layers enforce it:**
   - **The hook** (`.claude/hooks/test-lock.mjs`, PreToolUse) denies:
     - edits to those files through Edit, Write, MultiEdit and NotebookEdit;
     - shell commands that look like they write to them;
     - rewriting history (amend, rebase, hard reset, force push).
 
+    It also refuses, at all times, any write to `.test-runs/`, the test server's record of results.
+
     It's a speed bump: a cleverly built command can get past it. It allows everything outside a locked run, and on any error. It errs on the side of caution, so a harmless command that names a locked file and redirects output (`node scripts/gate/lock-check.mjs > out.txt`) is refused too. Run such a command without the redirect.
-  - **`npm run lock-check`** is the guard. It runs in `npm run gate` and as the `tdd-lock` check (`.github/workflows/tdd-lock.yml`).
+  - **`npm run lock-check`** is the guard. It runs in the gate (`npm run gate`, and the test server's `gate` presets) and as the `tdd-lock` check (`.github/workflows/tdd-lock.yml`).
     - In CI it runs the **base branch's copy** of `scripts/gate/`, so a pull request can't pass by weakening the checker. Changes to the workflow files themselves still need a person's eye.
     - It also compares every locked file with the hashes in the pull request's `<!-- tdd-lock … -->` block, which the test-reviewer produced on approval (Git blob IDs, from `git hash-object`). That catches a lock commit rewritten after review.
     - It re-runs when the description is edited, so fixing the block doesn't need a new push.

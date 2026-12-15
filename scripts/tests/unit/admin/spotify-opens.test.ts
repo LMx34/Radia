@@ -39,6 +39,8 @@ const userRow = (id: string, name: string, playbacks: number, spotifyOpens: numb
   comments: 0,
   playbacks,
   ...(spotifyOpens === undefined ? {} : { spotify_opens: spotifyOpens }),
+  mix_answers: 0,
+  mix_listens: 0,
 });
 
 const USERS = [
@@ -77,6 +79,8 @@ describe("the Users table's Spotify opens", () => {
       comments: 0,
       playbacks: 12,
       spotifyOpens: 7,
+      mixAnswers: 0,
+      mixListens: 0,
     });
   });
 
@@ -113,6 +117,8 @@ describe("the Users view's Spotify opens column", () => {
     comments: 0,
     playbacks,
     spotifyOpens,
+    mixAnswers: 0,
+    mixListens: 0,
   });
 
   // The text of each heading, and each row's cells, in order (tags stripped).

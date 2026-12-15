@@ -27,6 +27,8 @@ const person = (changes: Partial<AdminUserRow> = {}): AdminUserRow => {
     comments: 0,
     playbacks: 0,
     spotifyOpens: 0,
+    mixAnswers: 0,
+    mixListens: 0,
     ...changes,
   };
 };

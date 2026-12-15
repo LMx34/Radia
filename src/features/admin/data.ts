@@ -7,6 +7,7 @@ import { countBetween, pickPercent, runningTotals, shiftDay } from "./overview";
 import { PERFORMANCE_AREAS, type PerformanceArea, type PerformancePeriod } from "./performance";
 import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
+import type { MixPromptFigures } from "./mix";
 
 // The admin centre's data. Every call goes through the logged-in person's
 // own client (never the secret key), so the database's admin_* functions
@@ -45,7 +46,62 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     comments: row.comments,
     playbacks: row.playbacks,
     spotifyOpens: row.spotify_opens,
+    mixAnswers: row.mix_answers,
+    mixListens: row.mix_listens,
   }));
+}
+
+// --- Midweek Mix -------------------------------------------------------------------
+
+// Every opened prompt's figures, oldest first. The figures that need opens,
+// listens or Spotify taps are null for a prompt that closed before their
+// tracking began.
+export async function loadMixPrompts(): Promise<MixPromptFigures[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_mix_prompts");
+  if (error) {
+    console.error("Loading the Midweek Mix figures failed:", error.code, error.message);
+    throw new AdminDataError("the Midweek Mix figures", error);
+  }
+  return (data ?? []).map((row) => {
+    const tracking: MixPromptFigures["tracking"] = row.tracking === "full" || row.tracking === "partial" ? row.tracking : "none";
+    const tracked = (value: number | null) => (tracking === "none" || value === null ? null : value);
+    // Averages are null when there's nothing to average, whatever the
+    // generated types say.
+    const average = (value: number | null) => (value === null || value === undefined ? null : Number(value));
+    return {
+      id: row.prompt_id,
+      opensOn: row.opens_on,
+      prompt: row.prompt,
+      opensAt: row.opens_at,
+      closesAt: row.closes_at,
+      tracking,
+      eligible: row.eligible,
+      answers: row.answers,
+      opened: tracked(row.opened),
+      viewersWhoOpened: tracked(row.viewers_who_opened),
+      views: row.views,
+      listens: tracked(row.listens),
+      comments: row.comments,
+      commenters: row.commenters,
+      spotifyOpens: tracked(row.spotify_opens),
+      answersByDay: [row.answers_day_1, row.answers_day_2, row.answers_day_3],
+      answersFinal6h: row.answers_final_6h,
+      avgViewsPerAnswer: average(row.avg_views_per_answer as number | null),
+      avgReachPercent: average(row.avg_reach_percent as number | null),
+    };
+  });
+}
+
+// One prompt's first opens and answers per hour, from it opening to closing.
+export async function loadMixTimeline(promptId: string): Promise<{ hour: string; opens: number; answers: number }[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_mix_timeline", { p_prompt_id: promptId });
+  if (error) {
+    console.error("Loading the Midweek Mix timeline failed:", error.code, error.message);
+    throw new AdminDataError("the Midweek Mix timeline", error);
+  }
+  return (data ?? []).map((row) => ({ hour: row.hour, opens: row.opens, answers: row.answers }));
 }
 
 // --- Overview ----------------------------------------------------------------------

@@ -265,6 +265,163 @@ COMMENT ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_mix_prompts"() RETURNS TABLE("prompt_id" "uuid", "opens_on" "date", "prompt" "text", "opens_at" timestamp with time zone, "closes_at" timestamp with time zone, "tracking" "text", "eligible" integer, "answers" integer, "opened" integer, "viewers_who_opened" integer, "views" integer, "listens" integer, "comments" integer, "commenters" integer, "spotify_opens" integer, "answers_day_1" integer, "answers_day_2" integer, "answers_day_3" integer, "answers_final_6h" integer, "avg_views_per_answer" numeric, "avg_reach_percent" numeric)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  started timestamptz;
+begin
+  perform private.require_admin();
+  select settings.mix_tracking_started_at into started from public.app_settings as settings limit 1;
+
+  return query
+    with connections as (
+      select friends.user_id as person, friends.friend_id as other
+        from public.friendships as friends
+      union
+      select mine.user_id, theirs.user_id
+        from public.group_members as mine
+        join public.group_members as theirs
+          on theirs.group_id = mine.group_id and theirs.user_id <> mine.user_id
+    ),
+    openers as (
+      select opens.prompt_id, opens.user_id from public.mix_opens as opens
+      union
+      select answered.prompt_id, answered.user_id from public.mix_answers as answered
+    ),
+    others_views as (
+      select seen.user_id as viewer, answered.id as answer_id, answered.user_id as owner, answered.prompt_id
+        from public.mix_views as seen
+        join public.mix_answers as answered on answered.id = seen.answer_id
+        where seen.user_id <> answered.user_id
+    ),
+    reach as (
+      select answered.prompt_id,
+             avg(
+               100.0 * (
+                 select count(*) from others_views
+                   where others_views.answer_id = answered.id
+                     and others_views.viewer in (select connections.other from connections where connections.person = answered.user_id)
+               ) / nullif((select count(*) from connections where connections.person = answered.user_id), 0)
+             ) as percent
+        from public.mix_answers as answered
+        group by answered.prompt_id
+    ),
+    figures as (
+      select prompts.id,
+             (select count(*) from public.mix_answers as answered where answered.prompt_id = prompts.id)::integer as answer_count,
+             (select count(*) from others_views where others_views.prompt_id = prompts.id)::integer as view_count
+        from public.mix_prompts as prompts
+    )
+    select prompts.id,
+           prompts.opens_on,
+           prompts.prompt,
+           prompts.opens_at,
+           prompts.closes_at,
+           case
+             when started is null or prompts.closes_at <= started then 'none'
+             when prompts.opens_at < started then 'partial'
+             else 'full'
+           end,
+           (select count(*) from public.profiles
+             where profiles.created_at <= least(prompts.closes_at, now()))::integer,
+           figures.answer_count,
+           (select count(*) from openers where openers.prompt_id = prompts.id)::integer,
+           (select count(*) from openers
+             where openers.prompt_id = prompts.id
+               and exists (select 1 from others_views
+                             where others_views.prompt_id = prompts.id and others_views.viewer = openers.user_id))::integer,
+           figures.view_count,
+           (select count(*) from public.mix_listens as heard
+             join public.mix_answers as answered on answered.id = heard.answer_id
+             where answered.prompt_id = prompts.id)::integer,
+           (select count(*) from public.mix_comments as said
+             join public.mix_answers as answered on answered.id = said.answer_id
+             where answered.prompt_id = prompts.id)::integer,
+           (select count(distinct said.user_id) from public.mix_comments as said
+             join public.mix_answers as answered on answered.id = said.answer_id
+             where answered.prompt_id = prompts.id)::integer,
+           (select coalesce(sum(tapped.opens), 0) from public.mix_spotify_open_days as tapped
+             where tapped.prompt_id = prompts.id)::integer,
+           (select count(*) from public.mix_answers as answered
+             where answered.prompt_id = prompts.id
+               and (answered.created_at at time zone 'Australia/Brisbane')::date - prompts.opens_on <= 0)::integer,
+           (select count(*) from public.mix_answers as answered
+             where answered.prompt_id = prompts.id
+               and (answered.created_at at time zone 'Australia/Brisbane')::date - prompts.opens_on = 1)::integer,
+           (select count(*) from public.mix_answers as answered
+             where answered.prompt_id = prompts.id
+               and (answered.created_at at time zone 'Australia/Brisbane')::date - prompts.opens_on >= 2)::integer,
+           (select count(*) from public.mix_answers as answered
+             where answered.prompt_id = prompts.id
+               and answered.created_at > prompts.closes_at - interval '6 hours')::integer,
+           case when figures.answer_count = 0 then null
+                else round(figures.view_count::numeric / figures.answer_count, 2) end,
+           case when figures.answer_count = 0 then null
+                else round(reach.percent, 1) end
+      from public.mix_prompts as prompts
+      join figures on figures.id = prompts.id
+      left join reach on reach.prompt_id = prompts.id
+      where prompts.opens_at <= now()
+      order by prompts.opens_at, prompts.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_mix_prompts"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_mix_prompts"() IS 'Admins only: one row per opened Midweek Mix prompt with its counts and rates. Never songs, captions, comment text or who did what.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_mix_timeline"("p_prompt_id" "uuid") RETURNS TABLE("hour" timestamp with time zone, "opens" integer, "answers" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+
+  return query
+    with firsts as (
+      select moments.user_id, min(moments.at_time) as at_time
+        from (
+          select opens.user_id, opens.opened_at as at_time
+            from public.mix_opens as opens where opens.prompt_id = p_prompt_id
+          union all
+          select answered.user_id, answered.created_at
+            from public.mix_answers as answered where answered.prompt_id = p_prompt_id
+        ) as moments
+        group by moments.user_id
+    ),
+    hours as (
+      select generate_series(date_trunc('hour', prompts.opens_at), prompts.closes_at, interval '1 hour') as starts
+        from public.mix_prompts as prompts
+        where prompts.id = p_prompt_id
+    )
+    select hours.starts,
+           (select count(*) from firsts
+             where firsts.at_time >= hours.starts and firsts.at_time < hours.starts + interval '1 hour')::integer,
+           (select count(*) from public.mix_answers as answered
+             where answered.prompt_id = p_prompt_id
+               and answered.created_at >= hours.starts
+               and answered.created_at < hours.starts + interval '1 hour')::integer
+      from hours
+      order by hours.starts;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_mix_timeline"("p_prompt_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_mix_timeline"("p_prompt_id" "uuid") IS 'Admins only: a Midweek Mix prompt''s first opens and answers per hour, from opening to close.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) RETURNS TABLE("eligible" integer, "picked" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -499,7 +656,7 @@ COMMENT ON FUNCTION "public"."admin_user_totals"() IS 'Admins only: every accoun
 
 
 
-CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "activity_score" numeric, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer)
+CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "activity_score" numeric, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer, "mix_answers" integer, "mix_listens" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
@@ -527,7 +684,9 @@ begin
            (select coalesce(sum(played.plays), 0) from public.playback_days as played
              where played.user_id = profiles.id)::integer,
            (select coalesce(sum(opened.opens), 0) from public.spotify_open_days as opened
-             where opened.user_id = profiles.id)::integer
+             where opened.user_id = profiles.id)::integer,
+           (select count(*) from public.mix_answers as answered where answered.user_id = profiles.id)::integer,
+           (select count(*) from public.mix_listens as heard where heard.user_id = profiles.id)::integer
       from public.profiles
       left join auth.users on users.id = profiles.id
       left join lateral (
@@ -545,7 +704,7 @@ $$;
 ALTER FUNCTION "public"."admin_users"() OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates, activity score and counts (playbacks and Spotify opens included). Never email addresses or songs.';
+COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates, activity score and counts (playbacks, Spotify opens, Midweek Mix answers and previews heard included). Never email addresses or songs.';
 
 
 
@@ -1433,6 +1592,103 @@ $$;
 ALTER FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."record_mix_listen"("p_answer_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+
+  insert into public.mix_listens (user_id, answer_id)
+    select me, heard.answer_id from private.mix_answer_heard_by_me(p_answer_id) as heard
+    on conflict (user_id, answer_id) do nothing;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."record_mix_listen"("p_answer_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."record_mix_listen"("p_answer_id" "uuid") IS 'Records the caller''s first listen of a Midweek Mix answer they may read (never their own).';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."record_mix_open"("p_prompt_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+
+  insert into public.mix_opens (user_id, prompt_id)
+    select me, prompts.id
+      from public.mix_prompts as prompts
+      where prompts.id = p_prompt_id
+        and prompts.opens_at <= now()
+        and prompts.closes_at > now()
+    on conflict (user_id, prompt_id) do nothing;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."record_mix_open"("p_prompt_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."record_mix_open"("p_prompt_id" "uuid") IS 'Records the caller''s first open of a Midweek Mix prompt that is taking answers. Ignores any other prompt.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."record_mix_spotify_open"("p_answer_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  today date := (now() at time zone 'Australia/Brisbane')::date;
+  answer_prompt uuid;
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+
+  select answers.prompt_id into answer_prompt
+    from public.mix_answers as answers
+    where answers.id = p_answer_id
+      and (
+        answers.user_id = me
+        or (
+          answers.user_id in (select private.my_people())
+          and answers.prompt_id in (select private.my_mix_prompt_ids())
+        )
+      );
+  if answer_prompt is null then
+    return;
+  end if;
+
+  insert into public.mix_spotify_open_days as days (user_id, prompt_id, day, opens)
+    values (me, answer_prompt, today, 1)
+    on conflict (user_id, prompt_id, day) do update
+      set opens = days.opens + 1
+      where days.opens < 200;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."record_mix_spotify_open"("p_answer_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."record_mix_spotify_open"("p_answer_id" "uuid") IS 'Adds 1 to the caller''s mix Spotify opens for the answer''s prompt and today (Brisbane), up to 200, for an answer they may read.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."record_playback"() RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -2136,6 +2392,7 @@ CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "owner_id" "uuid",
     "auto_friend_owner" boolean DEFAULT true NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "mix_tracking_started_at" timestamp with time zone DEFAULT "now"(),
     CONSTRAINT "app_settings_one_row" CHECK ("id")
 );
 
@@ -2152,6 +2409,10 @@ COMMENT ON COLUMN "public"."app_settings"."owner_id" IS 'The app owner''s accoun
 
 
 COMMENT ON COLUMN "public"."app_settings"."auto_friend_owner" IS 'true: everyone who signs up automatically becomes the owner''s friend. false: they don''t.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."mix_tracking_started_at" IS 'When Midweek Mix opens, listens and Spotify taps began to be recorded. Prompts that closed before it show "–" for them in the admin centre.';
 
 
 
@@ -2326,6 +2587,34 @@ COMMENT ON TABLE "public"."mix_comments" IS 'Comments on Midweek Mix answers. Re
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."mix_listens" (
+    "user_id" "uuid" NOT NULL,
+    "answer_id" "uuid" NOT NULL,
+    "listened_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."mix_listens" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."mix_listens" IS 'The first time each person heard a Midweek Mix answer''s preview (never their own). Written only by record_mix_listen().';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."mix_opens" (
+    "user_id" "uuid" NOT NULL,
+    "prompt_id" "uuid" NOT NULL,
+    "opened_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."mix_opens" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."mix_opens" IS 'The first time each person opened the Midweek Mix while a prompt was taking answers. Written only by record_mix_open().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."mix_prompts" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "opens_on" "date" NOT NULL,
@@ -2355,6 +2644,22 @@ COMMENT ON COLUMN "public"."mix_prompts"."opens_at" IS 'Leave empty: worked out 
 
 
 COMMENT ON COLUMN "public"."mix_prompts"."closes_at" IS 'Leave empty: worked out from opens_on (Thursday 23:59:59, Brisbane time). Answers are refused from this moment.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."mix_spotify_open_days" (
+    "user_id" "uuid" NOT NULL,
+    "prompt_id" "uuid" NOT NULL,
+    "day" "date" NOT NULL,
+    "opens" integer DEFAULT 0 NOT NULL,
+    CONSTRAINT "mix_spotify_open_days_opens_check" CHECK ((("opens" >= 0) AND ("opens" <= 200)))
+);
+
+
+ALTER TABLE "public"."mix_spotify_open_days" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."mix_spotify_open_days" IS '"Open in Spotify" taps in the Midweek Mix player, per person, prompt and Brisbane date (at most 200). Never which answer. Written only by record_mix_spotify_open().';
 
 
 
@@ -2712,6 +3017,16 @@ ALTER TABLE ONLY "public"."mix_comments"
 
 
 
+ALTER TABLE ONLY "public"."mix_listens"
+    ADD CONSTRAINT "mix_listens_pkey" PRIMARY KEY ("user_id", "answer_id");
+
+
+
+ALTER TABLE ONLY "public"."mix_opens"
+    ADD CONSTRAINT "mix_opens_pkey" PRIMARY KEY ("user_id", "prompt_id");
+
+
+
 ALTER TABLE ONLY "public"."mix_prompts"
     ADD CONSTRAINT "mix_prompts_one_per_date" UNIQUE ("opens_on");
 
@@ -2719,6 +3034,11 @@ ALTER TABLE ONLY "public"."mix_prompts"
 
 ALTER TABLE ONLY "public"."mix_prompts"
     ADD CONSTRAINT "mix_prompts_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."mix_spotify_open_days"
+    ADD CONSTRAINT "mix_spotify_open_days_pkey" PRIMARY KEY ("user_id", "prompt_id", "day");
 
 
 
@@ -2845,7 +3165,19 @@ CREATE INDEX "mix_comments_user_id_idx" ON "public"."mix_comments" USING "btree"
 
 
 
+CREATE INDEX "mix_listens_answer_id_idx" ON "public"."mix_listens" USING "btree" ("answer_id");
+
+
+
+CREATE INDEX "mix_opens_prompt_id_idx" ON "public"."mix_opens" USING "btree" ("prompt_id");
+
+
+
 CREATE INDEX "mix_prompts_opens_at_idx" ON "public"."mix_prompts" USING "btree" ("opens_at");
+
+
+
+CREATE INDEX "mix_spotify_open_days_prompt_id_idx" ON "public"."mix_spotify_open_days" USING "btree" ("prompt_id");
 
 
 
@@ -3054,6 +3386,36 @@ ALTER TABLE ONLY "public"."mix_comments"
 
 ALTER TABLE ONLY "public"."mix_comments"
     ADD CONSTRAINT "mix_comments_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_listens"
+    ADD CONSTRAINT "mix_listens_answer_id_fkey" FOREIGN KEY ("answer_id") REFERENCES "public"."mix_answers"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_listens"
+    ADD CONSTRAINT "mix_listens_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_opens"
+    ADD CONSTRAINT "mix_opens_prompt_id_fkey" FOREIGN KEY ("prompt_id") REFERENCES "public"."mix_prompts"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_opens"
+    ADD CONSTRAINT "mix_opens_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_spotify_open_days"
+    ADD CONSTRAINT "mix_spotify_open_days_prompt_id_fkey" FOREIGN KEY ("prompt_id") REFERENCES "public"."mix_prompts"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_spotify_open_days"
+    ADD CONSTRAINT "mix_spotify_open_days_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -3293,7 +3655,16 @@ ALTER TABLE "public"."mix_answers" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."mix_comments" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."mix_listens" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."mix_opens" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."mix_prompts" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."mix_spotify_open_days" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."mix_views" ENABLE ROW LEVEL SECURITY;
@@ -3370,6 +3741,16 @@ GRANT ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_t
 
 REVOKE ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_mix_prompts"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_mix_prompts"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_mix_timeline"("p_prompt_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_mix_timeline"("p_prompt_id" "uuid") TO "authenticated";
 
 
 
@@ -3563,6 +3944,21 @@ GRANT ALL ON FUNCTION "public"."purge_old_timings"() TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."purge_unconfirmed_accounts"("p_older_than" interval) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."record_mix_listen"("p_answer_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."record_mix_listen"("p_answer_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."record_mix_open"("p_prompt_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."record_mix_open"("p_prompt_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."record_mix_spotify_open"("p_answer_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."record_mix_spotify_open"("p_answer_id" "uuid") TO "authenticated";
 
 
 
@@ -3768,8 +4164,20 @@ GRANT INSERT("body") ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 
+GRANT ALL ON TABLE "public"."mix_listens" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."mix_opens" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."mix_prompts" TO "service_role";
 GRANT SELECT ON TABLE "public"."mix_prompts" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."mix_spotify_open_days" TO "service_role";
 
 
 

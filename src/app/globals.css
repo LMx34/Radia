@@ -328,3 +328,15 @@ body {
   background: var(--color-bg);
   color: var(--color-text);
 }
+
+/* On a phone, no text box is ever smaller than 16px: iPhones zoom the page
+   in when you tap into one that is, and the zoom sticks. Outside any layer,
+   so it wins over a smaller utility (such as the admin centre's text-sm);
+   em is the parent's size, so a box inside bigger text keeps that. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+}

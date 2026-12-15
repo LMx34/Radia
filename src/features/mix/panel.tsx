@@ -8,6 +8,7 @@ import { ExplicitBadge } from "@/components/explicit-badge";
 import { requestRefresh } from "@/components/pull-to-refresh";
 import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { Cover, SongResults, SongSearchBox, useSongSearch } from "@/features/pick/search";
+import { recordMixOpen } from "@/features/analytics/mix-events";
 import { useNow } from "@/features/reveal/clock";
 import type { MixAnswerer } from "@/lib/db/mix";
 import type { Row } from "@/lib/db/types";
@@ -71,6 +72,13 @@ export function MixPanel({
   details?: Record<string, AnswerDetails>;
   person?: string | null;
 }) {
+  // Opening the pop-out while the prompt is taking answers counts as opening
+  // the mix, for the admin centre (the database keeps the first per prompt).
+  const openPromptId = mix.status === "ready" && mixState(mix.prompt, mix.now) === "open" ? mix.prompt.id : null;
+  useEffect(() => {
+    if (openPromptId) recordMixOpen(openPromptId);
+  }, [openPromptId]);
+
   if (mix.status === "error") {
     return (
       <div data-view="error" className={PANEL}>

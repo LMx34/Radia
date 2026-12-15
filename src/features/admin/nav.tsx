@@ -7,9 +7,10 @@ const PAGES = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/performance", label: "Performance" },
+  { href: "/admin/mix", label: "Midweek Mix" },
 ] as const;
 
-// The admin centre's three pages as tabs, the current one underlined in the
+// The admin centre's pages as tabs, the current one underlined in the
 // accent colour (like a Power BI report's page tabs).
 export function AdminNav() {
   const path = usePathname();

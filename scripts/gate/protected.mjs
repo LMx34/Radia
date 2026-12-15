@@ -11,6 +11,7 @@ export const CHECK_MACHINERY = [
   "scripts/lib/vitest.mjs",
   "scripts/tests/unit/support/",
   "scripts/gate/",
+  "scripts/test-server/",
   ".github/workflows/",
 ];
 

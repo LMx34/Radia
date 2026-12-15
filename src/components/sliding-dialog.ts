@@ -8,6 +8,8 @@ const CLOSE_SPEED = 0.6;
 const SLIDE_MS = 280;
 // The phone's keyboard counts as up when it hides more than this (px).
 const KEYBOARD_MIN = 120;
+// How long (ms) to keep fitting the screen while a phone's keyboard slides.
+const KEYBOARD_SLIDE_MS = 800;
 
 // What the slide-up sheet (`bottom-sheet.tsx`) and the Midweek Mix pop-out
 // share: a <dialog> over the dimmed page that slides up as it opens, slides
@@ -110,11 +112,30 @@ export function useSlidingDialog({
       dialog.toggleAttribute("data-keyboard", window.innerHeight - viewport.height > KEYBOARD_MIN);
     };
     fit();
+    // iPhones only report the new size once the keyboard has finished
+    // sliding, so while it moves (after a text box gets or loses the
+    // cursor) keep fitting every frame. Otherwise the page shows between
+    // the sheet and the keyboard for a moment.
+    let frame = 0;
+    let until = 0;
+    const follow = () => {
+      fit();
+      frame = performance.now() < until ? requestAnimationFrame(follow) : 0;
+    };
+    const followKeyboard = () => {
+      until = performance.now() + KEYBOARD_SLIDE_MS;
+      if (!frame) frame = requestAnimationFrame(follow);
+    };
     viewport.addEventListener("resize", fit);
     viewport.addEventListener("scroll", fit);
+    dialog.addEventListener("focusin", followKeyboard);
+    dialog.addEventListener("focusout", followKeyboard);
     return () => {
+      cancelAnimationFrame(frame);
       viewport.removeEventListener("resize", fit);
       viewport.removeEventListener("scroll", fit);
+      dialog.removeEventListener("focusin", followKeyboard);
+      dialog.removeEventListener("focusout", followKeyboard);
     };
   }, [enabled]);
 

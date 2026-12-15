@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import {
   addFriendWithCode,
   createGroup,
@@ -50,22 +50,10 @@ export function PeopleActions() {
         </PanelButton>
       </div>
       <div id="people-panel">
-        {open === "friend" && (
-          <CodeForm
-            action={addFriendWithCode}
-            label="Your friend’s code"
-            button="Add friend"
-            hint="It’s on their People page. You’ll be friends straight away."
-          />
-        )}
-        {open === "join" && (
-          <CodeForm
-            action={joinGroupWithCode}
-            label="The group’s code"
-            button="Join group"
-            hint="Anyone in the group can find it on the group’s page."
-          />
-        )}
+        {/* One form for both codes, so switching between "Add a friend" and
+            "Join a group" keeps the same box: the keyboard stays up and the
+            page doesn't jump. */}
+        {(open === "friend" || open === "join") && <CodeForm kind={open} />}
         {open === "create" && <CreateGroupForm />}
       </div>
     </section>
@@ -91,14 +79,7 @@ export function JoinGroupToggle() {
         Join a group with a code
       </button>
       <div id="join-group-panel">
-        {open && (
-          <CodeForm
-            action={joinGroupWithCode}
-            label="The group’s code"
-            button="Join group"
-            hint="Anyone in the group can find it on the group’s page."
-          />
-        )}
+        {open && <CodeForm kind="join" />}
       </div>
     </div>
   );
@@ -122,6 +103,9 @@ function PanelButton({
     <button
       type="button"
       onClick={() => onToggle(panel)}
+      // Tapping doesn't take the cursor from a code box, so switching
+      // between the two code forms keeps the keyboard up.
+      onMouseDown={(event) => event.preventDefault()}
       aria-expanded={active}
       aria-controls="people-panel"
       className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-sm font-semibold transition ${
@@ -139,48 +123,108 @@ function PanelButton({
 const PANEL_CLASS =
   "mt-3 flex flex-col gap-3 rounded-[18px] border border-line bg-surface p-5 shadow-xl shadow-black/30";
 
-function CodeForm({
-  action,
-  label,
-  button,
-  hint,
-}: {
-  action: (previous: CodeFormState, formData: FormData) => Promise<CodeFormState>;
-  label: string;
-  button: string;
-  hint: string;
-}) {
-  const [state, formAction, pending] = useActionState<CodeFormState, FormData>(action, {});
+const CODE_FORMS = {
+  friend: {
+    action: addFriendWithCode,
+    label: "Your friend’s code",
+    button: "Add friend",
+    hint: "It’s on their People page. You’ll be friends straight away.",
+  },
+  join: {
+    action: joinGroupWithCode,
+    label: "The group’s code",
+    button: "Join group",
+    hint: "Anyone in the group can find it on the group’s page.",
+  },
+} as const;
+
+type CodeKindShown = keyof typeof CODE_FORMS;
+// Each answer remembers which form it came from.
+type SentCodeState = CodeFormState & { kind?: CodeKindShown };
+
+async function sendCode(_previous: SentCodeState, formData: FormData): Promise<SentCodeState> {
+  const kind: CodeKindShown = formData.get("kind") === "join" ? "join" : "friend";
+  return { ...(await CODE_FORMS[kind].action({}, formData)), kind };
+}
+
+// A friend's code or a group's code. Switching `kind` keeps the same box
+// (clearing it). An answer only shows under the form it came from, and
+// switching away and back drops it, along with the code it was about.
+function CodeForm({ kind }: { kind: CodeKindShown }) {
+  const { label, button, hint } = CODE_FORMS[kind];
+  const [state, formAction, pending] = useActionState<SentCodeState, FormData>(sendCode, {});
+  const [shownKind, setShownKind] = useState(kind);
+  const [dropped, setDropped] = useState<SentCodeState | null>(null);
+  if (shownKind !== kind) {
+    setShownKind(kind);
+    setDropped(state);
+  }
+  const box = useRef<HTMLInputElement>(null);
+  useFocusOnOpen(box);
+  const clearedFor = useRef(kind);
+  useLayoutEffect(() => {
+    if (clearedFor.current === kind) return;
+    clearedFor.current = kind;
+    if (box.current) box.current.value = "";
+  }, [kind, box]);
+  const ours = state.kind === kind && state !== dropped;
+
   return (
     <form action={formAction} className={PANEL_CLASS}>
+      <input type="hidden" name="kind" value={kind} />
       <Field
+        ref={box}
         label={label}
         name="code"
-        autoFocus
         autoComplete="off"
         autoCapitalize="characters"
         autoCorrect="off"
         spellCheck={false}
+        enterKeyHint="go"
         maxLength={20}
         placeholder="K7MP-3QXR"
         required
         hint={hint}
-        defaultValue={state.values?.code}
+        onInput={toCapitals}
+        defaultValue={ours ? state.values?.code : undefined}
       />
-      <FormError message={state.error} />
+      <FormError message={ours ? state.error : undefined} />
       <SubmitButton pending={pending}>{button}</SubmitButton>
     </form>
   );
 }
 
+// Codes are capitals, so what you type shows in capitals (keeping the cursor
+// where it was). The server accepts either.
+function toCapitals(event: FormEvent<HTMLInputElement>) {
+  const input = event.currentTarget;
+  const upper = input.value.toUpperCase();
+  if (upper === input.value) return;
+  const { selectionStart, selectionEnd } = input;
+  input.value = upper;
+  input.setSelectionRange(selectionStart, selectionEnd);
+}
+
+// Puts the cursor in the box as its form opens, without the browser
+// scrolling to it first: the form's own "keep the button above the keyboard"
+// (Field) then moves the page once, as the keyboard comes up. It runs during
+// the tap that opened the form, which is when an iPhone allows the keyboard.
+function useFocusOnOpen(box: RefObject<HTMLInputElement | null>) {
+  useLayoutEffect(() => {
+    box.current?.focus({ preventScroll: true });
+  }, [box]);
+}
+
 function CreateGroupForm() {
   const [state, formAction, pending] = useActionState<GroupFormState, FormData>(createGroup, {});
+  const box = useRef<HTMLInputElement>(null);
+  useFocusOnOpen(box);
   return (
     <form action={formAction} className={PANEL_CLASS}>
       <Field
+        ref={box}
         label="Group name"
         name="name"
-        autoFocus
         autoComplete="off"
         maxLength={typedLimit(MAX_GROUP_NAME_LENGTH)}
         placeholder="e.g. Uni crew"

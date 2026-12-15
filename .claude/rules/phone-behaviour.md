@@ -63,6 +63,10 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
 ## Gestures and dialogs
 
 - **Zooming.** A double tap doesn't zoom the page, but pinching still does.
+  - **No zoom when typing.** iPhones zoom in on any text box under 16px. On touch screens every text box is at least 16px (`globals.css`), and on iPhones and iPads only, `maximum-scale=1` is added to the viewport (`src/lib/no-focus-zoom.ts`). iOS ignores it for pinching, so pinch-zoom still works; Android never gets it, as there it would block pinching.
+  - A zoomed-in page shrinks the visible part of the screen, which pushed the comments sheet's title under the status bar and left a gap above the keyboard (December 2026).
+- **The sheet and the keyboard.** While the keyboard slides in or out, the slide-up sheet refits every frame (`src/components/sliding-dialog.ts`), so it stays right on top of it, and its top never goes under the status bar (`bottom-sheet.tsx`).
+- **People's code boxes.** "Add a friend" and "Join a group" share one box (`CodeForm` in `src/features/people/forms.tsx`): switching keeps the keyboard up and the page still, and the box is cleared and relabelled. Codes type in capitals, with autocorrect off. Opening a form puts the cursor in its box without scrolling (`focus({ preventScroll: true })`, never `autoFocus`).
 - **The bottom bar.** Tapping the icon of the page you're already on scrolls it back to the top, as in Instagram.
 - **"Are you sure?"** is always Radia's own slide-up sheet (`src/components/confirm-sheet.tsx`), never the browser's pop-up.
   - It's used for Remove friend, Leave group, Remove member, New code, cancelling a friend request and Delete comment.
