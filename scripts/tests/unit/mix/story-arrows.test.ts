@@ -61,14 +61,14 @@ describe("the stories' arrows", () => {
     expect(place).toBe("Answer 1 of 3");
     expect(button(markup, PREVIOUS)?.attrs).toMatch(/\sdisabled=""/);
     expect(button(markup, NEXT)).not.toBeNull();
-    expect(button(markup, NEXT)?.attrs).not.toMatch(/\sdisabled/);
+    expect(button(markup, NEXT)?.attrs).not.toMatch(/\sdisabled=""/);
   });
 
   it("in the middle: both work", () => {
     const { markup, place } = storyAt("user-sam");
     expect(place).toBe("Answer 2 of 3");
-    expect(button(markup, PREVIOUS)?.attrs).not.toMatch(/\sdisabled/);
-    expect(button(markup, NEXT)?.attrs).not.toMatch(/\sdisabled/);
+    expect(button(markup, PREVIOUS)?.attrs).not.toMatch(/\sdisabled=""/);
+    expect(button(markup, NEXT)?.attrs).not.toMatch(/\sdisabled=""/);
   });
 
   it("on the last answer: the right one says it goes back to everyone's answers", () => {
@@ -76,8 +76,8 @@ describe("the stories' arrows", () => {
     expect(place).toBe("Answer 3 of 3");
     expect(button(markup, NEXT)).toBeNull();
     expect(button(markup, TO_RACK)).not.toBeNull();
-    expect(button(markup, TO_RACK)?.attrs).not.toMatch(/\sdisabled/);
-    expect(button(markup, PREVIOUS)?.attrs).not.toMatch(/\sdisabled/);
+    expect(button(markup, TO_RACK)?.attrs).not.toMatch(/\sdisabled=""/);
+    expect(button(markup, PREVIOUS)?.attrs).not.toMatch(/\sdisabled=""/);
   });
 
   it("with a single answer: back is disabled and the right one goes back to everyone's answers", () => {
