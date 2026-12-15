@@ -17,8 +17,10 @@ import { TORN_TAPE } from "./tape";
 
 // The stories: one answer at a time, tapped through. Tapping the right half
 // of the story goes on, the left half goes back, and after the last answer
-// it returns to the rack. Under the story are its comments, on the same
-// screen (scroll down for more), with the comment box pinned at the bottom.
+// it returns to the rack. Faint arrows either side of the cover show this
+// (and are how screen readers move between answers: each new answer is
+// announced). Under the story are its comments, on the same screen (scroll
+// down for more), with the comment box pinned at the bottom.
 // Each answer's preview starts by itself (see story-audio.ts): the faint
 // button over the middle of the sleeve pauses and plays it, and the small
 // one under the record mutes it. While you're typing a comment, a tap on the
@@ -27,8 +29,10 @@ import { TORN_TAPE } from "./tape";
 const NO_DETAILS: AnswerDetails = { caption: null, previewSources: [], spotifyUrl: "" };
 
 // The play and mute buttons: faint and see-through, so the cover shows.
-const FAINT =
-  "bg-black/25 text-white/85 ring-1 ring-white/35 backdrop-blur-[2px] transition hover:bg-black/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac";
+// (FAINT_LOOK without the hover, for a button that does nothing.)
+const FAINT_LOOK =
+  "bg-black/25 text-white/85 ring-1 ring-white/35 backdrop-blur-[2px] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac";
+const FAINT = `${FAINT_LOOK} hover:bg-black/35`;
 
 // What the stories play for an answer.
 export function sourcesFor(answer: RackAnswer | undefined, details: Record<string, AnswerDetails>): string[] {
@@ -61,6 +65,7 @@ export function PlayerView({
   onShown: (answer: RackAnswer) => void; // it's on screen: count it as viewed
 }) {
   const answer = queue[index];
+  const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const { shown, post } = useMixComments(comments, you);
   const theirs = answer ? shown.filter((comment) => comment.answerId === answer.id) : [];
@@ -73,10 +78,15 @@ export function PlayerView({
   const typingAtPress = useRef(false);
 
   // Moving on starts the next preview from the tap itself (see
-  // story-audio.ts).
+  // story-audio.ts). Going back to the rack takes the stories away, so if
+  // the focus was in them (on the last arrow, say), it moves to the
+  // pop-out's heading rather than off the page.
   function step(side: "back" | "next") {
     const next = stepFrom(index, queue.length, side);
     if (next === "rack") {
+      if (root.current?.contains(document.activeElement)) {
+        root.current.closest("[data-mix-popout]")?.querySelector<HTMLElement>("h2[tabindex]")?.focus();
+      }
       onRack();
       return;
     }
@@ -152,17 +162,27 @@ export function PlayerView({
   }
 
   // Taps on the story move between answers; taps on its buttons and links,
-  // and anywhere in the comments, don't. While you're typing, a tap only
-  // puts the keyboard away.
+  // and anywhere in the comments, don't. While you're typing, a tap (the
+  // arrows' too) only puts the keyboard away.
   function press() {
     typingAtPress.current = isTyping(document.activeElement);
   }
+  function stopTyping() {
+    const field = document.activeElement;
+    if (isTyping(field)) (field as HTMLElement).blur();
+  }
+  // The arrows' own clicks arrive before the story's (below), which then
+  // clears the press. "Previous answer" does nothing on the first answer.
+  function arrow(side: "back" | "next") {
+    if (typingAtPress.current) stopTyping();
+    else if (side === "next" || index > 0) step(side);
+  }
   function tap(event: MouseEvent<HTMLDivElement>) {
+    const wasTyping = typingAtPress.current;
+    typingAtPress.current = false;
     if ((event.target as HTMLElement).closest("button, a")) return;
-    if (typingAtPress.current) {
-      typingAtPress.current = false;
-      const field = document.activeElement;
-      if (isTyping(field)) (field as HTMLElement).blur();
+    if (wasTyping) {
+      stopTyping();
       return;
     }
     const box = event.currentTarget.getBoundingClientRect();
@@ -170,7 +190,11 @@ export function PlayerView({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div ref={root} className="flex min-h-0 flex-1 flex-col">
+      {/* Each new answer, for screen readers. */}
+      <p aria-live="polite" className="sr-only">
+        {`${answer.mine ? "Your" : `${answer.name}’s`} answer, ${index + 1} of ${queue.length}`}
+      </p>
       <div ref={scroller} data-pull-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div
           data-part="player"
@@ -206,6 +230,7 @@ export function PlayerView({
           </p>
 
           <div className="relative grid place-items-center py-1">
+            <StoryArrow side="back" inactive={index === 0} onStep={() => arrow("back")} />
             <div className="relative" style={{ width: "calc(var(--art) * 1.25)", height: "var(--art)" }}>
               <span
                 className="absolute top-[2%] left-0 block transition-transform duration-500 ease-out motion-reduce:transition-none"
@@ -235,6 +260,7 @@ export function PlayerView({
                 )}
               </span>
             </div>
+            <StoryArrow side="next" last={index + 1 >= queue.length} onStep={() => arrow("next")} />
             {/* Mute, as on Instagram: in the corner under the record, above
                 Open in Spotify. */}
             {detail.previewSources.length > 0 && (
@@ -270,6 +296,53 @@ export function PlayerView({
         onPost={postComment}
       />
     </div>
+  );
+}
+
+// A faint arrow at one side of the cover (Lewis, 15 December 2026: a friend
+// couldn't tell how to move between answers), in the play button's
+// see-through style: a 44px target round a 34px circle. "Previous answer" is
+// dimmed and does nothing on the first answer (going back from it stays
+// there, and it doesn't react to a press): aria-disabled rather than
+// disabled, so it keeps the keyboard's focus when going back lands there. On the last answer the right one goes
+// back to everyone's answers, as tapping the right side does.
+function StoryArrow({
+  side,
+  inactive = false,
+  last = false,
+  onStep,
+}: {
+  side: "back" | "next";
+  inactive?: boolean;
+  last?: boolean;
+  onStep: () => void;
+}) {
+  const label = side === "back" ? "Previous answer" : last ? "Back to everyone’s answers" : "Next answer";
+  return (
+    <button
+      type="button"
+      onClick={onStep}
+      aria-disabled={inactive || undefined}
+      aria-label={label}
+      className={`group/arrow absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-none aria-disabled:opacity-35 ${side === "back" ? "-left-2.5" : "-right-2.5"}`}
+    >
+      <span
+        className={`grid size-[34px] place-items-center rounded-full group-focus-visible/arrow:outline-2 group-focus-visible/arrow:outline-offset-2 group-focus-visible/arrow:outline-lilac ${inactive ? FAINT_LOOK : `group-active/arrow:scale-90 ${FAINT}`}`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className="size-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d={side === "back" ? "M15 18l-6-6 6-6" : "M9 6l6 6-6 6"} />
+        </svg>
+      </span>
+    </button>
   );
 }
 
