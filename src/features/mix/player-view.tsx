@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Avatar } from "@/components/avatar";
 import { ExplicitBadge } from "@/components/explicit-badge";
 import { REVEAL_SCHEDULE } from "@/config";
+import { recordMixListen } from "@/features/analytics/mix-events";
 import { SpotifyPill } from "@/features/posts/spotify-pill";
 import { describeAgo } from "@/features/reveal/weekly-time";
 import { EMPTY_DRAFT, MixCommentBox, MixCommentList, useMixComments, type CommentDraft } from "./comments-view";
@@ -123,6 +124,13 @@ export function PlayerView({
     latest.current.onShown(answer);
     scroller.current?.scrollTo({ top: 0 });
   }, [answer]);
+
+  // An answer's preview that's playing (by itself or after a tap) counts as
+  // heard, for the admin centre (the database keeps the first per answer).
+  const playingId = answer && audio.status === "playing" ? answer.id : null;
+  useEffect(() => {
+    if (playingId) recordMixListen(playingId);
+  }, [playingId]);
 
   // After you post, show your comment at the end.
   useEffect(() => {
@@ -280,7 +288,7 @@ export function PlayerView({
               </p>
               <p className="truncate text-sm text-text-muted">{answer.artist}</p>
             </div>
-            <SpotifyPill href={spotify} song={song} />
+            <SpotifyPill href={spotify} song={song} mixAnswerId={answer.id} />
           </div>
 
           {detail.caption && <p className="text-sm break-words text-text-2">{`“${detail.caption}”`}</p>}

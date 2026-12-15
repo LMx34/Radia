@@ -53,14 +53,14 @@ isOneToOne: true
                   ]
                 },"app_settings": {
                   Row: {
-                    "auto_friend_owner": boolean,"id": boolean,"owner_id": string | null,"updated_at": string
+                    "auto_friend_owner": boolean,"id": boolean,"mix_tracking_started_at": string | null,"owner_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "auto_friend_owner"?: boolean,"id"?: boolean,"owner_id"?: string | null,"updated_at"?: string
+                    "auto_friend_owner"?: boolean,"id"?: boolean,"mix_tracking_started_at"?: string | null,"owner_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "auto_friend_owner"?: boolean,"id"?: boolean,"owner_id"?: string | null,"updated_at"?: string
+                    "auto_friend_owner"?: boolean,"id"?: boolean,"mix_tracking_started_at"?: string | null,"owner_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -299,6 +299,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"mix_listens": {
+                  Row: {
+                    "answer_id": string,"listened_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer_id": string,"listened_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "answer_id"?: string,"listened_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mix_listens_answer_id_fkey"
+      columns: ["answer_id"]
+isOneToOne: false
+      referencedRelation: "mix_answers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mix_listens_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mix_opens": {
+                  Row: {
+                    "opened_at": string,"prompt_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "opened_at"?: string,"prompt_id": string,"user_id": string
+                  }
+                  Update: {
+                    "opened_at"?: string,"prompt_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mix_opens_prompt_id_fkey"
+      columns: ["prompt_id"]
+isOneToOne: false
+      referencedRelation: "mix_prompts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mix_opens_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"mix_prompts": {
                   Row: {
                     "closes_at": string | null,"created_at": string,"id": string,"opens_at": string | null,"opens_on": string,"prompt": string
@@ -312,6 +364,32 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"mix_spotify_open_days": {
+                  Row: {
+                    "day": string,"opens": number,"prompt_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "day": string,"opens"?: number,"prompt_id": string,"user_id": string
+                  }
+                  Update: {
+                    "day"?: string,"opens"?: number,"prompt_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mix_spotify_open_days_prompt_id_fkey"
+      columns: ["prompt_id"]
+isOneToOne: false
+      referencedRelation: "mix_prompts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mix_spotify_open_days_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"mix_views": {
                   Row: {
@@ -491,7 +569,7 @@ isOneToOne: false
                     "announcement"?: string,"devices"?: number | null,"sent_at"?: string
                   }
                   Relationships: [
-
+                    
                   ]
                 },"sent_notifications": {
                   Row: {
@@ -607,6 +685,16 @@ isOneToOne: false
               "accepted": number,"day": string,"requests": number
             }[]
                            },
+"admin_mix_prompts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "answers": number,"answers_day_1": number,"answers_day_2": number,"answers_day_3": number,"answers_final_6h": number,"avg_reach_percent": number,"avg_views_per_answer": number,"closes_at": string,"commenters": number,"comments": number,"eligible": number,"listens": number,"opened": number,"opens_at": string,"opens_on": string,"prompt": string,"prompt_id": string,"spotify_opens": number,"tracking": string,"viewers_who_opened": number,"views": number
+            }[]
+                           },
+"admin_mix_timeline":
+{ Args: { "p_prompt_id": string }; Returns: {
+              "answers": number,"hour": string,"opens": number
+            }[]
+                           },
 "admin_pick_rate":
 { Args: { "p_reveal_at": string }; Returns: {
               "eligible": number,"picked": number
@@ -649,7 +737,7 @@ isOneToOne: false
                            },
 "admin_users":
 { Args: Record<PropertyKey, never>; Returns: {
-              "activity_score": number,"comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"picks": number,"playbacks": number,"sign_up_method": string,"spotify_opens": number,"user_id": string,"visits_30d": number,"visits_7d": number
+              "activity_score": number,"comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"mix_answers": number,"mix_listens": number,"picks": number,"playbacks": number,"sign_up_method": string,"spotify_opens": number,"user_id": string,"visits_30d": number,"visits_7d": number
             }[]
                            },
 "before_user_created":
@@ -759,6 +847,15 @@ isOneToOne: false
                            },
 "purge_unconfirmed_accounts":
 { Args: { "p_older_than"?: string }; Returns: number
+                           },
+"record_mix_listen":
+{ Args: { "p_answer_id": string }; Returns: undefined
+                           },
+"record_mix_open":
+{ Args: { "p_prompt_id": string }; Returns: undefined
+                           },
+"record_mix_spotify_open":
+{ Args: { "p_answer_id": string }; Returns: undefined
                            },
 "record_playback":
 { Args: Record<PropertyKey, never>; Returns: undefined
