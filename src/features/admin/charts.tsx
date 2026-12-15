@@ -7,6 +7,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   LabelList,
   Line,
   LineChart,
@@ -497,16 +498,224 @@ export function HorizontalBarChart({
   );
 }
 
-// Stub for /feature mix-metrics: replaced by the implementation.
-export function ColumnChart(props: {
+// --- Columns (the Midweek Mix page: per prompt, per day) ------------------------
+
+export type ColumnCategory = { key: string; label: string; highlighted?: boolean; dimmed?: boolean };
+
+// One column per category, with one bar per series side by side (or stacked,
+// with the total above each stack), each value at its column's tip. Dimmed
+// categories fade back so a highlighted one stands out, for context.
+export function ColumnChart({
+  title,
+  categories,
+  series,
+  values,
+  stacked = false,
+  unit = "",
+  emptyText,
+  height = 280,
+}: {
   title: string;
-  categories: { key: string; label: string; highlighted?: boolean; dimmed?: boolean }[];
-  series: { key: string; label: string; color: string }[];
+  categories: ColumnCategory[];
+  series: BarSeries[];
   values: Record<string, Record<string, number | null>>;
   stacked?: boolean;
   unit?: "%" | "";
   emptyText: string;
+  height?: number;
 }) {
-  void props;
-  return null;
+  const format = (value: number | null) => (value === null ? "–" : `${describeCount(value)}${unit}`);
+  const data = categories.map((category) => ({ name: category.label, key: category.key, ...values[category.key] }));
+  const total = (key: string) => series.reduce((sum, one) => sum + (values[key]?.[one.key] ?? 0), 0);
+  const highest = Math.max(
+    0,
+    ...categories.map((category) =>
+      stacked ? total(category.key) : Math.max(0, ...series.map((one) => values[category.key]?.[one.key] ?? 0)),
+    ),
+  );
+  const anything = categories.some((category) =>
+    series.some((one) => values[category.key]?.[one.key] !== null && values[category.key]?.[one.key] !== undefined),
+  );
+
+  // The value at a column's tip; stacked, the stack's total above its top.
+  const tipLabel = (top: boolean) =>
+    function TipLabel(props: LabelProps) {
+      const { x, y, width, value, index } = props;
+      const category = categories[index ?? -1];
+      if (!category) return null;
+      const number = stacked ? (top ? total(category.key) : null) : numeric(value);
+      if (number === null) return null;
+      return (
+        <text
+          x={Number(x) + Number(width) / 2}
+          y={Number(y) - 6}
+          textAnchor="middle"
+          fill={category.dimmed ? TEXT_2 : TEXT}
+          {...LABEL_FONT}
+        >
+          {format(number)}
+        </text>
+      );
+    };
+
+  return (
+    <figure>
+      {series.length > 1 && <Legend items={series.map((one) => ({ label: one.label, color: one.color, shape: "box" }))} />}
+      <ChartFrame height={height} empty={!anything} emptyText={emptyText}>
+        <BarChart data={data} margin={{ top: 22, right: 8, bottom: 0, left: -8 }} barGap={3} barCategoryGap="24%">
+          <CartesianGrid vertical={false} stroke={GRID} />
+          <XAxis dataKey="name" tick={TICK} axisLine={{ stroke: AXIS }} tickLine={false} interval={0} />
+          <YAxis
+            allowDecimals={false}
+            domain={[0, unit === "%" ? 100 : niceTop(highest * 1.1)]}
+            tickCount={5}
+            tick={TICK}
+            axisLine={false}
+            tickLine={false}
+            width={44}
+            tickFormatter={(value: number) => `${describeCount(value)}${unit}`}
+          />
+          <Tooltip
+            cursor={{ fill: "var(--color-admin-raised)" }}
+            isAnimationActive={false}
+            content={({ active, payload }) => {
+              const row = payload?.[0]?.payload as ({ name: string; key: string } & Record<string, unknown>) | undefined;
+              if (!active || !row) return null;
+              return (
+                <TooltipBox
+                  title={row.name}
+                  rows={[
+                    ...series.map((one) => ({ name: one.label, value: format(numeric(row[one.key])), color: one.color })),
+                    ...(stacked ? [{ name: "in all", value: format(total(row.key)) }] : []),
+                  ]}
+                />
+              );
+            }}
+          />
+          {series.map((one, index) => {
+            const top = index === series.length - 1;
+            return (
+              <Bar
+                key={one.key}
+                dataKey={one.key}
+                name={one.label}
+                fill={one.color}
+                stackId={stacked ? "stack" : undefined}
+                maxBarSize={48}
+                radius={!stacked || top ? [4, 4, 0, 0] : 0}
+                isAnimationActive={false}
+              >
+                {categories.map((category) => (
+                  <Cell key={category.key} fillOpacity={category.dimmed ? 0.35 : 1} />
+                ))}
+                {(!stacked || top) && <LabelList dataKey={one.key} content={tipLabel(top)} />}
+              </Bar>
+            );
+          })}
+        </BarChart>
+      </ChartFrame>
+      <ScreenReaderTable
+        caption={title}
+        columns={["", ...series.map((one) => one.label), ...(stacked ? ["In all"] : [])]}
+        rows={categories.map((category) => [
+          category.label,
+          ...series.map((one) => format(values[category.key]?.[one.key] ?? null)),
+          ...(stacked ? [format(total(category.key))] : []),
+        ])}
+      />
+    </figure>
+  );
+}
+
+// --- Opened vs answered, hour by hour (one Midweek Mix prompt) --------------------
+
+export type MixTimelinePoint = { hour: string; opened: number; answered: number; openedNotAnswered: number };
+
+const HOUR_LABEL = new Intl.DateTimeFormat("en-GB", { weekday: "short", hour: "numeric", hour12: true, timeZone: "Australia/Brisbane" });
+
+const TIMELINE_LINES = [
+  { key: "opened", label: "Opened so far", color: SERIES.blue },
+  { key: "answered", label: "Answered so far", color: SERIES.orange },
+] as const;
+
+// Two running totals through a prompt's open period, in Brisbane hours: the
+// gap between the lines is people who opened it but haven't answered.
+export function MixTimelineChart({
+  title,
+  points,
+  emptyText,
+  height = 280,
+}: {
+  title: string;
+  points: MixTimelinePoint[];
+  emptyText: string;
+  height?: number;
+}) {
+  const most = Math.max(0, ...points.map((point) => point.opened));
+  const label = (hour: string) => HOUR_LABEL.format(Date.parse(hour));
+
+  return (
+    <figure>
+      <Legend items={TIMELINE_LINES.map((line) => ({ label: line.label, color: line.color, shape: "line" as const }))} />
+      <ChartFrame height={height} empty={most === 0} emptyText={emptyText}>
+        <LineChart data={points} margin={{ top: 12, right: 16, bottom: 0, left: -8 }}>
+          <CartesianGrid vertical={false} stroke={GRID} />
+          <XAxis
+            dataKey="hour"
+            tickFormatter={label}
+            tick={TICK}
+            axisLine={{ stroke: AXIS }}
+            tickLine={false}
+            minTickGap={32}
+            interval="preserveStartEnd"
+          />
+          <YAxis
+            allowDecimals={false}
+            domain={[0, niceTop(most * 1.1)]}
+            tickCount={5}
+            tick={TICK}
+            axisLine={false}
+            tickLine={false}
+            width={44}
+            tickFormatter={describeCount}
+          />
+          <Tooltip
+            cursor={{ stroke: AXIS, strokeWidth: 1 }}
+            isAnimationActive={false}
+            content={({ active, payload }) => {
+              const point = payload?.[0]?.payload as MixTimelinePoint | undefined;
+              if (!active || !point) return null;
+              return (
+                <TooltipBox
+                  title={label(point.hour)}
+                  rows={[
+                    ...TIMELINE_LINES.map((line) => ({ name: line.label.toLowerCase(), value: describeCount(point[line.key]), color: line.color })),
+                    { name: "opened but not answered", value: describeCount(point.openedNotAnswered) },
+                  ]}
+                />
+              );
+            }}
+          />
+          {TIMELINE_LINES.map((line) => (
+            <Line
+              key={line.key}
+              type="stepAfter"
+              dataKey={line.key}
+              name={line.label}
+              stroke={line.color}
+              strokeWidth={2}
+              dot={false}
+              activeDot={{ r: 4, stroke: CARD, strokeWidth: 2 }}
+              isAnimationActive={false}
+            />
+          ))}
+        </LineChart>
+      </ChartFrame>
+      <ScreenReaderTable
+        caption={`${title}, hour by hour`}
+        columns={["Hour", "Opened so far", "Answered so far", "Opened but not answered"]}
+        rows={points.map((point) => [label(point.hour), point.opened, point.answered, point.openedNotAnswered])}
+      />
+    </figure>
+  );
 }
