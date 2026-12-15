@@ -17,7 +17,8 @@ import { TORN_TAPE } from "./tape";
 
 // The stories: one answer at a time, tapped through. Tapping the right half
 // of the story goes on, the left half goes back, and after the last answer
-// it returns to the rack. Under the story are its comments, on the same
+// it returns to the rack. Faint arrows either side of the cover show this
+// (and are how screen readers move between answers). Under the story are its comments, on the same
 // screen (scroll down for more), with the comment box pinned at the bottom.
 // Each answer's preview starts by itself (see story-audio.ts): the faint
 // button over the middle of the sleeve pauses and plays it, and the small
@@ -206,6 +207,7 @@ export function PlayerView({
           </p>
 
           <div className="relative grid place-items-center py-1">
+            <StoryArrow side="back" disabled={index === 0} onStep={() => step("back")} />
             <div className="relative" style={{ width: "calc(var(--art) * 1.25)", height: "var(--art)" }}>
               <span
                 className="absolute top-[2%] left-0 block transition-transform duration-500 ease-out motion-reduce:transition-none"
@@ -235,6 +237,7 @@ export function PlayerView({
                 )}
               </span>
             </div>
+            <StoryArrow side="next" last={index + 1 >= queue.length} onStep={() => step("next")} />
             {/* Mute, as on Instagram: in the corner under the record, above
                 Open in Spotify. */}
             {detail.previewSources.length > 0 && (
@@ -270,6 +273,52 @@ export function PlayerView({
         onPost={postComment}
       />
     </div>
+  );
+}
+
+// A faint arrow at one side of the cover (Lewis, 15 December 2026: a friend
+// couldn't tell how to move between answers), in the play button's
+// see-through style: a 44px target round a 34px circle. "Previous answer" is
+// dimmed and disabled on the first answer (going back from it stays there),
+// and on the last answer the right one goes back to everyone's answers, as
+// tapping the right side does.
+function StoryArrow({
+  side,
+  disabled = false,
+  last = false,
+  onStep,
+}: {
+  side: "back" | "next";
+  disabled?: boolean;
+  last?: boolean;
+  onStep: () => void;
+}) {
+  const label = side === "back" ? "Previous answer" : last ? "Back to everyone’s answers" : "Next answer";
+  return (
+    <button
+      type="button"
+      onClick={onStep}
+      disabled={disabled}
+      aria-label={label}
+      className={`group/arrow absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-none disabled:opacity-35 ${side === "back" ? "-left-2.5" : "-right-2.5"}`}
+    >
+      <span
+        className={`grid size-[34px] place-items-center rounded-full group-active/arrow:scale-90 group-focus-visible/arrow:outline-2 group-focus-visible/arrow:outline-offset-2 group-focus-visible/arrow:outline-lilac ${FAINT}`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          aria-hidden="true"
+          className="size-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d={side === "back" ? "M15 18l-6-6 6-6" : "M9 6l6 6-6 6"} />
+        </svg>
+      </span>
+    </button>
   );
 }
 
