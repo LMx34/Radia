@@ -143,7 +143,8 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
     - 240px when the story has 650px or more (an iPhone 14 to 16 or bigger from the Home Screen);
     - easing down to 160px when it has 530px or less (an iPhone SE from the Home Screen, or a phone's browser with its toolbars showing);
     - about 222–226px on a 12 or 13 mini or an X from the Home Screen.
-  - Measured with a two-line prompt (15 December 2026): no answer scrolls on any of these, whatever its caption, except on an iPhone SE in Safari (49–91px with a caption) and a 360×640 Android browser (4px with a full caption). A longer prompt (prompts can be up to 200 characters) makes long captions scroll on the smaller phones.
+  - Measured with a two-line prompt (15 December 2026): no answer scrolls on any of these, whatever its caption, except on an iPhone SE in Safari (49–91px with a caption) and a 360×640 Android browser (4px with a full caption). A longer prompt (prompts can be up to 200 characters) makes long captions scroll on the smaller phones: a 200-character prompt scrolls 27–29px on a mini and up to 60px on an SE from the Home Screen.
+  - **Lewis accepted those exceptions** (15 December 2026) rather than shrink the story further: he keeps prompts to about two lines (about 60 characters), and an iPhone SE in Safari is rare, as iPhone users run Radia from the Home Screen (the setup asks for it, and notifications need it).
   - The sizes are one block in `src/features/mix/story-sizes.ts`, to tune by hand.
   - The size is worked out from the screen, not the part that scrolls, so the keyboard coming up for a comment never resizes the story.
   - The comment box is pinned at the bottom, 40px tall with one line, with a thin line above it.
