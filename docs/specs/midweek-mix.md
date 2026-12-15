@@ -54,6 +54,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - **CD shimmer (new or open):** a conic gradient through roughly `#f0c3d3`, `#c4a6e6`, `#9fd8e6`, `#e8e0a6`. Lewis is happy with these colours.
 - **CD silver (viewed or closed):** the same shape in greys, roughly `#e6e3ea` to `#9c97a3`.
 - **Masking tape:** roughly `#e3d6bf`, with dark marker text.
+- **The pop-out's own colours** (Lewis, 15 December 2026), darker and brighter than the rest of Radia so the mix stands apart: `mix-bg` `#0d0a10` behind everything, `mix-card` `#1f1826` for the prompt card and your answer's card, `mix-accent` `#f0a8bb` for "Midweek Mix", the deadline and "N comments", `mix-label` `#b9a8d9` for the small caps labels, and `mix-rule` for the thin line under a story's caption. Only in the pop-out: Home's CD and the Feed's story bar keep Radia's usual colours. Details, and why "N comments" isn't lilac, are in `docs/design/mauve-dusk-design.md`.
 - Respect the phone's "reduce motion" setting for every animation.
 
 ## Home
@@ -80,12 +81,18 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 
 ## The pop-out
 
-- The mix opens as a pop-out that almost fills the screen. The dimmed page behind shows at the top (about 56px) and down the sides (about 8px). It has rounded corners.
-- **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down (or tapping the dimmed page) always closes it, straight to Home.
+- The mix opens as a pop-out that fills the whole screen, with no rounded edges and nothing of the page behind showing, so it looks like a page of its own (Lewis, 15 December 2026, as the framed sheet felt cramped). It's still a pop-out over the page it was opened from, which stays where it was underneath (so the Feed doesn't move, and the stories' sound still starts on an iPhone). On a computer, its contents sit in the middle, as narrow as the rest of Radia.
+- **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down closes the whole pop-out at once, straight to Home, sliding it away over the dimmed page.
+- **Swiping down closes it, like an Instagram story** (Lewis, 15 December 2026):
+  - from the parts that never scroll (the top bar, and the pinned prompt card in the rack and answering) wherever the finger starts on them;
+  - anywhere else only when that part is already scrolled to its very top as your finger goes down, and the first movement is downward. So scrolling back up through a story's comments never closes anything, and neither does a sideways swipe;
+  - never from the comment box or the search box, while the keyboard is up, on a story whose comment box has words in it, on the answer page once you've searched, chosen a song or written a caption, or while your caption is being edited, so nothing you've typed or chosen is thrown away (the top bar still closes it);
+  - a short pull springs back.
+  - The pop-out has no pull to refresh, as that gesture now closes it. Other people's new answers and comments show the next time you open it.
 - Give it its own address, so the phone's back gesture closes it and links work.
 - The title is "Midweek Mix" in handwriting.
-- **This week's prompt is pinned at the top** of every view in the pop-out except the stories, on a card with a small strip of masking tape on its top edge. In the stories it's on a strip of masking tape under the answerer's name and scrolls with the story.
-- **The deadline on the card** is spelt out so nobody misses it (Lewis, 15 December 2026): "Submissions close Thursday night 11:59pm", in rose and semibold with a small clock, while it's open ("night" only from 6pm, for test prompts with other times). Once it closes, a quiet grey "Closed".
+- **This week's prompt is pinned at the top** of every view in the pop-out except the stories, on a card with a small strip of masking tape on its top edge. The stories start with the same card (Lewis, 15 December 2026, in place of a strip of tape that cut long prompts off), smaller and without the tape or the deadline, scrolling with the story. The prompt is always shown in full.
+- **The deadline on the card** is spelt out so nobody misses it (Lewis, 15 December 2026): "Submissions close Thursday night 11:59pm", in the mix's accent and semibold with a small clock, while it's open ("night" only from 6pm, for test prompts with other times). Once it closes, a quiet grey "Closed". It's the only place the deadline is shown.
 - Comments are part of the stories, under each answer on the same screen. Never open a second pop-out or a separate comments screen.
 
 ### Answering (open, and you haven't answered)
@@ -108,37 +115,49 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 
 ### The rack (overview)
 
-- **A meta line** under the prompt: "8 answers · 4 new" and "Closes Thu 11:59pm", or "Closed" after it closes. (It stays short: the card above already spells the deadline out.)
+- **A meta line** under the prompt: "8 answers · 4 new". (When it closes is only on the card above, Lewis, 15 December 2026: it used to be here too.)
 - **A grid of CDs**, three across. Each CD has:
-  - the album art cropped into a circle as its label, with the centre hole;
+  - the album art cropped into a circle as its label, with the centre hole (always a true circle, whatever the shape of the art: clipped by its round corners and a clip-path, which holds on an iPhone while the CDs move);
   - its rim: **rose-gold** for your own, **rainbow** if it has an answer you haven't viewed, **silver** once viewed;
   - the answerer's avatar overlapping the bottom right;
   - the name or names underneath, then the song title.
 - **Matching picks** stack into one CD: avatars overlapping, a "×2" (or "×3") badge, and names like "Sam & Riley" or "Sam, Riley & 1 other".
 - **Order:** your own first, then CDs with unviewed answers, then the earliest answers.
 - **The CDs deal in** one after another (a short rise and fade) the first time the rack shows in the pop-out, not again when you come back from the stories, and not at all under reduced motion. With a mouse, a CD lifts 2px on hover; every CD presses in when tapped.
-- **Tapping a CD** opens the player at that answer.
-- **The button at the bottom:** "Play the 4 new ones" if there are unviewed answers, otherwise "Play all".
+- **Tapping a CD** opens the player at that answer. There's no "Play all" button (Lewis, 15 December 2026).
+- **Your answer** comes after the rack, in full (a long title or artist wraps rather than being cut off), with your caption (no quotation marks) and "Edit caption".
 
 ### The player (tap through, like stories)
 
-- **Layout, top to bottom:**
+- **One layout, top to bottom, with or without comments** (Lewis, 15 December 2026; the sizes are one block in `src/features/mix/story-sizes.ts`, to tune by hand):
+  - this week's prompt card (see above), in full;
   - progress bars, one per answer in the queue (the current one bright, the ones you've passed dimmer);
   - the answerer's avatar, name and when they answered;
-  - the prompt, bold and dark on a strip of cream masking tape (one line, cut off with "…" if too long);
-  - the album cover as a sleeve (up to about 260px), with a vinyl record sliding out from behind it on the right, once, as the stories open (black, with faint white grooves, a soft shine and a plain cream label: wherever a disc comes with its sleeve, it's a record; elsewhere the discs are CDs); a small mute button sits in the corner below and to the right of the record;
-  - the song title and artist, with "Open in Spotify";
-  - the caption;
-  - then that answer's comments, and the comment box pinned at the bottom. The screen scrolls when there's more than fits.
+  - 64px of clear space, the album cover as a sleeve (up to 300px), then 64px more. The space round it is what makes it the focus. A vinyl record slides out from behind the sleeve on the right, once, as the stories open (black, with faint white grooves, a soft shine and a plain cream label: wherever a disc comes with its sleeve, it's a record; elsewhere the discs are CDs);
+  - the song title and artist on the left, "Open in Spotify" on the right and, under it, right-aligned, "3 comments" (or "1 comment") in the mix's accent, only when there are comments. Tapping it scrolls down to them. With none, nothing at all is there, not even a gap;
+  - the caption, with no quotation marks;
+  - a thin lilac line.
+  - That part fills the screen between the top bar and the comment box. With no comments nothing comes after the line and nothing scrolls; comments come after the line, and you scroll down to see them. Comments never move anything above them.
+  - **The cover is the same size with or without comments,** as in Lewis's mockups: "N comments" pushes the caption down instead, and the story runs on past the screen by that much (less the line and the space under the caption). The caption still ends at the screen's edge, with the line and the comments just below.
+  - **On a shorter screen** the cover shrinks first, down to its floor, keeping the 64px either side; then the space either side shrinks, down to 16px. Past that the story scrolls even without comments.
+  - **The floor** goes by the story's own height (the screen less the notch, the top bar, the comment box and the home bar) (Lewis, 15 December 2026):
+    - 240px when the story has 650px or more (an iPhone 14 to 16 or bigger from the Home Screen);
+    - easing down to 160px when it has 530px or less (an iPhone SE from the Home Screen, or a phone's browser with its toolbars showing);
+    - about 222–226px on a 12 or 13 mini or an X from the Home Screen.
+  - Measured with a two-line prompt (15 December 2026): no answer scrolls on any of these, whatever its caption, except on an iPhone SE in Safari (49–91px with a caption) and a 360×640 Android browser (4px with a full caption). A longer prompt (prompts can be up to 200 characters) makes long captions scroll on the smaller phones: a 200-character prompt scrolls 27–29px on a mini and up to 60px on an SE from the Home Screen.
+  - **Lewis accepted those exceptions** (15 December 2026) rather than shrink the story further: he keeps prompts to about two lines (about 60 characters), and an iPhone SE in Safari is rare, as iPhone users run Radia from the Home Screen (the setup asks for it, and notifications need it).
+  - The sizes are one block in `src/features/mix/story-sizes.ts`, to tune by hand.
+  - The size is worked out from the screen, not the part that scrolls, so the keyboard coming up for a comment never resizes the story.
+  - The comment box is pinned at the bottom, 40px tall with one line, with a thin line above it.
 - **Navigation:** tap the right half of the story for the next answer and the left half to go back (taps in the comments, and on buttons and links, don't). After the last one, return to the rack.
-  - Faint arrows either side of the cover show this (Lewis, 15 December 2026, as a friend couldn't tell how to move on): "Previous answer", dimmed on the first answer (where it does nothing, but keeps the keyboard's focus), and "Next answer", called "Back to everyone’s answers" on the last (leaving the stories moves the focus to the pop-out's heading). They're real buttons, so screen readers can move between answers too, and each new answer is announced ("Sam’s answer, 2 of 3"). While you're typing a comment, tapping an arrow only puts the keyboard away, as a tap on the story does.
+  - Faint arrows either side of the cover show this (Lewis, 15 December 2026, as a friend couldn't tell how to move on). They're level with the cover and scroll with it, so they never sit over the comments: "Previous answer", dimmed on the first answer (where it does nothing, but keeps the keyboard's focus), and "Next answer", called "Back to everyone’s answers" on the last (leaving the stories moves the focus to the pop-out's heading). They're real buttons, so screen readers can move between answers too, and each new answer is announced ("Sam’s answer, 2 of 3"). While you're typing a comment, tapping an arrow only puts the keyboard away, as a tap on the story does.
   - Each new answer starts at the top. Moving on is instant: every cover in the queue is fetched as the stories open.
 - **Previews, as on Instagram:** each answer's 30-second preview plays by itself, from the start, as soon as it's shown (the tap that opens the stories or moves on starts it, so phones allow the sound). There's no playback progress bar (the bars at the top show which answer you're on).
   - A faint, see-through play button over the middle of the sleeve pauses and plays it, with a thin ring that fills as it plays (like the Sunday reveal's button). If the phone won't start it by itself, or it can't play (offline, say), the button shows play and can be tried again.
-  - A small mute button (a 32px faint circle in the same see-through style, 44px to tap) sits in the corner below and to the right of the CD, above "Open in Spotify". Muted, the preview keeps playing silently, so unmuting picks it up. The choice is remembered on the device for every answer.
+  - A small mute button (a 32px faint circle in the same see-through style, 44px to tap) sits in the sleeve's top-right corner (as in Lewis's mock-ups of 15 December 2026, keeping the space round the cover clear). Muted, the preview keeps playing silently, so unmuting picks it up. The choice is remembered on the device for every answer.
   - For the admin centre, as with other previews: the wait from the tap to the sound is timed, and a tap on play that starts it from the beginning counts as a playback once it plays. Starting by itself isn't a playback.
-  - It stops when you go back to the rack or leave the pop-out. With no preview at all, there's no play or mute button and a small line says "No preview for this one".
-- **Comments:** same rules as comments on picks (up to 500 characters, any time, no notifications). Posting scrolls to your comment. Each answer's box keeps its own words, so a draft (or a comment that couldn't be posted) never follows you to another answer. While you're typing, a tap on the story only puts the keyboard away.
+  - It stops when you go back to the rack or leave the pop-out. With no preview at all, there's no play or mute button, and "No preview for this one" sits on the cover where the play button would be, so it takes no room in the story.
+- **Comments:** same rules as comments on picks (up to 500 characters, any time, no notifications). Each shows the writer's photo, their name in bold then their words, and when underneath. Posting scrolls to your comment. Each answer's box keeps its own words, so a draft (or a comment that couldn't be posted) never follows you to another answer. While you're typing, a tap on the story only puts the keyboard away.
 - **An answer counts as viewed once it's shown in the player.** That's when it turns from rainbow to silver. Opening the rack alone doesn't mark anything as viewed.
 
 ## Feed story bar (permanent)

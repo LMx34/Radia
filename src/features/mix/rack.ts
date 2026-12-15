@@ -71,24 +71,11 @@ export function stackNames(names: string[]): string {
   return `${names[0]}, ${names[1]} & ${others} ${others === 1 ? "other" : "others"}`;
 }
 
-// The button under the rack.
-export function playLabel(newCount: number): string {
-  if (newCount <= 0) return "Play all";
-  return newCount === 1 ? "Play the new one" : `Play the ${newCount} new ones`;
-}
-
-// What the player plays, and where it starts:
-// - "new": the new answers, in rack order;
-// - "all": every answer in rack order;
-// - { cd }: every answer in rack order, starting at that CD's first one.
-export function playQueue(
-  cds: RackCd[],
-  choice: "new" | "all" | { cd: string },
-): { queue: RackAnswer[]; start: number } {
-  const every = cds.flatMap((cd) => cd.answers);
-  if (choice === "new") return { queue: every.filter(isNew), start: 0 };
-  if (choice === "all") return { queue: every, start: 0 };
-  const first = cds.find((cd) => cd.key === choice.cd)?.answers[0];
+// What the player plays when a CD is tapped: every answer in rack order,
+// starting at that CD's first one.
+export function playQueue(cds: RackCd[], cd: string): { queue: RackAnswer[]; start: number } {
+  const every = cds.flatMap((each) => each.answers);
+  const first = cds.find((each) => each.key === cd)?.answers[0];
   return { queue: every, start: Math.max(0, first ? every.indexOf(first) : 0) };
 }
 

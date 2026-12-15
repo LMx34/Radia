@@ -216,7 +216,7 @@ function showStory(index: number, status: StoryStatus) {
       details: DETAILS,
       comments: [],
       you: YOU,
-      prompt: PROMPT.prompt,
+      prompt: PROMPT,
       now: WEDNESDAY_NOON,
       audio: audioThatIs(status),
       onIndex: () => {},

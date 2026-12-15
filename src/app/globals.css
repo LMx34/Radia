@@ -55,6 +55,16 @@
   --color-rose-gold-dark: #b9707c;
   --color-tape: #e3d6bf;
   --color-tape-ink: #2a1f2e;
+
+  /* The Midweek Mix's own screens (the pop-out at /mix: the rack, the
+     stories and answering), darker and brighter than the rest of Radia so
+     they stand apart (Lewis, 15 December 2026). Only there: Home's CD and
+     the Feed's story bar sit on shared pages and keep the colours above. */
+  --color-mix-bg: #0d0a10; /* the whole pop-out */
+  --color-mix-card: #1f1826; /* the prompt card and your answer's card */
+  --color-mix-accent: #f0a8bb; /* "Midweek Mix", the deadline and "N comments" */
+  --color-mix-label: #b9a8d9; /* small caps labels, such as "This week's prompt" */
+  --color-mix-rule: rgb(196 166 230 / 0.35); /* the line under a story's caption */
 }
 
 /* The admin centre's own look (/admin only): a neutral slate dashboard in the

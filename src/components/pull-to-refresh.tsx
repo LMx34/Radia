@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 // How far (px, after the pull's resistance) you pull before letting go
@@ -33,13 +33,9 @@ export function requestRefresh(refresh: () => void) {
 //
 // It only starts when the page is already at the very top as your finger
 // goes down (never partway through scrolling further down), and never while
-// a slide-up sheet or the first-run setup is open.
-//
-// `within` puts it inside a panel instead of the page (the Midweek Mix
-// pop-out): pulls start in the panel's scrolling parts (marked
-// data-pull-scroll) when they're scrolled to their top, and the dial drops
-// in at the top of the panel, which must be positioned (relative, absolute…).
-export function PullToRefresh({ within }: { within?: RefObject<HTMLElement | null> } = {}) {
+// a slide-up sheet, the Midweek Mix pop-out (where pulling down from the top
+// closes it instead) or the first-run setup is open.
+export function PullToRefresh() {
   const router = useRouter();
   const [pull, setPull] = useState(0); // px, while pulling
   const [refreshing, setRefreshing] = useState(false);
@@ -60,20 +56,16 @@ export function PullToRefresh({ within }: { within?: RefObject<HTMLElement | nul
   }, [refreshing, pending]);
 
   useEffect(() => {
-    const area: HTMLElement | Window | null = within ? within.current : window;
-    if (!area) return;
     let start: { x: number; y: number } | null = null;
     let pulling = false;
     let distance = 0;
-    // Inside a panel: the scrolling part the pull started in.
-    let scroller: HTMLElement | null = null;
 
-    const atTop = () => (within ? scroller !== null && scroller.scrollTop <= 0 : window.scrollY <= 0);
+    const atTop = () => window.scrollY <= 0;
     const blocked = () =>
       (window.visualViewport?.scale ?? 1) > 1.01 || // zoomed in
-      // The page's own pull waits while anything is open over it.
-      (!within &&
-        (document.querySelector("dialog[open]") !== null || document.documentElement.style.overflow === "hidden"));
+      // It waits while anything is open over the page.
+      document.querySelector("dialog[open]") !== null ||
+      document.documentElement.style.overflow === "hidden";
 
     function reset() {
       start = null;
@@ -85,7 +77,6 @@ export function PullToRefresh({ within }: { within?: RefObject<HTMLElement | nul
     function onStart(event: TouchEvent) {
       reset();
       const target = event.target as Element | null;
-      scroller = within ? (target?.closest<HTMLElement>("[data-pull-scroll]") ?? null) : null;
       if (refreshingRef.current || event.touches.length !== 1 || !atTop() || blocked()) return;
       if (target?.closest("input, textarea, select, [contenteditable]")) return;
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY };
@@ -131,30 +122,26 @@ export function PullToRefresh({ within }: { within?: RefObject<HTMLElement | nul
       if (!refreshingRef.current) refresh();
     }
 
-    // Touch events, typed for whichever is listened to.
-    const listen = area.addEventListener.bind(area) as (type: string, listener: (event: TouchEvent) => void, options?: AddEventListenerOptions) => void;
-    const unlisten = area.removeEventListener.bind(area) as (type: string, listener: (event: TouchEvent) => void) => void;
-    listen("touchstart", onStart, { passive: true });
-    listen("touchmove", onMove, { passive: false });
-    listen("touchend", onEnd);
-    listen("touchcancel", reset);
-    // requestRefresh() is for the page's own pull.
-    if (!within) window.addEventListener(REFRESH_EVENT, onRequest);
+    window.addEventListener("touchstart", onStart, { passive: true });
+    window.addEventListener("touchmove", onMove, { passive: false });
+    window.addEventListener("touchend", onEnd);
+    window.addEventListener("touchcancel", reset);
+    window.addEventListener(REFRESH_EVENT, onRequest);
     return () => {
-      unlisten("touchstart", onStart);
-      unlisten("touchmove", onMove);
-      unlisten("touchend", onEnd);
-      unlisten("touchcancel", reset);
-      if (!within) window.removeEventListener(REFRESH_EVENT, onRequest);
+      window.removeEventListener("touchstart", onStart);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onEnd);
+      window.removeEventListener("touchcancel", reset);
+      window.removeEventListener(REFRESH_EVENT, onRequest);
     };
-  }, [router, within]);
+  }, [router]);
 
   const ready = pull >= TRIGGER;
   const offset = refreshing ? RESTING : pull;
 
   return (
     <>
-      {/* The outer box stays put at the top of the screen (or the panel), and
+      {/* The outer box stays put at the top of the screen, and
           only the dial inside it moves. Next.js scrolls a page into view as
           you arrive if any of its top-level elements starts above the screen,
           and this comes first on its pages: a box tucked above the screen
@@ -163,15 +150,13 @@ export function PullToRefresh({ within }: { within?: RefObject<HTMLElement | nul
       <div
         aria-hidden="true"
         data-pull-refresh={refreshing ? "refreshing" : pull > 0 ? (ready ? "ready" : "pulling") : "idle"}
-        className={`pointer-events-none ${within ? "absolute z-10" : "fixed z-40"} inset-x-0 top-0 flex justify-center`}
+        className="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center"
       >
         <div
           className={pull > 0 ? "" : "transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none"}
           style={{
-            // Tucked just above the screen (or the panel) until you pull.
-            transform: within
-              ? `translateY(${offset - 48}px)`
-              : `translateY(calc(env(safe-area-inset-top) + ${offset - 48}px))`,
+            // Tucked just above the screen until you pull.
+            transform: `translateY(calc(env(safe-area-inset-top) + ${offset - 48}px))`,
             opacity: refreshing ? 1 : pull > 0 ? Math.max(0.35, Math.min(1, pull / TRIGGER)) : 0,
           }}
         >
@@ -196,7 +181,7 @@ export function PullToRefresh({ within }: { within?: RefObject<HTMLElement | nul
 
 // A small version of the stereo's knobs: a dotted ring, the knurled
 // rose-gold knob with its dark cap, and its lilac pointer. (Its gradients
-// have their own names, as the page and a panel can each have a dial.)
+// have their own names, so they never clash with another drawing's.)
 function DialKnob() {
   const id = useId();
   const metal = `${id}-metal`;

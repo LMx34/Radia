@@ -70,6 +70,14 @@ Put these in one place (CSS variables in the Tailwind 4 theme) and use the names
 
 - **The Midweek Mix CD** has its own colours, used only on it: a rainbow shimmer while the mix is open (`shimmer-pink` `#f0c3d3`, `shimmer-lilac` `#c4a6e6`, `shimmer-sky` `#9fd8e6`, `shimmer-butter` `#e8e0a6`), silver once it's closed (`silver-light` `#e6e3ea` to `silver-dark` `#9c97a3`), and its masking tape (`tape` `#e3d6bf`, with `tape-ink` `#2a1f2e`).
 
+- **The Midweek Mix's own screens** (Lewis, 15 December 2026): the pop-out at `/mix` (the rack, the stories and answering) is darker and brighter than the rest of Radia, so it stands apart. These are used only there, never on Home or the Feed, which host the mix's CD and story bar among other things and keep the colours above.
+  - `mix-bg` `#0d0a10`: the whole pop-out, which fills the screen.
+  - `mix-card` `#1f1826`: the prompt card and your answer's card.
+  - `mix-accent` `#f0a8bb`: the handwritten "Midweek Mix", the deadline on the prompt card, and "N comments" on a story.
+  - `mix-label` `#b9a8d9`: the small caps labels there ("THIS WEEK'S PROMPT", "4 ANSWERS · 2 NEW", "YOUR ANSWER"), in place of lilac.
+  - `mix-rule` (`rgb(196 166 230 / 0.35)`): the thin line under a story's caption.
+  - **A deliberate exception:** "N comments" on a story is tappable (it scrolls down to the comments), so by the rule above it would be lilac. It's in `mix-accent` instead, Lewis's choice, to match the mix's other accents. It's the only tappable thing in `mix-accent`; the mix's buttons and links otherwise stay lilac.
+
 Keep the roles separate, or they start competing. Group colours stay automatic, but choose them from soft tones that sit with this palette (the mockups use lilac tint and rose tint for two groups).
 
 ## Fonts

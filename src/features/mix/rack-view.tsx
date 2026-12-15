@@ -1,30 +1,29 @@
 "use client";
 
 import { Avatar } from "@/components/avatar";
-import { CAPS_LABEL } from "@/components/buttons";
 import { ExplicitBadge } from "@/components/explicit-badge";
 import { Disc } from "./disc";
+import { MIX_LABEL } from "./prompt-card";
 import { rackCount, stackNames, type RackAnswer, type RackCd } from "./rack";
 
-export const ALONE = "Nobody else has answered yet. Pull down to check again.";
+export const ALONE = "Nobody else has answered yet. Check back later.";
 export const NOBODY = "Nobody answered this one.";
-export const UNLOADED = "Couldn’t load the answers. Pull down to try again.";
+export const UNLOADED = "Couldn’t load the answers. Close the mix and try again.";
 
 const STATE_WORDS: Record<RackCd["state"], string> = { mine: "yours", new: "new", viewed: "viewed" };
 
-// The rack: the meta line ("8 answers · 4 new", and when it closes), then a
-// CD for each song, three across. Tapping a CD opens the player at it.
+// The rack: the meta line ("8 answers · 4 new"), then a CD for each song,
+// three across. Tapping a CD opens the player at it. (When it closes is on
+// the prompt card above, and only there.)
 export function RackSection({
   cds,
   answers,
-  closes,
   open,
   onOpen,
   deal = false,
 }: {
   cds: RackCd[];
   answers: RackAnswer[];
-  closes: string; // "Closes Thu 11:59pm" or "Closed"
   open: boolean; // the mix is still open
   onOpen: (key: string) => void;
   deal?: boolean; // the CDs arrive one after another (not under reduced motion)
@@ -32,9 +31,8 @@ export function RackSection({
   const onlyYours = answers.length > 0 && answers.every((answer) => answer.mine);
   return (
     <section data-part="rack" className="mt-4">
-      <p data-part="rack-meta" className="flex items-baseline justify-between gap-3">
-        <span className={CAPS_LABEL}>{rackCount(answers)}</span>
-        <span className="text-xs text-text-muted">{closes}</span>
+      <p data-part="rack-meta" className={MIX_LABEL}>
+        {rackCount(answers)}
       </p>
       {cds.length > 0 && (
         <ul className="mt-3 grid grid-cols-3 gap-x-3 gap-y-5">
@@ -73,13 +71,13 @@ function RackDisc({ cd, onOpen }: { cd: RackCd; onOpen: () => void }) {
       <span className="relative block">
         <Disc art={first.albumArt} rim={cd.state} className="w-full" />
         {count > 1 && (
-          <span className="absolute top-0 right-0 rounded-full border border-line-strong bg-surface px-1.5 py-0.5 text-[11px] leading-none font-semibold text-text">
+          <span className="absolute top-0 right-0 rounded-full border border-line-strong bg-mix-card px-1.5 py-0.5 text-[11px] leading-none font-semibold text-text">
             {`×${count}`}
           </span>
         )}
         <span className="absolute right-[-2px] bottom-[-2px] flex -space-x-3">
           {cd.answers.slice(0, 3).map((answer) => (
-            <span key={answer.id} className="rounded-full ring-2 ring-surface">
+            <span key={answer.id} className="rounded-full ring-2 ring-mix-bg">
               <Avatar name={answer.name} photo={answer.photo} size="sm" own={answer.mine} />
             </span>
           ))}

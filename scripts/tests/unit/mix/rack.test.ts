@@ -4,8 +4,8 @@
 // new, then the rest, each by their earliest answer; and the words and the
 // play queue that go with it.
 import { describe, expect, it } from "vitest";
-import { buildRack, newCount, playLabel, playQueue, rackCount, stackNames } from "@/features/mix/rack";
-import { at, cd, ids, rackAnswer, shape } from "./rack-kit";
+import { buildRack, newCount, playQueue, rackCount, stackNames } from "@/features/mix/rack";
+import { at, cd, rackAnswer, shape } from "./rack-kit";
 
 describe("buildRack", () => {
   it("puts answers for the same song (same track ID) on one CD, keyed by the track ID", () => {
@@ -156,21 +156,6 @@ describe("stackNames", () => {
   });
 });
 
-describe("playLabel", () => {
-  it("says how many new ones from 2 up", () => {
-    expect(playLabel(4)).toBe("Play the 4 new ones");
-    expect(playLabel(2)).toBe("Play the 2 new ones");
-  });
-
-  it("says \"Play the new one\" for exactly one", () => {
-    expect(playLabel(1)).toBe("Play the new one");
-  });
-
-  it("says \"Play all\" when nothing is new", () => {
-    expect(playLabel(0)).toBe("Play all");
-  });
-});
-
 describe("playQueue", () => {
   const you = rackAnswer("you", { trackId: "A", mine: true, createdAt: at(5) });
   const sam = rackAnswer("sam", { trackId: "A", createdAt: at(1) });
@@ -180,24 +165,13 @@ describe("playQueue", () => {
   // Rack order: the CD holding yours (you, sam), then new (riley, casey), then viewed (alex).
   const cds = [cd("A", "mine", [you, sam]), cd("B", "new", [riley]), cd("D", "new", [casey]), cd("C", "viewed", [alex])];
 
-  it("\"all\" is every answer in rack order, a stack's answers one after another, from the first", () => {
-    const result = playQueue(cds, "all");
-    expect(result).toEqual({ queue: [you, sam, riley, casey, alex], start: 0 });
-  });
-
-  it("\"new\" is only the new answers in rack order, from the first (a stack's viewed ones left out, yours too)", () => {
-    const result = playQueue(cds, "new");
-    expect(result).toEqual({ queue: [sam, riley, casey], start: 0 });
-    expect(ids(result?.queue ?? [])).not.toContain("alex");
-  });
-
-  it("a CD is every answer in rack order, starting at that CD's first answer", () => {
-    expect(playQueue(cds, { cd: "A" })).toEqual({ queue: [you, sam, riley, casey, alex], start: 0 });
-    expect(playQueue(cds, { cd: "B" })).toEqual({ queue: [you, sam, riley, casey, alex], start: 2 });
-    expect(playQueue(cds, { cd: "C" })).toEqual({ queue: [you, sam, riley, casey, alex], start: 4 });
+  it("is every answer in rack order, a stack's answers one after another, starting at the tapped CD's first answer", () => {
+    expect(playQueue(cds, "A")).toEqual({ queue: [you, sam, riley, casey, alex], start: 0 });
+    expect(playQueue(cds, "B")).toEqual({ queue: [you, sam, riley, casey, alex], start: 2 });
+    expect(playQueue(cds, "C")).toEqual({ queue: [you, sam, riley, casey, alex], start: 4 });
   });
 
   it("starts at 0 when the CD's key isn't found", () => {
-    expect(playQueue(cds, { cd: "NOPE" })).toEqual({ queue: [you, sam, riley, casey, alex], start: 0 });
+    expect(playQueue(cds, "NOPE")).toEqual({ queue: [you, sam, riley, casey, alex], start: 0 });
   });
 });

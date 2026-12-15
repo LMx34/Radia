@@ -74,7 +74,7 @@ const CAPTION_LABEL = "Why this one? (optional)";
 const RACK = "Everyone’s answers will show here soon.";
 const MISSED = "You missed this one.";
 const EMPTY = "The first Midweek Mix drops on Tuesday";
-const ERROR = "Couldn’t load the Midweek Mix. Pull down to try again.";
+const ERROR = "Couldn’t load the Midweek Mix. Close it and try again.";
 const FIRST = "Be the first to answer.";
 const SIX_LINE = "Alex, Sam and 4 others have answered. Answer to see their picks.";
 
@@ -221,7 +221,7 @@ describe("the view", () => {
 });
 
 describe("the error", () => {
-  it("says only \"Couldn’t load the Midweek Mix. Pull down to try again.\"", () => {
+  it("says only \"Couldn’t load the Midweek Mix. Close it and try again.\"", () => {
     const markup = render(VIEWS.error);
     expect(words(markup)).toBe(ERROR);
   });
@@ -272,12 +272,12 @@ describe("the pinned prompt", () => {
   });
 
   it.each(["answer", "answer, nobody yet", "answered, open", "answered, no caption"] as const)(
-    "%s: makes the deadline stand out while it's open: rose and semibold, with a clock",
+    "%s: makes the deadline stand out while it's open: the mix's accent and semibold, with a clock",
     (name) => {
       const markup = render(VIEWS[name]);
       const deadline = markup.match(/<p data-part="deadline" class="([^"]*)">([\s\S]*?)<\/p>/);
       expect(deadline, "the deadline line").not.toBeNull();
-      expect(deadline?.[1].split(/\s+/)).toEqual(expect.arrayContaining(["text-rose", "font-semibold"]));
+      expect(deadline?.[1].split(/\s+/)).toEqual(expect.arrayContaining(["text-mix-accent", "font-semibold"]));
       expect(deadline?.[2]).toMatch(/^<svg[^>]*aria-hidden="true"/);
       expect(words(deadline?.[2] ?? "")).toBe("Submissions close Thursday night 11:59pm");
     },
@@ -406,13 +406,14 @@ describe("answering (open, and you haven't answered)", () => {
 });
 
 describe("your answer (you've answered, open or closed)", () => {
-  it("shows \"Your answer\", then your song (cover, title, artist) and your caption in quotes, under the prompt", () => {
+  it("shows \"Your answer\", then your song (cover, title, artist) and your caption with no quotation marks, under the prompt", () => {
     const markup = render(VIEWS["answered, open"]);
     const text = words(markup);
     expect(text).toContain("Your answer");
     expect(text).toContain("Mr. Brightside");
     expect(text).toContain("The Killers");
-    expect(text).toMatch(/[“"‘']Windows down, volume up[”"’']/);
+    expect(text).toContain("Windows down, volume up");
+    expect(text).not.toMatch(/[“"‘']Windows down, volume up|Windows down, volume up[”"’']/);
     expect(hasAddress(markup, COVER)).toBe(true);
     expect(text.indexOf(PROMPT.prompt)).toBeLessThan(text.indexOf("Your answer"));
     expect(text.indexOf("Your answer")).toBeLessThan(text.indexOf("Mr. Brightside"));
