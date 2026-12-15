@@ -125,7 +125,8 @@ export function useSongSearch({ onQueryChange }: { onQueryChange?: () => void } 
 }
 
 // The labelled search box, its clear button, and the line saying what the
-// search is doing (read out to screen readers).
+// search is doing (read out to screen readers, and only read out while
+// results are showing).
 export function SongSearchBox({
   search,
   id,
@@ -178,7 +179,10 @@ export function SongSearchBox({
         )}
       </div>
 
-      <p aria-live="polite" className="mt-3 min-h-5 px-1 text-sm text-text-muted">
+      {/* While results are showing (dimmed when new ones are on their way),
+          it's only read out, so they sit right under the box: on a phone
+          with the keyboard up, the empty line took half a result's room. */}
+      <p aria-live="polite" className={tracks.length > 0 ? "sr-only" : "mt-3 min-h-5 px-1 text-sm text-text-muted"}>
         {status}
         {upToDate && tracks.length > 0 && (
           <span className="sr-only">
@@ -206,7 +210,7 @@ export function SongResults({
   if (tracks.length === 0) return null;
   const selecting = selectedId !== undefined;
   return (
-    <ul aria-busy={!upToDate} className={`flex flex-col transition-opacity ${upToDate ? "" : "opacity-50"}`}>
+    <ul aria-busy={!upToDate} className={`mt-2 flex flex-col transition-opacity ${upToDate ? "" : "opacity-50"}`}>
       {tracks.map((track) => {
         const selected = selecting && track.id === selectedId;
         return (

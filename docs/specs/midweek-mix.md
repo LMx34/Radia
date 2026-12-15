@@ -94,6 +94,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - "Alex, Sam and 4 others have answered. Answer to see their picks.", with overlapping avatars;
   - with no answers yet: "Be the first to answer.".
 - **Song search**, reusing the existing song picker's search and results.
+  - On a phone, while you search, the prompt and who has answered step aside (until the box is empty), and so do the caption and Submit (until you've chosen a song), so about four results show above the keyboard instead of one (Lewis, 15 December 2026).
 - **Two taps:**
   1. Tapping a result selects it (highlighted, with a tick).
   2. "Submit · this one's final" sends it. Under the button: "You can still edit your caption afterwards."

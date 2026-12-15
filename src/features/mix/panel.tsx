@@ -25,6 +25,7 @@ import { RackSection, UNLOADED } from "./rack-view";
 import { markMixViewed } from "./view-actions";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { noteSeen } from "./seen";
+import { answeringLayout } from "./search-room";
 import { mixState } from "./state";
 import { useStoryAudio, useStoryAudioElement } from "./story-audio";
 import { TORN_TAPE } from "./tape";
@@ -34,7 +35,9 @@ type Ready = Extract<LoadedMix, { status: "ready" }>;
 
 // The panel fills the pop-out under its top bar: the pinned prompt (which
 // never scrolls), then a scrolling part (where pulling down refreshes), and,
-// while answering, the caption and Submit pinned at the bottom.
+// while answering, the caption and Submit pinned at the bottom. On a phone,
+// while you search, the prompt and the caption and Submit step aside to make
+// room for the results above the keyboard (see search-room.ts).
 const PANEL = "flex min-h-0 flex-1 flex-col";
 const SCROLL = "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4";
 
@@ -44,7 +47,8 @@ const RACK_SOON = "Everyone’s answers will show here soon.";
 // loaded (loadMix). Which view it shows is named by data-view:
 // - "error": it couldn't be loaded (pull down to try again);
 // - "empty": no prompt has opened yet;
-// - otherwise the prompt is pinned at the top, and mixView decides between
+// - otherwise the prompt is pinned at the top (stepping aside while you
+//   search on a phone), and mixView decides between
 //   "answer", "answered" and "missed" from your answer and the clock, which
 //   starts at the server's (mix.now) and keeps ticking, so the view changes
 //   by itself when the mix closes.
@@ -214,10 +218,12 @@ function ReadyPanel({
 
   return (
     <div data-view={view} className={PANEL}>
-      {stage ? null : <PromptCard prompt={mix.prompt} now={now} />}
+      {/* Answering pins its own, as it steps aside while you search. */}
+      {stage || view === "answer" ? null : <PromptCard prompt={mix.prompt} now={now} />}
       {view === "answer" ? (
         <Answering
-          promptId={mix.prompt.id}
+          prompt={mix.prompt}
+          now={now}
           answerers={mix.answerers}
           error={submitted.error}
           submit={submit}
@@ -384,16 +390,19 @@ function ClockIcon() {
   );
 }
 
-// Open, and you haven't answered: who has, the search, and (pinned at the
-// bottom) the caption and Submit. Two taps: a result, then Submit.
+// Open, and you haven't answered: the prompt (pinned at the top), who has
+// answered, the search, and (pinned at the bottom) the caption and Submit.
+// Two taps: a result, then Submit.
 function Answering({
-  promptId,
+  prompt,
+  now,
   answerers,
   error,
   submit,
   submitting,
 }: {
-  promptId: string;
+  prompt: Row<"mix_prompts">;
+  now: number;
   answerers: MixAnswerer[];
   error?: string;
   submit: (formData: FormData) => void;
@@ -401,34 +410,49 @@ function Answering({
 }) {
   const [selected, setSelected] = useState<SongSummary | null>(null);
   const [caption, setCaption] = useState("");
-  // On a phone, while you type a search, the bottom part steps aside so the
-  // results have room above the keyboard.
-  const [searching, setSearching] = useState(false);
+  // On a phone, while you search, the top and the bottom step aside so the
+  // results have room above the keyboard (see search-room.ts).
+  const [focused, setFocused] = useState(false);
+  const [phone, setPhone] = useState(false);
   // A new search clears the song you'd selected.
   const search = useSongSearch({ onQueryChange: () => setSelected(null) });
+  const { showTop, showForm } = answeringLayout({ phone, focused, query: search.query, chosen: selected !== null });
   const length = captionLength(caption);
+
+  // Choosing a song puts the keyboard away (if tapping it hasn't already),
+  // so the caption and Submit show.
+  function choose(track: SongSummary) {
+    setSelected(track);
+    if (document.activeElement instanceof HTMLElement && document.activeElement.id === "mix-search") {
+      document.activeElement.blur();
+    }
+  }
 
   return (
     <>
+      {showTop && <PromptCard prompt={prompt} now={now} />}
       <div data-pull-scroll className={SCROLL}>
-        <Answerers people={answerers} />
-        <div className="mt-5">
+        {showTop && <Answerers people={answerers} />}
+        <div className={showTop ? "mt-5" : "mt-1"}>
           <SongSearchBox
             search={search}
             id="mix-search"
             label="Your answer"
-            onFocus={() => setSearching(window.matchMedia("(pointer: coarse)").matches)}
-            onBlur={() => setSearching(false)}
+            onFocus={() => {
+              setPhone(window.matchMedia("(pointer: coarse)").matches);
+              setFocused(true);
+            }}
+            onBlur={() => setFocused(false)}
           />
         </div>
-        <SongResults search={search} onChoose={setSelected} selectedId={selected?.id ?? null} />
+        <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} />
       </div>
 
       <form
         action={submit}
-        className={`shrink-0 flex-col gap-1.5 border-t border-divider px-4 pt-3 pb-3 ${searching ? "hidden" : "flex"}`}
+        className={`shrink-0 flex-col gap-1.5 border-t border-divider px-4 pt-3 pb-3 ${showForm ? "flex" : "hidden"}`}
       >
-        <input type="hidden" name="promptId" value={promptId} />
+        <input type="hidden" name="promptId" value={prompt.id} />
         <input type="hidden" name="trackId" value={selected?.id ?? ""} />
         <div className="flex items-baseline justify-between gap-3">
           <label htmlFor="mix-caption" className="text-sm font-medium text-text-2">
