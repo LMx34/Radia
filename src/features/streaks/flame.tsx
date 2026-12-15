@@ -1,3 +1,7 @@
+// The flame's outline, in a 24 by 28 box.
+const FLAME_PATH =
+  "M12 1.5c.6 3.6 3.2 5.9 5.4 8.3 2.3 2.5 4.1 5.2 4.1 8.7 0 5.2-4.2 8.5-9.5 8.5S2.5 23.7 2.5 18.5c0-3.3 1.6-5.9 3.6-7.9.3 1.9 1.2 3.2 2.6 3.8-.4-4.8 1-9.4 3.3-12.9Z";
+
 // Shown from a streak of 2 weeks upwards.
 export const MIN_STREAK_SHOWN = 2;
 
@@ -21,7 +25,7 @@ export function StreakFlame({ weeks, size = "sm" }: { weeks: number | null | und
           </linearGradient>
         </defs>
         <path
-          d="M12 1.5c.6 3.6 3.2 5.9 5.4 8.3 2.3 2.5 4.1 5.2 4.1 8.7 0 5.2-4.2 8.5-9.5 8.5S2.5 23.7 2.5 18.5c0-3.3 1.6-5.9 3.6-7.9.3 1.9 1.2 3.2 2.6 3.8-.4-4.8 1-9.4 3.3-12.9Z"
+          d={FLAME_PATH}
           fill="url(#radia-streak-flame)"
         />
       </svg>
@@ -36,5 +40,14 @@ export function StreakFlame({ weeks, size = "sm" }: { weeks: number | null | und
       </span>
       <span className="sr-only">{label}</span>
     </span>
+  );
+}
+
+// A tiny plain rose flame, for small text such as a group tag's streak.
+export function FlameIcon({ className = "h-[0.85em] w-auto" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 28" aria-hidden="true" className={`inline-block shrink-0 ${className}`}>
+      <path d={FLAME_PATH} fill="var(--color-rose)" />
+    </svg>
   );
 }

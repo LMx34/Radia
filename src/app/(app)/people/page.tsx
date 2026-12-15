@@ -17,6 +17,8 @@ import { codePath, formatCode } from "@/features/codes/codes";
 import { getSiteOrigin } from "@/features/codes/site";
 import { LockedInRing } from "@/features/lock-ins/ring";
 import { getFriendLockIns } from "@/features/lock-ins/status";
+import { StreakFlame } from "@/features/streaks/flame";
+import { getMyGroupStreaks } from "@/features/streaks/streaks";
 import { getFriendSuggestions } from "@/features/suggestions/load";
 import { SuggestionList } from "@/features/suggestions/list";
 import { createClient } from "@/lib/supabase/server";
@@ -51,9 +53,10 @@ async function People() {
   if (!user) redirect("/login");
 
   const supabase = await createClient();
-  const [origin, friendLockIns, suggestions, codeResult, friendsResult, groupsResult, requestsResult] = await Promise.all([
+  const [origin, friendLockIns, groupStreaks, suggestions, codeResult, friendsResult, groupsResult, requestsResult] = await Promise.all([
     getSiteOrigin(),
     getFriendLockIns(),
+    getMyGroupStreaks(),
     getFriendSuggestions(),
     supabase.from("personal_codes").select("code").eq("user_id", user.id).maybeSingle(),
     supabase
@@ -77,6 +80,7 @@ async function People() {
     name: group.name,
     colour: group.colour,
     members: group.group_members[0]?.count ?? 0,
+    streak: groupStreaks.get(group.id),
   }));
 
   return (
@@ -170,7 +174,10 @@ async function People() {
                     <GroupDot colour={group.colour} className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{group.name}</span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="min-w-0 truncate font-semibold">{group.name}</span>
+                      <StreakFlame weeks={group.streak} />
+                    </span>
                     <span className="block text-sm text-text-muted">
                       {group.members === 1 ? "1 member" : `${group.members} members`}
                     </span>

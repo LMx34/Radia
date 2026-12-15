@@ -21,4 +21,5 @@ export function colourOf(colour: string): string {
   return Object.hasOwn(GROUP_COLOURS, colour) ? GROUP_COLOURS[colour as keyof typeof GROUP_COLOURS] : GROUP_COLOURS.blue;
 }
 
-export type GroupSummary = { id: string; name: string; colour: string };
+// streak: the group's streak (weeks in a row every member picked), where it's known.
+export type GroupSummary = { id: string; name: string; colour: string; streak?: number };
