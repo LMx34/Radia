@@ -2,7 +2,6 @@
 
 import { useCallback, useId, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { PullToRefresh } from "@/components/pull-to-refresh";
 import { useSlidingDialog } from "@/components/sliding-dialog";
 import { MixBackContext, type StepBack } from "./back";
 
@@ -20,13 +19,15 @@ import { MixBackContext, type StepBack } from "./back";
 //
 // The back arrow, Esc and Android's back button go back one layer (from the
 // stories to the rack, see back.ts), and from the rack close it. Swiping
-// down on its top part (marked data-drag-handle: the top bar, and the rack's
-// and answering's pinned prompt, none of which ever scrolls) always closes
-// it, sliding away over the dimmed page; the phone's back gesture closes it
-// at once. Pulling down in its scrolling part only refreshes it, and only
-// from the very top, so scrolling the stories' comments never closes it.
-// While it's open, the page behind can't be scrolled or tapped, and it fits
-// the part of the screen above the phone's keyboard.
+// down closes it, sliding away over the dimmed page, like an Instagram story
+// (Lewis, 15 December 2026): always on its top part (marked data-drag-handle:
+// the top bar, and the rack's and answering's pinned prompt, none of which
+// ever scrolls), and anywhere in a scrolling part that's already at its very
+// top as the finger goes down (see useSlidingDialog's `pullFrom`), so
+// scrolling back up through a story's comments never closes it. It has no
+// pull to refresh for that reason. The phone's back gesture closes it at
+// once. While it's open, the page behind can't be scrolled or tapped, and it
+// fits the part of the screen above the phone's keyboard.
 export function MixPopout({ children, direct = false }: { children: ReactNode; direct?: boolean }) {
   const router = useRouter();
   // Next.js keeps a pop-out slot as it was when moving to a page that has no
@@ -49,6 +50,8 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
     onClosed: () => (direct ? router.replace("/") : router.back()),
     // The top part (not a button or link in it).
     canDrag: (target) => Boolean(target.closest("[data-drag-handle]")) && !target.closest("button, a, input, textarea"),
+    // And the top of its scrolling parts.
+    pullFrom: panelRef,
   });
 
   if (away) return null;
@@ -90,7 +93,6 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
         style={{ transform: `translateY(${offset})` }}
       >
         <div ref={panelRef} className="relative mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col">
-          <PullToRefresh within={panelRef} />
           <div data-drag-handle className="grid shrink-0 cursor-grab touch-none grid-cols-[2.75rem_1fr_2.75rem] items-center px-2 pt-2 pb-2 select-none active:cursor-grabbing">
             <button
               type="button"

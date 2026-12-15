@@ -15,7 +15,7 @@ import { stepFrom, tapSide } from "./player";
 import { PromptCard } from "./prompt-card";
 import type { RackAnswer } from "./rack";
 import type { StoryAudio } from "./story-audio";
-import { ART_LIMIT, STORY, STORY_HEIGHT } from "./story-sizes";
+import { ART_FLOOR, ART_LIMIT, STORY, STORY_HEIGHT } from "./story-sizes";
 
 // The stories: one answer at a time, tapped through. Tapping the right half
 // of the story goes on, the left half goes back, and after the last answer
@@ -259,7 +259,7 @@ export function PlayerView({
           <div
             data-part="stage"
             className="relative [container-type:size]"
-            style={{ flex: "1 0 0px", minHeight: STORY.artMin, maxHeight: ART_LIMIT }}
+            style={{ flex: "1 0 0px", minHeight: ART_FLOOR, maxHeight: ART_LIMIT }}
           >
             <StoryArrow side="back" inactive={index === 0} onStep={() => arrow("back")} />
             <div className="absolute top-0 left-1/2 size-[100cqh] -translate-x-1/2">

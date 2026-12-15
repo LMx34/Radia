@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject, type SyntheticEvent } from "react";
 
 // How far (px) a dialog must be dragged down, or how fast (px per ms), to close.
 const CLOSE_DISTANCE = 90;
@@ -24,6 +24,15 @@ const KEYBOARD_MIN = 120;
 //   called at once.
 // - Dragging starts where `canDrag` allows, follows the finger, and closes
 //   past a distance or with a quick flick, or springs back.
+// - With `pullFrom` (the Midweek Mix pop-out, Lewis, 15 December 2026), a
+//   finger can also drag it down from inside that element's scrolling parts
+//   (marked data-pull-scroll), like closing an Instagram story: only when the
+//   part is already scrolled to its very top as the finger goes down, and
+//   only if the first movement is downward, and never while the keyboard is
+//   up. Anything else (scrolling, a sideways swipe, a pull partway down) is
+//   left to the browser. This uses
+//   touch events, as a phone stops sending pointer events once it starts
+//   scrolling something.
 // - When it goes (unmounted, hidden by Next.js, or `enabled` turns false),
 //   the page is unlocked and put back exactly where it was (a phone's
 //   keyboard can nudge it), and a close still sliding is dropped, so
@@ -35,6 +44,7 @@ export function useSlidingDialog({
   startShown = false,
   enabled = true,
   canDrag,
+  pullFrom,
 }: {
   titleId: string;
   onClosed: () => void;
@@ -42,6 +52,7 @@ export function useSlidingDialog({
   startShown?: boolean; // appear in place rather than sliding up (opening with the keyboard)
   enabled?: boolean;
   canDrag: (target: Element) => boolean;
+  pullFrom?: RefObject<HTMLElement | null>;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [shown, setShown] = useState(startShown);
@@ -120,6 +131,13 @@ export function useSlidingDialog({
     }, reduced ? 0 : SLIDE_MS);
   }
 
+  // Let go after dragging `distance` px down in `ms`: close, or spring back.
+  function letGo(distance: number, ms: number) {
+    const speed = distance / Math.max(1, ms);
+    if (distance > CLOSE_DISTANCE || (distance > 20 && speed > CLOSE_SPEED)) close();
+    else setDrag(null); // spring back
+  }
+
   function startDrag(event: PointerEvent<HTMLElement>) {
     if (closing.current || !canDrag(event.target as Element)) return;
     dragStart.current = { y: event.clientY, time: event.timeStamp };
@@ -134,11 +152,79 @@ export function useSlidingDialog({
     const start = dragStart.current;
     dragStart.current = null;
     if (!start) return;
-    const distance = event.clientY - start.y;
-    const speed = distance / Math.max(1, event.timeStamp - start.time);
-    if (distance > CLOSE_DISTANCE || (distance > 20 && speed > CLOSE_SPEED)) close();
-    else setDrag(null); // spring back
+    letGo(event.clientY - start.y, event.timeStamp - start.time);
   }
+
+  // The latest letGo, for the touch listeners below.
+  const letGoRef = useRef(letGo);
+  useEffect(() => {
+    letGoRef.current = letGo;
+  });
+
+  // Dragging down from the top of a scrolling part (`pullFrom`).
+  useEffect(() => {
+    const area = pullFrom?.current;
+    if (!area || !enabled) return;
+    let start: { x: number; y: number; time: number } | null = null;
+    let pulling = false;
+    let scroller: HTMLElement | null = null;
+    const atTop = () => scroller !== null && scroller.scrollTop <= 0;
+
+    function stop() {
+      if (pulling) setDrag(null); // spring back
+      start = null;
+      pulling = false;
+    }
+    function onStart(event: TouchEvent) {
+      stop();
+      const target = event.target as Element | null;
+      scroller = target?.closest<HTMLElement>("[data-pull-scroll]") ?? null;
+      if (closing.current || event.touches.length !== 1 || !atTop()) return;
+      if ((window.visualViewport?.scale ?? 1) > 1.01) return; // zoomed in
+      // Not while typing (the keyboard's up), so a search or a comment
+      // being written isn't thrown away.
+      if (dialogRef.current?.hasAttribute("data-keyboard")) return;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      start = { x: event.touches[0].clientX, y: event.touches[0].clientY, time: event.timeStamp };
+    }
+    function onMove(event: TouchEvent) {
+      if (!start) return;
+      if (event.touches.length !== 1) return stop(); // a pinch
+      const dx = event.touches[0].clientX - start.x;
+      const dy = event.touches[0].clientY - start.y;
+      if (!pulling) {
+        // The first movement decides: straight down from the top drags.
+        if (dy <= 0 || Math.abs(dx) > dy || !atTop() || !event.cancelable) {
+          start = null;
+          return;
+        }
+        pulling = true;
+      }
+      // Instead of the browser's own bounce.
+      if (event.cancelable) event.preventDefault();
+      setDrag(Math.max(0, dy));
+    }
+    function onEnd(event: TouchEvent) {
+      const from = start;
+      const was = pulling;
+      start = null;
+      pulling = false;
+      const touch = event.changedTouches[0];
+      if (!from || !was || !touch) return;
+      letGoRef.current(touch.clientY - from.y, event.timeStamp - from.time);
+    }
+
+    area.addEventListener("touchstart", onStart, { passive: true });
+    area.addEventListener("touchmove", onMove, { passive: false });
+    area.addEventListener("touchend", onEnd);
+    area.addEventListener("touchcancel", stop);
+    return () => {
+      area.removeEventListener("touchstart", onStart);
+      area.removeEventListener("touchmove", onMove);
+      area.removeEventListener("touchend", onEnd);
+      area.removeEventListener("touchcancel", stop);
+    };
+  }, [pullFrom, enabled]);
 
   return {
     dialogRef,

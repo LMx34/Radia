@@ -21,7 +21,7 @@ import type { LoadedMix } from "@/features/mix/load";
 import type { AnswerDetails, LoadedRack, RackComment } from "@/features/mix/load-rack";
 import { MixPanel } from "@/features/mix/panel";
 import { MixPopout } from "@/features/mix/popout";
-import { STORY } from "@/features/mix/story-sizes";
+import { ART_FLOOR, STORY } from "@/features/mix/story-sizes";
 import { answerRow, COVER, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { at, rackAnswer } from "./rack-kit";
 import { testUser } from "../support/user";
@@ -267,6 +267,32 @@ describe("the story's sizes (story-sizes.ts)", () => {
     expect(STORY.artMin).toBeGreaterThanOrEqual(220);
     expect(STORY.artMin).toBeLessThanOrEqual(240);
   });
+
+  // ART_FLOOR, worked out for a screen `height` px tall (as CSS would).
+  function floorAt(height: number) {
+    const sum = ART_FLOOR.replace(/100dvh/g, `${height}px`).match(/^clamp\((.+), (.+), (.+)\)$/);
+    expect(sum, "ART_FLOOR is a clamp()").not.toBeNull();
+    const px = (part: string) => Function(`return ${part.replace(/px/g, "")}`)() as number;
+    return Math.min(px(sum?.[3] ?? ""), Math.max(px(sum?.[1] ?? ""), px(sum?.[2] ?? "")));
+  }
+
+  it("let the cover shrink further only on a short screen (Lewis's choice): 240px on any iPhone from the Home Screen, about 160px on an SE or in a browser", () => {
+    expect(STORY.artMinShort).toBeGreaterThanOrEqual(150);
+    expect(STORY.artMinShort).toBeLessThan(STORY.artMin);
+    // An iPhone 15, a 12 mini and a Pro Max from the Home Screen.
+    for (const height of [844, 812, 932]) expect(floorAt(height), `${height}px tall`).toBe(STORY.artMin);
+    // An iPhone SE from the Home Screen, an iPhone in Safari with its toolbars.
+    for (const height of [667, 664, 600]) expect(floorAt(height), `${height}px tall`).toBe(STORY.artMinShort);
+    // In between, in proportion (never a sudden jump).
+    const middle = floorAt((STORY.tallScreen + STORY.shortScreen) / 2);
+    expect(middle).toBeCloseTo((STORY.artMin + STORY.artMinShort) / 2, 5);
+  });
+
+  it("give the cover's row that floor, from the screen's height (so the keyboard never resizes it)", () => {
+    const stage = part(storyAt("user-sam"), "stage");
+    expect(stage?.open).toContain(`min-height:${ART_FLOOR}`);
+    expect(ART_FLOOR).toContain("100dvh");
+  });
 });
 
 describe("the pop-out", () => {
@@ -284,6 +310,13 @@ describe("the pop-out", () => {
     const markup = popout();
     expect(markup).toMatch(/<div data-drag-handle[^>]*>/);
     expect(markup).toMatch(/<h2[^>]*class="[^"]*\btext-mix-accent\b[^"]*"[^>]*>Midweek Mix<\/h2>/);
+  });
+
+  // Pulling down from the top of its content closes it, like an Instagram
+  // story (checked in a browser), so there's no pull to refresh's dial.
+  it("has no pull to refresh, as pulling down from the top of its content closes it", () => {
+    expect(popout()).not.toContain("data-pull-refresh");
+    expect(read("src/features/mix/popout.tsx")).toMatch(/pullFrom: panelRef/);
   });
 });
 

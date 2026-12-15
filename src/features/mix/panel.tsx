@@ -33,7 +33,8 @@ import { mixView } from "./view";
 type Ready = Extract<LoadedMix, { status: "ready" }>;
 
 // The panel fills the pop-out under its top bar: the pinned prompt (which
-// never scrolls), then a scrolling part (where pulling down refreshes), and,
+// never scrolls), then a scrolling part (where pulling down from the top
+// closes the pop-out: see popout.tsx), and,
 // while answering, the caption and Submit pinned at the bottom. On a phone,
 // while you search, the prompt and the caption and Submit step aside to make
 // room for the results above the keyboard (see search-room.ts).

@@ -83,7 +83,12 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 
 - The mix opens as a pop-out that fills the whole screen, with no rounded edges and nothing of the page behind showing, so it looks like a page of its own (Lewis, 15 December 2026, as the framed sheet felt cramped). It's still a pop-out over the page it was opened from, which stays where it was underneath (so the Feed doesn't move, and the stories' sound still starts on an iPhone). On a computer, its contents sit in the middle, as narrow as the rest of Radia.
 - **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down always closes it, straight to Home, sliding it away over the dimmed page.
-- **Swiping down to close only works on the parts that never scroll:** the top bar, and the pinned prompt card in the rack and answering. Pulling down in a part that scrolls only refreshes the mix, and only from its very top, so scrolling back up through a story's comments never closes anything. A future version could close it by pulling down from the top of a story instead, but then pulling to refresh would have to go.
+- **Swiping down closes it, like an Instagram story** (Lewis, 15 December 2026):
+  - always on the parts that never scroll (the top bar, and the pinned prompt card in the rack and answering);
+  - anywhere else only when that part is already scrolled to its very top as your finger goes down, and the first movement is downward. So scrolling back up through a story's comments never closes anything, and neither does a sideways swipe;
+  - never from the comment box or the search box, or while the keyboard is up, so nothing you're typing is thrown away;
+  - a short pull springs back.
+  - The pop-out has no pull to refresh, as that gesture now closes it. Other people's new answers and comments show the next time you open it.
 - Give it its own address, so the phone's back gesture closes it and links work.
 - The title is "Midweek Mix" in handwriting.
 - **This week's prompt is pinned at the top** of every view in the pop-out except the stories, on a card with a small strip of masking tape on its top edge. The stories start with the same card (Lewis, 15 December 2026, in place of a strip of tape that cut long prompts off), smaller and without the tape or the deadline, scrolling with the story. The prompt is always shown in full.
@@ -133,7 +138,9 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - the caption, with no quotation marks;
   - a thin lilac line.
   - That part fills the screen between the top bar and the comment box. With no comments nothing comes after the line and nothing scrolls; comments come after the line, and you scroll down to see them. Comments never move anything above them.
-  - **On a shorter screen** the cover shrinks first, down to 240px, keeping the 64px either side; then the space either side shrinks, down to 16px. Past that the story scrolls even without comments. Measured in the Home Screen app's sizes (15 December 2026): on an iPhone 12 to 16 (390×844) everything fits, even a 200-character prompt with a 150-character caption; on an iPhone SE (375×667), a long caption scrolls about 60px, and with the longest prompt up to about 120px. Lewis wanted no scrolling without comments; this is the fallback while he decides.
+  - **On a shorter screen** the cover shrinks first, down to its floor, keeping the 64px either side; then the space either side shrinks, down to 16px. Past that the story scrolls even without comments.
+  - **The floor** is 240px on a screen at least 780px tall (every iPhone since the X from the Home Screen), easing down to 160px on one 700px tall or less (an iPhone SE, or any phone's browser with its toolbars showing) (Lewis, 15 December 2026). That way an answer with a full 150-character caption never scrolls there either. Only the extreme case, a 200-character prompt with a full caption on the shortest screens, still scrolls a little.
+  - The sizes are one block in `src/features/mix/story-sizes.ts`, to tune by hand.
   - The size is worked out from the screen, not the part that scrolls, so the keyboard coming up for a comment never resizes the story.
   - The comment box is pinned at the bottom, 40px tall with one line, with a thin line above it.
 - **Navigation:** tap the right half of the story for the next answer and the left half to go back (taps in the comments, and on buttons and links, don't). After the last one, return to the rack.

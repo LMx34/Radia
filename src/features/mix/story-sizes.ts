@@ -8,15 +8,23 @@
 //   part down to the line under the caption fills the screen between the top
 //   bar and the comment box, and comments only ever come after it, below the
 //   bottom of the screen (scroll down to them).
-// - On a shorter screen the cover shrinks first, down to ART_MIN, keeping
-//   the GAPs; then the GAPs shrink, down to GAP_MIN. Only past that does the
-//   story scroll with no comments. (Flexbox does this: see player-view.tsx.)
+// - On a shorter screen the cover shrinks first, down to its floor
+//   (ART_FLOOR), keeping the GAPs; then the GAPs shrink, down to GAP_MIN.
+//   Only past that does the story scroll with no comments. (Flexbox does
+//   this: see player-view.tsx.)
+// - The floor is ART_MIN on a screen at least TALL_SCREEN high, easing down to
+//   ART_MIN_SHORT on one SHORT_SCREEN high or less (an iPhone SE, any phone's
+//   browser with its toolbars showing), so that even there an answer with a
+//   full caption fits without scrolling (Lewis, 15 December 2026).
 // - The cover stays clear of the arrows either side of it: it's at most the
 //   screen's width less SIDES (on a computer, where the pop-out's middle is
 //   narrower than the screen, ART_MAX is the limit anyway).
 export const STORY = {
   artMax: 300,
   artMin: 240,
+  artMinShort: 160,
+  tallScreen: 780,
+  shortScreen: 700,
   gap: 64,
   gapMin: 16,
   sides: 90,
@@ -32,6 +40,11 @@ export const STORY = {
 // scrolls, which shrinks while the keyboard is up or the page is zoomed, so
 // typing a comment never resizes the story.
 export const STORY_HEIGHT = `calc(100dvh - env(safe-area-inset-top) - ${STORY.topBar + STORY.commentBox}px - max(0px, env(safe-area-inset-bottom) - 0.75rem))`;
+
+// The cover's floor: ART_MIN on a tall screen, ART_MIN_SHORT on a short one,
+// and in proportion in between.
+const EASE = (STORY.artMin - STORY.artMinShort) / (STORY.tallScreen - STORY.shortScreen);
+export const ART_FLOOR = `clamp(${STORY.artMinShort}px, ${STORY.artMinShort}px + (100dvh - ${STORY.shortScreen}px) * ${EASE}, ${STORY.artMin}px)`;
 
 // How big the cover can be: ART_MAX, or less on a narrow screen.
 export const ART_LIMIT = `min(${STORY.artMax}px, 100vw - ${STORY.sides}px)`;

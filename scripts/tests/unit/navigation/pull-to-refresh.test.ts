@@ -6,17 +6,14 @@
 // Feed from Home hid the "Radia" header and the Midweek Mix bar, leaving
 // "This week's picks" at the top (Lewis, 15 December 2026).
 //
-// So the dial's outer box stays put at the top of the screen (or the panel),
-// and only the dial inside it moves up out of sight until you pull. How it
-// looks while pulling is checked by hand; the arrival is checked in a browser
-// by npm run test:feed-position ("S2c").
-import { createElement, type ComponentType, type RefObject } from "react";
+// So the dial's outer box stays put at the top of the screen, and only the
+// dial inside it moves up out of sight until you pull. How it looks while
+// pulling is checked by hand; the arrival is checked in a browser by
+// npm run test:feed-position ("S2c").
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { PullToRefresh } from "@/components/pull-to-refresh";
-
-// Its props are optional as a whole (`= {}`), which createElement can't see.
-const Dial = PullToRefresh as ComponentType<{ within?: RefObject<HTMLElement | null> }>;
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {}, push() {} }) }));
 
@@ -35,20 +32,19 @@ function dial(markup: string) {
   return { style, className, inside };
 }
 
-describe.each([
-  ["on a page", () => renderToStaticMarkup(createElement(Dial))],
-  ["in a panel (the Midweek Mix pop-out)", () => renderToStaticMarkup(createElement(Dial, { within: { current: null } }))],
-])("pull to refresh's dial, %s, before any pull", (_where, render) => {
+describe("pull to refresh's dial, before any pull", () => {
+  const render = () => renderToStaticMarkup(createElement(PullToRefresh));
+
   it("comes first, in a box pinned to the top that isn't moved up or out", () => {
     const { style, className } = dial(render());
     expect(className).toMatch(/(^| )top-0( |$)/);
-    expect(className).toMatch(/(^| )(fixed|absolute)( |$)/);
+    expect(className).toMatch(/(^| )fixed( |$)/);
     expect(style).not.toMatch(/transform|translate|top:|margin/i);
   });
 
   it("keeps the dial itself tucked 48px above the top, out of sight, inside that box", () => {
     const { inside } = dial(render());
-    expect(inside).toMatch(/transform:translateY\((calc\(env\(safe-area-inset-top\) \+ )?-48px\)?\)/);
+    expect(inside).toMatch(/transform:translateY\(calc\(env\(safe-area-inset-top\) \+ -48px\)\)/);
     expect(inside).toMatch(/opacity:0/);
   });
 });
