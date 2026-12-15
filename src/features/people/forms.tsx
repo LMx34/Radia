@@ -138,24 +138,40 @@ const CODE_FORMS = {
   },
 } as const;
 
+type CodeKindShown = keyof typeof CODE_FORMS;
+// Each answer remembers which form it came from.
+type SentCodeState = CodeFormState & { kind?: CodeKindShown };
+
+async function sendCode(_previous: SentCodeState, formData: FormData): Promise<SentCodeState> {
+  const kind: CodeKindShown = formData.get("kind") === "join" ? "join" : "friend";
+  return { ...(await CODE_FORMS[kind].action({}, formData)), kind };
+}
+
 // A friend's code or a group's code. Switching `kind` keeps the same box
-// (clearing it), and an error is only shown under the form that caused it.
-function CodeForm({ kind }: { kind: keyof typeof CODE_FORMS }) {
-  const { action, label, button, hint } = CODE_FORMS[kind];
-  const [state, formAction, pending] = useActionState<CodeFormState, FormData>(action, {});
-  const [sentAs, setSentAs] = useState(kind);
+// (clearing it). An answer only shows under the form it came from, and
+// switching away and back drops it, along with the code it was about.
+function CodeForm({ kind }: { kind: CodeKindShown }) {
+  const { label, button, hint } = CODE_FORMS[kind];
+  const [state, formAction, pending] = useActionState<SentCodeState, FormData>(sendCode, {});
+  const [shownKind, setShownKind] = useState(kind);
+  const [dropped, setDropped] = useState<SentCodeState | null>(null);
+  if (shownKind !== kind) {
+    setShownKind(kind);
+    setDropped(state);
+  }
   const box = useRef<HTMLInputElement>(null);
   useFocusOnOpen(box);
-  const shownKind = useRef(kind);
+  const clearedFor = useRef(kind);
   useLayoutEffect(() => {
-    if (shownKind.current === kind) return;
-    shownKind.current = kind;
+    if (clearedFor.current === kind) return;
+    clearedFor.current = kind;
     if (box.current) box.current.value = "";
   }, [kind, box]);
-  const ours = sentAs === kind;
+  const ours = state.kind === kind && state !== dropped;
 
   return (
-    <form action={formAction} onSubmit={() => setSentAs(kind)} className={PANEL_CLASS}>
+    <form action={formAction} className={PANEL_CLASS}>
+      <input type="hidden" name="kind" value={kind} />
       <Field
         ref={box}
         label={label}
