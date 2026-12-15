@@ -268,24 +268,41 @@ describe("the story's sizes (story-sizes.ts)", () => {
     expect(STORY.artMin).toBeLessThanOrEqual(240);
   });
 
-  // ART_FLOOR, worked out for a screen `height` px tall (as CSS would).
-  function floorAt(height: number) {
-    const sum = ART_FLOOR.replace(/100dvh/g, `${height}px`).match(/^clamp\((.+), (.+), (.+)\)$/);
-    expect(sum, "ART_FLOOR is a clamp()").not.toBeNull();
-    const px = (part: string) => Function(`return ${part.replace(/px/g, "")}`)() as number;
-    return Math.min(px(sum?.[3] ?? ""), Math.max(px(sum?.[1] ?? ""), px(sum?.[2] ?? "")));
+  // ART_FLOOR, worked out (as CSS would) for a screen `height` px tall with
+  // safe areas of `top` and `bottom` px (the status bar or notch, the home bar).
+  function floorAt(height: number, top: number, bottom: number) {
+    const sum = ART_FLOOR.replace(/100dvh/g, `${height}px`)
+      .replace(/env\(safe-area-inset-top\)/g, `${top}px`)
+      .replace(/env\(safe-area-inset-bottom\)/g, `${bottom}px`)
+      .replace(/0\.75rem/g, "12px")
+      .replace(/calc\(/g, "(")
+      .replace(/\bmax\(/g, "Math.max(")
+      .replace(/px/g, "");
+    expect(sum, "ART_FLOOR is a clamp()").toMatch(/^clamp\(/);
+    const clamp = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value));
+    return Function("clamp", `return ${sum}`)(clamp) as number;
   }
 
-  it("let the cover shrink further only on a short screen (Lewis's choice): 240px on any iPhone from the Home Screen, about 160px on an SE or in a browser", () => {
+  it("let the cover shrink further only when the story is short (Lewis's choice), going by the story's own height", () => {
     expect(STORY.artMinShort).toBeGreaterThanOrEqual(150);
     expect(STORY.artMinShort).toBeLessThan(STORY.artMin);
-    // An iPhone 15, a 12 mini and a Pro Max from the Home Screen.
-    for (const height of [844, 812, 932]) expect(floorAt(height), `${height}px tall`).toBe(STORY.artMin);
-    // An iPhone SE from the Home Screen, an iPhone in Safari with its toolbars.
-    for (const height of [667, 664, 600]) expect(floorAt(height), `${height}px tall`).toBe(STORY.artMinShort);
+    // From the Home Screen: an iPhone 14 to 16, an 11 or XR, a Pro Max.
+    for (const [height, top, bottom] of [[844, 47, 34], [896, 48, 34], [932, 59, 34]]) {
+      expect(floorAt(height, top, bottom), `${height}px tall`).toBe(STORY.artMin);
+    }
+    // A 12 or 13 mini, an X or 11 Pro: their notch and home bar leave less
+    // room, so a little less, but still in Lewis's 220–240px.
+    for (const [height, top, bottom] of [[812, 50, 34], [812, 44, 34]]) {
+      expect(floorAt(height, top, bottom), `${height}px tall, notch ${top}px`).toBeGreaterThanOrEqual(220);
+      expect(floorAt(height, top, bottom), `${height}px tall, notch ${top}px`).toBeLessThan(STORY.artMin);
+    }
+    // An iPhone SE from the Home Screen and in Safari, a small Android phone's browser.
+    for (const [height, top, bottom] of [[667, 20, 0], [553, 0, 0], [640, 0, 0]]) {
+      expect(floorAt(height, top, bottom), `${height}px tall`).toBe(STORY.artMinShort);
+    }
     // In between, in proportion (never a sudden jump).
-    const middle = floorAt((STORY.tallScreen + STORY.shortScreen) / 2);
-    expect(middle).toBeCloseTo((STORY.artMin + STORY.artMinShort) / 2, 5);
+    const story = (STORY.tallStory + STORY.shortStory) / 2;
+    expect(floorAt(story + STORY.topBar + STORY.commentBox, 0, 0)).toBeCloseTo((STORY.artMin + STORY.artMinShort) / 2, 5);
   });
 
   it("give the cover's row that floor, from the screen's height (so the keyboard never resizes it)", () => {

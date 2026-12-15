@@ -139,7 +139,11 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - a thin lilac line.
   - That part fills the screen between the top bar and the comment box. With no comments nothing comes after the line and nothing scrolls; comments come after the line, and you scroll down to see them. Comments never move anything above them.
   - **On a shorter screen** the cover shrinks first, down to its floor, keeping the 64px either side; then the space either side shrinks, down to 16px. Past that the story scrolls even without comments.
-  - **The floor** is 240px on a screen at least 780px tall (every iPhone since the X from the Home Screen), easing down to 160px on one 700px tall or less (an iPhone SE, or any phone's browser with its toolbars showing) (Lewis, 15 December 2026). That way an answer with a full 150-character caption never scrolls there either. Only the extreme case, a 200-character prompt with a full caption on the shortest screens, still scrolls a little.
+  - **The floor** goes by the story's own height (the screen less the notch, the top bar, the comment box and the home bar) (Lewis, 15 December 2026):
+    - 240px when the story has 650px or more (an iPhone 14 to 16 or bigger from the Home Screen);
+    - easing down to 160px when it has 530px or less (an iPhone SE from the Home Screen, or a phone's browser with its toolbars showing);
+    - about 222–226px on a 12 or 13 mini or an X from the Home Screen.
+  - Measured with a two-line prompt (15 December 2026): no answer scrolls on any of these, whatever its caption, except on an iPhone SE in Safari (49–91px with a caption) and a 360×640 Android browser (4px with a full caption). A longer prompt (prompts can be up to 200 characters) makes long captions scroll on the smaller phones.
   - The sizes are one block in `src/features/mix/story-sizes.ts`, to tune by hand.
   - The size is worked out from the screen, not the part that scrolls, so the keyboard coming up for a comment never resizes the story.
   - The comment box is pinned at the bottom, 40px tall with one line, with a thin line above it.

@@ -45,7 +45,7 @@ const RACK_SOON = "Everyone’s answers will show here soon.";
 
 // Everything in the Midweek Mix pop-out under its top bar, for the mix as
 // loaded (loadMix). Which view it shows is named by data-view:
-// - "error": it couldn't be loaded (pull down to try again);
+// - "error": it couldn't be loaded (close it and try again);
 // - "empty": no prompt has opened yet;
 // - otherwise the prompt is pinned at the top (stepping aside while you
 //   search on a phone), and mixView decides between
@@ -76,7 +76,7 @@ export function MixPanel({
       <div data-view="error" className={PANEL}>
         <div data-pull-scroll className={SCROLL}>
           <p className="px-4 pt-10 text-center text-balance text-text-2">
-            Couldn’t load the Midweek Mix. Pull down to try again.
+            Couldn’t load the Midweek Mix. Close it and try again.
           </p>
         </div>
       </div>

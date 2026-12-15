@@ -57,9 +57,9 @@ const answering = ready();
 const render = (mix: LoadedMix, rack?: LoadedRack) => renderToStaticMarkup(createElement(MixPanel, { mix, rack }));
 
 const SOON = "Everyone’s answers will show here soon.";
-const ALONE = "Nobody else has answered yet. Pull down to check again.";
+const ALONE = "Nobody else has answered yet. Check back later.";
 const NOBODY = "Nobody answered this one.";
-const UNLOADED = "Couldn’t load the answers. Pull down to try again.";
+const UNLOADED = "Couldn’t load the answers. Close the mix and try again.";
 
 // Three of your people, and you, for a full rack.
 const SAM = rackAnswer("sam", {
@@ -322,7 +322,7 @@ describe("no play button", () => {
 });
 
 describe("empty and failed racks", () => {
-  it("open and only yours: your CD, and \"Nobody else has answered yet. Pull down to check again.\"", () => {
+  it("open and only yours: your CD, and \"Nobody else has answered yet. Check back later.\"", () => {
     const markup = render(answeredOpen, rackOf([YOURS]));
     expect(cdSummary(markup).map((one) => one.state)).toEqual(["mine"]);
     expect(words(markup)).toContain(ALONE);
@@ -343,7 +343,7 @@ describe("empty and failed racks", () => {
     expect(words(markup)).not.toContain(SOON);
   });
 
-  it("when the answers can't be loaded: \"Couldn’t load the answers. Pull down to try again.\" in place of the rack, the rest of the view staying", () => {
+  it("when the answers can't be loaded: \"Couldn’t load the answers. Close the mix and try again.\" in place of the rack, the rest of the view staying", () => {
     for (const [mix, view] of [
       [missed, "You missed this one."],
       [answeredOpen, "Your answer"],

@@ -74,7 +74,7 @@ const CAPTION_LABEL = "Why this one? (optional)";
 const RACK = "Everyone’s answers will show here soon.";
 const MISSED = "You missed this one.";
 const EMPTY = "The first Midweek Mix drops on Tuesday";
-const ERROR = "Couldn’t load the Midweek Mix. Pull down to try again.";
+const ERROR = "Couldn’t load the Midweek Mix. Close it and try again.";
 const FIRST = "Be the first to answer.";
 const SIX_LINE = "Alex, Sam and 4 others have answered. Answer to see their picks.";
 
@@ -221,7 +221,7 @@ describe("the view", () => {
 });
 
 describe("the error", () => {
-  it("says only \"Couldn’t load the Midweek Mix. Pull down to try again.\"", () => {
+  it("says only \"Couldn’t load the Midweek Mix. Close it and try again.\"", () => {
     const markup = render(VIEWS.error);
     expect(words(markup)).toBe(ERROR);
   });

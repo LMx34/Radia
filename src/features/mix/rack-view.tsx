@@ -6,9 +6,9 @@ import { Disc } from "./disc";
 import { MIX_LABEL } from "./prompt-card";
 import { rackCount, stackNames, type RackAnswer, type RackCd } from "./rack";
 
-export const ALONE = "Nobody else has answered yet. Pull down to check again.";
+export const ALONE = "Nobody else has answered yet. Check back later.";
 export const NOBODY = "Nobody answered this one.";
-export const UNLOADED = "Couldn’t load the answers. Pull down to try again.";
+export const UNLOADED = "Couldn’t load the answers. Close the mix and try again.";
 
 const STATE_WORDS: Record<RackCd["state"], string> = { mine: "yours", new: "new", viewed: "viewed" };
 
