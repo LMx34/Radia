@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useActionState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { CAPS_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
@@ -426,14 +426,14 @@ function Answering({
   const makingRoom = searchMakesRoom({ phone, focused, query: search.query, settled });
   const length = captionLength(caption);
 
-  // Keeps the chosen song in view whenever the part it scrolls in changes
-  // size: when the prompt, who has answered and the caption and Submit come
-  // back above and below it, the keyboard going, or the keyboard coming up
-  // for the caption.
+  // On a phone, keeps the chosen song in view whenever the part it scrolls
+  // in changes size: when the prompt, who has answered and the caption and
+  // Submit come back above and below it, the keyboard going, or the keyboard
+  // coming up for the caption. (On a computer nothing moves.)
   const scrollRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const scroller = scrollRef.current;
-    if (!scroller || !selected || makingRoom) return;
+    if (!scroller || !phone || !selected || makingRoom) return;
     const keepInView = () => {
       const row = scroller.querySelector<HTMLElement>('[aria-pressed="true"]');
       if (!row) return;
@@ -446,7 +446,14 @@ function Answering({
     const observer = new ResizeObserver(keepInView);
     observer.observe(scroller);
     return () => observer.disconnect();
-  }, [selected, makingRoom]);
+  }, [phone, selected, makingRoom]);
+
+  // Making room takes who has answered away from above the search box, and
+  // iPhones don't adjust the scroll for that, so the list goes back to the
+  // top: the box sits under the top bar.
+  useLayoutEffect(() => {
+    if (makingRoom) scrollRef.current?.scrollTo({ top: 0 });
+  }, [makingRoom]);
 
   function startSearching() {
     setPhone(window.matchMedia("(pointer: coarse)").matches);
