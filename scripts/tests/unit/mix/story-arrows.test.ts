@@ -105,6 +105,16 @@ describe("the stories' arrows", () => {
     expect(button(markup, TO_RACK)).not.toBeNull();
   });
 
+  it("the dimmed arrow doesn't look pressed or hovered, as it does nothing", () => {
+    const first = storyAt(testUser.id).markup;
+    const dimmed = button(first, PREVIOUS)?.inside ?? "";
+    expect(dimmed).toMatch(/^<span class="/);
+    expect(dimmed).not.toMatch(/^<span class="[^"]*(active|hover):/);
+    const working = button(first, NEXT)?.inside ?? "";
+    expect(working).toMatch(/^<span class="[^"]*group-active\/arrow:scale-90/);
+    expect(working).toMatch(/^<span class="[^"]*hover:/);
+  });
+
   it("announce each answer to screen readers: whose it is and where it is", () => {
     expect(announced(storyAt(testUser.id).markup)).toBe("Your answer, 1 of 3");
     expect(announced(storyAt("user-sam").markup)).toBe("Sam’s answer, 2 of 3");
