@@ -59,19 +59,22 @@ const ON_SAM = [
   comment("c3", SAM.id, "Alex", "🤷‍♂️🤷‍♂️🤷‍♂️", 7),
 ];
 
-const details = (caption: string | null): Record<string, AnswerDetails> =>
+const details = (caption: string | null, preview = true): Record<string, AnswerDetails> =>
   Object.fromEntries(
-    [YOURS, SAM, ALEX].map((answer) => [answer.id, { caption, previewSources: ["https://example.com/preview.m4a"], spotifyUrl: "https://open.spotify.com/track/x" }]),
+    [YOURS, SAM, ALEX].map((answer) => [
+      answer.id,
+      { caption, previewSources: preview ? ["https://example.com/preview.m4a"] : [], spotifyUrl: "https://open.spotify.com/track/x" },
+    ]),
   );
 
 // The stories, opened at one person's answer (yours first, then Sam, then Alex).
 function storyAt(
   person: string,
-  { comments = [] as RackComment[], caption = "it's just what he does" as string | null, prompt = PROMPT.prompt } = {},
+  { comments = [] as RackComment[], caption = "it's just what he does" as string | null, prompt = PROMPT.prompt, preview = true } = {},
 ) {
   const mix: LoadedMix = { status: "ready", prompt: { ...PROMPT, prompt }, answer: answerRow(), answerers: [], now: WEDNESDAY_NOON };
   const rack: LoadedRack = { status: "ready", answers: [YOURS, SAM, ALEX], comments, you: YOU, now: WEDNESDAY_NOON };
-  const markup = renderToStaticMarkup(createElement(MixPanel, { mix, rack, details: details(caption), person }));
+  const markup = renderToStaticMarkup(createElement(MixPanel, { mix, rack, details: details(caption, preview), person }));
   expect(markup.indexOf('data-part="player"'), "the stories are showing").toBeGreaterThan(-1);
   return markup;
 }
@@ -145,6 +148,17 @@ describe("a story's layout", () => {
     expect(rule?.[1].split(/\s+/)).toContain("h-px");
   });
 
+  // On the cover, where the play button would be, so it takes no room in the
+  // story: a story with no comments mustn't scroll because of it.
+  it("says \"No preview for this one\" on the cover when there's no preview, taking no room in the story", () => {
+    const markup = storyAt("user-sam", { preview: false });
+    const stage = part(markup, "stage")?.whole ?? "";
+    expect(words(stage)).toContain("No preview for this one");
+    expect(words(markup).split("No preview for this one")).toHaveLength(2);
+    expect(stage).not.toMatch(/aria-label="(Play|Pause|Mute|Unmute)/);
+    expect(words(storyAt("user-sam"))).not.toContain("No preview");
+  });
+
   it("keeps the arrows in the cover's row, so they move with the cover when the story scrolls", () => {
     const stage = part(storyAt("user-sam"), "stage")?.whole ?? "";
     expect(stage).toContain('alt="Album cover for');
@@ -194,7 +208,7 @@ describe("\"N comments\"", () => {
 
   // Its tap area (an ::after) is at least 44px tall (CLAUDE.md), and mustn't
   // cover the bottom of Open in Spotify above it, or the caption (where a tap
-  // moves between answers), "No preview" or the line below it: it fills the
+  // moves between answers) or the line below it: it fills the
   // space between them. (The space under it is only there with comments,
   // when the story scrolls anyway.)
   it("has a tap area at least 44px tall that stays between Open in Spotify and what's under it", () => {
@@ -216,14 +230,13 @@ describe("\"N comments\"", () => {
     expect(column, "the gap under Open in Spotify").toBeDefined();
     expect(reach("top")).toBeLessThanOrEqual(Number(column) * 4);
 
-    // Under it: the song row's own padding, then the caption, "No preview"
-    // or the line, whichever comes first (their margins are read from the code).
+    // Under it: the song row's own padding, then the caption or the line,
+    // whichever comes first (their margins are read from the code).
     const row = classes(part(markup, "song")?.open);
     const padding = Math.max(0, ...row.filter((name) => /^pb-/.test(name)).map(spacing));
     const code = read("src/features/mix/player-view.tsx");
     const margins = [
       code.match(/className="mt-([\d.]+)[^"]*">\{detail\.caption\}/)?.[1],
-      code.match(/className="mt-([\d.]+)[^"]*">No preview for this one/)?.[1],
       code.match(/className="mt-([\d.]+)[^"]*bg-mix-rule/)?.[1],
     ];
     for (const margin of margins) expect(margin, "a margin under the song row").toBeDefined();

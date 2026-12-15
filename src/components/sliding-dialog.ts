@@ -29,7 +29,7 @@ const KEYBOARD_MIN = 120;
 //   (marked data-pull-scroll), like closing an Instagram story: only when the
 //   part is already scrolled to its very top as the finger goes down, and
 //   only if the first movement is downward, and never while the keyboard is
-//   up. Anything else (scrolling, a sideways swipe, a pull partway down) is
+//   up or from a part marked data-keep-open. Anything else (scrolling, a sideways swipe, a pull partway down) is
 //   left to the browser. This uses
 //   touch events, as a phone stops sending pointer events once it starts
 //   scrolling something.
@@ -185,6 +185,9 @@ export function useSlidingDialog({
       // being written isn't thrown away.
       if (dialogRef.current?.hasAttribute("data-keyboard")) return;
       if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      // Nor from a part that says it has something to keep (the mix's
+      // answering, once you've chosen a song or typed).
+      if (target?.closest("[data-keep-open]")) return;
       start = { x: event.touches[0].clientX, y: event.touches[0].clientY, time: event.timeStamp };
     }
     function onMove(event: TouchEvent) {

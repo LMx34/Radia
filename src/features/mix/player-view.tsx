@@ -282,7 +282,7 @@ export function PlayerView({
                     className="object-cover"
                   />
                 )}
-                {hasPreview && (
+                {hasPreview ? (
                   <>
                     <span className="absolute inset-0 grid place-items-center">
                       <SleevePlay audio={audio} song={song} />
@@ -290,6 +290,14 @@ export function PlayerView({
                     {/* Mute, small, in the sleeve's corner. */}
                     <MuteButton muted={audio.muted} onMuted={audio.setMuted} className="absolute top-1 right-1" />
                   </>
+                ) : (
+                  // Where the play button would be, so it takes no room in
+                  // the story (which mustn't scroll without comments).
+                  <span className="absolute inset-0 grid place-items-center p-3">
+                    <span className="rounded-[14px] bg-black/70 px-3 py-1.5 text-center text-xs font-medium text-balance text-text-2">
+                      No preview for this one
+                    </span>
+                  </span>
                 )}
               </span>
             </div>
@@ -310,7 +318,7 @@ export function PlayerView({
               <SpotifyPill href={spotify} song={song} />
               {/* Only when there are comments: nothing at all otherwise. Its
                   tap area, 44px tall, fills the space between Open in Spotify
-                  (gap-1) and what's under it (pb-4, then at least mt-2),
+                  (gap-1) and what's under it (pb-4, then at least mt-2.5),
                   never over them. */}
               {count > 0 && (
                 <button
@@ -326,7 +334,6 @@ export function PlayerView({
           </div>
 
           {detail.caption && <p className="mt-2.5 shrink-0 text-[15px] leading-snug break-words text-text-2">{detail.caption}</p>}
-          {!hasPreview && <p className="mt-2 shrink-0 text-xs text-text-muted">No preview for this one</p>}
           <div aria-hidden="true" className="mt-3.5 h-px shrink-0 bg-mix-rule" />
         </div>
 

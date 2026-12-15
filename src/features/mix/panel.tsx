@@ -419,7 +419,15 @@ function Answering({
   return (
     <>
       {!makingRoom && <PromptCard prompt={prompt} now={now} />}
-      <div ref={scrollRef} data-pull-scroll className={SCROLL}>
+      {/* Swiping down from its top closes the pop-out (popout.tsx), but not
+          once you've searched, chosen a song or written a caption, so none
+          of it is thrown away by accident. */}
+      <div
+        ref={scrollRef}
+        data-pull-scroll
+        data-keep-open={selected || length > 0 || search.query.trim() ? "" : undefined}
+        className={SCROLL}
+      >
         {!makingRoom && <Answerers people={answerers} />}
         <div className={makingRoom ? "mt-1" : "mt-5"}>
           <SongSearchBox

@@ -86,7 +86,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - **Swiping down closes it, like an Instagram story** (Lewis, 15 December 2026):
   - always on the parts that never scroll (the top bar, and the pinned prompt card in the rack and answering);
   - anywhere else only when that part is already scrolled to its very top as your finger goes down, and the first movement is downward. So scrolling back up through a story's comments never closes anything, and neither does a sideways swipe;
-  - never from the comment box or the search box, or while the keyboard is up, so nothing you're typing is thrown away;
+  - never from the comment box or the search box, while the keyboard is up, or on the answer page once you've searched, chosen a song or written a caption, so nothing you've typed or chosen is thrown away;
   - a short pull springs back.
   - The pop-out has no pull to refresh, as that gesture now closes it. Other people's new answers and comments show the next time you open it.
 - Give it its own address, so the phone's back gesture closes it and links work.
@@ -155,7 +155,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - A faint, see-through play button over the middle of the sleeve pauses and plays it, with a thin ring that fills as it plays (like the Sunday reveal's button). If the phone won't start it by itself, or it can't play (offline, say), the button shows play and can be tried again.
   - A small mute button (a 32px faint circle in the same see-through style, 44px to tap) sits in the sleeve's top-right corner (as in Lewis's mock-ups of 15 December 2026, keeping the space round the cover clear). Muted, the preview keeps playing silently, so unmuting picks it up. The choice is remembered on the device for every answer.
   - For the admin centre, as with other previews: the wait from the tap to the sound is timed, and a tap on play that starts it from the beginning counts as a playback once it plays. Starting by itself isn't a playback.
-  - It stops when you go back to the rack or leave the pop-out. With no preview at all, there's no play or mute button and a small line says "No preview for this one".
+  - It stops when you go back to the rack or leave the pop-out. With no preview at all, there's no play or mute button, and "No preview for this one" sits on the cover where the play button would be, so it takes no room in the story.
 - **Comments:** same rules as comments on picks (up to 500 characters, any time, no notifications). Each shows the writer's photo, their name in bold then their words, and when underneath. Posting scrolls to your comment. Each answer's box keeps its own words, so a draft (or a comment that couldn't be posted) never follows you to another answer. While you're typing, a tap on the story only puts the keyboard away.
 - **An answer counts as viewed once it's shown in the player.** That's when it turns from rainbow to silver. Opening the rack alone doesn't mark anything as viewed.
 

@@ -13,7 +13,7 @@ import { mixState } from "./state";
 export function MixScreen({ direct = false, person }: { direct?: boolean; person: Promise<string | null> }) {
   return (
     <MixPopout direct={direct}>
-      <Suspense fallback={<div aria-hidden="true" className="mx-4 h-[7.5rem] shrink-0 rounded-[18px] bg-surface-raised" />}>
+      <Suspense fallback={<div aria-hidden="true" className="mx-4 h-[7.5rem] shrink-0 rounded-[18px] bg-mix-card" />}>
         <LoadedPanel person={person} />
       </Suspense>
     </MixPopout>
