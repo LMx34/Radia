@@ -307,13 +307,15 @@ export function PlayerView({
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <SpotifyPill href={spotify} song={song} />
-              {/* Only when there are comments: nothing at all otherwise. */}
+              {/* Only when there are comments: nothing at all otherwise. Its
+                  larger tap area fills the space between Open in Spotify
+                  (gap-1) and the words under it (mt-2), never over them. */}
               {count > 0 && (
                 <button
                   type="button"
                   data-part="comment-count"
                   onClick={toComments}
-                  className="relative rounded-full px-1 text-[13px] leading-snug font-semibold text-mix-accent after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
+                  className="relative rounded-full px-1 text-[13px] leading-snug font-semibold text-mix-accent after:absolute after:-inset-x-3 after:-top-1 after:-bottom-2 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
                 >
                   {count === 1 ? "1 comment" : `${count} comments`}
                 </button>

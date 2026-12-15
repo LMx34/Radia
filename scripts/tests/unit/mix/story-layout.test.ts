@@ -192,6 +192,28 @@ describe("\"N comments\"", () => {
   it("counts only the comments on the answer showing", () => {
     expect(part(storyAt("user-alex", { comments: ON_SAM }), "comment-count")).toBeNull();
   });
+
+  // Its larger tap area (an ::after) mustn't cover the bottom of Open in
+  // Spotify above it, or the caption (where a tap moves between answers) or
+  // "No preview" below it: it stays in the space between them.
+  it("has a larger tap area that stays between Open in Spotify and the words under it", () => {
+    const markup = storyAt("user-sam", { comments: ON_SAM });
+    const classes = part(markup, "comment-count")?.open.match(/class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    const spacing = (name: string) => Number(name.match(/-(\d+(?:\.\d+)?)$/)?.[1] ?? NaN) * 4;
+    const reach = (side: "top" | "bottom") =>
+      Math.max(0, ...classes.filter((name) => new RegExp(`^after:-(${side}|inset-y|inset)-[\\d.]+$`).test(name)).map(spacing));
+    const spotify = markup.indexOf('data-action="spotify"');
+    const column = markup.slice(markup.lastIndexOf("<div", spotify), spotify).match(/\bgap-([\d.]+)\b/)?.[1];
+    expect(column, "the gap under Open in Spotify").toBeDefined();
+    expect(reach("top")).toBeLessThanOrEqual(Number(column) * 4);
+    const caption = storyAt("user-sam", { comments: ON_SAM, caption: "a caption" }).match(/<p class="mt-([\d.]+)[^"]*">a caption</)?.[1];
+    // "No preview" shows only without a preview, so its margin is read from the code.
+    const noPreview = read("src/features/mix/player-view.tsx").match(/className="mt-([\d.]+)[^"]*">No preview for this one/)?.[1];
+    expect(caption, "the caption's margin").toBeDefined();
+    expect(noPreview, "No preview's margin").toBeDefined();
+    expect(reach("bottom")).toBeLessThanOrEqual(Math.min(Number(caption), Number(noPreview)) * 4);
+    expect(reach("bottom")).toBeGreaterThan(0);
+  });
 });
 
 describe("the comments", () => {
