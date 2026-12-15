@@ -82,7 +82,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 2. Write it in `supabase/migrations/`.
 3. Apply it to the **test** project only (`supabase db push`).
 4. Regenerate `src/lib/database.types.ts`, then `supabase/schema.sql` with `npm run db:schema` (needs Docker running and `npx supabase login` once).
-5. Run `npm run test:db`. Add cases with a stranger, a friend and a group-mate for any new rule.
+5. Run `npm run test:db` (Claude: the test server's `run_checks` with `steps: ["db"]`). Add cases with a stranger, a friend and a group-mate for any new rule.
 6. **Never delete or rewrite real people's data.** 
 
 ## Rolling out in steps

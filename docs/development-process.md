@@ -175,6 +175,18 @@ Options:
 - `npm run gate -- --no-build`: skip the build.
 - `npm run gate -- --db`: also the database rules.
 
+### How Claude runs the checks: the test server
+
+Claude doesn't type `npm run gate` itself. It runs every check through a small local server, `radia-tests` (`scripts/test-server/`), that Claude Code starts from `.mcp.json`. This covers the main session and each agent (the test-writer, test-reviewer and code-reviewer).
+
+- **Every run is recorded against a fingerprint of the exact code,** with that code's diff from `main`.
+- **The same code gets the recorded result back straight away.** So when the code-reviewer runs the gate on code the main session has just checked, it gets that result in a second instead of waiting minutes. It can still trust it, because the server ran it, not the author.
+- **The database rules are the exception.** They're reused for only 2 hours, as the shared test database can change without the code changing.
+- **Every result looks the same:** each check's status and time, then each failure with its file and line. A run ID lets anyone look deeper (the full output, the diff it ran on).
+- **It doesn't change anything for you.** `npm run gate` works exactly as before. After pulling this change, restart Claude Code once. `/mcp` should then list `radia-tests` as connected.
+
+Details for Claude: `.claude/rules/test-server.md`.
+
 ### Tests by kind
 
 | Kind | Command | Where | Needs |
@@ -236,6 +248,8 @@ Every pull request runs `.github/workflows/ci.yml` and `.github/workflows/tdd-lo
 | `.claude/settings.json` | Permissions (what Claude must ask before doing) and the hook |
 | `.claude/tdd/` | A run's spec, state and reviews (on your computer only, ignored by Git) |
 | `scripts/gate/` | `npm run gate`, `red-check` and `lock-check` |
+| `scripts/test-server/` | The `radia-tests` test server that Claude runs the checks through (listed in `.mcp.json`) |
+| `.test-runs/` | The test server's record of runs, results, logs and diffs (on your computer only, ignored by Git) |
 | `scripts/tdd/state.mjs` | Keeps track of a run (started, rejections, locked, done) |
 | `scripts/tests/` | All the tests |
 | `.github/workflows/ci.yml` | CI: quality, test, build, audit |

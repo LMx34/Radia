@@ -6,6 +6,21 @@ paths:
 
 # Testing
 
+## How Claude runs them
+
+Claude runs every check below through the test server, `radia-tests`, never the npm commands. The npm commands are for people and CI. The tool for each:
+
+| Check | Tool |
+|---|---|
+| the gate (`npm run gate`) | `run_checks` with a preset |
+| `npm test` | `run_checks` with `steps: ["unit"]` (or `unit_files`) |
+| `test:db` | `run_checks` with `steps: ["db"]` |
+| `red-check` | `red_check` |
+| `test:notifications`, `test:feed-position` and `test:link-previews` | `run_script` |
+| the code-reviewer's own scripts | `run_review_test` |
+
+The server records each result against a fingerprint of the exact code, so the same code gets its recorded result back instead of a second run. See `.claude/rules/test-server.md`.
+
 ## Where the tests live
 
 All tests are in `scripts/tests/`, one folder per kind:
@@ -48,7 +63,7 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
 ## In CI
 
 - **On every pull request,** GitHub Actions runs four required checks: `quality` (lint and `npm run typecheck`), `test` (`npm test` and `npm run test:logic`) and `build` (`next build`) in `.github/workflows/ci.yml`, and `tdd-lock` (locked tests from a `/feature` or `/refactor` run haven't changed, checked with the base branch's copy of the checker) in `.github/workflows/tdd-lock.yml`. A fifth, `audit`, is for information only.
-- **Locally,** `npm run gate` runs the same checks in one go (see `.claude/rules/test-first.md` for `red-check` and `lock-check`).
+- **Locally,** `npm run gate` runs the same checks in one go (see `.claude/rules/test-first.md` for `red-check` and `lock-check`). Claude runs them through the test server's `run_checks`, with the same steps.
 - **Not in CI:** `test:db`, `test:notifications`, `test:feed-position` and `test:link-previews`. They need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications, the Feed or link previews.
 - **CI runs on Linux,** where file names are case-sensitive. An import whose case doesn't match the file passes on Windows but fails there (and on Vercel).
 
@@ -57,4 +72,5 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
 - **The test database is shared,** so two people running `test:db` at once can trip each other up. If a check fails oddly, run it again.
 - **`.browser-shots/`** isn't in `.gitignore` or the lint ignores (since #18). An old copy left in a working folder makes `npm run lint` crawl it for minutes, so delete or move it.
 - **Demo data.** The test project has demo accounts ("Sam (demo)", "Alex (demo)", "Jordan (demo)", "Riley (demo)", "Casey (demo)") and the "Radia Demo" group. Don't delete them.
-- **The code-reviewer's tests** stay in `.review-tests/`. They only confirm its findings, and it doesn't propose them for `scripts/tests/`.
+- **The code-reviewer's tests** stay in `.review-tests/`. They only confirm its findings, and it doesn't propose them for `scripts/tests/`. It runs them with the test server's `run_review_test`, which reads their `PASS`/`FAIL` lines.
+- **The test server's record** is in `.test-runs/` (git-ignored). The hook stops Claude writing to it. Delete the folder yourself to start afresh.

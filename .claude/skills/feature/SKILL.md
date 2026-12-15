@@ -10,6 +10,10 @@ Run the steps in order. Details, the rules of the lock and how to recover are in
 
 `<slug>` is a short kebab-case name for the feature (for example `most-liked-crown`). `state` means `node scripts/tdd/state.mjs`.
 
+**Checks run through the test server** (`radia-tests`, see `.claude/rules/test-server.md`): `red_check` and `run_checks`, with `requested_by: "main"`, never the npm commands.
+- The server records each result against the exact code, so when you check an agent's work, you get the agent's own run back at once if the code hasn't changed since. That is still an independent check, because the server ran it, not the agent.
+- Don't ask for fresh runs without a reason.
+
 ## 0. Preflight
 
 - The working tree must be clean (`git status --short`). If it isn't, stop and ask.
@@ -36,8 +40,8 @@ Create `<name>/feat-<slug>`, then run `state start feature <slug>`.
   - the spec path;
   - `mode: feature`;
   - the branch name.
-- When it reports back, run `npm run red-check -- --expect fail <its test files>` yourself. Don't rely on its report.
-- If red-check fails, send the output back to the same agent (SendMessage) and repeat. This counts as a rejection (`state reject tests`).
+- When it reports back, run `red_check` (`expect: "fail"`, its test files) yourself. Don't rely on its report: the server's result is the one that counts. If the writer's last red check was on this same code, it comes straight back.
+- If the red check fails, send the run ID and its report back to the same agent (SendMessage) and repeat. This counts as a rejection (`state reject tests`).
 
 ## 4. Test review
 
@@ -48,7 +52,7 @@ Create `<name>/feat-<slug>`, then run `state start feature <slug>`.
 - **REJECT:**
   1. Run `state reject tests`.
   2. Send the numbered findings to the same `test-writer` (SendMessage).
-  3. Go back to step 3's red-check.
+  3. Go back to step 3's red check.
 - **On the third rejection** (`state` exits with code 3), stop:
   - Summarise the open findings for the user.
   - Ask with AskUserQuestion: **another round** / **accept the tests as they are** / **stop here**.
@@ -65,9 +69,9 @@ From now on the tests and the check machinery can't change. The hook blocks it, 
 ## 6. Implement
 
 - Write the code that makes the locked tests pass, following CLAUDE.md and the area's rules. Replace the stubs.
-- Loop with `npm run gate -- --fast` and commit after each working step.
+- Loop with `run_checks` (preset `fast`, or `unit_files` for the tests you're working on) and commit after each working step. Don't edit while a run is going, or its result comes back stale.
 - If the change includes a migration, follow `.claude/rules/database.md` (test project only).
-- Finish with a full `npm run gate` (add `-- --db` for database changes). It must pass.
+- Finish with `run_checks` preset `gate` (`gate-db` for database changes). It must pass. Keep its run ID for the pull request.
 - **If a locked test looks wrong, stop and ask the user.** Never work around the lock, and never weaken a check.
 
 ## 7. Code review
@@ -85,7 +89,7 @@ From now on the tests and the check machinery can't change. The hook blocks it, 
 
 ## 8. Pull request
 
-- Make sure `main` hasn't moved on. If it has, merge it in, then run the gate again.
+- Make sure `main` hasn't moved on. If it has, merge it in, then run the gate again (`run_checks`: the code is new, so its checks run again).
 - `git push -u origin <branch>`.
 - `gh pr create` with a body built from `.claude/skills/feature/pr-body.md`. The test review's `<!-- tdd-lock … -->` block must be copied exactly: CI's `tdd-lock` check compares it with the locked files.
 - Run `state done`.

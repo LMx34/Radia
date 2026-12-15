@@ -36,6 +36,6 @@ This came through `/<feature|refactor>`: the tests were written from the approve
 
 ### Gate
 
-<The summary lines of the last `npm run gate`.>
+<The test server's report of the last `run_checks` with preset `gate` (or `gate-db`): its run ID, code line and one line per check.>
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
