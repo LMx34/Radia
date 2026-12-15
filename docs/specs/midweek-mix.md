@@ -85,6 +85,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - Give it its own address, so the phone's back gesture closes it and links work.
 - The title is "Midweek Mix" in handwriting.
 - **This week's prompt is pinned at the top** of every view in the pop-out except the stories, on a card with a small strip of masking tape on its top edge. In the stories it's on a strip of masking tape under the answerer's name and scrolls with the story.
+- **The deadline on the card** is spelt out so nobody misses it (Lewis, 15 December 2026): "Submissions close Thursday night 11:59pm", in rose and semibold with a small clock, while it's open ("night" only from 6pm, for test prompts with other times). Once it closes, a quiet grey "Closed".
 - Comments are part of the stories, under each answer on the same screen. Never open a second pop-out or a separate comments screen.
 
 ### Answering (open, and you haven't answered)
@@ -93,6 +94,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - "Alex, Sam and 4 others have answered. Answer to see their picks.", with overlapping avatars;
   - with no answers yet: "Be the first to answer.".
 - **Song search**, reusing the existing song picker's search and results.
+  - On a phone, while you search, the prompt, who has answered, and the caption and Submit step aside, so about four results show above the keyboard instead of one (Lewis, 15 December 2026). Once you've chosen a song, they all come back, with the chosen song kept in view.
 - **Two taps:**
   1. Tapping a result selects it (highlighted, with a tick).
   2. "Submit · this one's final" sends it. Under the button: "You can still edit your caption afterwards."
@@ -106,7 +108,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 
 ### The rack (overview)
 
-- **A meta line** under the prompt: "8 answers · 4 new" and "Closes Thu 11:59pm", or "Closed" after it closes.
+- **A meta line** under the prompt: "8 answers · 4 new" and "Closes Thu 11:59pm", or "Closed" after it closes. (It stays short: the card above already spells the deadline out.)
 - **A grid of CDs**, three across. Each CD has:
   - the album art cropped into a circle as its label, with the centre hole;
   - its rim: **rose-gold** for your own, **rainbow** if it has an answer you haven't viewed, **silver** once viewed;
@@ -128,7 +130,9 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - the song title and artist, with "Open in Spotify";
   - the caption;
   - then that answer's comments, and the comment box pinned at the bottom. The screen scrolls when there's more than fits.
-- **Navigation:** tap the right half of the story for the next answer and the left half to go back (taps in the comments, and on buttons and links, don't). After the last one, return to the rack. Each new answer starts at the top. Moving on is instant: every cover in the queue is fetched as the stories open.
+- **Navigation:** tap the right half of the story for the next answer and the left half to go back (taps in the comments, and on buttons and links, don't). After the last one, return to the rack.
+  - Faint arrows either side of the cover show this (Lewis, 15 December 2026, as a friend couldn't tell how to move on): "Previous answer", dimmed on the first answer (where it does nothing, but keeps the keyboard's focus), and "Next answer", called "Back to everyone’s answers" on the last (leaving the stories moves the focus to the pop-out's heading). They're real buttons, so screen readers can move between answers too, and each new answer is announced ("Sam’s answer, 2 of 3"). While you're typing a comment, tapping an arrow only puts the keyboard away, as a tap on the story does.
+  - Each new answer starts at the top. Moving on is instant: every cover in the queue is fetched as the stories open.
 - **Previews, as on Instagram:** each answer's 30-second preview plays by itself, from the start, as soon as it's shown (the tap that opens the stories or moves on starts it, so phones allow the sound). There's no playback progress bar (the bars at the top show which answer you're on).
   - A faint, see-through play button over the middle of the sleeve pauses and plays it, with a thin ring that fills as it plays (like the Sunday reveal's button). If the phone won't start it by itself, or it can't play (offline, say), the button shows play and can be tried again.
   - A small mute button (a 32px faint circle in the same see-through style, 44px to tap) sits in the corner below and to the right of the CD, above "Open in Spotify". Muted, the preview keeps playing silently, so unmuting picks it up. The choice is remembered on the device for every answer.
@@ -140,10 +144,10 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 ## Feed story bar (permanent)
 
 - **Placement:** a row at the very top of the Feed's content, above the posts. It scrolls away with the Feed and is not pinned. It shows all week.
-- **The line above the CDs:** "Midweek Mix" in handwriting (lilac-pink), then the prompt in Outfit, cut off with "…" if too long.
+- **The lines above the CDs:** "Midweek Mix" in handwriting (lilac-pink), then the prompt in Outfit on the line below, whole, wrapping onto more lines if it's long (Lewis, 15 December 2026: it used to share the first line and be cut off with "…", which hid most of a typical prompt).
 - **The CDs:** about 66px, with the person's photo in the middle. A rainbow rim means unviewed, a silver rim means viewed, and the name sits underneath. The row scrolls sideways.
 - **First CD, "Your mix":**
-  - open and you haven't answered: a dashed outline with a "+", which opens answering;
+  - open and you haven't answered: a dashed outline with a "+", which opens answering. It pulses gently (a lilac ring rippling out) until you answer or the mix closes, unless the phone asks for reduced motion (Lewis, 15 December 2026);
   - you've answered: your CD, which opens the player at yours;
   - closed and you didn't answer: an empty silver CD, which opens the rack.
 - **Then everyone else:** unviewed first, then earliest answer first.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useActionState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/avatar";
 import { CAPS_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
@@ -16,7 +16,7 @@ import type { SongSummary } from "@/lib/music/service";
 import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
 import { answerersLine } from "./answerers";
 import { useMixBack } from "./back";
-import { closesLabel } from "./closes";
+import { closesLabel, deadlineLabel } from "./closes";
 import type { LoadedMix } from "./load";
 import type { AnswerDetails, LoadedRack } from "./load-rack";
 import { PlayerView, sourcesFor } from "./player-view";
@@ -25,6 +25,7 @@ import { RackSection, UNLOADED } from "./rack-view";
 import { markMixViewed } from "./view-actions";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { noteSeen } from "./seen";
+import { searchMakesRoom, SETTLE_MS } from "./search-room";
 import { mixState } from "./state";
 import { useStoryAudio, useStoryAudioElement } from "./story-audio";
 import { TORN_TAPE } from "./tape";
@@ -34,7 +35,9 @@ type Ready = Extract<LoadedMix, { status: "ready" }>;
 
 // The panel fills the pop-out under its top bar: the pinned prompt (which
 // never scrolls), then a scrolling part (where pulling down refreshes), and,
-// while answering, the caption and Submit pinned at the bottom.
+// while answering, the caption and Submit pinned at the bottom. On a phone,
+// while you search, the prompt and the caption and Submit step aside to make
+// room for the results above the keyboard (see search-room.ts).
 const PANEL = "flex min-h-0 flex-1 flex-col";
 const SCROLL = "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4";
 
@@ -44,7 +47,8 @@ const RACK_SOON = "Everyone’s answers will show here soon.";
 // loaded (loadMix). Which view it shows is named by data-view:
 // - "error": it couldn't be loaded (pull down to try again);
 // - "empty": no prompt has opened yet;
-// - otherwise the prompt is pinned at the top, and mixView decides between
+// - otherwise the prompt is pinned at the top (stepping aside while you
+//   search on a phone), and mixView decides between
 //   "answer", "answered" and "missed" from your answer and the clock, which
 //   starts at the server's (mix.now) and keeps ticking, so the view changes
 //   by itself when the mix closes.
@@ -214,10 +218,12 @@ function ReadyPanel({
 
   return (
     <div data-view={view} className={PANEL}>
-      {stage ? null : <PromptCard prompt={mix.prompt} now={now} />}
+      {/* Answering pins its own, as it steps aside while you search. */}
+      {stage || view === "answer" ? null : <PromptCard prompt={mix.prompt} now={now} />}
       {view === "answer" ? (
         <Answering
-          promptId={mix.prompt.id}
+          prompt={mix.prompt}
+          now={now}
           answerers={mix.answerers}
           error={submitted.error}
           submit={submit}
@@ -338,6 +344,7 @@ function Notice({ text }: { text?: string }) {
 // case. Swiping down on it closes the pop-out (data-drag-handle), so it
 // doesn't scroll or pan.
 function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }) {
+  const deadline = deadlineLabel(prompt.closes_at, now);
   return (
     <section
       data-part="prompt"
@@ -351,21 +358,51 @@ function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }
       />
       <p className={CAPS_LABEL}>This week’s prompt</p>
       <p className="mt-1.5 text-[21px] leading-tight font-semibold text-balance break-words">{prompt.prompt}</p>
-      <p className="mt-2 text-sm text-text-muted">{closesLabel(prompt.closes_at, now)}</p>
+      {deadline === null ? (
+        <p className="mt-2 text-sm text-text-muted">Closed</p>
+      ) : (
+        // While it's open, the deadline stands out in rose, Radia's colour
+        // for urgency, with a clock (Lewis, 15 December 2026).
+        <p data-part="deadline" className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-rose">
+          <ClockIcon />
+          {deadline}
+        </p>
+      )}
     </section>
   );
 }
 
-// Open, and you haven't answered: who has, the search, and (pinned at the
-// bottom) the caption and Submit. Two taps: a result, then Submit.
+function ClockIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      className="size-4 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.5 2" />
+    </svg>
+  );
+}
+
+// Open, and you haven't answered: the prompt (pinned at the top), who has
+// answered, the search, and (pinned at the bottom) the caption and Submit.
+// Two taps: a result, then Submit.
 function Answering({
-  promptId,
+  prompt,
+  now,
   answerers,
   error,
   submit,
   submitting,
 }: {
-  promptId: string;
+  prompt: Row<"mix_prompts">;
+  now: number;
   answerers: MixAnswerer[];
   error?: string;
   submit: (formData: FormData) => void;
@@ -373,34 +410,104 @@ function Answering({
 }) {
   const [selected, setSelected] = useState<SongSummary | null>(null);
   const [caption, setCaption] = useState("");
-  // On a phone, while you type a search, the bottom part steps aside so the
-  // results have room above the keyboard.
-  const [searching, setSearching] = useState(false);
+  // On a phone, while you search, the rest steps aside so the results have
+  // room above the keyboard, until the search is settled (see search-room.ts).
+  // Everything comes back then, and the chosen song is kept in view.
+  const [focused, setFocused] = useState(false);
+  const [phone, setPhone] = useState(false);
+  const [settled, setSettled] = useState(true);
+  // Which time the box has had the keyboard, so a wait from an earlier time
+  // (see SETTLE_MS) is dropped.
+  const focusCount = useRef(0);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
   // A new search clears the song you'd selected.
   const search = useSongSearch({ onQueryChange: () => setSelected(null) });
+  const makingRoom = searchMakesRoom({ phone, focused, query: search.query, settled });
   const length = captionLength(caption);
+
+  // On a phone, keeps the chosen song in view whenever the part it scrolls
+  // in changes size: when the prompt, who has answered and the caption and
+  // Submit come back above and below it, the keyboard going, or the keyboard
+  // coming up for the caption. (On a computer nothing moves.)
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || !phone || !selected || makingRoom) return;
+    const keepInView = () => {
+      const row = scroller.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (!row) return;
+      const box = scroller.getBoundingClientRect();
+      const song = row.getBoundingClientRect();
+      if (song.bottom > box.bottom - 8) scroller.scrollTop += song.bottom - box.bottom + 8;
+      else if (song.top < box.top + 8) scroller.scrollTop -= box.top + 8 - song.top;
+    };
+    keepInView();
+    const observer = new ResizeObserver(keepInView);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [phone, selected, makingRoom]);
+
+  // Making room takes who has answered away from above the search box, and
+  // iPhones don't adjust the scroll for that, so the list goes back to the
+  // top: the box sits under the top bar.
+  useLayoutEffect(() => {
+    if (makingRoom) scrollRef.current?.scrollTo({ top: 0 });
+  }, [makingRoom]);
+
+  function startSearching() {
+    setPhone(window.matchMedia("(pointer: coarse)").matches);
+    setFocused(true);
+    setSettled(false);
+    focusCount.current += 1;
+    clearTimeout(settleTimer.current);
+  }
+
+  // The keyboard going settles the search only if a song is still chosen
+  // from before, and only after a moment, so a tap on a result lands first.
+  function stopTyping() {
+    setFocused(false);
+    if (!selected) return;
+    const count = focusCount.current;
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      if (focusCount.current === count) setSettled(true);
+    }, SETTLE_MS);
+  }
+
+  // Choosing a song settles the search and puts the keyboard away (if
+  // tapping it hasn't already), so the caption and Submit show.
+  function choose(track: SongSummary) {
+    setSelected(track);
+    setSettled(true);
+    if (document.activeElement instanceof HTMLElement && document.activeElement.id === "mix-search") {
+      document.activeElement.blur();
+    }
+  }
 
   return (
     <>
-      <div data-pull-scroll className={SCROLL}>
-        <Answerers people={answerers} />
-        <div className="mt-5">
+      {!makingRoom && <PromptCard prompt={prompt} now={now} />}
+      <div ref={scrollRef} data-pull-scroll className={SCROLL}>
+        {!makingRoom && <Answerers people={answerers} />}
+        <div className={makingRoom ? "mt-1" : "mt-5"}>
           <SongSearchBox
             search={search}
             id="mix-search"
             label="Your answer"
-            onFocus={() => setSearching(window.matchMedia("(pointer: coarse)").matches)}
-            onBlur={() => setSearching(false)}
+            quiet={phone}
+            onFocus={startSearching}
+            onBlur={stopTyping}
           />
         </div>
-        <SongResults search={search} onChoose={setSelected} selectedId={selected?.id ?? null} />
+        <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} />
       </div>
 
       <form
         action={submit}
-        className={`shrink-0 flex-col gap-1.5 border-t border-divider px-4 pt-3 pb-3 ${searching ? "hidden" : "flex"}`}
+        className={`shrink-0 flex-col gap-1.5 border-t border-divider px-4 pt-3 pb-3 ${makingRoom ? "hidden" : "flex"}`}
       >
-        <input type="hidden" name="promptId" value={promptId} />
+        <input type="hidden" name="promptId" value={prompt.id} />
         <input type="hidden" name="trackId" value={selected?.id ?? ""} />
         <div className="flex items-baseline justify-between gap-3">
           <label htmlFor="mix-caption" className="text-sm font-medium text-text-2">

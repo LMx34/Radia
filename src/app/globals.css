@@ -109,6 +109,27 @@
   --animate-heart-spark: heart-spark 0.75s cubic-bezier(0.15, 0.75, 0.3, 1) 0.08s both;
   --animate-heart-pop: heart-pop 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-mix-glow: mix-glow 3.2s ease-in-out infinite;
+  --animate-mix-pulse: mix-pulse 2.2s ease-out infinite;
+
+  /* "Your mix" on the Feed's story bar while the mix is open and you haven't
+     answered: it swells a little as a lilac ring ripples out and fades. Ring
+     and swell together reach about 5.3px beyond the CD, inside the room the
+     bar's scrolling row (which clips) leaves above it: 8px, or 6px while a
+     mouse lifts the CD 2px. */
+  @keyframes mix-pulse {
+    0% {
+      transform: scale(1);
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-lilac) 55%, transparent);
+    }
+    35% {
+      transform: scale(1.05);
+    }
+    70%,
+    100% {
+      transform: scale(1);
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-lilac) 0%, transparent);
+    }
+  }
 
   /* The open Midweek Mix CD's glow, swelling and settling slowly. */
   @keyframes mix-glow {
@@ -277,7 +298,8 @@
    (font-script) for the "Radia" name, Share Tech Mono (font-mono) for the
    countdown and codes, Barlow Condensed (font-stereo) only for the printing
    on the stereo, and Permanent Marker (font-marker) only for the words
-   "Midweek Mix". */
+   "Midweek Mix". Bebas Neue, only for the notifications setup headline, is
+   loaded by src/features/first-run/notifications-step.tsx instead. */
 @theme inline {
   --font-sans: var(--font-outfit);
   --font-mono: var(--font-share-tech-mono);
@@ -295,4 +317,16 @@
 body {
   background: var(--color-bg);
   color: var(--color-text);
+}
+
+/* On a phone, no text box is ever smaller than 16px: iPhones zoom the page
+   in when you tap into one that is, and the zoom sticks. Outside any layer,
+   so it wins over a smaller utility (such as the admin centre's text-sm);
+   em is the parent's size, so a box inside bigger text keeps that. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
 }

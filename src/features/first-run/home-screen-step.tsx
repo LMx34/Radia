@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   CopyLinkButton,
   describeInAppBrowser,
@@ -9,19 +9,24 @@ import {
 } from "@/features/first-run/in-app-browser-notice";
 import {
   AddIcon,
+  AddSheetBarArt,
   AppIcon,
+  ArrowRightIcon,
   CompassIcon,
+  CurvedArrow,
+  DotsIcon,
   HomeScreenArt,
   InstallIcon,
   MenuIcon,
   MoreIcon,
+  SafariButton,
   ShareIcon,
+  ShareSheetRowArt,
   SwitchOnIcon,
 } from "@/features/first-run/art";
 import {
   Actions,
   Callout,
-  Hint,
   Instruction,
   Instructions,
   PrimaryButton,
@@ -97,8 +102,7 @@ function IphoneSteps({
   onAdded: () => void;
   onNotNow: () => void;
 }) {
-  const safari = details.iosBrowser === "safari";
-  const browserName = safari ? "Safari" : "this browser";
+  if (details.iosBrowser === "safari") return <SafariSteps onAdded={onAdded} onNotNow={onNotNow} />;
   return (
     <>
       <div className="mt-6">
@@ -107,22 +111,12 @@ function IphoneSteps({
       <StepTitle>Add Radia to your Home Screen</StepTitle>
       <StepLead>{WHY}</StepLead>
       <Callout>
-        Heads up: you’ll log in once more inside the app, because it doesn’t share {browserName}’s login.
+        Heads up: you’ll log in once more inside the app, because it doesn’t share this browser’s login.
       </Callout>
       <Instructions>
-        {safari ? (
-          <Instruction icon={<MoreIcon />}>
-            Tap <strong>⋯</strong> next to the address bar, then <strong>Share</strong>.
-            <Hint>
-              On older iPhones, tap the Share button{" "}
-              <ShareIcon className="inline size-4 -translate-y-0.5" /> instead.
-            </Hint>
-          </Instruction>
-        ) : (
-          <Instruction icon={<ShareIcon />}>
-            Tap the <strong>Share</strong> button. It’s in the address bar or the browser’s menu.
-          </Instruction>
-        )}
+        <Instruction icon={<ShareIcon />}>
+          Tap the <strong>Share</strong> button. It’s in the address bar or the browser’s menu.
+        </Instruction>
         <Instruction icon={<AddIcon />}>
           Scroll down and tap <strong>Add to Home Screen</strong>.
         </Instruction>
@@ -141,6 +135,100 @@ function IphoneSteps({
       </Actions>
     </>
   );
+}
+
+// Safari on an iPhone: three big cards, each a copy of what to tap, stepping
+// down from left to right (Lewis, 14 December 2026). It fits a 390×844
+// screen without scrolling.
+function SafariSteps({ onAdded, onNotNow }: { onAdded: () => void; onNotNow: () => void }) {
+  return (
+    <>
+      <StepTitle>Add Radia to your Home Screen</StepTitle>
+      <StepLead>It opens like an app and tells you when the songs drop. Three taps:</StepLead>
+      <ol className="mt-4 flex flex-col gap-5">
+        <TapCard number={1} place="self-start" arrow>
+          {/* iOS 26 puts Share behind ⋯; older iPhones show Share itself. */}
+          <span className="flex items-start justify-center gap-3">
+            <span className="flex w-20 flex-col items-center gap-1.5">
+              <SafariButton>
+                <DotsIcon />
+              </SafariButton>
+              <span className="text-[15px] whitespace-nowrap">
+                Tap <strong>⋯</strong>
+              </span>
+            </span>
+            <ArrowRightIcon className="mt-3.5 size-6 shrink-0 text-lilac" />
+            <span className="flex w-20 flex-col items-center gap-1.5">
+              <SafariButton>
+                <ShareIcon />
+              </SafariButton>
+              <span className="text-[15px] whitespace-nowrap">
+                then <strong>Share</strong>
+              </span>
+            </span>
+          </span>
+          <span className="mt-2.5 block border-t border-line pt-2 text-center text-[13px] text-text-muted">
+            No <strong>⋯</strong>? Tap{" "}
+            <SafariButton small>
+              <ShareIcon />
+            </SafariButton>{" "}
+            <strong>Share</strong> straight away
+          </span>
+        </TapCard>
+        <TapCard number={2} place="self-center" arrow>
+          <ShareSheetRowArt />
+          <CardHint>Scroll down the list to find it</CardHint>
+        </TapCard>
+        <TapCard number={3} place="self-end">
+          <AddSheetBarArt />
+          <CardHint>
+            <span className="sr-only">Tap Add: </span>
+            The blue button, top right
+          </CardHint>
+        </TapCard>
+      </ol>
+      <Callout>Then open Radia from your Home Screen and log in once more.</Callout>
+      <Actions onNotNow={onNotNow} space="compact">
+        <SecondaryButton onClick={onAdded}>I’ve added it</SecondaryButton>
+      </Actions>
+    </>
+  );
+}
+
+// One of the three cards, with its number on the top-left corner and, unless
+// it's the last, a curved arrow down to the next.
+function TapCard({
+  number,
+  place,
+  arrow = false,
+  children,
+}: {
+  number: number;
+  place: "self-start" | "self-center" | "self-end";
+  arrow?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <li className={`relative w-[300px] max-w-full ${place}`}>
+      <div className="rounded-[22px] border border-line bg-surface p-3.5">{children}</div>
+      <span
+        aria-hidden="true"
+        className="absolute -top-2 -left-2 grid size-6 place-items-center rounded-full bg-lilac text-xs font-bold text-on-lilac shadow-md shadow-black/40"
+      >
+        {number}
+      </span>
+      {arrow && (
+        // In the gap-5 (20px) between this card and the next.
+        <span className="absolute top-full left-1/2 flex h-5 -translate-x-1/4">
+          <CurvedArrow />
+        </span>
+      )}
+    </li>
+  );
+}
+
+function CardHint({ children }: { children: ReactNode }) {
+  return <span className="mt-1.5 block text-center text-[13px] text-text-muted">{children}</span>;
 }
 
 const noOffer = () => null;

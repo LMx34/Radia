@@ -40,28 +40,30 @@ export function Instruction({ icon, children }: { icon: ReactNode; children: Rea
   );
 }
 
-// Smaller text under an instruction.
-export function Hint({ children }: { children: ReactNode }) {
-  return <span className="mt-1 block text-sm text-text-muted">{children}</span>;
-}
-
 // The buttons at the bottom of a screen, with "Not now" last (left out once
 // the step is done).
 // The notifications step calls it "Maybe later", and adds "Don’t ask me again"
 // beside it.
+// "space" is the least room above them. Screens that must fit a 390×844
+// phone without scrolling take "compact", or "none" when a StatusNote at the
+// top (empty until something goes wrong) already leaves the gap.
+const SPACE_ABOVE = { normal: "pt-8", compact: "pt-5", none: "pt-0" } as const;
+
 export function Actions({
   children,
   onNotNow,
   notNowLabel = "Not now",
   onNeverAsk,
+  space = "normal",
 }: {
   children?: ReactNode;
   onNotNow?: () => void;
   notNowLabel?: string;
   onNeverAsk?: () => void;
+  space?: keyof typeof SPACE_ABOVE;
 }) {
   return (
-    <div className="mt-auto flex flex-col gap-3 pt-8">
+    <div className={`mt-auto flex flex-col gap-3 ${SPACE_ABOVE[space]}`}>
       {children}
       {(onNotNow || onNeverAsk) && (
         <div className="flex flex-wrap items-center justify-center gap-x-2">

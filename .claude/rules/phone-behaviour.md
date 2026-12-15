@@ -23,6 +23,7 @@ Within Radia, going from the Feed to a post, its comments, a profile or Home, th
 - **It starts at the top:**
   - after a new reveal (the note is for an older one);
   - when you arrive from the reveal notification or Home's banner (`/feed?reveal=1`), but not when you come Back to that address;
+  - when you tap a link to the Feed (the bottom bar) with no place noted, such as on a fresh visit (`arrivedByLink` in `coming-back.ts`). Next.js only scrolls a page to the top when its content starts above the screen, so a page scrolled a little would otherwise leave the "Radia" header partly hidden;
   - after Radia has been fully closed.
 - **Back or a link.** `src/features/navigation/coming-back.ts` tells them apart: the browser's `popstate` (or a page loaded by Back) counts as Back for 10 seconds, and tapping any link clears it.
 - **Hidden pages.** Next keeps recent pages in the background, hidden, so the Feed's setup runs each time it's shown again. Leaving the Feed stops a playing preview (`src/features/pick/preview-button.tsx`).
@@ -53,10 +54,19 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
 - **The slide-up sheet** sits just above the keyboard.
 - **A form's button** (such as "Save pick" under the caption) stays in view while you type, without pushing the box off the top.
 - **Search boxes** (Find friends, the song picker) move to the top while you type, so the results have room.
+- **The Midweek Mix's search** (Lewis, 15 December 2026) can't scroll up, as the prompt is pinned, so on a phone things step aside instead (`src/features/mix/search-room.ts`):
+  - from tapping the box, the prompt, who has answered, and the caption and Submit all step aside, and the status line ("Searching…") is only read out while results show;
+  - nothing comes back until the search is settled: a song chosen, or the keyboard gone with one still chosen (after a moment). The keyboard going isn't enough, as tapping a result takes the keyboard away before the tap lands: anything moving then makes it miss the song. Choosing a song puts the keyboard away;
+  - then everything comes back, and the chosen song is kept in view as the part it scrolls in changes size;
+  - never hide things on the pop-out's `data-keyboard` mark: it means the visible part of the screen shrank, which pinch-zooming also does.
 
 ## Gestures and dialogs
 
 - **Zooming.** A double tap doesn't zoom the page, but pinching still does.
+  - **No zoom when typing.** iPhones zoom in on any text box under 16px. On touch screens every text box is at least 16px (`globals.css`), and on iPhones and iPads only, `maximum-scale=1` is added to the viewport (`src/lib/no-focus-zoom.ts`). iOS ignores it for pinching, so pinch-zoom still works; Android never gets it, as there it would block pinching.
+  - A zoomed-in page shrinks the visible part of the screen, which pushed the comments sheet's title under the status bar and left a gap above the keyboard (December 2026).
+- **The sheet and the keyboard.** While the keyboard slides in or out, the slide-up sheet refits every frame (`src/components/sliding-dialog.ts`), so it stays right on top of it, and its top never goes under the status bar (`bottom-sheet.tsx`).
+- **People's code boxes.** "Add a friend" and "Join a group" share one box (`CodeForm` in `src/features/people/forms.tsx`): switching keeps the keyboard up and the page still, and the box is cleared and relabelled. Codes type in capitals, with autocorrect off. Opening a form puts the cursor in its box without scrolling (`focus({ preventScroll: true })`, never `autoFocus`).
 - **The bottom bar.** Tapping the icon of the page you're already on scrolls it back to the top, as in Instagram.
 - **"Are you sure?"** is always Radia's own slide-up sheet (`src/components/confirm-sheet.tsx`), never the browser's pop-up.
   - It's used for Remove friend, Leave group, Remove member, New code, cancelling a friend request and Delete comment.
@@ -66,3 +76,4 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
   - Pulling down from the very top fetches the page's data again without reloading the app.
   - A small stereo dial drops in, turns as you pull, and spins while it refreshes.
   - It never starts partway down the page, or while a slide-up sheet or the first-run setup is open.
+  - The dial's own box stays at the top of the screen, and only the dial inside it moves out of sight. It comes first on its pages, and Next.js scrolls a page into view as you arrive if any of its top-level elements starts above the screen: a box tucked above it once hid the "Radia" header and the Midweek Mix bar on the Feed (December 2026). `unit/navigation/pull-to-refresh.test.ts` and `test:feed-position` (S2c) check this.

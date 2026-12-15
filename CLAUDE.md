@@ -114,7 +114,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
 3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same.
 4. **Feed.**
-   - At the top, the Midweek Mix story bar: "Your mix", then a CD for each of your people who has answered (rainbow until you've viewed it, then silver). It scrolls away with the Feed, and hides during the reveal animation and before the first prompt.
+   - At the top, the Midweek Mix story bar: "Midweek Mix" with the prompt underneath, "Your mix" (pulsing while the mix is open and you haven't answered), then a CD for each of your people who has answered (rainbow until you've viewed it, then silver). It scrolls away with the Feed, and hides during the reveal animation and before the first prompt.
    - The latest revealed week, as compact, Instagram-style posts.
    - "People you might know" at the bottom (hidden while the reveal animation plays).
    - Likes, and comments in a slide-up sheet.
@@ -143,7 +143,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
   - **Rose means "people and urgency":** streaks, the friend-request dot, your own avatar, the countdown digits and the last seconds before the reveal.
   - **Jade (`#5FD3A0`) means "locked in":** the ring around friends and group members who've picked, and the number in Home's "X of your friends have locked in" line. Its one other job (Ben, 14 December 2026) is the "Requested ✓" or "Friends ✓" on a "People you might know" row after "Add friend".
   - Keep the jobs apart. Group colours are soft tones that sit with the palette.
-- **Fonts:** Outfit for everything, Damion for the "Radia" name, Share Tech Mono for the countdown and codes, Barlow Condensed only for the printing on the stereo, and Permanent Marker only for the words "Midweek Mix".
+- **Fonts:** Outfit for everything, Damion for the "Radia" name, Share Tech Mono for the countdown and codes, Barlow Condensed only for the printing on the stereo, Permanent Marker only for the words "Midweek Mix", and Bebas Neue only for the notifications setup headline.
 - **Shared looks:** `PRIMARY_BUTTON` (one lilac pill per screen), `SECONDARY_BUTTON` and `CAPS_LABEL` in `src/components/buttons.ts`; cards (`src/components/card.tsx`) are rounded 18px on `surface` with a `line` border.
 - Playful but uncluttered, with text contrast of at least 4.5:1 and touch targets of at least 44px.
 - Animations respect "reduce motion".

@@ -216,7 +216,7 @@ describe("the view", () => {
     const markup = render(ready({ now: WEDNESDAY_NOON }));
     expect(viewOf(markup)).toBe("answer");
     const part = promptParts(markup)[0];
-    expect(part ? textOf(markup, part) : "").toContain("Closes Thu 11:59pm");
+    expect(part ? textOf(markup, part) : "").toContain("Submissions close Thursday night 11:59pm");
   });
 });
 
@@ -255,10 +255,10 @@ describe("the empty state (no prompt yet)", () => {
 
 describe("the pinned prompt", () => {
   it.each([
-    ["answer", "Closes Thu 11:59pm"],
-    ["answer, nobody yet", "Closes Thu 11:59pm"],
-    ["answered, open", "Closes Thu 11:59pm"],
-    ["answered, no caption", "Closes Thu 11:59pm"],
+    ["answer", "Submissions close Thursday night 11:59pm"],
+    ["answer, nobody yet", "Submissions close Thursday night 11:59pm"],
+    ["answered, open", "Submissions close Thursday night 11:59pm"],
+    ["answered, no caption", "Submissions close Thursday night 11:59pm"],
     ["answered, closed", "Closed"],
     ["missed", "Closed"],
   ] as const)("%s: is one data-part=\"prompt\" element holding the prompt and \"%s\"", (name, closes) => {
@@ -268,7 +268,23 @@ describe("the pinned prompt", () => {
     const text = parts[0] ? textOf(markup, parts[0]) : "";
     expect(text).toContain(PROMPT.prompt);
     expect(text).toContain(closes);
-    expect(text).not.toContain(closes === "Closed" ? "Closes" : "Closed");
+    expect(text).not.toContain(closes === "Closed" ? "Submissions close" : "Closed");
+  });
+
+  it.each(["answer", "answer, nobody yet", "answered, open", "answered, no caption"] as const)(
+    "%s: makes the deadline stand out while it's open: rose and semibold, with a clock",
+    (name) => {
+      const markup = render(VIEWS[name]);
+      const deadline = markup.match(/<p data-part="deadline" class="([^"]*)">([\s\S]*?)<\/p>/);
+      expect(deadline, "the deadline line").not.toBeNull();
+      expect(deadline?.[1].split(/\s+/)).toEqual(expect.arrayContaining(["text-rose", "font-semibold"]));
+      expect(deadline?.[2]).toMatch(/^<svg[^>]*aria-hidden="true"/);
+      expect(words(deadline?.[2] ?? "")).toBe("Submissions close Thursday night 11:59pm");
+    },
+  );
+
+  it.each(["answered, closed", "missed"] as const)("%s: says a quiet \"Closed\" once it has closed, with no deadline line", (name) => {
+    expect(render(VIEWS[name])).not.toContain('data-part="deadline"');
   });
 
   it.each(READY)("%s: has the caps label \"This week’s prompt\" above the prompt", (name) => {
@@ -296,7 +312,7 @@ describe("each text appears in its own views only", () => {
   const rows: [text: string, shownIn: ViewName[], notIn: ViewName[]][] = [
     ["This week’s prompt", READY, ["error", "empty"]],
     [PROMPT.prompt, READY, ["error", "empty"]],
-    ["Closes Thu 11:59pm", ["answer", "answer, nobody yet", "answered, open", "answered, no caption"], except("answer", "answer, nobody yet", "answered, open", "answered, no caption")],
+    ["Submissions close Thursday night 11:59pm", ["answer", "answer, nobody yet", "answered, open", "answered, no caption"], except("answer", "answer, nobody yet", "answered, open", "answered, no caption")],
     ["Closed", ["answered, closed", "missed"], except("answered, closed", "missed")],
     [SIX_LINE, ["answer"], except("answer")],
     [FIRST, ["answer, nobody yet"], except("answer, nobody yet")],
