@@ -7,12 +7,18 @@
 //
 // It's a speed bump, not the guard: a cleverly built command can get past
 // it. The guard is `npm run lock-check`, which runs in the gate and in CI.
+//
+// One rule holds at all times, locked run or not: Claude may not write to
+// .test-runs/, the test server's record of results (scripts/test-server/).
+// A result there must come from the server running the check, so agents can
+// rely on it without running the check again.
 import { isAbsolute, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CHECK_MACHINERY, matchesAny } from "../../scripts/gate/protected.mjs";
 import { activeState } from "../../scripts/tdd/state.mjs";
 
 const STATE_FOLDER = ".claude/tdd/";
+const RESULTS_FOLDER = ".test-runs/";
 const FILE_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
 
@@ -34,8 +40,10 @@ function repoPath(path, projectDir, windows) {
 
 // What to do with one tool call: { deny: false } or { deny: true, reason }.
 export function decide({ toolName, toolInput, state, projectDir, windows = process.platform === "win32" }) {
-  if (!state || state.phase !== "locked") return { deny: false };
   const fold = (p) => (windows ? p.toLowerCase() : p);
+  const results = resultsWrite({ toolName, toolInput, projectDir, windows });
+  if (results.deny) return results;
+  if (!state || state.phase !== "locked") return { deny: false };
   const locked = (state.lockedPaths ?? []).map((p) => fold(slash(p)));
   const machinery = CHECK_MACHINERY.map(fold);
   const why = `The tests for "${state.slug}" are locked (commit ${String(state.lockCommit).slice(0, 7)}).`;
@@ -65,6 +73,21 @@ export function decide({ toolName, toolInput, state, projectDir, windows = proce
     ];
     const named = names.find((name) => command.includes(name));
     if (named) return { deny: true, reason: `${why} This command looks like it changes ${named}, which is locked. ${advice}` };
+  }
+  return { deny: false };
+}
+
+// Writing to the test server's results, at any time.
+function resultsWrite({ toolName, toolInput, projectDir, windows }) {
+  const reason =
+    "Only the test server writes to .test-runs/ (its record of test results). Run checks through the radia-tests MCP tools instead; to clear old results, ask the user to delete the folder.";
+  if (FILE_TOOLS.has(toolName)) {
+    const target = toolInput?.file_path ?? toolInput?.notebook_path;
+    if (target && repoPath(target, projectDir, windows).startsWith(RESULTS_FOLDER)) return { deny: true, reason };
+  }
+  if (SHELL_TOOLS.has(toolName)) {
+    const command = slash(String(toolInput?.command ?? "")).toLowerCase();
+    if (command.includes(RESULTS_FOLDER.slice(0, -1)) && WRITES.test(command)) return { deny: true, reason };
   }
   return { deny: false };
 }
