@@ -53,7 +53,9 @@ afterEach(() => {
   rmSync(repo, { recursive: true, force: true });
 });
 
-describe("lock-check against real Git histories", () => {
+// Each case runs real Git commands, which can take over Vitest's default
+// 5 seconds on Windows when the whole suite runs at once.
+describe("lock-check against real Git histories", { timeout: 60_000 }, () => {
   it("passes a branch with no lock commit, and one where only the code changed", () => {
     expect(lockCheck().code).toBe(0);
     commit("test(lock): demo", { "scripts/tests/a.test.ts": "a1\n", "scripts/tests/b.test.ts": "b1\n" });
@@ -180,7 +182,7 @@ describe("lock-check against real Git histories", () => {
 
 // A test file several features share (like the database rules), which main
 // changes after this branch has locked its own additions to it.
-describe("a locked test that main changes too", () => {
+describe("a locked test that main changes too", { timeout: 60_000 }, () => {
   const SHARED = "scripts/tests/database/rules.mjs";
   const LINES = ["one", "two", "three", "four", "five", "six"];
   const text = (lines: string[]) => `${lines.join("\n")}\n`;

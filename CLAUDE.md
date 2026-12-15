@@ -13,7 +13,13 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 
 ## Rules that always apply
 
-- **Never commit or push to `main`.** Work on a `<name>/<task>` branch, run the tests (`npm run gate`, see "Before opening a pull request") and open a pull request. Merge only once its checks are green.
+- **Never commit or push to `main`.** Work on a `<name>/<task>` branch, run the tests (the gate, see "Before opening a pull request") and open a pull request. Merge only once its checks are green.
+- **Claude runs tests through the test server.**
+  - The main session and every agent run checks with the `radia-tests` MCP tools (`run_checks`, `red_check`, `run_script`, `run_review_test`), never with npm commands. The npm commands are for people and CI.
+  - Each result is recorded against a fingerprint of the exact code, and the same code gets the recorded result back. So trust a result the server hands back (and pass on its run ID), rather than re-running it.
+  - Ask for a fresh run only with a reason, such as a database check that failed oddly.
+  - If the tools aren't there, tell the person and fall back to npm.
+  - Details: `.claude/rules/test-server.md`.
 - **Test project only.** Collaborators use the test Supabase project (`.env.development.local`). Never use live keys, `--live` commands or the live database.
 - **Secrets.** Never commit `.env` files, and never print keys.
 - **Privacy is enforced in the database** (row-level security), never only in page code (see "Privacy and security").
@@ -95,7 +101,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`). `src/lib/db/` is a typed data layer (`getPick`, `listComments`, `callRpc`…): each function takes the client to use, so row-level security still applies, and throws `DbError` on errors.
 - **`src/config.ts`** holds the app's settings, and **`src/proxy.ts`** runs before every request (Next.js needs it there).
-- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`, `browser/`, `link-previews/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`) and `tdd/` (the state of `/feature` and `/refactor` runs).
+- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`, `browser/`, `link-previews/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`), `test-server/` (the `radia-tests` MCP server Claude runs checks through) and `tdd/` (the state of `/feature` and `/refactor` runs).
 - New code goes in the feature it belongs to. Move something to `components/` or `lib/` only once two or more areas use it.
 - Some test scripts load `src` files directly in Node (`config.ts`, `reveal/weekly-time.ts`, `first-run/device.ts`, `lib/music/matching.ts`, `pick/album-colour.ts`). Those files must not import anything, and if you move one, update its path in `scripts/`.
 
@@ -192,12 +198,14 @@ Several people work on Radia: the co-owners (Lewis, Ben and Sidd) and collaborat
   - Pull `main` before writing a migration, and apply it to the test project only.
   - A co-owner (Lewis, Ben or Sidd) applies it to the live database just before merging.
 - **Before opening a pull request:**
-  1. Run `npm run gate` (lint, types, unit and logic tests, build, lock check and audit), or `npm run gate -- --db` if the database changed.
+  1. Run the gate (lint, types, unit and logic tests, build, lock check and audit), adding the database rules if the database changed.
+     - Claude: `run_checks` with preset `gate`, or `gate-db`.
+     - People: `npm run gate`, or `npm run gate -- --db`.
   2. Run the `code-reviewer` agent (`.claude/agents/code-review.md`) on the branch.
      - Pass it only the task description (in the requester's words), the branch name and its base (`main`).
-     - Don't pass your implementation choices, file lists or test results: it must judge the work independently.
+     - Don't pass your implementation choices, file lists or test results: it must judge the work independently. It gets the results from the test server itself, which hands back what's already recorded for the same code.
   3. Fix what it finds and run it again, or say in the pull request why a finding was left.
-  4. Mention its verdict in the pull request.
+  4. Mention its verdict, and the gate's run ID, in the pull request.
   - GitHub runs the same checks on every pull request (`.github/workflows/ci.yml`). They must be green before anyone merges. It doesn't run `test:db`, so that's still yours to run.
   - Its tests stay in `.review-tests/`, which Git ignores locally. They're only how it confirms findings: it reports vulnerabilities and defects, never suggestions for new tests.
 - **Pull requests.**
@@ -212,7 +220,7 @@ Several people work on Radia: the co-owners (Lewis, Ben and Sidd) and collaborat
 1. A spec the user approves.
 2. Tests written from it by the `test-writer` agent and checked by the `test-reviewer`.
 3. The tests are **locked** before any code is written.
-4. Code until `npm run gate` is green.
+4. Code until the gate is green.
 5. The `code-reviewer`, then a pull request.
 
 Details are in `.claude/rules/test-first.md`.
@@ -230,6 +238,8 @@ Details are in `.claude/rules/test-first.md`.
 - **Ask first** before installing anything system-wide or creating accounts.
 
 ## Commands
+
+People run these in a terminal. Claude runs the same checks through the `radia-tests` tools (`run_checks` presets `fast`, `gate`, `gate-db` and `no-build`; `red_check`; `run_script`), which record and reuse results.
 
 ```
 npm run dev                          # http://localhost:3000, against the test project
@@ -263,3 +273,4 @@ These load automatically when you work on matching files. Read one directly if a
 | `.claude/rules/phone-behaviour.md` | Picking up where you left off, the keyboard, gestures |
 | `.claude/rules/test-first.md` | `/feature` and `/refactor`: the spec, the test lock, red-check and recovering a run |
 | `.claude/rules/testing.md` | The test scripts |
+| `.claude/rules/test-server.md` | The `radia-tests` MCP server: its tools, the fingerprint, how long results stay valid |
