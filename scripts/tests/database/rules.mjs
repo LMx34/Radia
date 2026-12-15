@@ -4717,7 +4717,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     const rows = await usersList();
     const list = Array.isArray(rows) ? rows : [];
     const row = list.find((entry) => entry.user_id === alpha.id);
-    const columns = "activity_score,comments,created_at,display_name,friends,groups,last_seen_at,likes,picks,playbacks,sign_up_method,spotify_opens,user_id,visits_30d,visits_7d";
+    const columns = "activity_score,comments,created_at,display_name,friends,groups,last_seen_at,likes,mix_answers,mix_listens,picks,playbacks,sign_up_method,spotify_opens,user_id,visits_30d,visits_7d";
     const expectedFriends = 1 + (ownerId && ownerId !== alpha.id ? 1 : 0);
     check(
       "admin_users() gives one row per profile, with exactly the agreed columns",
@@ -6889,7 +6889,7 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
     check("...and leaves out a prompt that hasn't opened yet", Array.isArray(rows) && !ids.includes(future.id));
     const row = rowFor(rows, pFull);
     const columns =
-      "answers,answers_day_1,answers_day_2,answers_day_3,answers_final_6h,avg_reach_percent,avg_views_per_answer,closes_at,commenters,comments,eligible,listens,opened,opens_at,opens_on,prompt,prompt_id,spotify_opens,tracking,views,viewers_who_opened";
+      "answers,answers_day_1,answers_day_2,answers_day_3,answers_final_6h,avg_reach_percent,avg_views_per_answer,closes_at,commenters,comments,eligible,listens,opened,opens_at,opens_on,prompt,prompt_id,spotify_opens,tracking,viewers_who_opened,views";
     check(
       "...with only the prompt, its times, its tracking state and counts (no songs, captions, comments or people)",
       Boolean(row) && Object.keys(row).sort().join() === columns,
@@ -6942,8 +6942,8 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
     );
     const before = rowFor(rows, pNone);
     check(
-      "A prompt from before tracking still has its answers and views, and nothing to average gives null",
-      before?.answers === 1 && before?.views === 0 && before?.avg_reach_percent === null,
+      "A prompt from before tracking still has its answers and views, and an answer nobody viewed (its answerer has connections) has 0% reach, not null",
+      before?.answers === 1 && before?.views === 0 && before?.avg_reach_percent !== null && near(before?.avg_reach_percent, 0, 0.001),
       JSON.stringify(before && { answers: before.answers, views: before.views, reach: before.avg_reach_percent }),
     );
     const empty = rowFor(rows, closed);
