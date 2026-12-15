@@ -2,12 +2,15 @@
 // src/features/mix/player-view.tsx), so it's clear you can move between
 // answers (Lewis, 15 December 2026: a friend couldn't tell how to cycle
 // through them). Tapping the sides of the story still works too.
-// - "Previous answer" on the left of the cover, dimmed and disabled on the
-//   first answer (going back from the first stays on it);
+// - "Previous answer" on the left of the cover, dimmed and inactive on the
+//   first answer (going back from the first stays on it). It's marked
+//   aria-disabled rather than disabled, so it keeps the keyboard's focus
+//   when going back lands on the first answer;
 // - "Next answer" on the right, which on the last answer goes back to
 //   everyone's answers instead, and says so.
-// They're real buttons, so screen readers can move between answers too.
-// What the taps do is checked in a browser; this checks the markup.
+// They're real buttons, so screen readers can move between answers too, and
+// each new answer is announced ("Sam’s answer, 2 of 3").
+// What the taps and keys do is checked in a browser; this checks the markup.
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -51,24 +54,36 @@ function button(markup: string, label: string) {
   return match ? { attrs: match[1], inside: match[2], at: match.index ?? -1 } : null;
 }
 
+// The polite announcement: its whole text.
+function announced(markup: string) {
+  return markup.match(/<[a-z]+(?=[^>]*aria-live="polite")[^>]*>([^<]*)</)?.[1];
+}
+
+const INACTIVE = /\saria-disabled="true"/;
+const DISABLED = /\sdisabled=""/;
+
 const PREVIOUS = "Previous answer";
 const NEXT = "Next answer";
 const TO_RACK = "Back to everyone’s answers";
 
 describe("the stories' arrows", () => {
-  it("on the first answer: \"Previous answer\" is there but disabled, \"Next answer\" works", () => {
+  it("on the first answer: \"Previous answer\" is there but inactive (and still focusable), \"Next answer\" works", () => {
     const { markup, place } = storyAt(testUser.id);
     expect(place).toBe("Answer 1 of 3");
-    expect(button(markup, PREVIOUS)?.attrs).toMatch(/\sdisabled=""/);
+    expect(button(markup, PREVIOUS)?.attrs).toMatch(INACTIVE);
+    expect(button(markup, PREVIOUS)?.attrs).not.toMatch(DISABLED);
     expect(button(markup, NEXT)).not.toBeNull();
-    expect(button(markup, NEXT)?.attrs).not.toMatch(/\sdisabled=""/);
+    expect(button(markup, NEXT)?.attrs).not.toMatch(INACTIVE);
+    expect(button(markup, NEXT)?.attrs).not.toMatch(DISABLED);
   });
 
   it("in the middle: both work", () => {
     const { markup, place } = storyAt("user-sam");
     expect(place).toBe("Answer 2 of 3");
-    expect(button(markup, PREVIOUS)?.attrs).not.toMatch(/\sdisabled=""/);
-    expect(button(markup, NEXT)?.attrs).not.toMatch(/\sdisabled=""/);
+    for (const label of [PREVIOUS, NEXT]) {
+      expect(button(markup, label)?.attrs, label).not.toMatch(INACTIVE);
+      expect(button(markup, label)?.attrs, label).not.toMatch(DISABLED);
+    }
   });
 
   it("on the last answer: the right one says it goes back to everyone's answers", () => {
@@ -76,15 +91,24 @@ describe("the stories' arrows", () => {
     expect(place).toBe("Answer 3 of 3");
     expect(button(markup, NEXT)).toBeNull();
     expect(button(markup, TO_RACK)).not.toBeNull();
-    expect(button(markup, TO_RACK)?.attrs).not.toMatch(/\sdisabled=""/);
-    expect(button(markup, PREVIOUS)?.attrs).not.toMatch(/\sdisabled=""/);
+    for (const label of [PREVIOUS, TO_RACK]) {
+      expect(button(markup, label)?.attrs, label).not.toMatch(INACTIVE);
+      expect(button(markup, label)?.attrs, label).not.toMatch(DISABLED);
+    }
   });
 
-  it("with a single answer: back is disabled and the right one goes back to everyone's answers", () => {
+  it("with a single answer: back is inactive and the right one goes back to everyone's answers", () => {
     const { markup, place } = storyAt(testUser.id, [YOURS]);
     expect(place).toBe("Answer 1 of 1");
-    expect(button(markup, PREVIOUS)?.attrs).toMatch(/\sdisabled=""/);
+    expect(button(markup, PREVIOUS)?.attrs).toMatch(INACTIVE);
+    expect(button(markup, PREVIOUS)?.attrs).not.toMatch(DISABLED);
     expect(button(markup, TO_RACK)).not.toBeNull();
+  });
+
+  it("announce each answer to screen readers: whose it is and where it is", () => {
+    expect(announced(storyAt(testUser.id).markup)).toBe("Your answer, 1 of 3");
+    expect(announced(storyAt("user-sam").markup)).toBe("Sam’s answer, 2 of 3");
+    expect(announced(storyAt("user-alex").markup)).toBe("Alex’s answer, 3 of 3");
   });
 
   it("are read in order: previous, the cover, then next", () => {
