@@ -29,8 +29,10 @@ import { TORN_TAPE } from "./tape";
 const NO_DETAILS: AnswerDetails = { caption: null, previewSources: [], spotifyUrl: "" };
 
 // The play and mute buttons: faint and see-through, so the cover shows.
-const FAINT =
-  "bg-black/25 text-white/85 ring-1 ring-white/35 backdrop-blur-[2px] transition hover:bg-black/35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac";
+// (FAINT_LOOK without the hover, for a button that does nothing.)
+const FAINT_LOOK =
+  "bg-black/25 text-white/85 ring-1 ring-white/35 backdrop-blur-[2px] transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac";
+const FAINT = `${FAINT_LOOK} hover:bg-black/35`;
 
 // What the stories play for an answer.
 export function sourcesFor(answer: RackAnswer | undefined, details: Record<string, AnswerDetails>): string[] {
@@ -301,8 +303,8 @@ export function PlayerView({
 // couldn't tell how to move between answers), in the play button's
 // see-through style: a 44px target round a 34px circle. "Previous answer" is
 // dimmed and does nothing on the first answer (going back from it stays
-// there): aria-disabled rather than disabled, so it keeps the keyboard's
-// focus when going back lands there. On the last answer the right one goes
+// there, and it doesn't react to a press): aria-disabled rather than
+// disabled, so it keeps the keyboard's focus when going back lands there. On the last answer the right one goes
 // back to everyone's answers, as tapping the right side does.
 function StoryArrow({
   side,
@@ -325,7 +327,7 @@ function StoryArrow({
       className={`group/arrow absolute top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full focus-visible:outline-none aria-disabled:opacity-35 ${side === "back" ? "-left-2.5" : "-right-2.5"}`}
     >
       <span
-        className={`grid size-[34px] place-items-center rounded-full group-active/arrow:scale-90 group-focus-visible/arrow:outline-2 group-focus-visible/arrow:outline-offset-2 group-focus-visible/arrow:outline-lilac ${FAINT}`}
+        className={`grid size-[34px] place-items-center rounded-full group-focus-visible/arrow:outline-2 group-focus-visible/arrow:outline-offset-2 group-focus-visible/arrow:outline-lilac ${inactive ? FAINT_LOOK : `group-active/arrow:scale-90 ${FAINT}`}`}
       >
         <svg
           viewBox="0 0 24 24"
