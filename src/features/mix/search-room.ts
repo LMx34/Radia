@@ -1,24 +1,19 @@
-// What steps aside on the Midweek Mix's answering view while you search on a
-// phone, so the results have room above the keyboard (Lewis, 15 December
-// 2026: with the keyboard up, only one result showed).
-//
-// From the moment the search box has the keyboard, the prompt, who has
+// Whether the Midweek Mix's answering view makes room for the search's
+// results above a phone's keyboard (Lewis, 15 December 2026: with the
+// keyboard up, only one result showed). While it does, the prompt, who has
 // answered, and the caption and Submit all step aside, so the search box
 // sits under the top bar and about four results show.
 //
-// Nothing comes back until the search is settled: you chose a song, or the
-// keyboard went with a song still chosen (see SETTLE_MS). The keyboard going
-// isn't enough by itself, because tapping a result takes the keyboard away
-// before the tap lands: if anything came back then, the results would jump
-// under your finger or be covered, and the tap would miss the song.
-//
-// Once it's settled, the prompt and the caption and Submit come back. Who has
-// answered stays aside until the box is empty, so the songs don't move: the
-// one you chose stays where you tapped it. (The prompt also waits for the
-// keyboard to go, as the pop-out hides it while a keyboard is up.)
+// It starts the moment the search box has the keyboard, and lasts until the
+// search is settled: you chose a song, or the keyboard went with a song still
+// chosen (see SETTLE_MS), or the box is empty. The keyboard going isn't
+// enough by itself, because tapping a result takes the keyboard away before
+// the tap lands: if anything came back then, the results would jump under
+// your finger or be covered, and the tap would miss the song. (Once things
+// come back, the panel keeps the chosen song in view.)
 //
 // On a computer nothing moves.
-export function answeringLayout({
+export function searchMakesRoom({
   phone,
   focused,
   query,
@@ -28,11 +23,9 @@ export function answeringLayout({
   focused: boolean; // the search box has the keyboard
   query: string; // what's typed in it
   settled: boolean; // since it last had the keyboard, a song was chosen, or the keyboard went with one chosen
-}): { showPrompt: boolean; showAnswerers: boolean; showForm: boolean } {
-  const typed = query.trim() !== "";
-  if (!phone || (!focused && !typed)) return { showPrompt: true, showAnswerers: true, showForm: true };
-  if (focused || !settled) return { showPrompt: false, showAnswerers: false, showForm: false };
-  return { showPrompt: true, showAnswerers: false, showForm: true };
+}): boolean {
+  if (!phone) return false;
+  return focused || (query.trim() !== "" && !settled);
 }
 
 // When the keyboard goes without a song being tapped (Search pressed, or a

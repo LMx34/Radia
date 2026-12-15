@@ -57,8 +57,8 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
 - **The Midweek Mix's search** (Lewis, 15 December 2026) can't scroll up, as the prompt is pinned, so on a phone things step aside instead (`src/features/mix/search-room.ts`):
   - from tapping the box, the prompt, who has answered, and the caption and Submit all step aside, and the status line ("Searching…") is only read out while results show;
   - nothing comes back until the search is settled: a song chosen, or the keyboard gone with one still chosen (after a moment). The keyboard going isn't enough, as tapping a result takes the keyboard away before the tap lands: anything moving then makes it miss the song. Choosing a song puts the keyboard away;
-  - then the prompt and the caption and Submit come back, but who has answered waits for the box to be empty, so the chosen song doesn't move;
-  - the prompt also hides while a keyboard is up (the pop-out's `data-keyboard`), so it waits for the keyboard to go and makes room while you type a caption.
+  - then everything comes back, and the chosen song is kept in view as the part it scrolls in changes size;
+  - never hide things on the pop-out's `data-keyboard` mark: it means the visible part of the screen shrank, which pinch-zooming also does.
 
 ## Gestures and dialogs
 

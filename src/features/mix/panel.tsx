@@ -25,7 +25,7 @@ import { RackSection, UNLOADED } from "./rack-view";
 import { markMixViewed } from "./view-actions";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { noteSeen } from "./seen";
-import { answeringLayout, SETTLE_MS } from "./search-room";
+import { searchMakesRoom, SETTLE_MS } from "./search-room";
 import { mixState } from "./state";
 import { useStoryAudio, useStoryAudioElement } from "./story-audio";
 import { TORN_TAPE } from "./tape";
@@ -343,13 +343,13 @@ function Notice({ text }: { text?: string }) {
 // This week's prompt, pinned at the top, taped up like a note in a mixtape
 // case. Swiping down on it closes the pop-out (data-drag-handle), so it
 // doesn't scroll or pan.
-function PromptCard({ prompt, now, className = "" }: { prompt: Row<"mix_prompts">; now: number; className?: string }) {
+function PromptCard({ prompt, now }: { prompt: Row<"mix_prompts">; now: number }) {
   const deadline = deadlineLabel(prompt.closes_at, now);
   return (
     <section
       data-part="prompt"
       data-drag-handle
-      className={`relative mx-4 mb-1 shrink-0 touch-none rounded-[18px] bg-surface-raised p-4 select-none ${className}`}
+      className="relative mx-4 mb-1 shrink-0 touch-none rounded-[18px] bg-surface-raised p-4 select-none"
     >
       <span
         aria-hidden="true"
@@ -412,6 +412,7 @@ function Answering({
   const [caption, setCaption] = useState("");
   // On a phone, while you search, the rest steps aside so the results have
   // room above the keyboard, until the search is settled (see search-room.ts).
+  // Everything comes back then, and the chosen song is kept in view.
   const [focused, setFocused] = useState(false);
   const [phone, setPhone] = useState(false);
   const [settled, setSettled] = useState(true);
@@ -422,8 +423,30 @@ function Answering({
   useEffect(() => () => clearTimeout(settleTimer.current), []);
   // A new search clears the song you'd selected.
   const search = useSongSearch({ onQueryChange: () => setSelected(null) });
-  const { showPrompt, showAnswerers, showForm } = answeringLayout({ phone, focused, query: search.query, settled });
+  const makingRoom = searchMakesRoom({ phone, focused, query: search.query, settled });
   const length = captionLength(caption);
+
+  // Keeps the chosen song in view whenever the part it scrolls in changes
+  // size: when the prompt, who has answered and the caption and Submit come
+  // back above and below it, the keyboard going, or the keyboard coming up
+  // for the caption.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || !selected || makingRoom) return;
+    const keepInView = () => {
+      const row = scroller.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (!row) return;
+      const box = scroller.getBoundingClientRect();
+      const song = row.getBoundingClientRect();
+      if (song.bottom > box.bottom - 8) scroller.scrollTop += song.bottom - box.bottom + 8;
+      else if (song.top < box.top + 8) scroller.scrollTop -= box.top + 8 - song.top;
+    };
+    keepInView();
+    const observer = new ResizeObserver(keepInView);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [selected, makingRoom]);
 
   function startSearching() {
     setPhone(window.matchMedia("(pointer: coarse)").matches);
@@ -457,12 +480,10 @@ function Answering({
 
   return (
     <>
-      {/* It also waits for a phone's keyboard to go, and makes room while
-          you type a caption. */}
-      {showPrompt && <PromptCard prompt={prompt} now={now} className="group-data-[keyboard]/popout:hidden" />}
-      <div data-pull-scroll className={SCROLL}>
-        {showAnswerers && <Answerers people={answerers} />}
-        <div className={showAnswerers ? "mt-5" : "mt-1"}>
+      {!makingRoom && <PromptCard prompt={prompt} now={now} />}
+      <div ref={scrollRef} data-pull-scroll className={SCROLL}>
+        {!makingRoom && <Answerers people={answerers} />}
+        <div className={makingRoom ? "mt-1" : "mt-5"}>
           <SongSearchBox
             search={search}
             id="mix-search"
@@ -477,7 +498,7 @@ function Answering({
 
       <form
         action={submit}
-        className={`shrink-0 flex-col gap-1.5 border-t border-divider px-4 pt-3 pb-3 ${showForm ? "flex" : "hidden"}`}
+        className={`shrink-0 flex-col gap-1.5 border-t border-divider px-4 pt-3 pb-3 ${makingRoom ? "hidden" : "flex"}`}
       >
         <input type="hidden" name="promptId" value={prompt.id} />
         <input type="hidden" name="trackId" value={selected?.id ?? ""} />
