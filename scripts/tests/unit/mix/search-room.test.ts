@@ -7,15 +7,16 @@
 // tapping a result takes the keyboard away before the tap lands: anything
 // moving then would make the tap miss the song.
 //
-// answeringLayout in src/features/mix/search-room.ts decides; the panel's
+// searchMakesRoom in src/features/mix/search-room.ts decides; the panel's
 // markup is checked for how it starts (nothing focused yet). Focusing,
-// typing and tapping are checked by hand in a browser.
+// typing, tapping and keeping the chosen song in view are checked by hand in
+// a browser.
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { LoadedMix } from "@/features/mix/load";
 import { MixPanel } from "@/features/mix/panel";
-import { answeringLayout } from "@/features/mix/search-room";
+import { searchMakesRoom } from "@/features/mix/search-room";
 import { answerer, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 
 vi.mock("next/link", () => ({
@@ -28,47 +29,43 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-describe("answeringLayout", () => {
-  const layout = (phone: boolean, focused: boolean, query: string, settled: boolean) =>
-    answeringLayout({ phone, focused, query, settled });
-  const ALL = { showPrompt: true, showAnswerers: true, showForm: true };
-  const NONE = { showPrompt: false, showAnswerers: false, showForm: false };
+describe("searchMakesRoom", () => {
+  const room = (phone: boolean, focused: boolean, query: string, settled: boolean) =>
+    searchMakesRoom({ phone, focused, query, settled });
 
-  it("on a computer, keeps everything in place whatever you're doing", () => {
+  it("never on a computer, whatever you're doing", () => {
     for (const focused of [false, true]) {
       for (const query of ["", "olivia"]) {
         for (const settled of [false, true]) {
-          expect(layout(false, focused, query, settled), `focused ${focused}, "${query}", settled ${settled}`).toEqual(ALL);
+          expect(room(false, focused, query, settled), `focused ${focused}, "${query}", settled ${settled}`).toBe(false);
         }
       }
     }
   });
 
-  it("on a phone, before you search, keeps everything in place", () => {
-    expect(layout(true, false, "", false)).toEqual(ALL);
-    expect(layout(true, false, "", true)).toEqual(ALL);
+  it("not on a phone before you search", () => {
+    expect(room(true, false, "", false)).toBe(false);
+    expect(room(true, false, "", true)).toBe(false);
   });
 
-  it("on a phone, moves everything aside while the search box has the keyboard, even with a song chosen", () => {
-    expect(layout(true, true, "", false)).toEqual(NONE);
-    expect(layout(true, true, "olivia", false)).toEqual(NONE);
-    expect(layout(true, true, "olivia", true)).toEqual(NONE);
+  it("on a phone while the search box has the keyboard, even with a song chosen", () => {
+    expect(room(true, true, "", false)).toBe(true);
+    expect(room(true, true, "olivia", false)).toBe(true);
+    expect(room(true, true, "olivia", true)).toBe(true);
   });
 
   // The moment between the keyboard going and the tap landing on a result,
   // or browsing the results with the keyboard put away.
-  it("on a phone, keeps everything aside when the keyboard goes before the search is settled", () => {
-    expect(layout(true, false, "olivia", false)).toEqual(NONE);
+  it("on a phone when the keyboard goes before the search is settled", () => {
+    expect(room(true, false, "olivia", false)).toBe(true);
   });
 
-  // Who has answered stays aside, so the songs don't move down: the chosen
-  // one stays where you tapped it.
-  it("on a phone, once a song is chosen, brings back the prompt and the caption and Submit, but not who has answered", () => {
-    expect(layout(true, false, "olivia", true)).toEqual({ showPrompt: true, showAnswerers: false, showForm: true });
+  it("no longer once the search is settled (a song chosen)", () => {
+    expect(room(true, false, "olivia", true)).toBe(false);
   });
 
   it("counts a box holding only spaces as empty", () => {
-    expect(layout(true, false, "   ", false)).toEqual(ALL);
+    expect(room(true, false, "   ", false)).toBe(false);
   });
 });
 
@@ -92,11 +89,10 @@ describe("the answering view as it opens", () => {
     expect(promptAt).toBeLessThan(scrollAt);
   });
 
-  // The pop-out is marked data-keyboard while a phone's keyboard is up, so
-  // the prompt waits for the keyboard to go before coming back, and makes
-  // room while you type a caption.
-  it("hides the prompt while a phone's keyboard is up", () => {
-    expect(promptCard).toMatch(/class="[^"]*\bgroup-data-\[keyboard\]\/popout:hidden\b/);
+  // The pop-out's data-keyboard mark is also set by pinch-zooming (it means
+  // the visible part of the screen shrank), so the prompt never hides on it.
+  it("never hides the prompt on the pop-out's keyboard mark, which zooming also sets", () => {
+    expect(promptCard).not.toMatch(/data-\[keyboard\]/);
   });
 
   it("shows who has answered, the search, then the caption and Submit", () => {
