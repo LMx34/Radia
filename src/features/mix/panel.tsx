@@ -514,7 +514,9 @@ function YourAnswer({
 }) {
   const [editing, setEditing] = useState(false);
   return (
-    <div data-pull-scroll className={SCROLL}>
+    // Swiping down from its top closes the pop-out (popout.tsx), but not
+    // while the caption is being edited, so the edit isn't thrown away.
+    <div data-pull-scroll data-keep-open={editing ? "" : undefined} className={SCROLL}>
       <Notice text={notice} />
       {above}
       <p className={`mt-6 ${MIX_LABEL}`}>Your answer</p>

@@ -21,7 +21,7 @@ import type { LoadedMix } from "@/features/mix/load";
 import type { AnswerDetails, LoadedRack, RackComment } from "@/features/mix/load-rack";
 import { MixPanel } from "@/features/mix/panel";
 import { MixPopout } from "@/features/mix/popout";
-import { ART_FLOOR, STORY } from "@/features/mix/story-sizes";
+import { ART_FLOOR, STORY, STORY_HEIGHT } from "@/features/mix/story-sizes";
 import { answerRow, COVER, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { at, rackAnswer } from "./rack-kit";
 import { testUser } from "../support/user";
@@ -170,8 +170,43 @@ describe("a story's layout", () => {
   it("fills the screen between the top bar and the comment box, whatever the comments", () => {
     for (const comments of [[], ON_SAM]) {
       const player = part(storyAt("user-sam", { comments }), "player");
-      expect(player?.open).toMatch(/style="min-height:calc\(100dvh/);
+      expect(player?.open).toMatch(/style="min-height:calc\((calc\()?100dvh/);
     }
+  });
+
+  // As in Lewis's mockups, the cover is the same size with or without
+  // comments: "N comments" pushes what's below it down instead. The story
+  // runs past the screen by what it adds, less what follows the caption, so
+  // the caption still ends at the screen's edge.
+  it("keeps the cover the same size with or without comments: the story runs on by what \"N comments\" adds", () => {
+    const without = part(storyAt("user-sam"), "player")?.open ?? "";
+    const withComments = part(storyAt("user-sam", { comments: ON_SAM }), "player")?.open ?? "";
+    expect(without).toContain(`min-height:${STORY_HEIGHT}`);
+    expect(withComments).toContain(`min-height:calc(${STORY_HEIGHT} + ${STORY.countRow}px)`);
+    // The caption ends at most this far past the screen's edge: within its
+    // own line spacing (15px words on 1.375 lines leave about 2.8px under them).
+    expect(STORY.countRow - STORY.tail).toBeLessThanOrEqual(3);
+  });
+
+  it("has STORY.countRow and STORY.tail matching the story's own spacing", () => {
+    const markup = storyAt("user-sam", { comments: ON_SAM });
+    const classes = (open = "") => open.match(/class="([^"]*)"/)?.[1].split(/\s+/) ?? [];
+    const px = (names: string[], prefix: string) => {
+      const name = names.find((each) => each.startsWith(prefix));
+      const value = name?.slice(prefix.length) ?? "";
+      if (value === "px") return 1;
+      return value.startsWith("[") ? Number(value.slice(1, -3)) : Number(value) * 4;
+    };
+    const count = classes(part(markup, "comment-count")?.open);
+    const song = classes(part(markup, "song")?.open);
+    const player = classes(part(markup, "player")?.open);
+    const spotify = markup.indexOf('data-action="spotify"');
+    const column = classes(markup.slice(markup.lastIndexOf("<div", spotify), spotify));
+    // The gap under Open in Spotify, the count's line and the song row's padding.
+    expect(px(column, "gap-") + px(count, "leading-") + px(song, "pb-")).toBe(STORY.countRow);
+    // The line's margin and height, and the story's bottom padding.
+    const rule = classes(markup.match(/<div aria-hidden="true" class="[^"]*bg-mix-rule[^"]*">/)?.[0]);
+    expect(px(rule, "mt-") + px(rule, "h-") + px(player, "pb-")).toBe(STORY.tail);
   });
 });
 
@@ -221,9 +256,8 @@ describe("\"N comments\"", () => {
     const count = classes(part(markup, "comment-count")?.open);
     const reach = (side: "top" | "bottom") =>
       Math.max(0, ...count.filter((name) => new RegExp(`^after:-(${side}|inset-y|inset)-(\\d|\\[)`).test(name)).map(spacing));
-    expect(count).toContain("leading-snug");
-    expect(count).toContain("text-[13px]");
-    expect(reach("top") + 13 * 1.375 + reach("bottom")).toBeGreaterThanOrEqual(44);
+    expect(count).toContain("leading-[18px]");
+    expect(reach("top") + 18 + reach("bottom")).toBeGreaterThanOrEqual(44);
 
     const spotify = markup.indexOf('data-action="spotify"');
     const column = markup.slice(markup.lastIndexOf("<div", spotify), spotify).match(/\bgap-([\d.]+)\b/)?.[1];

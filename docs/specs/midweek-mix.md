@@ -86,7 +86,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - **Swiping down closes it, like an Instagram story** (Lewis, 15 December 2026):
   - always on the parts that never scroll (the top bar, and the pinned prompt card in the rack and answering);
   - anywhere else only when that part is already scrolled to its very top as your finger goes down, and the first movement is downward. So scrolling back up through a story's comments never closes anything, and neither does a sideways swipe;
-  - never from the comment box or the search box, while the keyboard is up, or on the answer page once you've searched, chosen a song or written a caption, so nothing you've typed or chosen is thrown away;
+  - never from the comment box or the search box, while the keyboard is up, on a story whose comment box has words in it, on the answer page once you've searched, chosen a song or written a caption, or while your caption is being edited, so nothing you've typed or chosen is thrown away (the top bar still closes it);
   - a short pull springs back.
   - The pop-out has no pull to refresh, as that gesture now closes it. Other people's new answers and comments show the next time you open it.
 - Give it its own address, so the phone's back gesture closes it and links work.
@@ -138,6 +138,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - the caption, with no quotation marks;
   - a thin lilac line.
   - That part fills the screen between the top bar and the comment box. With no comments nothing comes after the line and nothing scrolls; comments come after the line, and you scroll down to see them. Comments never move anything above them.
+  - **The cover is the same size with or without comments,** as in Lewis's mockups: "N comments" pushes the caption down instead, and the story runs on past the screen by that much (less the line and the space under the caption). The caption still ends at the screen's edge, with the line and the comments just below.
   - **On a shorter screen** the cover shrinks first, down to its floor, keeping the 64px either side; then the space either side shrinks, down to 16px. Past that the story scrolls even without comments.
   - **The floor** goes by the story's own height (the screen less the notch, the top bar, the comment box and the home bar) (Lewis, 15 December 2026):
     - 240px when the story has 650px or more (an iPhone 14 to 16 or bigger from the Home Screen);

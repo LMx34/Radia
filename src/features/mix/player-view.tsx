@@ -15,7 +15,7 @@ import { stepFrom, tapSide } from "./player";
 import { PromptCard } from "./prompt-card";
 import type { RackAnswer } from "./rack";
 import type { StoryAudio } from "./story-audio";
-import { ART_FLOOR, ART_LIMIT, STORY, STORY_HEIGHT } from "./story-sizes";
+import { ART_FLOOR, ART_LIMIT, STORY, STORY_HEIGHT, STORY_HEIGHT_WITH_COMMENTS } from "./story-sizes";
 
 // The stories: one answer at a time, tapped through. Tapping the right half
 // of the story goes on, the left half goes back, and after the last answer
@@ -223,7 +223,15 @@ export function PlayerView({
       <p aria-live="polite" className="sr-only">
         {`${answer.mine ? "Your" : `${answer.name}’s`} answer, ${index + 1} of ${queue.length}`}
       </p>
-      <div ref={scroller} data-pull-scroll className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+      {/* Swiping down from its top closes the pop-out (popout.tsx), but not
+          while this answer's comment box has words in it, so an unposted
+          comment isn't thrown away. */}
+      <div
+        ref={scroller}
+        data-pull-scroll
+        data-keep-open={drafts[answer.id]?.text.trim() ? "" : undefined}
+        className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
+      >
         {/* The story, filling the screen down to the comment box. The cover
             and the space either side of it take what the rest leaves: the
             spaces grow first (up to GAP), then the cover (up to its limit),
@@ -233,7 +241,7 @@ export function PlayerView({
           onPointerDown={press}
           onClick={tap}
           className="flex flex-col px-4 pt-1 pb-4 select-none"
-          style={{ minHeight: STORY_HEIGHT }}
+          style={{ minHeight: count > 0 ? STORY_HEIGHT_WITH_COMMENTS : STORY_HEIGHT }}
         >
           <PromptCard prompt={prompt} now={now} inStory />
 
@@ -306,7 +314,7 @@ export function PlayerView({
           <Gap />
 
           {/* With comments, a little space under it for "N comments"'s tap area. */}
-          <div data-part="song" className={`flex shrink-0 items-end gap-3 ${count > 0 ? "pb-4" : ""}`}>
+          <div data-part="song" className={`flex shrink-0 items-end gap-3 ${count > 0 ? "pb-3" : ""}`}>
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-1.5 text-lg leading-tight font-semibold">
                 <span className="truncate">{answer.title}</span>
@@ -318,14 +326,14 @@ export function PlayerView({
               <SpotifyPill href={spotify} song={song} />
               {/* Only when there are comments: nothing at all otherwise. Its
                   tap area, 44px tall, fills the space between Open in Spotify
-                  (gap-1) and what's under it (pb-4, then at least mt-2.5),
+                  (gap-1) and what's under it (pb-3, then at least mt-2.5),
                   never over them. */}
               {count > 0 && (
                 <button
                   type="button"
                   data-part="comment-count"
                   onClick={toComments}
-                  className="relative rounded-full px-1 text-[13px] leading-snug font-semibold text-mix-accent after:absolute after:-inset-x-3 after:-top-1 after:-bottom-6 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
+                  className="relative rounded-full px-1 text-[13px] leading-[18px] font-semibold text-mix-accent after:absolute after:-inset-x-3 after:-top-1 after:-bottom-[22px] after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
                 >
                   {count === 1 ? "1 comment" : `${count} comments`}
                 </button>

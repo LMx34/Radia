@@ -34,6 +34,13 @@ export const STORY = {
   // them out: the pop-out's top bar, and the comment box with one line.
   topBar: 60,
   commentBox: 57,
+  // With comments, what "N comments" adds under the song (player-view.tsx):
+  // the gap under Open in Spotify (4), its line (18) and the room under it
+  // (12), which with the caption's margin (10) makes its tap area 44px tall.
+  countRow: 4 + 18 + 12,
+  // What follows the caption: the line's margin (14), the line (1) and the
+  // story's bottom padding (16).
+  tail: 14 + 1 + 16,
 } as const;
 
 // The height the story fills: the screen, less the status bar, the top bar,
@@ -42,6 +49,13 @@ export const STORY = {
 // scrolls, which shrinks while the keyboard is up or the page is zoomed, so
 // typing a comment never resizes the story.
 export const STORY_HEIGHT = `calc(100dvh - env(safe-area-inset-top) - ${STORY.topBar + STORY.commentBox}px - max(0px, env(safe-area-inset-bottom) - 0.75rem))`;
+
+// With comments, the story runs on past the screen by what "N comments"
+// adds, so the cover and the space round it are the same size with or
+// without comments (as in Lewis's mockups). The caption then ends at the
+// screen's edge (COUNT_ROW less TAIL past it: within the caption's own line
+// spacing), with the line and the comments below.
+export const STORY_HEIGHT_WITH_COMMENTS = `calc(${STORY_HEIGHT} + ${STORY.countRow}px)`;
 
 // The cover's floor: ART_MIN for a tall story, ART_MIN_SHORT for a short one,
 // and in proportion in between.
