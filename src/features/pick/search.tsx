@@ -125,12 +125,16 @@ export function useSongSearch({ onQueryChange }: { onQueryChange?: () => void } 
 }
 
 // The labelled search box, its clear button, and the line saying what the
-// search is doing (read out to screen readers).
+// search is doing (read out to screen readers). `quiet` (the Midweek Mix on
+// a phone, where room above the keyboard is short): while results are
+// showing (dimmed when new ones are on their way), the line is only read
+// out, and a small gap takes its place, so they sit right under the box.
 export function SongSearchBox({
   search,
   id,
   label,
   autoFocus = false,
+  quiet = false,
   onFocus,
   onBlur,
 }: {
@@ -138,10 +142,12 @@ export function SongSearchBox({
   id: string;
   label: string;
   autoFocus?: boolean;
+  quiet?: boolean;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
   onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
 }) {
   const { query, changeQuery, searchNow, tracks, upToDate, status } = search;
+  const lineHidden = quiet && tracks.length > 0;
   return (
     <>
       <label htmlFor={id} className={`block ${CAPS_LABEL}`}>
@@ -178,7 +184,7 @@ export function SongSearchBox({
         )}
       </div>
 
-      <p aria-live="polite" className="mt-3 min-h-5 px-1 text-sm text-text-muted">
+      <p aria-live="polite" className={lineHidden ? "sr-only" : "mt-3 min-h-5 px-1 text-sm text-text-muted"}>
         {status}
         {upToDate && tracks.length > 0 && (
           <span className="sr-only">
@@ -186,6 +192,7 @@ export function SongSearchBox({
           </span>
         )}
       </p>
+      {lineHidden && <div aria-hidden="true" className="h-2" />}
     </>
   );
 }
