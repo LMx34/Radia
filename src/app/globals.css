@@ -324,6 +324,21 @@
   touch-action: manipulation;
 }
 
+/* Nothing makes a page wider than the screen: an iPhone lets you zoom out,
+   and stay zoomed out, on a page wider than the screen. `clip` (unlike
+   `hidden`) doesn't make a scrolling box, so the page still scrolls as
+   before. Older iPhones without `clip` (iOS 15) get `hidden` on html,
+   which only passes to the screen itself, never on body, where it would
+   make a scrolling box. */
+html {
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+body {
+  overflow-x: clip;
+}
+
 body {
   background: var(--color-bg);
   color: var(--color-text);
