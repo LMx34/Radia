@@ -14,7 +14,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 //   tokens expire 6 months after it.
 // - invalid_grant (expired or revoked), or tokens that can't be decrypted
 //   (SPOTIFY_TOKEN_KEY changed), delete the connection, so the person counts
-//   as not connected and can be asked again.
+//   as not connected and can be asked again. Only if it hasn't changed since
+//   it was read: when two requests refresh at once, the one that loses gets
+//   invalid_grant for the refresh token the other just replaced, and must
+//   not delete the connection the other saved.
 // - A network error, 429 or 5xx keeps the connection for next time.
 // Every failure gives null.
 
@@ -36,9 +39,18 @@ export async function getSpotifyAccessToken(userId: string): Promise<string | nu
     }
     if (!row) return null;
 
+    // Removes the connection, but only if it still holds the tokens read
+    // above. Another request may have refreshed it meanwhile (Spotify then
+    // retires the old refresh token, so this request's refresh fails), or the
+    // person may have connected again: their newer tokens are kept.
     const forget = async (why: string) => {
       console.warn(`Removing a Spotify connection: ${why}.`);
-      const { error: deleteError } = await admin.from("spotify_connections").delete().eq("user_id", userId);
+      const { error: deleteError } = await admin
+        .from("spotify_connections")
+        .delete()
+        .eq("user_id", userId)
+        .eq("refresh_token", row.refresh_token)
+        .eq("access_token", row.access_token);
       if (deleteError) console.error("Removing a Spotify connection failed:", deleteError.code);
       return null;
     };

@@ -27,6 +27,7 @@ export function SpotifySettings({ connected, spotifyName }: { connected: boolean
               "Connected"
             )}
           </p>
+          {note && <p role="status" className="mt-2 text-sm text-balance text-text-muted">{note}</p>}
           <button type="button" onClick={() => setConfirming(true)} className={`mt-4 w-full ${SECONDARY_BUTTON}`}>
             Disconnect
           </button>
