@@ -21,6 +21,8 @@
     "explicit:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/maintenance/backfill-explicit.mjs",
     "colours:backfill": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/maintenance/backfill-colours.mjs",
     "db:schema": "node scripts/maintenance/dump-schema.mjs",
+    "db:use": "node scripts/setup/use-database.mjs",
+    "db:seed-local": "node scripts/setup/seed-local.mjs",
     "notifications:setup": "node scripts/setup/notifications.mjs",
     "test:notifications": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/notifications/notifications.mjs",
     "test:feed-position": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/tests/browser/feed-position.mjs",
