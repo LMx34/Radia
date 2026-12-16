@@ -7,7 +7,7 @@ import { Card } from "@/components/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { Countdown, CountdownFace } from "@/features/stereo/countdown";
 import { FirstFriends } from "@/features/first-friends/card";
-import { FirstRunSetup } from "@/features/first-run/setup";
+import { HomePrompts } from "@/features/spotify/home-prompt";
 import { FriendsLockedIn } from "@/features/lock-ins/friends-line";
 import { HomeHeader } from "@/features/navigation/home-header";
 import { PreviewButton } from "@/features/pick/preview-button";
@@ -26,7 +26,8 @@ const STEREO_LABEL = "Choose your song for the next reveal";
 // the stereo counting down to the next reveal, "The picks are in!"
 // after a reveal, and your pick for the next one. Also where the first-run
 // setup appears (Home Screen and notifications), since Radia opens here and
-// sign-up lands here. Someone new, with no connections yet, gets "Add your
+// sign-up lands here, and then (on an open without it) the prompt to connect
+// Spotify. Someone new, with no connections yet, gets "Add your
 // first friends" under the stereo; someone with friends gets a line such as
 // "3 of your friends have locked in their song of the week!". Pull down to
 // refresh it. Behind it all, the "dusk sky", with a soft lilac glow behind
@@ -37,7 +38,7 @@ export default function HomePage() {
       <HomeHeader />
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 bg-sky" />
       <PullToRefresh />
-      <FirstRunSetup />
+      <HomePrompts />
       <div className="relative">
         {/* Out to the page's side padding (16px) and no further, so on a phone it's
             exactly as wide as the screen. Any wider made Home wider than the

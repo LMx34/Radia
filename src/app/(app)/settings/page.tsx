@@ -12,6 +12,9 @@ import { PhotoForm } from "@/features/settings/photo-form";
 import { REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { getNotificationKeys } from "@/features/notifications/server";
+import { getMySpotifyStatus } from "@/features/spotify/actions";
+import { SpotifyOutcome } from "@/features/spotify/outcome";
+import { SpotifySettings } from "@/features/spotify/settings";
 import { getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
 import { describeWeekdayClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
@@ -20,7 +23,8 @@ export const metadata: Metadata = { title: "Settings" };
 
 const HOUR = 60 * 60 * 1000;
 
-// Your settings: your photo, your name, notifications, and logging out.
+// Your settings: your photo, your name, notifications, Spotify (while that
+// feature is switched on), and logging out.
 // "← Back" at the top returns to where you came from (usually your profile).
 export default function SettingsPage() {
   return (
@@ -41,7 +45,7 @@ async function Settings() {
   if (!user) redirect("/login");
 
   const supabase = await createClient();
-  const [keys, { data: settings, error }, { now }] = await Promise.all([
+  const [keys, { data: settings, error }, { now }, spotify] = await Promise.all([
     getNotificationKeys(),
     supabase
       .from("notification_settings")
@@ -49,6 +53,7 @@ async function Settings() {
       .eq("user_id", user.id)
       .maybeSingle(),
     getRevealTimes(),
+    getMySpotifyStatus(),
   ]);
   if (error) console.error("Loading notification settings failed:", error.code, error.message);
   // No settings yet means everything is on. The times come from the real
@@ -58,6 +63,7 @@ async function Settings() {
 
   return (
     <div className="flex flex-col gap-5">
+      <SpotifyOutcome />
       <Card>
         <PhotoForm name={user.displayName} photo={user.photo} />
       </Card>
@@ -80,6 +86,11 @@ async function Settings() {
           }}
         />
       </Card>
+      {spotify.enabled && (
+        <Card>
+          <SpotifySettings connected={spotify.connected} spotifyName={spotify.spotifyName} />
+        </Card>
+      )}
       <Card>
         <h2 className="text-lg font-semibold">Set up this device</h2>
         <p className="mt-1 text-sm text-balance text-text-muted">

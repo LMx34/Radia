@@ -78,6 +78,17 @@ This is the landing page after login.
   - Live: its keys are only in Vercel's Production settings.
   - "Radia Test": its keys are in `.env.development.local` and Vercel's Preview settings.
 
+## Connecting Spotify (`src/features/spotify/`)
+
+People can connect their own Spotify account (December 2026), so later features can use their listening (recently played, top tracks, playing now, saved albums) and make playlists. It's separate from the music service below, which uses Radia's own credentials.
+
+- **The switch.** On only when `SPOTIFY_OAUTH_ENABLED` is `"true"` and `SPOTIFY_OAUTH_CLIENT_ID`, `SPOTIFY_OAUTH_CLIENT_SECRET`, `SPOTIFY_OAUTH_REDIRECT_URI` and `SPOTIFY_TOKEN_KEY` (32 bytes, base64) are set (`spotifyOAuthSettings()`). Off, nothing shows and the routes answer 404. It stays off on the live site while the Spotify app is on the Personal tier (5 named users, Premium needed).
+- **The flow.** Authorization Code with the client secret (Radia's server keeps it). `/api/spotify/connect?next=<path>` keeps a random state and the page to return to in a signed, httpOnly, 10-minute cookie, then goes to Spotify. `/api/spotify/callback` checks the state, swaps the code, reads `/v1/me` (no scope needed; only the ID, name and images), and saves the connection. It goes back with `spotify=connected|denied|taken|not-allowed|error`, always with relative redirects (Next.js reports `127.0.0.1` as `localhost`, and the login cookie must stay on the same host).
+- **Permissions asked for:** `user-read-recently-played`, `user-top-read`, `user-read-currently-playing`, `user-library-read`, `playlist-modify-private`, `playlist-modify-public` (`SPOTIFY_SCOPES`). Playlists are made with `POST /me/playlists` and filled at `/playlists/{id}/items` (not `/tracks`, since February 2026).
+- **Tokens** are stored encrypted in `spotify_connections` (see `.claude/rules/database.md`). `getSpotifyAccessToken(userId)` refreshes when less than a minute is left, keeps a new refresh token only when Spotify sends one, and deletes the connection on `invalid_grant`, which is what happens 6 months after someone connected (Spotify's rule since July 2026). They're then asked again.
+- **Asking.** New accounts get `/connect-spotify` straight after choosing their name ("Skip for now" only snoozes Home's prompt). Home's slide-up sheet asks anyone not connected who hasn't chosen "Don't ask again", only on an open where the first-run setup doesn't show; "Not now" lasts until Radia is next opened (at most 12 hours, sessionStorage `radia:spotify:snoozed`). Settings has "Connected as …" with Disconnect, or "Connect Spotify".
+- **Locally,** the redirect address is `http://127.0.0.1:3000/api/spotify/callback` (Spotify refuses `localhost`), so open the dev site at `127.0.0.1`.
+
 ## The music service (`src/lib/music/`)
 
 - **One interface.** Everything about songs goes through `music` (`service.ts`): `music.search(query)` for the picker and `music.getSong(id, { previous })` when saving. Nothing else calls Spotify, iTunes or Deezer directly, so providers can be swapped there.

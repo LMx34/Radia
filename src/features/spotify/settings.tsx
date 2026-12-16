@@ -1,0 +1,64 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { SECONDARY_BUTTON } from "@/components/buttons";
+import { ConfirmSheet } from "@/components/confirm-sheet";
+import { disconnectSpotify } from "@/features/spotify/actions";
+
+// Settings' Spotify row: "Connected as <name>" with Disconnect (asking first),
+// or "Connect Spotify". Connecting works here even after "Don't ask again".
+export function SpotifySettings({ connected, spotifyName }: { connected: boolean; spotifyName: string | null }) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  return (
+    <div>
+      <h2 className="text-lg font-semibold">Spotify</h2>
+      {connected ? (
+        <>
+          <p className="mt-1 text-sm text-text-muted">
+            {spotifyName ? (
+              <>
+                Connected as <span className="font-semibold text-text break-words">{spotifyName}</span>
+              </>
+            ) : (
+              "Connected"
+            )}
+          </p>
+          <button type="button" onClick={() => setConfirming(true)} className={`mt-4 w-full ${SECONDARY_BUTTON}`}>
+            Disconnect
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-balance text-text-muted">
+            {note ?? "Link your Spotify account to Radia. It’s optional, and you can disconnect any time."}
+          </p>
+          {/* A plain link: it leaves Radia for Spotify's own page. */}
+          <a href="/api/spotify/connect?next=/settings" className={`mt-4 ${SECONDARY_BUTTON}`}>
+            Connect Spotify
+          </a>
+        </>
+      )}
+      {confirming && (
+        <ConfirmSheet
+          title="Disconnect Spotify?"
+          message="Radia will forget your Spotify account. You can connect it again any time."
+          confirmLabel="Disconnect"
+          onConfirm={async () => {
+            const { disconnected } = await disconnectSpotify();
+            setNote(
+              disconnected
+                ? "Disconnected. You can also remove Radia from your Spotify account at spotify.com/account/apps."
+                : "We couldn’t disconnect Spotify. Please try again.",
+            );
+            if (disconnected) router.refresh();
+          }}
+          onClose={() => setConfirming(false)}
+        />
+      )}
+    </div>
+  );
+}

@@ -983,6 +983,28 @@ COMMENT ON FUNCTION "public"."dismiss_friend_suggestion"("target" "uuid") IS 'Hi
 
 
 
+CREATE OR REPLACE FUNCTION "public"."dismiss_my_spotify_prompt"() RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+  update public.profiles
+    set spotify_prompt_dismissed_at = now()
+    where id = me and spotify_prompt_dismissed_at is null;
+end;
+$$;
+
+
+
+ALTER FUNCTION "public"."dismiss_my_spotify_prompt"() OWNER TO "postgres";
+
+
+
 CREATE OR REPLACE FUNCTION "public"."display_name_taken"("p_name" "text") RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1357,6 +1379,33 @@ ALTER FUNCTION "public"."my_preferences"() OWNER TO "postgres";
 
 
 COMMENT ON FUNCTION "public"."my_preferences"() IS 'The caller''s own preferences ({} if none). Nothing about anyone else.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."my_spotify_status"() RETURNS TABLE("connected" boolean, "spotify_display_name" "text", "prompt_dismissed" boolean)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+  return query
+    select
+      c.user_id is not null,
+      c.spotify_display_name,
+      p.spotify_prompt_dismissed_at is not null
+    from public.profiles p
+    left join public.spotify_connections c on c.user_id = p.id
+    where p.id = me;
+end;
+$$;
+
+
+
+ALTER FUNCTION "public"."my_spotify_status"() OWNER TO "postgres";
 
 
 
@@ -2800,6 +2849,8 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "name_confirmed" boolean DEFAULT true NOT NULL,
     "activity_score" numeric(4,1) DEFAULT 0 NOT NULL,
     "activity_score_updated_at" timestamp with time zone,
+    "spotify_connected_at" timestamp with time zone,
+    "spotify_prompt_dismissed_at" timestamp with time zone,
     CONSTRAINT "profiles_activity_score_range" CHECK ((("activity_score" >= (0)::numeric) AND ("activity_score" <= (100)::numeric))),
     CONSTRAINT "profiles_avatar_url_own_folder" CHECK ((("avatar_url" IS NULL) OR ("avatar_url" ~ (('^'::"text" || ("id")::"text") || '/[0-9a-f-]{36}\.(jpg|png|webp)$'::"text")))),
     CONSTRAINT "profiles_display_name_length" CHECK (((("char_length"("display_name") >= 1) AND ("char_length"("display_name") <= 30)) AND ("btrim"("display_name") <> ''::"text"))),
@@ -2880,6 +2931,30 @@ ALTER TABLE "public"."sent_notifications" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."sent_notifications" IS 'The weekly notifications (Sunday reminder, reveal) already sent.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."spotify_connections" (
+    "user_id" "uuid" NOT NULL,
+    "spotify_user_id" "text" NOT NULL,
+    "spotify_display_name" "text",
+    "scopes" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "access_token" "text" NOT NULL,
+    "refresh_token" "text" NOT NULL,
+    "access_expires_at" timestamp with time zone NOT NULL,
+    "authorised_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "spotify_connections_display_name_length" CHECK (("char_length"("spotify_display_name") <= 255)),
+    CONSTRAINT "spotify_connections_spotify_user_id_length" CHECK ((("char_length"("spotify_user_id") >= 1) AND ("char_length"("spotify_user_id") <= 255)))
+);
+
+
+
+ALTER TABLE "public"."spotify_connections" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."spotify_connections" IS 'Each account''s Spotify connection (tokens encrypted by the app). Secret key only.';
 
 
 
@@ -3102,6 +3177,16 @@ ALTER TABLE ONLY "public"."sent_notifications"
 
 
 
+ALTER TABLE ONLY "public"."spotify_connections"
+    ADD CONSTRAINT "spotify_connections_pkey" PRIMARY KEY ("user_id");
+
+
+
+ALTER TABLE ONLY "public"."spotify_connections"
+    ADD CONSTRAINT "spotify_connections_spotify_user_id_key" UNIQUE ("spotify_user_id");
+
+
+
 ALTER TABLE ONLY "public"."spotify_open_days"
     ADD CONSTRAINT "spotify_open_days_pkey" PRIMARY KEY ("user_id", "day");
 
@@ -3289,6 +3374,10 @@ CREATE CONSTRAINT TRIGGER "profiles_settle_new" AFTER INSERT ON "public"."profil
 
 
 
+CREATE OR REPLACE TRIGGER "spotify_connections_sync_profile" AFTER INSERT OR DELETE OR UPDATE OF "user_id" ON "public"."spotify_connections" FOR EACH ROW EXECUTE FUNCTION "private"."sync_spotify_connected"();
+
+
+
 ALTER TABLE ONLY "public"."activity_days"
     ADD CONSTRAINT "activity_days_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
@@ -3466,6 +3555,11 @@ ALTER TABLE ONLY "public"."profiles"
 
 ALTER TABLE ONLY "public"."push_subscriptions"
     ADD CONSTRAINT "push_subscriptions_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."spotify_connections"
+    ADD CONSTRAINT "spotify_connections_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -3697,6 +3791,10 @@ ALTER TABLE "public"."sent_announcements" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."sent_notifications" ENABLE ROW LEVEL SECURITY;
 
 
+
+ALTER TABLE "public"."spotify_connections" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."spotify_open_days" ENABLE ROW LEVEL SECURITY;
 
 
@@ -3826,6 +3924,12 @@ GRANT ALL ON FUNCTION "public"."connect_new_account"("p_user_id" "uuid", "p_code
 
 
 
+REVOKE ALL ON FUNCTION "public"."dismiss_my_spotify_prompt"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."dismiss_my_spotify_prompt"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."dismiss_my_spotify_prompt"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."create_group"("p_name" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."create_group"("p_name" "text") TO "authenticated";
 
@@ -3874,6 +3978,12 @@ REVOKE ALL ON FUNCTION "public"."is_admin"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."is_admin"() TO "anon";
 GRANT ALL ON FUNCTION "public"."is_admin"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."is_admin"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."my_spotify_status"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."my_spotify_status"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."my_spotify_status"() TO "service_role";
 
 
 
@@ -4251,6 +4361,10 @@ GRANT ALL ON TABLE "public"."sent_announcements" TO "service_role";
 
 
 GRANT ALL ON TABLE "public"."sent_notifications" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."spotify_connections" TO "service_role";
 
 
 

@@ -36,25 +36,33 @@ type Step =
 
 const HOUR = 60 * 60 * 1000;
 
-export function FirstRunSetup() {
+// `onDecided` says, once, whether a step is showing on this open, so Home's
+// other pop-ups (connecting Spotify) can wait their turn.
+export function FirstRunSetup({ onDecided }: { onDecided?: (showing: boolean) => void } = {}) {
   return (
     <SkipIfBroken>
-      <Setup />
+      <Setup onDecided={onDecided} />
     </SkipIfBroken>
   );
 }
 
-function Setup() {
+function Setup({ onDecided }: { onDecided?: (showing: boolean) => void }) {
   const [step, setStep] = useState<Step | null>(null);
+  const decided = useRef(onDecided);
 
   useEffect(() => {
     let cancelled = false;
     chooseStep()
       .then(
         (chosen) => {
-          if (!cancelled) setStep(chosen);
+          if (cancelled) return;
+          setStep(chosen);
+          decided.current?.(chosen !== null);
         },
-        (error: unknown) => console.info("The first-run setup was skipped:", error),
+        (error: unknown) => {
+          console.info("The first-run setup was skipped:", error);
+          if (!cancelled) decided.current?.(false);
+        },
       )
       .finally(forgetShowAgain);
     return () => {
