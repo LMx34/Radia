@@ -58,6 +58,9 @@ export const viewport: Viewport = {
   // Lets the page use the whole phone screen; the bottom bar pads itself
   // clear of the iPhone home indicator.
   viewportFit: "cover",
+  // Like an app: pinching out never leaves the page zoomed out smaller than
+  // the screen (it springs back, as on every page). Zooming in still works.
+  minimumScale: 1,
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
