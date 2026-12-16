@@ -57,14 +57,21 @@ export function BottomSheet({
       aria-labelledby={titleId}
       data-sheet
       {...dialogProps}
-      className="group/sheet fixed inset-x-0 top-[var(--dialog-top,0px)] m-0 h-[var(--dialog-height,100dvh)] max-h-none w-full max-w-none overflow-hidden border-0 bg-transparent p-0 text-text backdrop:bg-transparent"
+      // Clipped, never scrollable: opening it focuses something in the panel
+      // while it's still below the screen, and an iPhone would scroll the
+      // dialog to show it, carrying the sheet and the dimming up the screen
+      // (December 2026). Older iPhones without `clip` keep `hidden`. With the
+      // keyboard up nothing is clipped, so the sheet carries on behind it.
+      className="group/sheet fixed inset-x-0 top-[var(--dialog-top,0px)] m-0 h-[var(--dialog-height,100dvh)] max-h-none w-full max-w-none overflow-hidden supports-[overflow:clip]:overflow-clip border-0 bg-transparent p-0 text-text backdrop:bg-transparent data-[keyboard]:overflow-visible"
     >
-      {/* The dimmed page behind: tapping it closes the sheet. */}
+      {/* The dimmed page behind: tapping it closes the sheet. It covers the
+          whole screen, beyond the part the sheet fits, so the page never
+          shows undimmed around or behind a phone's keyboard. */}
       <div
         aria-hidden="true"
         data-sheet-backdrop
         onClick={close}
-        className={`absolute inset-0 touch-none bg-black/60 transition-opacity duration-300 motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"}`}
+        className={`fixed inset-x-0 -top-[100lvh] -bottom-[100lvh] touch-none bg-black/60 transition-opacity duration-300 motion-reduce:transition-none ${shown ? "opacity-100" : "opacity-0"}`}
       />
       <div
         data-sheet-panel
@@ -108,6 +115,13 @@ export function BottomSheet({
           </div>
           {footer && <div className="shrink-0 border-t border-divider bg-nav px-3 py-2.5">{footer}</div>}
         </CloseSheet>
+        {/* With the keyboard up, the sheet's colour carries on behind it
+            (an iPhone's keyboard is see-through, with rounded corners). */}
+        <div
+          aria-hidden="true"
+          data-sheet-below
+          className={`pointer-events-none absolute inset-x-0 top-full hidden h-[100lvh] group-data-[keyboard]/sheet:block ${footer ? "bg-nav" : "bg-surface"}`}
+        />
       </div>
     </dialog>
   );
