@@ -953,6 +953,7 @@ async function run() {
   const figures = await adminFigures(seeing);
   await playbacks(seeing, figures);
   await spotifyOpens(seeing, figures);
+  await spotifyConnections(seeing);
   await suggestionFriends(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
   if (IS_LIVE) {
@@ -5890,6 +5891,333 @@ async function spotifyOpens({ sam, friend, groupMate: mate, stranger }, { boss, 
         isDeepStrictEqual(day, [{ day: `${Y}-12-31`, opens: 2 }]) &&
         isDeepStrictEqual(month, { this_month: 4, last_month: 5 }),
       JSON.stringify({ day, month }),
+    );
+  }
+}
+
+// Connecting Spotify (spotify_connections, profiles.spotify_connected_at and
+// profiles.spotify_prompt_dismissed_at, my_spotify_status() and
+// dismiss_my_spotify_prompt()). Only the secret key reads or writes the
+// connections and their tokens; nobody signed in reads the two profile
+// columns, their own included. The owner sees their own status only through
+// my_spotify_status(), and sets "Don't ask again" only through
+// dismiss_my_spotify_prompt(). It reuses whoCanSeeWhat()'s Sam, Sam's friend,
+// Sam's group-mate and a stranger to Sam, plus one account that's deleted.
+async function spotifyConnections({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nConnecting Spotify");
+  const TABLE = "spotify_connections";
+  const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+  const refused = (error) => Boolean(error) && !NOT_THERE.includes(error.code);
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+  const spotifyId = (label) => `db-test-${runId}-${label}`;
+  const others = [
+    ["a friend", friend],
+    ["a group-mate", mate],
+    ["a stranger", stranger],
+  ];
+
+  const connectionFor = (person, label = person.label) => ({
+    user_id: person.id,
+    spotify_user_id: spotifyId(label),
+    spotify_display_name: `${label} on Spotify`,
+    scopes: ["user-top-read", "user-read-recently-played"],
+    access_token: "sealed-access-token-for-db-test",
+    refresh_token: "sealed-refresh-token-for-db-test",
+    access_expires_at: new Date(serverNow() + 60 * 60 * 1000).toISOString(),
+    authorised_at: new Date(serverNow()).toISOString(),
+  });
+  // What's really stored, read as the server (ignoring the rules).
+  const storedConnection = async (person) => {
+    const { data, error } = await admin.from(TABLE).select("user_id, spotify_user_id, spotify_display_name, access_token").eq("user_id", person.id);
+    return error ? { error: why(error) } : { rows: data ?? [] };
+  };
+  const storedFlags = async (person) => {
+    const { data, error } = await admin
+      .from("profiles")
+      .select("spotify_connected_at, spotify_prompt_dismissed_at")
+      .eq("id", person.id)
+      .maybeSingle();
+    return error ? { error: why(error) } : (data ?? { error: "no profile" });
+  };
+  // my_spotify_status() for this client: its one row, or what went wrong.
+  const statusFor = async (client) => {
+    const { data, error } = await client.rpc("my_spotify_status");
+    if (error) return { error };
+    return { row: Array.isArray(data) ? data[0] : data, rows: Array.isArray(data) ? data.length : data ? 1 : 0 };
+  };
+
+  // --- Before connecting ------------------------------------------------------------------
+  {
+    const flags = await storedFlags(sam);
+    check(
+      "A new profile isn't connected and hasn't said \"Don't ask again\" (both columns null)",
+      !flags.error && flags.spotify_connected_at === null && flags.spotify_prompt_dismissed_at === null,
+      JSON.stringify(flags),
+    );
+    const status = await statusFor(sam.client);
+    check(
+      "my_spotify_status() gives the owner one row: not connected, no name, not dismissed",
+      !status.error && status.rows === 1 && status.row?.connected === false && status.row?.spotify_display_name === null && status.row?.prompt_dismissed === false,
+      status.error ? why(status.error) : JSON.stringify(status),
+    );
+  }
+
+  // --- The secret key adds a connection ------------------------------------------------------
+  {
+    const { error } = await admin.from(TABLE).insert(connectionFor(sam, "Sam"));
+    check("The secret key can add a Spotify connection", !error, why(error));
+  }
+  {
+    const flags = await storedFlags(sam);
+    check(
+      "Adding the connection sets the profile's spotify_connected_at",
+      !flags.error && typeof flags.spotify_connected_at === "string",
+      JSON.stringify(flags),
+    );
+    const status = await statusFor(sam.client);
+    check(
+      "...and the owner's my_spotify_status() says connected, with the Spotify name",
+      !status.error && status.rows === 1 && status.row?.connected === true && status.row?.spotify_display_name === "Sam on Spotify" && status.row?.prompt_dismissed === false,
+      status.error ? why(status.error) : JSON.stringify(status),
+    );
+    check(
+      "...and gives nothing else (no tokens, no Spotify ID)",
+      !status.error && status.row && Object.keys(status.row).sort().join(",") === "connected,prompt_dismissed,spotify_display_name",
+      status.error ? why(status.error) : JSON.stringify(Object.keys(status.row ?? {})),
+    );
+  }
+  for (const [who, person] of others) {
+    const status = await statusFor(person.client);
+    check(
+      `${who[0].toUpperCase()}${who.slice(1)}'s my_spotify_status() is their own (not connected), never Sam's`,
+      !status.error && status.rows === 1 && status.row?.connected === false && status.row?.spotify_display_name === null,
+      status.error ? why(status.error) : JSON.stringify(status),
+    );
+  }
+
+  // --- Nobody signed in reads the connections ----------------------------------------------------
+  for (const [who, client] of [["The owner", sam.client], ["A friend", friend.client], ["A group-mate", mate.client], ["A stranger", stranger.client], ["A logged-out visitor", loggedOut]]) {
+    const { data, error } = await client.from(TABLE).select("user_id, spotify_user_id, access_token, refresh_token").eq("user_id", sam.id);
+    check(
+      `${who} can't read Sam's Spotify connection or tokens`,
+      refused(error) || (!error && (data ?? []).length === 0 && !NOT_THERE.includes(error?.code)),
+      error ? why(error) : JSON.stringify(data),
+    );
+  }
+  {
+    // Before the migration the table isn't there, which must fail too.
+    const { error } = await admin.from(TABLE).select("user_id").limit(1);
+    check("(The spotify_connections table exists)", !error, why(error));
+  }
+
+  // --- Nobody signed in reads the profile columns ------------------------------------------------
+  for (const column of ["spotify_connected_at", "spotify_prompt_dismissed_at"]) {
+    for (const [who, client] of [["their own", sam.client], ["a friend's", friend.client], ["a group-mate's", mate.client], ["a stranger's", stranger.client]]) {
+      const { error } = await client.from("profiles").select(column).eq("id", sam.id);
+      check(`Selecting ${who} ${column} is refused`, refused(error), error ? why(error) : "it answered");
+    }
+    const { data, error } = await loggedOut.from("profiles").select(column).eq("id", sam.id);
+    check(
+      `A logged-out visitor can't read ${column}`,
+      refused(error) || (!error && (data ?? []).length === 0),
+      error ? why(error) : JSON.stringify(data),
+    );
+  }
+
+  // --- Nobody signed in writes the connections --------------------------------------------------
+  {
+    const before = await storedConnection(sam);
+    const { error: updateError } = await sam.client.from(TABLE).update({ spotify_display_name: "Changed" }).eq("user_id", sam.id);
+    const { error: deleteError } = await sam.client.from(TABLE).delete().eq("user_id", sam.id);
+    const after = await storedConnection(sam);
+    check(
+      "The owner can't change or delete their own connection directly",
+      !before.error && before.rows.length === 1 && JSON.stringify(after) === JSON.stringify(before) && !NOT_THERE.includes(updateError?.code) && !NOT_THERE.includes(deleteError?.code),
+      JSON.stringify({ updateError: updateError?.code, deleteError: deleteError?.code, after }),
+    );
+  }
+  for (const [who, person] of others) {
+    const before = await storedConnection(sam);
+    await person.client.from(TABLE).update({ spotify_display_name: "Changed" }).eq("user_id", sam.id);
+    await person.client.from(TABLE).delete().eq("user_id", sam.id);
+    const after = await storedConnection(sam);
+    check(
+      `${who[0].toUpperCase()}${who.slice(1)} can't change or delete Sam's connection`,
+      !before.error && before.rows.length === 1 && JSON.stringify(after) === JSON.stringify(before),
+      JSON.stringify(after),
+    );
+  }
+  // (Sam already has one, so a clash would hide the rule: the others have none.)
+  for (const [who, person] of others.map(([label, one]) => [`${label[0].toUpperCase()}${label.slice(1)}`, one])) {
+    const { error } = await person.client.from(TABLE).insert(connectionFor(person, `Self${person.label}`));
+    const stored = await storedConnection(person);
+    const extra = (stored.rows ?? []).filter((row) => row.spotify_user_id === spotifyId(`Self${person.label}`));
+    check(
+      `${who} can't add a connection for themselves`,
+      refused(error) && !stored.error && extra.length === 0,
+      error ? why(error) : "it was added",
+    );
+  }
+  {
+    const { error } = await friend.client.from(TABLE).insert(connectionFor(sam, "ForSam"));
+    const stored = await storedConnection(sam);
+    check(
+      "A friend can't add a connection for Sam",
+      refused(error) && !stored.error && stored.rows.every((row) => row.spotify_user_id === spotifyId("Sam")),
+      error ? why(error) : "it was added",
+    );
+  }
+  {
+    const { error } = await loggedOut.from(TABLE).insert(connectionFor(stranger, "Anon"));
+    const stored = await storedConnection(stranger);
+    check(
+      "A logged-out visitor can't add a connection",
+      refused(error) && !stored.error && stored.rows.length === 0,
+      error ? why(error) : "it was added",
+    );
+  }
+
+  // --- Nobody signed in sets the profile columns ---------------------------------------------------
+  {
+    const before = await storedFlags(sam);
+    const now = new Date(serverNow()).toISOString();
+    const { error: dismissError } = await sam.client.from("profiles").update({ spotify_prompt_dismissed_at: now }).eq("id", sam.id);
+    const { error: connectedError } = await sam.client.from("profiles").update({ spotify_connected_at: null }).eq("id", sam.id);
+    const after = await storedFlags(sam);
+    check(
+      "The owner can't set spotify_prompt_dismissed_at directly",
+      refused(dismissError) && !after.error && after.spotify_prompt_dismissed_at === null,
+      dismissError ? why(dismissError) : JSON.stringify(after),
+    );
+    check(
+      "The owner can't set spotify_connected_at directly",
+      refused(connectedError) && !after.error && after.spotify_connected_at === before.spotify_connected_at && typeof after.spotify_connected_at === "string",
+      connectedError ? why(connectedError) : JSON.stringify(after),
+    );
+  }
+  for (const [who, person] of others) {
+    const before = await storedFlags(sam);
+    const now = new Date(serverNow()).toISOString();
+    await person.client.from("profiles").update({ spotify_prompt_dismissed_at: now }).eq("id", sam.id);
+    await person.client.from("profiles").update({ spotify_connected_at: null }).eq("id", sam.id);
+    const after = await storedFlags(sam);
+    check(
+      `${who[0].toUpperCase()}${who.slice(1)} can't set Sam's Spotify flags`,
+      !before.error && JSON.stringify(after) === JSON.stringify(before),
+      JSON.stringify(after),
+    );
+  }
+
+  // --- "Don't ask again" ------------------------------------------------------------------------
+  {
+    const samBefore = await storedFlags(sam);
+    const { error } = await friend.client.rpc("dismiss_my_spotify_prompt");
+    const friendAfter = await storedFlags(friend);
+    const samAfter = await storedFlags(sam);
+    check(
+      "dismiss_my_spotify_prompt() sets the caller's spotify_prompt_dismissed_at",
+      !error && !friendAfter.error && typeof friendAfter.spotify_prompt_dismissed_at === "string",
+      error ? why(error) : JSON.stringify(friendAfter),
+    );
+    check(
+      "...and nobody else's",
+      !samBefore.error && JSON.stringify(samAfter) === JSON.stringify(samBefore) && samAfter.spotify_prompt_dismissed_at === null,
+      JSON.stringify(samAfter),
+    );
+    const status = await statusFor(friend.client);
+    check(
+      "...and the caller's my_spotify_status() says dismissed",
+      !status.error && status.row?.prompt_dismissed === true && status.row?.connected === false,
+      status.error ? why(status.error) : JSON.stringify(status),
+    );
+    const samStatus = await statusFor(sam.client);
+    check(
+      "...while Sam's still says not dismissed",
+      !samStatus.error && samStatus.row?.prompt_dismissed === false,
+      samStatus.error ? why(samStatus.error) : JSON.stringify(samStatus),
+    );
+  }
+  {
+    const first = await storedFlags(friend);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const { error } = await friend.client.rpc("dismiss_my_spotify_prompt");
+    const again = await storedFlags(friend);
+    check(
+      "Dismissing again keeps the first time",
+      !error && !first.error && typeof first.spotify_prompt_dismissed_at === "string" && again.spotify_prompt_dismissed_at === first.spotify_prompt_dismissed_at,
+      error ? why(error) : JSON.stringify({ first, again }),
+    );
+  }
+
+  // --- Logged out ------------------------------------------------------------------------------
+  {
+    const { data, error } = await loggedOut.rpc("my_spotify_status");
+    const rows = Array.isArray(data) ? data : data ? [data] : [];
+    check(
+      "A logged-out visitor's my_spotify_status() gives nothing",
+      refused(error) || (!error && rows.length === 0),
+      error ? why(error) : JSON.stringify(data),
+    );
+  }
+  {
+    const before = await storedFlags(sam);
+    const { error } = await loggedOut.rpc("dismiss_my_spotify_prompt");
+    const after = await storedFlags(sam);
+    check(
+      "A logged-out visitor's dismiss_my_spotify_prompt() is refused and changes nobody's flag",
+      refused(error) && !before.error && JSON.stringify(after) === JSON.stringify(before),
+      error ? why(error) : "it answered",
+    );
+  }
+
+  // --- One Spotify account, one Radia account ----------------------------------------------------
+  {
+    const { error } = await admin.from(TABLE).insert({ ...connectionFor(mate, "Sam"), spotify_user_id: spotifyId("Sam") });
+    const stored = await storedConnection(mate);
+    check(
+      "A second Radia account can't take the same Spotify account (unique spotify_user_id)",
+      error?.code === "23505" && !stored.error && stored.rows.length === 0,
+      error ? why(error) : "it was added",
+    );
+  }
+  {
+    const { error } = await admin.from(TABLE).insert({ ...connectionFor(sam, "SamAgain") });
+    const stored = await storedConnection(sam);
+    check(
+      "...and an account has at most one connection",
+      Boolean(error) && !NOT_THERE.includes(error.code) && !stored.error && stored.rows.length === 1,
+      error ? why(error) : JSON.stringify(stored),
+    );
+  }
+
+  // --- Removing the connection ------------------------------------------------------------------
+  {
+    const { error } = await admin.from(TABLE).delete().eq("user_id", sam.id);
+    const flags = await storedFlags(sam);
+    const status = await statusFor(sam.client);
+    check(
+      "Removing the connection puts spotify_connected_at back to null",
+      !error && !flags.error && flags.spotify_connected_at === null,
+      error ? why(error) : JSON.stringify(flags),
+    );
+    check(
+      "...and the owner's my_spotify_status() says not connected, with no name",
+      !status.error && status.row?.connected === false && status.row?.spotify_display_name === null,
+      status.error ? why(status.error) : JSON.stringify(status),
+    );
+  }
+
+  // --- Deleting the account -----------------------------------------------------------------------
+  {
+    const leaving = await createTestPerson("SpotifyLeaving", { logIn: false });
+    const { error } = await admin.from(TABLE).insert(connectionFor(leaving, "Leaving"));
+    const before = await storedConnection(leaving);
+    await deletePerson(leaving);
+    const { data, error: afterError } = await admin.from(TABLE).select("user_id").eq("spotify_user_id", spotifyId("Leaving"));
+    check(
+      "Deleting an account deletes its Spotify connection and tokens",
+      !error && !before.error && before.rows.length === 1 && !afterError && (data ?? []).length === 0,
+      error ? why(error) : afterError ? why(afterError) : JSON.stringify(data),
     );
   }
 }
