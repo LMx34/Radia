@@ -60,9 +60,9 @@ export function BottomSheet({
       // Clipped, never scrollable: opening it focuses something in the panel
       // while it's still below the screen, and an iPhone would scroll the
       // dialog to show it, carrying the sheet and the dimming up the screen
-      // (December 2026). With the keyboard up nothing is clipped, so the
-      // sheet carries on behind the keyboard.
-      className="group/sheet fixed inset-x-0 top-[var(--dialog-top,0px)] m-0 h-[var(--dialog-height,100dvh)] max-h-none w-full max-w-none overflow-clip border-0 bg-transparent p-0 text-text backdrop:bg-transparent data-[keyboard]:overflow-visible"
+      // (December 2026). Older iPhones without `clip` keep `hidden`. With the
+      // keyboard up nothing is clipped, so the sheet carries on behind it.
+      className="group/sheet fixed inset-x-0 top-[var(--dialog-top,0px)] m-0 h-[var(--dialog-height,100dvh)] max-h-none w-full max-w-none overflow-hidden supports-[overflow:clip]:overflow-clip border-0 bg-transparent p-0 text-text backdrop:bg-transparent data-[keyboard]:overflow-visible"
     >
       {/* The dimmed page behind: tapping it closes the sheet. It covers the
           whole screen, beyond the part the sheet fits, so the page never

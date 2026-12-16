@@ -92,7 +92,7 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
         }
         dialogProps.onCancel(event);
       }}
-      className="group/popout fixed inset-x-0 top-[var(--dialog-top,0px)] m-0 h-[var(--dialog-height,100dvh)] max-h-none w-full max-w-none overflow-clip border-0 bg-transparent p-0 text-text backdrop:bg-transparent"
+      className="group/popout fixed inset-x-0 top-[var(--dialog-top,0px)] m-0 h-[var(--dialog-height,100dvh)] max-h-none w-full max-w-none overflow-hidden supports-[overflow:clip]:overflow-clip border-0 bg-transparent p-0 text-text backdrop:bg-transparent"
     >
       {/* The page behind, dimmed: only seen while the pop-out slides in or
           away, or is being swiped down. */}
