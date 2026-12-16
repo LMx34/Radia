@@ -18,6 +18,7 @@ import {
 } from "@/features/auth/rules";
 import { characterCount } from "@/lib/text-length";
 import { cleanCode, isCode, isInvitePath } from "@/features/codes/codes";
+import { spotifyOAuthSettings } from "@/features/spotify/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,6 +30,12 @@ export type AuthFormState = {
   // A message that isn't an error, such as /forgot-password's answer.
   message?: string;
 };
+
+// Where a new account goes once it's set up: the optional "Connect Spotify"
+// step while that feature is switched on, otherwise Home.
+function afterSignUp(): string {
+  return spotifyOAuthSettings() ? "/connect-spotify" : "/";
+}
 
 export async function signUp(
   _previous: AuthFormState,
@@ -131,7 +138,7 @@ export async function signUp(
     console.error("Log-in after sign-up failed:", logInError.message);
     redirect("/login");
   }
-  redirect("/");
+  redirect(afterSignUp());
 }
 
 export async function logIn(
@@ -292,7 +299,7 @@ export async function confirmName(
     return { error: "We couldn’t finish setting up. Please try again.", values };
   }
   await forgetPendingInvite();
-  redirect("/");
+  redirect(afterSignUp());
 }
 
 // /welcome's "Cancel": deletes a new Google account that hasn't confirmed its

@@ -1,7 +1,13 @@
-// Stub for /feature spotify-connect: replaced by the implementation.
-export const SPOTIFY_SNOOZE_KEY: string = "";
+// Whether Home asks someone to connect Spotify (the slide-up sheet). No
+// imports: test scripts load this file directly.
 
-// Stub for /feature spotify-connect: replaced by the implementation.
+// "Not now" on this device, until Radia is next opened (at most 12 hours),
+// like the first-run setup's "Not now".
+export const SPOTIFY_SNOOZE_KEY = "radia:spotify:snoozed";
+
+// Asks only with the feature on, someone not connected who hasn't chosen
+// "Don't ask again", hasn't snoozed it on this device, and isn't being shown
+// the first-run setup (which comes first).
 export function shouldShowSpotifyPrompt(input: {
   enabled: boolean;
   connected: boolean;
@@ -9,6 +15,5 @@ export function shouldShowSpotifyPrompt(input: {
   snoozed: boolean;
   setupShowing: boolean;
 }): boolean {
-  void input;
-  return false;
+  return input.enabled && !input.connected && !input.dismissed && !input.snoozed && !input.setupShowing;
 }

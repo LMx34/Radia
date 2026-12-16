@@ -525,14 +525,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "activity_score": number,"activity_score_updated_at": string | null,"avatar_url": string | null,"created_at": string,"display_name": string,"id": string,"name_confirmed": boolean,"preferences": NonNullable<Json>
+                    "activity_score": number,"activity_score_updated_at": string | null,"avatar_url": string | null,"created_at": string,"display_name": string,"id": string,"name_confirmed": boolean,"preferences": NonNullable<Json>,"spotify_connected_at": string | null,"spotify_prompt_dismissed_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "activity_score"?: number,"activity_score_updated_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
+                    "activity_score"?: number,"activity_score_updated_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>,"spotify_connected_at"?: string | null,"spotify_prompt_dismissed_at"?: string | null
                   }
                   Update: {
-                    "activity_score"?: number,"activity_score_updated_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>
+                    "activity_score"?: number,"activity_score_updated_at"?: string | null,"avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"id"?: string,"name_confirmed"?: boolean,"preferences"?: NonNullable<Json>,"spotify_connected_at"?: string | null,"spotify_prompt_dismissed_at"?: string | null
                   }
                   Relationships: [
                     
@@ -584,6 +584,26 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"spotify_connections": {
+                  Row: {
+                    "access_expires_at": string,"access_token": string,"authorised_at": string,"refresh_token": string,"scopes": (string)[],"spotify_display_name": string | null,"spotify_user_id": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "access_expires_at": string,"access_token": string,"authorised_at"?: string,"refresh_token": string,"scopes"?: (string)[],"spotify_display_name"?: string | null,"spotify_user_id": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "access_expires_at"?: string,"access_token"?: string,"authorised_at"?: string,"refresh_token"?: string,"scopes"?: (string)[],"spotify_display_name"?: string | null,"spotify_user_id"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spotify_connections_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"spotify_open_days": {
                   Row: {
@@ -768,6 +788,9 @@ isOneToOne: false
 "dismiss_friend_suggestion":
 { Args: { "target": string }; Returns: undefined
                            },
+"dismiss_my_spotify_prompt":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "display_name_taken":
 { Args: { "p_name": string }; Returns: boolean
                            },
@@ -812,6 +835,11 @@ isOneToOne: false
                            },
 "my_preferences":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"my_spotify_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "connected": boolean,"prompt_dismissed": boolean,"spotify_display_name": string
+            }[]
                            },
 "new_group_code":
 { Args: { "p_group_id": string }; Returns: string
