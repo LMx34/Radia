@@ -24,6 +24,11 @@ const TIMER_PATHS = ["/api/notifications/scheduled", "/api/notifications/announc
 // login itself, so it's reached logged in or out and never redirected.
 const OAUTH_CALLBACK = "/auth/callback";
 
+// Addresses under /api/ that the browser goes to as pages (to and from
+// Spotify's consent page), so logged out they go to the log-in page rather
+// than getting the data requests' plain 401. They check the login themselves.
+const BROWSER_API_PATHS = ["/api/spotify/connect", "/api/spotify/callback"];
+
 // Where a new Google account confirms its name, once.
 const WELCOME = "/welcome";
 
@@ -129,7 +134,7 @@ export async function updateSession(request: NextRequest) {
     // The app's own data requests get a plain "not logged in" answer.
     // Invite links go to sign-up, which keeps the code; other pages go to
     // the log-in page.
-    const blocked = path.startsWith("/api/")
+    const blocked = path.startsWith("/api/") && !BROWSER_API_PATHS.includes(path)
       ? NextResponse.json({ error: "Please log in again." }, { status: 401 })
       : NextResponse.redirect(
           invite ? urlFor("/signup", request, { code: invite[2] }) : urlFor("/login", request),
