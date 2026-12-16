@@ -21,13 +21,14 @@ export async function GET(request: NextRequest): Promise<Response> {
 
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
-  if (!data?.claims?.sub) return redirectWithin("/login");
+  const userId = data?.claims?.sub;
+  if (!userId) return redirectWithin("/login");
 
   const state = randomBytes(24).toString("base64url");
   const next = safeNext(request.nextUrl.searchParams.get("next"));
   const response = NextResponse.redirect(authoriseUrl(settings, state));
   response.headers.set("Cache-Control", "no-store");
-  response.cookies.set(STATE_COOKIE, stateCookieValue({ state, next, startedAt: Date.now() }, settings.tokenKey), {
+  response.cookies.set(STATE_COOKIE, stateCookieValue({ state, next, startedAt: Date.now(), userId }, settings.tokenKey), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",

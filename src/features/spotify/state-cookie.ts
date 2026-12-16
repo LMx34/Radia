@@ -2,15 +2,16 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 // The cookie that carries a connect attempt from /api/spotify/connect to the
-// callback: the random state Spotify must send back, the page to return to
-// and when it started. It's httpOnly, lasts 10 minutes and is signed (HMAC
+// callback: the random state Spotify must send back, the page to return to,
+// when it started and the Radia account that started it (so on a shared
+// device, someone else signing in meanwhile can't finish it as themselves). It's httpOnly, lasts 10 minutes and is signed (HMAC
 // with a key derived from SPOTIFY_TOKEN_KEY), so a changed cookie is ignored.
 
 export const STATE_COOKIE = "radia_spotify_oauth";
 export const STATE_COOKIE_PATH = "/api/spotify";
 export const STATE_LIFETIME_SECONDS = 10 * 60;
 
-type Attempt = { state: string; next: string; startedAt: number };
+type Attempt = { state: string; next: string; startedAt: number; userId: string };
 
 function sign(payload: string, tokenKey: string): string {
   const key = createHmac("sha256", tokenKey).update("radia spotify state cookie").digest();
@@ -18,7 +19,7 @@ function sign(payload: string, tokenKey: string): string {
 }
 
 export function stateCookieValue(attempt: Attempt, tokenKey: string): string {
-  const payload = Buffer.from(JSON.stringify({ s: attempt.state, n: attempt.next, t: attempt.startedAt })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({ s: attempt.state, n: attempt.next, t: attempt.startedAt, u: attempt.userId })).toString("base64url");
   return `${payload}.${sign(payload, tokenKey)}`;
 }
 
@@ -34,11 +35,11 @@ export function readStateCookie(value: string | undefined, tokenKey: string, now
   try {
     const parsed: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (typeof parsed !== "object" || parsed === null) return null;
-    const { s, n, t } = parsed as Record<string, unknown>;
-    if (typeof s !== "string" || typeof n !== "string" || typeof t !== "number") return null;
+    const { s, n, t, u } = parsed as Record<string, unknown>;
+    if (typeof s !== "string" || typeof n !== "string" || typeof t !== "number" || typeof u !== "string") return null;
     const age = now - t;
     if (age < 0 || age > STATE_LIFETIME_SECONDS * 1000) return null;
-    return { state: s, next: n, startedAt: t };
+    return { state: s, next: n, startedAt: t, userId: u };
   } catch {
     return null;
   }

@@ -30,7 +30,7 @@ export async function getSpotifyAccessToken(userId: string): Promise<string | nu
   try {
     const { data: row, error } = await admin
       .from("spotify_connections")
-      .select("access_token, refresh_token, access_expires_at")
+      .select("access_token, refresh_token, access_expires_at, spotify_user_id, authorised_at")
       .eq("user_id", userId)
       .maybeSingle();
     if (error) {
@@ -73,14 +73,27 @@ export async function getSpotifyAccessToken(userId: string): Promise<string | nu
       updated_at: new Date().toISOString(),
     };
     if (value.refreshToken) update.refresh_token = sealToken(value.refreshToken, settings.tokenKey);
-    const { error: saveError } = await admin.from("spotify_connections").update(update).eq("user_id", userId);
+    // Saved only over the same grant (the same Spotify account, authorised at
+    // the same time; refreshing changes neither): if the person connected
+    // again meanwhile, perhaps another Spotify account, this older grant's
+    // tokens must not replace theirs.
+    const { data: saved, error: saveError } = await admin
+      .from("spotify_connections")
+      .update(update)
+      .eq("user_id", userId)
+      .eq("spotify_user_id", row.spotify_user_id)
+      .eq("authorised_at", row.authorised_at)
+      .select("user_id");
     if (saveError) {
       // The new token still works for now. If Spotify rotated the refresh
       // token, the stored one is now spent, and the next refresh will remove
       // the connection.
       console.error("Saving a refreshed Spotify token failed:", saveError.code);
+      return value.accessToken;
     }
-    return value.accessToken;
+    // The connection changed or went while refreshing: this token belongs to
+    // a grant that's no longer the person's connection.
+    return saved && saved.length > 0 ? value.accessToken : null;
   } catch (error) {
     console.error("Getting a Spotify access token failed:", error instanceof Error ? error.name : "unknown");
     return null;

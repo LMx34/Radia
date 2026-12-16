@@ -46,7 +46,9 @@ export async function GET(request: NextRequest): Promise<Response> {
     return finish(redirectWithin(`${to.pathname}${to.search}`, 303));
   };
 
-  const callback = readCallback(request.nextUrl.searchParams, attempt?.state);
+  // Only the account that started this attempt may finish it.
+  const expectedState = attempt && attempt.userId === userId ? attempt.state : null;
+  const callback = readCallback(request.nextUrl.searchParams, expectedState);
   if (callback.kind === "denied") return goBack("denied");
   if (callback.kind === "invalid") {
     if (request.nextUrl.searchParams.has("error")) {
