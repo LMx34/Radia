@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from "react";
+import { Fragment, Suspense, type ReactNode } from "react";
 import type { TimingKind } from "@/features/analytics/timings";
 import { requireAdmin } from "@/features/admin/access";
 import { ColumnChart, HorizontalBarChart, LatencyTrendChart, type BarRow } from "@/features/admin/charts";
@@ -21,8 +21,8 @@ import { EmptyPanel, FiguresDisclosure, LoadingBlock, PageHeader, Panel, TABLE, 
 // friend searches and page loads take (admins only, checked here and in the
 // layout). A scorecard of the four areas, then a section for each with its
 // daily trend, its percentiles against the target, where the time goes and
-// its breakdown, and the exact figures folded away underneath. Last, song
-// lookups by whose Spotify keys they used (people's own or Radia's).
+// its breakdown, and the exact figures folded away underneath. Under Song
+// search, lookups by whose Spotify keys they used (people's own or Radia's).
 export default function AdminPerformancePage({ searchParams }: PageProps<"/admin/performance">) {
   return (
     <Suspense fallback={<LoadingBlock />}>
@@ -84,9 +84,12 @@ async function PerformanceContent({ searchParams }: { searchParams: PageProps<"/
 
           <div className="mt-6 grid gap-4">
             {performance.areas.map((figures) => (
-              <AreaSection key={figures.area.id} figures={figures} />
+              <Fragment key={figures.area.id}>
+                <AreaSection figures={figures} />
+                {/* Song search's searches by whose Spotify keys they used, straight under it. */}
+                {figures.area.id === "song-search" && <SpotifySection figures={performance.spotify} period={period} />}
+              </Fragment>
             ))}
-            <SpotifySection figures={performance.spotify} period={period} />
           </div>
         </>
       )}
