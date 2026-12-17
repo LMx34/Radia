@@ -55,7 +55,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       </>
     );
   }
-  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks, spotifyOpens, suggestionFriends } = overview;
+  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks, spotifyOpens, suggestionFriends, spotifyConnected } = overview;
 
   // Complete days only: yesterday against the same weekday a week earlier,
   // so a morning's partial count never shows as a drop.
@@ -185,6 +185,13 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
           }
           detail={`${describeCount(requestsLastWeek)} requests sent in the same 7 days · ${describeCount(suggestionFriends.totalAccepted)} of ${describeCount(suggestionFriends.totalRequests)} accepted all time`}
           trend={{ values: accepted, label: `Friends added via suggestions per day over ${RANGE_WORDS[range]}` }}
+        />
+
+        <KpiCard
+          label="Spotify connected"
+          value={spotifyConnected === undefined ? "–" : describeCount(spotifyConnected)}
+          unit={spotifyConnected === 1 ? "account" : "accounts"}
+          detail={`${spotifyConnected !== undefined && totals.totalUsers > 0 ? `${Math.round((spotifyConnected / totals.totalUsers) * 100)}% of all accounts · ` : ""}a total only, never who`}
         />
       </div>
 

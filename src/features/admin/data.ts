@@ -8,6 +8,7 @@ import { PERFORMANCE_AREAS, type PerformanceArea, type PerformancePeriod } from 
 import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
 import type { MixPromptFigures } from "./mix";
+import { sourceOf, type SpotifyLookupRow } from "./spotify";
 
 // The admin centre's data. Every call goes through the logged-in person's
 // own client (never the secret key), so the database's admin_* functions
@@ -151,6 +152,10 @@ export type Overview = {
   // "Add friend" on a friend suggestion: requests sent and friendships
   // accepted per Brisbane day over the chart's period, and all-time totals.
   suggestionFriends: { daily: DailySuggestionFriends[]; totalRequests: number; totalAccepted: number };
+  // How many accounts have connected Spotify (a total, never who). Optional
+  // only for older callers that build an Overview by hand; loadOverview
+  // always gives it.
+  spotifyConnected?: number;
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -172,7 +177,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const from = range === "all" ? null : daysBefore(today, Number(range) - 1);
   const earlierReveals = Array.from({ length: PICK_HISTORY_WEEKS - 1 }, (_, index) => previous - (index + 1) * WEEK_MS);
 
-  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, spotifyOpens, spotifyMonths, suggestionDaily, suggestionTotals, users, ...earlierWeeks] = await Promise.all([
+  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, spotifyOpens, spotifyMonths, suggestionDaily, suggestionTotals, users, spotifyConnected, ...earlierWeeks] = await Promise.all([
     supabase.rpc("admin_user_totals"),
     // The "all" range is limited only by the Data API's 1 000-row answers
     // (about 2.7 years of days).
@@ -192,6 +197,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     supabase.rpc("admin_suggestion_friend_totals"),
     // Everyone's join date, for new accounts by day.
     supabase.rpc("admin_users"),
+    // Accounts with Spotify connected, now.
+    supabase.rpc("admin_spotify_connections"),
     ...earlierReveals.map((revealAt) => supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(revealAt).toISOString() })),
   ]);
   for (const [what, result] of [
@@ -207,6 +214,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     ["daily friends via suggestions", suggestionDaily],
     ["friends via suggestions totals", suggestionTotals],
     ["the users list", users],
+    ["Spotify connections", spotifyConnected],
     ...earlierWeeks.map((week) => ["earlier weeks' picks", week] as const),
   ] as const) {
     if (result.error) {
@@ -265,6 +273,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       totalRequests: suggestionTotals.data?.[0]?.requests ?? 0,
       totalAccepted: suggestionTotals.data?.[0]?.accepted ?? 0,
     },
+    spotifyConnected: typeof spotifyConnected.data === "number" ? spotifyConnected.data : 0,
   };
 }
 
@@ -290,7 +299,23 @@ export type AreaFigures = {
   breakdown: ({ detail: string | null } & TimingFigures)[] | null;
 };
 
-export type Performance = { period: PerformancePeriod; from: string; to: string; areas: AreaFigures[] };
+// Song lookups by whose Spotify keys they used: the person's own connection
+// ("user") or Radia's ("app").
+export type SpotifyLookupFigures = {
+  // Server song searches per source: successful ones' percentiles and
+  // counts, and every failure whatever its reason.
+  bySource: Record<"user" | "app", TimingFigures>;
+  // Searches and save lookups per Brisbane day, source and outcome.
+  lookups: SpotifyLookupRow[];
+};
+
+export type Performance = {
+  period: PerformancePeriod;
+  from: string;
+  to: string;
+  areas: AreaFigures[];
+  spotify: SpotifyLookupFigures;
+};
 
 const NO_TIMINGS: TimingFigures = { samples: 0, failures: 0, p50: null, p90: null, p95: null, p99: null };
 
@@ -328,12 +353,14 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
   const since = new Date(Date.parse(`${from}T00:00:00+10:00`)).toISOString();
 
   const breakdownKinds = PERFORMANCE_AREAS.flatMap((area) => (area.breakdownKind ? [area.breakdownKind] : []));
-  const [summary, dailies, breakdowns] = await Promise.all([
+  const [summary, dailies, breakdowns, searchSources, lookups] = await Promise.all([
     supabase.rpc("admin_timing_summary", { p_since: since }),
     Promise.all(
       PERFORMANCE_AREAS.map((area) => supabase.rpc("admin_timing_daily", { p_kind: area.kind, p_from: from, p_to: to })),
     ),
     Promise.all(breakdownKinds.map((kind) => supabase.rpc("admin_timing_breakdown", { p_kind: kind, p_since: since }))),
+    supabase.rpc("admin_timing_breakdown", { p_kind: "song-search-server", p_since: since }),
+    supabase.rpc("admin_spotify_lookups", { p_since: since }),
   ]);
 
   const byKind = new Map(check("the timing summary", summary).map((row) => [row.kind, row]));
@@ -363,5 +390,41 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
     };
   });
 
-  return { period, from, to, areas };
+  const spotify: SpotifyLookupFigures = {
+    bySource: figuresBySource(
+      (check("the song searches by source", searchSources) ?? []).map((row) => ({ detail: (row.detail as string | null) ?? null, ...figuresOf(row) })),
+    ),
+    lookups: (check("the Spotify lookups", lookups) ?? []).map((row) => ({
+      day: row.day,
+      action: row.action as SpotifyLookupRow["action"],
+      source: row.source as SpotifyLookupRow["source"],
+      outcome: row.outcome as SpotifyLookupRow["outcome"],
+      lookups: row.lookups,
+    })),
+  };
+
+  return { period, from, to, areas, spotify };
+}
+
+// A timing breakdown by detail ("user", "user-quota", "app", null…) added up
+// by source. Successful timings carry only "user" or "app" (or no detail,
+// from before), so each source's percentiles come from its row with the most
+// successful timings; failures are counted whatever their reason.
+function figuresBySource(rows: ({ detail: string | null } & TimingFigures)[]): Record<"user" | "app", TimingFigures> {
+  const add = (source: "user" | "app"): TimingFigures => {
+    const mine = rows.filter((row) => sourceOf(row.detail) === source);
+    const busiest = mine.reduce<(typeof mine)[number] | undefined>(
+      (best, row) => (row.samples > (best?.samples ?? 0) ? row : best),
+      undefined,
+    );
+    return {
+      samples: mine.reduce((sum, row) => sum + row.samples, 0),
+      failures: mine.reduce((sum, row) => sum + row.failures, 0),
+      p50: busiest?.p50 ?? null,
+      p90: busiest?.p90 ?? null,
+      p95: busiest?.p95 ?? null,
+      p99: busiest?.p99 ?? null,
+    };
+  };
+  return { user: add("user"), app: add("app") };
 }

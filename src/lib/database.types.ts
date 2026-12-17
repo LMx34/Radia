@@ -725,6 +725,14 @@ isOneToOne: false
               "last_month": number,"this_month": number
             }[]
                            },
+"admin_spotify_connections":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"admin_spotify_lookups":
+{ Args: { "p_since": string }; Returns: {
+              "action": string,"day": string,"lookups": number,"outcome": string,"source": string
+            }[]
+                           },
 "admin_spotify_open_months":
 { Args: { "p_today": string }; Returns: {
               "last_month": number,"this_month": number

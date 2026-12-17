@@ -1,12 +1,19 @@
 import { Suspense, type ReactNode } from "react";
 import type { TimingKind } from "@/features/analytics/timings";
 import { requireAdmin } from "@/features/admin/access";
-import { HorizontalBarChart, LatencyTrendChart, type BarRow } from "@/features/admin/charts";
-import { loadPerformance, type AreaFigures, type Performance, type TimingFigures } from "@/features/admin/data";
+import { ColumnChart, HorizontalBarChart, LatencyTrendChart, type BarRow } from "@/features/admin/charts";
+import {
+  loadPerformance,
+  type AreaFigures,
+  type Performance,
+  type SpotifyLookupFigures,
+  type TimingFigures,
+} from "@/features/admin/data";
 import { describeCount, describeDay, describeMs, SERIES } from "@/features/admin/format";
 import { PeriodLinks } from "@/features/admin/period-links";
 import { failureRate, parsePerformancePeriod, type PerformancePeriod } from "@/features/admin/performance";
 import { RatingBadge } from "@/features/admin/rating";
+import { dailyShare, failuresByReason, userShare } from "@/features/admin/spotify";
 import { LatencyScoreCard } from "@/features/admin/score-card";
 import { EmptyPanel, FiguresDisclosure, LoadingBlock, PageHeader, Panel, TABLE, TD, TH } from "@/features/admin/ui";
 
@@ -14,7 +21,8 @@ import { EmptyPanel, FiguresDisclosure, LoadingBlock, PageHeader, Panel, TABLE, 
 // friend searches and page loads take (admins only, checked here and in the
 // layout). A scorecard of the four areas, then a section for each with its
 // daily trend, its percentiles against the target, where the time goes and
-// its breakdown, and the exact figures folded away underneath.
+// its breakdown, and the exact figures folded away underneath. Last, song
+// lookups by whose Spotify keys they used (people's own or Radia's).
 export default function AdminPerformancePage({ searchParams }: PageProps<"/admin/performance">) {
   return (
     <Suspense fallback={<LoadingBlock />}>
@@ -78,6 +86,7 @@ async function PerformanceContent({ searchParams }: { searchParams: PageProps<"/
             {performance.areas.map((figures) => (
               <AreaSection key={figures.area.id} figures={figures} />
             ))}
+            <SpotifySection figures={performance.spotify} period={period} />
           </div>
         </>
       )}
@@ -262,5 +271,139 @@ function FiguresRow({
       <td className={`${TD} text-admin-text-2`}>{describeCount(figures.samples)}</td>
       <td className={`${TD} text-admin-text-2`}>{rate === null ? "–" : `${rate}%`}</td>
     </tr>
+  );
+}
+
+const SOURCES = [
+  { key: "user", label: "Their Spotify", color: SERIES.blue },
+  { key: "app", label: "Radia’s keys", color: SERIES.orange },
+] as const;
+
+const REASONS: Record<string, string> = {
+  expired: "Expired or revoked",
+  quota: "Quota used up",
+  "rate-limited": "Rate limited",
+  error: "Other error",
+};
+
+// Song searches and save lookups by whose Spotify keys they used: people's
+// own connection, or Radia's. Searches through people's own Spotify count
+// against the Spotify OAuth app's quota rather than the live search app's.
+function SpotifySection({ figures, period }: { figures: SpotifyLookupFigures; period: PerformancePeriod }) {
+  const { bySource, lookups } = figures;
+  const share = userShare(lookups, "search");
+  const days = dailyShare(lookups, "search");
+  const failures = failuresByReason(lookups);
+  const anyBySource = SOURCES.some(({ key }) => bySource[key].samples + bySource[key].failures > 0);
+
+  return (
+    <Panel
+      id="spotify-lookups"
+      title="Spotify lookups"
+      subtitle={
+        share === null
+          ? `No song searches in the last ${period} days`
+          : `${share}% of song searches used people’s own Spotify over the last ${period} days`
+      }
+    >
+      <ChartBlock title="By source">
+        {!anyBySource ? (
+          <p className="text-sm text-admin-text-2">No data</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className={`${TABLE} min-w-[36rem]`}>
+              <thead>
+                <tr>
+                  {["Song search on the server", "p50", "p90", "p95", "p99", "Successful", "Failure rate"].map((heading) => (
+                    <th key={heading} scope="col" className={TH}>{heading}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {SOURCES.map(({ key, label }) => (
+                  <FiguresRow key={key} label={label} figures={bySource[key]} showTarget={false} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </ChartBlock>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <ChartBlock title="Searches per day by source">
+          {days.length === 0 ? (
+            <p className="text-sm text-admin-text-2">No data</p>
+          ) : (
+            <ColumnChart
+              title="Song searches per day by source"
+              categories={days.map((day) => ({ key: day.day, label: describeDay(day.day) }))}
+              series={SOURCES.map(({ key, label, color }) => ({ key, label, color }))}
+              values={Object.fromEntries(days.map((day) => [day.day, { user: day.user, app: day.app }]))}
+              stacked
+              emptyText="No data"
+            />
+          )}
+        </ChartBlock>
+        <ChartBlock title="Failures by reason">
+          {lookups.length === 0 ? (
+            <p className="text-sm text-admin-text-2">No data</p>
+          ) : failures.length === 0 ? (
+            <p className="text-sm text-admin-text-2">No failed lookups in this period.</p>
+          ) : (
+            <div className="max-h-72 overflow-y-auto">
+              <table className={TABLE}>
+                <thead>
+                  <tr>
+                    {["Day", "Lookup", "Reason", "Failed"].map((heading) => (
+                      <th key={heading} scope="col" className={TH}>{heading}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {failures.map((row) => (
+                    <tr key={`${row.day} ${row.action} ${row.reason}`} className="hover:bg-admin-raised">
+                      <td className={TD}>{describeDay(row.day)}</td>
+                      <td className={TD}>{row.action === "search" ? "Search" : "Save"}</td>
+                      <td className={TD}>{REASONS[row.reason] ?? row.reason}</td>
+                      <td className={TD}>{describeCount(row.lookups)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </ChartBlock>
+      </div>
+
+      {days.length > 0 && (
+        <FiguresDisclosure>
+          <table className={`${TABLE} min-w-[32rem]`}>
+            <thead>
+              <tr>
+                {["Day", "Their Spotify", "Radia’s keys", "Share through theirs"].map((heading) => (
+                  <th key={heading} scope="col" className={TH}>{heading}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((day) => {
+                const dayShare = userShare(
+                  lookups.filter((row) => row.day === day.day),
+                  "search",
+                );
+                return (
+                  <tr key={day.day} className="hover:bg-admin-raised">
+                    <th scope="row" className={`${TD} font-semibold`}>{describeDay(day.day)}</th>
+                    <td className={TD}>{describeCount(day.user)}</td>
+                    <td className={TD}>{describeCount(day.app)}</td>
+                    <td className={`${TD} text-admin-text-2`}>{dayShare === null ? "–" : `${dayShare}%`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </FiguresDisclosure>
+      )}
+    </Panel>
   );
 }
