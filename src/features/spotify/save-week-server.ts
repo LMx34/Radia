@@ -160,14 +160,14 @@ async function remember(userId: string, target: WeekTarget, revealAt: string, pl
 export async function getWeekSaveStatus(userId: string, target: WeekTarget): Promise<WeekSaveStatus> {
   const connection = await connectionFor(userId);
   if (connection === "none") return HIDDEN;
-  if (connection === "reconnect") return RECONNECT;
-  const access = await getSpotifyAccess(userId);
-  if (access.kind !== "token") return HIDDEN;
-
+  // Nothing to save shows nothing, not even the reconnect link.
   const { previous } = await getRevealTimes();
   const revealAt = new Date(previous).toISOString();
   const songs = await weekSongs(userId, target, revealAt);
   if (!songs || songs.uris.length === 0) return HIDDEN;
+  if (connection === "reconnect") return RECONNECT;
+  const access = await getSpotifyAccess(userId);
+  if (access.kind !== "token") return HIDDEN;
   try {
     const playlistId = await rememberedPlaylist(userId, target, revealAt);
     return { kind: "ready", revealAt, saved: playlistId ? { url: playlistUrl(playlistId) } : null };
@@ -194,7 +194,11 @@ export async function saveWeekFor(userId: string, target: WeekTarget, revealAt: 
 
   const access = await getSpotifyAccess(userId);
   if (access.kind === "not-connected") return HIDDEN;
-  if (access.kind === "failed") return access.reason === "expired" ? { kind: "expired" } : { kind: "failed" };
+  if (access.kind === "failed") {
+    // Refreshing the token asked Spotify, so it's timed too.
+    await finished(false, access.reason);
+    return access.reason === "expired" ? { kind: "expired" } : { kind: "failed" };
+  }
   const token = access.token;
 
   try {
@@ -206,9 +210,11 @@ export async function saveWeekFor(userId: string, target: WeekTarget, revealAt: 
 
     const makeOne = async () => {
       const made = await createPrivatePlaylist(token, weekPlaylistName(week, songs.groupName), WEEK_PLAYLIST_DESCRIPTION);
-      created = true;
       const kept = await remember(userId, target, week, made.id, hasRow);
       hasRow = true;
+      // Another save of the same week (another tab or device) remembered its
+      // playlist first: that one is used, and this save counts as an update.
+      created = kept === made.id;
       return kept;
     };
 
