@@ -3,9 +3,9 @@
 // /api/timings; three API routes record theirs on the server. The database's
 // record_timings() checks the same rules again before storing anything.
 
-// The same twelve kinds are listed in the database: the timings.kind check,
+// The same thirteen kinds are listed in the database: the timings.kind check,
 // record_timings() and private.require_timing_kind() (latest in
-// supabase/migrations/20261217220000_spotify_listening.sql). Change all of
+// supabase/migrations/20261217230000_spotify_save_week.sql). Change all of
 // them together.
 export const TIMING_KINDS = [
   // Measured in the browser: what people actually wait for.
@@ -26,6 +26,9 @@ export const TIMING_KINDS = [
   // (src/features/spotify/listening-server.ts): detail "user", or why it failed.
   "spotify-suggestions-server", // /api/spotify/suggestions
   "spotify-playlists-server", // /api/spotify/playlists and /api/spotify/playlists/[id]
+  // Saving the latest week as a playlist in the person's own Spotify
+  // (src/features/spotify/save-week-server.ts): detail "user", or why it failed.
+  "spotify-save-week-server",
 ] as const;
 
 export type TimingKind = (typeof TIMING_KINDS)[number];

@@ -350,27 +350,57 @@ export async function getPlaylistSongs(
   };
 }
 
-// Stub for /feature spotify-save-week: replaced by the implementation.
+// Sends JSON to Spotify with the person's own token. The caller checks the answer.
+function sendJson(url: string, userToken: string, method: "POST" | "PUT", body: unknown): Promise<Response> {
+  return fetch(url, {
+    method,
+    headers: { Authorization: `Bearer ${userToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// Makes a private playlist in the person's own account (POST /me/playlists,
+// public: false; needs playlist-modify-private), and gives its ID.
 export async function createPrivatePlaylist(userToken: string, name: string, description: string): Promise<{ id: string }> {
-  void userToken;
-  void name;
-  void description;
-  return undefined as unknown as { id: string };
+  const what = "Making a Spotify playlist failed";
+  const response = await sendJson(`${API}/me/playlists`, userToken, "POST", { name, description, public: false });
+  if (!response.ok) throw new SpotifyError(what, response.status, await readBody(response));
+  const data = (await readBody(response)) as { id?: unknown } | null;
+  if (typeof data?.id !== "string" || !/^[0-9A-Za-z]{1,64}$/.test(data.id)) {
+    throw new SpotifyError(`${what}: an unusable answer`, response.status);
+  }
+  return { id: data.id };
 }
 
-// Stub for /feature spotify-save-week: replaced by the implementation.
+// Spotify takes at most 100 songs per request.
+const SONGS_PER_REQUEST = 100;
+
+// Sets a playlist's songs to `uris`, in order: the first 100 replace what's
+// there (PUT /playlists/{id}/items), the rest are added in 100s (POST).
+// "not-found" when Spotify says the playlist is gone (404 on the replace).
 export async function replacePlaylistSongs(userToken: string, playlistId: string, uris: string[]): Promise<"ok" | "not-found"> {
-  void userToken;
-  void playlistId;
-  void uris;
-  return undefined as unknown as "ok" | "not-found";
+  const url = `${API}/playlists/${encodeURIComponent(playlistId)}/items`;
+  const replaced = await sendJson(url, userToken, "PUT", { uris: uris.slice(0, SONGS_PER_REQUEST) });
+  if (replaced.status === 404) {
+    await replaced.body?.cancel();
+    return "not-found";
+  }
+  if (!replaced.ok) throw new SpotifyError("Setting a Spotify playlist's songs failed", replaced.status, await readBody(replaced));
+  await replaced.body?.cancel();
+  for (let from = SONGS_PER_REQUEST; from < uris.length; from += SONGS_PER_REQUEST) {
+    const added = await sendJson(url, userToken, "POST", { uris: uris.slice(from, from + SONGS_PER_REQUEST) });
+    if (!added.ok) throw new SpotifyError("Adding songs to a Spotify playlist failed", added.status, await readBody(added));
+    await added.body?.cancel();
+  }
+  return "ok";
 }
 
-// Stub for /feature spotify-save-week: replaced by the implementation.
+// Whether a playlist is still in the person's library (deleting your own
+// playlist in Spotify only unfollows it, so it can still be changed).
 export async function isPlaylistInLibrary(userToken: string, playlistId: string): Promise<boolean> {
-  void userToken;
-  void playlistId;
-  return undefined as unknown as boolean;
+  const params = new URLSearchParams({ uris: `spotify:playlist:${playlistId}` });
+  const data = await getJson<unknown>(`${API}/me/library/contains?${params}`, userToken, "Spotify's library check failed");
+  return Array.isArray(data) && data[0] === true;
 }
 
 async function readBody(response: Response): Promise<unknown> {

@@ -691,6 +691,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"spotify_week_playlists": {
+                  Row: {
+                    "created_at": string,"group_id": string | null,"playlist_id": string,"reveal_at": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"group_id"?: string | null,"playlist_id": string,"reveal_at": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"group_id"?: string | null,"playlist_id"?: string,"reveal_at"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spotify_week_playlists_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "spotify_week_playlists_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"spotify_week_saves": {
+                  Row: {
+                    "created": boolean,"group_id": string | null,"id": number,"reveal_at": string,"saved_at": string,"target": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created": boolean,"group_id"?: string | null,"id"?: never,"reveal_at": string,"saved_at"?: string,"target": string,"user_id": string
+                  }
+                  Update: {
+                    "created"?: boolean,"group_id"?: string | null,"id"?: never,"reveal_at"?: string,"saved_at"?: string,"target"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spotify_week_saves_group_id_fkey"
+      columns: ["group_id"]
+isOneToOne: false
+      referencedRelation: "groups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "spotify_week_saves_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"suggestion_friend_requests": {
                   Row: {
                     "accepted_at": string | null,"requested_at": string,"suggested_id": string,"user_id": string
@@ -812,6 +864,11 @@ isOneToOne: false
 "admin_spotify_play_syncs":
 { Args: { "p_since": string }; Returns: {
               "day": string,"errors": number,"expired": number,"people": number,"plays_saved": number,"quota": number,"rate_limited": number,"runs": number
+            }[]
+                           },
+"admin_spotify_week_saves":
+{ Args: { "p_since": string }; Returns: {
+              "connected": number,"feed_created": number,"feed_updated": number,"group_created": number,"group_updated": number,"reveal_at": string,"savers": number
             }[]
                            },
 "admin_suggestion_friend_totals":

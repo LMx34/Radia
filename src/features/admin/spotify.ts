@@ -11,7 +11,7 @@ import type { LookupFailure } from "@/lib/music/service";
 
 export type SpotifyLookupRow = {
   day: string; // Brisbane date, YYYY-MM-DD
-  // search and save use either source; suggestions and playlists only "user".
+  // search and save use either source; suggestions, playlists and save-week only "user".
   action: "search" | "save" | "suggestions" | "playlists" | "save-week";
   source: "user" | "app";
   outcome: "ok" | LookupFailure;
@@ -68,7 +68,6 @@ export function failuresByReason(
     entry.lookups += row.lookups;
     groups.set(key, entry);
   }
-  // "save-week": stub for /feature spotify-save-week, replaced by the implementation.
   const actionOrder: Record<Action, number> = { search: 0, save: 1, suggestions: 2, playlists: 3, "save-week": 4 };
   return [...groups.values()].sort(
     (a, b) => a.day.localeCompare(b.day) || actionOrder[a.action] - actionOrder[b.action] || a.reason.localeCompare(b.reason),
@@ -113,7 +112,10 @@ export function choiceShares(
   });
 }
 
-// Stub for /feature spotify-save-week: replaced by the implementation.
+// One week of saving to Spotify, from admin_spotify_week_saves(): playlists
+// made and updated from the Feed and from groups, how many people saved, and
+// the most connections the play-saving job checked in one run that week
+// (null with no runs).
 export type WeekSaveRow = {
   revealAt: string;
   feedCreated: number;
@@ -124,8 +126,9 @@ export type WeekSaveRow = {
   connected: number | null;
 };
 
-// Stub for /feature spotify-save-week: replaced by the implementation.
+// The share of connected people who saved the week, as a percentage to one
+// decimal place (half up), or null when there's nothing to divide by.
 export function completionRate(row: WeekSaveRow): number | null {
-  void row;
-  return undefined as unknown as number | null;
+  if (row.connected === null || row.connected <= 0) return null;
+  return Math.round((row.savers * 1000) / row.connected) / 10;
 }
