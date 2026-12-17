@@ -21,7 +21,7 @@ function brisbaneDate(now = Date.now()): string {
 // After a pick is saved. `previousPickId` is the pick as it was before
 // (null if there wasn't one). `sameSong`: it already had this song (only the
 // caption changed), so its record is kept as it was; a different song
-// replaces the record.
+// replaces the record, with the new time chosen.
 export function recordPickChoice(input: {
   userId: string;
   revealAt: string;
@@ -30,6 +30,7 @@ export function recordPickChoice(input: {
   sameSong: boolean;
 }) {
   const chosenOn = brisbaneDate();
+  const chosenAt = new Date().toISOString();
   after(async () => {
     const admin = createAdminClient();
     const { data: pick, error } = await admin
@@ -51,11 +52,14 @@ export function recordPickChoice(input: {
         : await previous.delete().eq("pick_id", input.previousPickId);
       if (moveError) console.error("Updating where a pick came from failed:", moveError.code);
     }
+    // Only the caption changed: the record stays as it was (and a pick from
+    // before records began gets none, as nobody knows where it came from).
+    if (input.sameSong) return;
     const { error: saveError } = await admin
       .from("song_choices")
       .upsert(
-        { pick_id: pick.id, user_id: input.userId, source: input.source, chosen_on: chosenOn },
-        { onConflict: "pick_id", ignoreDuplicates: input.sameSong },
+        { pick_id: pick.id, user_id: input.userId, source: input.source, chosen_on: chosenOn, chosen_at: chosenAt },
+        { onConflict: "pick_id" },
       );
     if (saveError) console.error("Recording where a pick came from failed:", saveError.code);
   });
@@ -64,6 +68,7 @@ export function recordPickChoice(input: {
 // After a Midweek Mix answer is saved (its song can never change).
 export function recordMixChoice(input: { userId: string; promptId: string; source: ChosenFrom }) {
   const chosenOn = brisbaneDate();
+  const chosenAt = new Date().toISOString();
   after(async () => {
     const admin = createAdminClient();
     const { data: answer, error } = await admin
@@ -79,7 +84,7 @@ export function recordMixChoice(input: { userId: string; promptId: string; sourc
     const { error: saveError } = await admin
       .from("song_choices")
       .upsert(
-        { mix_answer_id: answer.id, user_id: input.userId, source: input.source, chosen_on: chosenOn },
+        { mix_answer_id: answer.id, user_id: input.userId, source: input.source, chosen_on: chosenOn, chosen_at: chosenAt },
         { onConflict: "mix_answer_id", ignoreDuplicates: true },
       );
     if (saveError) console.error("Recording where an answer came from failed:", saveError.code);

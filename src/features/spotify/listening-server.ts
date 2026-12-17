@@ -330,13 +330,28 @@ async function savePlaysFor(userId: string): Promise<number | LookupFailure | nu
   return saved?.length ?? 0;
 }
 
-// What's kept of a played song (its ID is its own column).
+// What's kept of a played song (its ID is its own column). The table takes
+// at most 2 KB of JSON, counted in bytes, so long names (in Japanese, say)
+// are shortened until it fits; one song mustn't stop a person's plays being
+// saved.
+const MAX_TRACK_BYTES = 1900;
+
 function storedTrack(song: SpotifySongSummary) {
-  return {
+  const track = {
     title: song.title.slice(0, 300),
     artists: song.artists.slice(0, 300),
     album: song.album.slice(0, 300),
     coverSmallUrl: song.coverSmallUrl && song.coverSmallUrl.length <= 500 ? song.coverSmallUrl : null,
     explicit: song.explicit,
   };
+  const size = () => Buffer.byteLength(JSON.stringify(track), "utf8");
+  while (size() > MAX_TRACK_BYTES) {
+    const longest = (["title", "artists", "album"] as const).reduce((a, b) => (track[a].length >= track[b].length ? a : b));
+    if (track[longest].length === 0) {
+      track.coverSmallUrl = null;
+      break;
+    }
+    track[longest] = Array.from(track[longest]).slice(0, Math.floor(Array.from(track[longest]).length / 2)).join("");
+  }
+  return track;
 }
