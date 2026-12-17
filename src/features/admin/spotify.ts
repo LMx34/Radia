@@ -1,3 +1,4 @@
+import type { ChosenFrom } from "@/features/spotify/listening";
 import type { LookupFailure } from "@/lib/music/service";
 
 // The admin centre's sums for Spotify lookups: song searches and the lookup
@@ -8,7 +9,8 @@ import type { LookupFailure } from "@/lib/music/service";
 
 export type SpotifyLookupRow = {
   day: string; // Brisbane date, YYYY-MM-DD
-  action: "search" | "save";
+  // Stub for /feature spotify-listening: "suggestions" and "playlists" added.
+  action: "search" | "save" | "suggestions" | "playlists";
   source: "user" | "app";
   outcome: "ok" | LookupFailure;
   lookups: number;
@@ -64,8 +66,35 @@ export function failuresByReason(
     entry.lookups += row.lookups;
     groups.set(key, entry);
   }
-  const actionOrder: Record<Action, number> = { search: 0, save: 1 };
+  // Stub for /feature spotify-listening: Partial, so the wider Action still type-checks.
+  const actionOrder: Partial<Record<Action, number>> = { search: 0, save: 1 };
   return [...groups.values()].sort(
-    (a, b) => a.day.localeCompare(b.day) || actionOrder[a.action] - actionOrder[b.action] || a.reason.localeCompare(b.reason),
+    (a, b) =>
+      a.day.localeCompare(b.day) || (actionOrder[a.action] ?? 2) - (actionOrder[b.action] ?? 2) || a.reason.localeCompare(b.reason),
   );
+}
+
+// Stub for /feature spotify-listening: replaced by the implementation.
+export type SongChoiceRow = { day: string; kind: "pick" | "mix"; source: ChosenFrom; choices: number };
+
+// Stub for /feature spotify-listening: replaced by the implementation.
+export type PlaySyncRow = {
+  day: string;
+  runs: number;
+  people: number;
+  playsSaved: number;
+  expired: number;
+  quota: number;
+  rateLimited: number;
+  errors: number;
+};
+
+// Stub for /feature spotify-listening: replaced by the implementation.
+export function choiceShares(
+  rows: SongChoiceRow[],
+  kind: "pick" | "mix",
+): { source: ChosenFrom; choices: number; share: number | null }[] {
+  void rows;
+  void kind;
+  return [];
 }
