@@ -37,8 +37,8 @@ export type SongSummary = {
 };
 
 export interface Catalogue {
-  search(query: string): Promise<CatalogueSong[]>;
-  getSong(id: string): Promise<CatalogueSong | null>;
+  search(query: string, userToken?: string): Promise<CatalogueSong[]>;
+  getSong(id: string, userToken?: string): Promise<CatalogueSong | null>;
 }
 
 export type SourceResult = {
@@ -51,8 +51,14 @@ export interface MusicSource {
   find(song: CatalogueSong): Promise<SourceResult | null>;
 }
 
+// Stub for /feature spotify-search: replaced by the implementation.
+export type LookupFailure = "expired" | "quota" | "rate-limited" | "error";
+
 // The catalogue couldn't be reached, or answered with something unusable.
 export class MusicError extends Error {
+  // Stub for /feature spotify-search: replaced by the implementation.
+  declare readonly reason: LookupFailure;
+
   constructor(message: string, options?: { cause?: unknown }) {
     super(message, options);
     this.name = "MusicError";
@@ -73,7 +79,9 @@ export class MusicService {
     this.#sources = [...options.sources];
   }
 
-  async search(query: string): Promise<SongSummary[]> {
+  // Stub for /feature spotify-search: replaced by the implementation (options are ignored for now).
+  async search(query: string, options: { userToken?: string } = {}): Promise<SongSummary[]> {
+    void options;
     let songs: CatalogueSong[];
     try {
       songs = await this.#catalogue.search(query);
@@ -93,7 +101,8 @@ export class MusicService {
   // A song's full details, or null if the catalogue has no such song. Pass the
   // pick's `previous` details to keep the previews and links already found
   // for the same song, rather than asking the sources again.
-  async getSong(id: string, options: { previous?: SongDetails | null } = {}): Promise<SongDetails | null> {
+  // Stub for /feature spotify-search: replaced by the implementation (userToken is ignored for now).
+  async getSong(id: string, options: { previous?: SongDetails | null; userToken?: string } = {}): Promise<SongDetails | null> {
     let song: CatalogueSong | null;
     try {
       song = await this.#catalogue.getSong(id);

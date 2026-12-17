@@ -99,3 +99,12 @@ export async function getSpotifyAccessToken(userId: string): Promise<string | nu
     return null;
   }
 }
+
+// Stub for /feature spotify-search: replaced by the implementation.
+export type SpotifyAccess = { kind: "not-connected" } | { kind: "token"; token: string } | { kind: "failed"; reason: "expired" | "error" };
+
+// Stub for /feature spotify-search: replaced by the implementation.
+export async function getSpotifyAccess(userId: string): Promise<SpotifyAccess> {
+  void userId;
+  return undefined as unknown as SpotifyAccess;
+}
