@@ -350,6 +350,29 @@ export async function getPlaylistSongs(
   };
 }
 
+// Stub for /feature spotify-save-week: replaced by the implementation.
+export async function createPrivatePlaylist(userToken: string, name: string, description: string): Promise<{ id: string }> {
+  void userToken;
+  void name;
+  void description;
+  return undefined as unknown as { id: string };
+}
+
+// Stub for /feature spotify-save-week: replaced by the implementation.
+export async function replacePlaylistSongs(userToken: string, playlistId: string, uris: string[]): Promise<"ok" | "not-found"> {
+  void userToken;
+  void playlistId;
+  void uris;
+  return undefined as unknown as "ok" | "not-found";
+}
+
+// Stub for /feature spotify-save-week: replaced by the implementation.
+export async function isPlaylistInLibrary(userToken: string, playlistId: string): Promise<boolean> {
+  void userToken;
+  void playlistId;
+  return undefined as unknown as boolean;
+}
+
 async function readBody(response: Response): Promise<unknown> {
   const text = await response.text();
   try {

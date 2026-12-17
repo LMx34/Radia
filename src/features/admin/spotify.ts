@@ -12,7 +12,7 @@ import type { LookupFailure } from "@/lib/music/service";
 export type SpotifyLookupRow = {
   day: string; // Brisbane date, YYYY-MM-DD
   // search and save use either source; suggestions and playlists only "user".
-  action: "search" | "save" | "suggestions" | "playlists";
+  action: "search" | "save" | "suggestions" | "playlists" | "save-week";
   source: "user" | "app";
   outcome: "ok" | LookupFailure;
   lookups: number;
@@ -68,7 +68,8 @@ export function failuresByReason(
     entry.lookups += row.lookups;
     groups.set(key, entry);
   }
-  const actionOrder: Record<Action, number> = { search: 0, save: 1, suggestions: 2, playlists: 3 };
+  // "save-week": stub for /feature spotify-save-week, replaced by the implementation.
+  const actionOrder: Record<Action, number> = { search: 0, save: 1, suggestions: 2, playlists: 3, "save-week": 4 };
   return [...groups.values()].sort(
     (a, b) => a.day.localeCompare(b.day) || actionOrder[a.action] - actionOrder[b.action] || a.reason.localeCompare(b.reason),
   );
@@ -110,4 +111,21 @@ export function choiceShares(
     const choices = counts.get(source) ?? 0;
     return { source, choices, share: total > 0 ? Math.round((choices * 1000) / total) / 10 : null };
   });
+}
+
+// Stub for /feature spotify-save-week: replaced by the implementation.
+export type WeekSaveRow = {
+  revealAt: string;
+  feedCreated: number;
+  feedUpdated: number;
+  groupCreated: number;
+  groupUpdated: number;
+  savers: number;
+  connected: number | null;
+};
+
+// Stub for /feature spotify-save-week: replaced by the implementation.
+export function completionRate(row: WeekSaveRow): number | null {
+  void row;
+  return undefined as unknown as number | null;
 }

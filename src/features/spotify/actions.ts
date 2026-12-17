@@ -60,6 +60,16 @@ export async function dismissSpotifyPrompt(): Promise<{ saved: boolean }> {
   }
 }
 
+// Stub for /feature spotify-save-week: replaced by the implementation.
+export type SaveWeekState = { saved: { url: string } | null; error: string | null };
+
+// Stub for /feature spotify-save-week: replaced by the implementation.
+export async function saveWeekToSpotify(previous: SaveWeekState, form: FormData): Promise<SaveWeekState> {
+  void previous;
+  void form;
+  return undefined as unknown as SaveWeekState;
+}
+
 // Settings' "Disconnect": deletes their connection and its tokens. Only the
 // secret key can touch spotify_connections, so it's done here, for the
 // signed-in person only. (Spotify has no way for an app to give up its
