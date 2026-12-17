@@ -480,6 +480,65 @@ COMMENT ON FUNCTION "public"."admin_playback_months"("p_today" "date") IS 'Admin
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_spotify_connections"() RETURNS integer
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin();
+  return (select count(*)::integer from public.spotify_connections);
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_spotify_connections"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_spotify_connections"() IS 'Admins only: the number of accounts with a Spotify connection (a total, never who).';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) RETURNS TABLE("day" "date", "action" "text", "source" "text", "outcome" "text", "lookups" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  if p_since is null then
+    raise exception 'p_since is needed' using errcode = '22023';
+  end if;
+
+  return query
+    with lookups as (
+      select (t.recorded_at at time zone 'Australia/Brisbane')::date as day,
+             case t.kind when 'song-search-server' then 'search' else 'save' end as action,
+             case when t.detail = 'user' or t.detail like 'user-%' then 'user' else 'app' end as source,
+             case
+               when t.ok then 'ok'
+               when substring(t.detail from '^(?:user|app)-(.+)$') in ('expired', 'quota', 'rate-limited', 'error')
+                 then substring(t.detail from '^(?:user|app)-(.+)$')
+               else 'error'
+             end as outcome
+        from public.timings as t
+        where t.kind in ('song-search-server', 'song-lookup-server')
+          and t.recorded_at >= p_since
+    )
+    select lookups.day, lookups.action, lookups.source, lookups.outcome, count(*)::integer
+      from lookups
+      group by lookups.day, lookups.action, lookups.source, lookups.outcome
+      order by lookups.day, lookups.action, lookups.source, lookups.outcome;
+end;
+$_$;
+
+
+ALTER FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) IS 'Admins only: song searches and save lookups since a time, counted per Brisbane date, action, source (user or app) and outcome (ok or the failure''s reason).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_spotify_open_months"("p_today" "date") RETURNS TABLE("this_month" integer, "last_month" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1855,7 +1914,7 @@ begin
        or jsonb_typeof(event -> 'kind') is distinct from 'string'
        or (event ->> 'kind') not in (
          'song-search', 'people-search', 'preview-start', 'page-ttfb', 'page-fcp', 'page-lcp',
-         'song-search-server', 'people-search-server', 'deezer-preview-server'
+         'song-search-server', 'people-search-server', 'deezer-preview-server', 'song-lookup-server'
        )
        or jsonb_typeof(event -> 'ms') is distinct from 'number'
        or (event ->> 'ms')::numeric not between 0 and 120000
@@ -2999,7 +3058,7 @@ CREATE TABLE IF NOT EXISTS "public"."timings" (
     "detail" "text",
     "recorded_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     CONSTRAINT "timings_detail_check" CHECK (("detail" ~ '^[a-z0-9-]{1,32}$'::"text")),
-    CONSTRAINT "timings_kind_check" CHECK (("kind" = ANY (ARRAY['song-search'::"text", 'people-search'::"text", 'preview-start'::"text", 'page-ttfb'::"text", 'page-fcp'::"text", 'page-lcp'::"text", 'song-search-server'::"text", 'people-search-server'::"text", 'deezer-preview-server'::"text"]))),
+    CONSTRAINT "timings_kind_check" CHECK (("kind" = ANY (ARRAY['song-search'::"text", 'people-search'::"text", 'preview-start'::"text", 'page-ttfb'::"text", 'page-fcp'::"text", 'page-lcp'::"text", 'song-search-server'::"text", 'people-search-server'::"text", 'deezer-preview-server'::"text", 'song-lookup-server'::"text"]))),
     CONSTRAINT "timings_ms_check" CHECK ((("ms" >= 0) AND ("ms" <= 120000)))
 );
 
@@ -3859,6 +3918,16 @@ GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with ti
 
 REVOKE ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_spotify_connections"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_spotify_connections"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) TO "authenticated";
 
 
 

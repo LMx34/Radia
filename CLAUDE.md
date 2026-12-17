@@ -59,7 +59,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - **The one exception is "locked in":** your friends and group-mates can see whether you've picked for the upcoming reveal (yes or no only), never which song.
   - Only two database functions give this out: `group_lock_ins` (for groups you're in) and `friend_lock_ins` (for your own friends). The picks table's own rules are unchanged.
   - Strangers can't see even that.
-- **Spotify connections** (`spotify_connections`) and whether someone has connected are visible to nobody but the server. You see your own through `my_spotify_status()`.
+- **Spotify connections** (`spotify_connections`) and whether someone has connected are visible to nobody but the server. You see your own through `my_spotify_status()`. The one exception is the admin centre's total, `admin_spotify_connections()`: a count only, never who.
 - **Strangers** see only your name and current profile photo, through name search and friend requests. Anyone can find anyone by name, and there's no setting to hide.
 - **Personal codes** can be read only by their owner.
 - **Accounts are created only by the app's server, or by Google login.**
@@ -81,7 +81,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **Two Supabase projects.**
   - **Test:** used by `npm run dev`, the test scripts and every Vercel preview. Its keys are in `.env.development.local`.
   - **Live:** Production only. Its keys are in `.env.local` and Vercel.
-- **The Spotify Web API** for search, artwork and "Open in Spotify". It's called only from the server (Client Credentials).
+- **The Spotify Web API** for search, artwork and "Open in Spotify". It's called only from the server: with the person's own connection when they've connected Spotify, otherwise with Radia's keys (Client Credentials). There's no fallback between them (`src/features/spotify/lookups.ts`).
 - **Connecting your own Spotify account** (optional, December 2026). People can link their Radia account to their Spotify account with Spotify's login (Authorization Code flow), so later features can use their listening and make playlists. It's behind a switch, `SPOTIFY_OAUTH_ENABLED` (off on the live site until Spotify approves the app: its Personal tier allows only 5 named Spotify users). The tokens are stored encrypted in `spotify_connections`, which only the server's secret key can read. Spotify's refresh tokens expire 6 months after someone connects, after which they're asked again. Details are in `.claude/rules/home-and-picker.md` ("Connecting Spotify").
 - **Apple's iTunes Search API, then Deezer's API,** for 30-second previews (Spotify no longer provides them), and for Apple Music and Deezer links.
 - **All music calls go through one service** (`src/lib/music/`), so its providers can change without touching the rest of the app.

@@ -71,7 +71,7 @@ This is the landing page after login.
 ## Spotify (2026 rules)
 
 - **The app.** The app owner needs Spotify Premium, and the app is in Development Mode.
-- **Server only.** Calls are made only from the server, with Client Credentials.
+- **Server only.** Calls are made only from the server: with the person's own access token when they've connected Spotify (see "Searching as the person" below), otherwise with Client Credentials.
 - **Limits.** Search returns at most 10 results per request.
 - **Changing APIs.** Some endpoints and fields have been removed, so check the current docs rather than relying on memory.
 - **Two Spotify apps.**
@@ -80,7 +80,7 @@ This is the landing page after login.
 
 ## Connecting Spotify (`src/features/spotify/`)
 
-People can connect their own Spotify account (December 2026), so later features can use their listening (recently played, top tracks, playing now, saved albums) and make playlists. It's separate from the music service below, which uses Radia's own credentials.
+People can connect their own Spotify account (December 2026), so later features can use their listening (recently played, top tracks, playing now, saved albums) and make playlists. Song search and the lookup when saving also use it (see "Searching as the person").
 
 - **The switch.** On only when `SPOTIFY_OAUTH_ENABLED` is `"true"` and `SPOTIFY_OAUTH_CLIENT_ID`, `SPOTIFY_OAUTH_CLIENT_SECRET`, `SPOTIFY_OAUTH_REDIRECT_URI` and `SPOTIFY_TOKEN_KEY` (32 bytes, base64) are set (`spotifyOAuthSettings()`). Off, nothing shows and the routes answer 404. It stays off on the live site while the Spotify app is on the Personal tier (5 named users, Premium needed).
 - **The flow.** Authorization Code with the client secret (Radia's server keeps it). `/api/spotify/connect?next=<path>` keeps a random state and the page to return to in a signed, httpOnly, 10-minute cookie, then goes to Spotify. `/api/spotify/callback` checks the state, swaps the code, reads `/v1/me` (no scope needed; only the ID, name and images), and saves the connection. It goes back with `spotify=connected|denied|taken|not-allowed|error`, always with relative redirects (Next.js reports `127.0.0.1` as `localhost`, and the login cookie must stay on the same host).
@@ -89,9 +89,16 @@ People can connect their own Spotify account (December 2026), so later features 
 - **Asking.** New accounts get `/connect-spotify` straight after choosing their name ("Skip for now" only snoozes Home's prompt). Home's slide-up sheet asks anyone not connected who hasn't chosen "Don't ask again", only on an open where the first-run setup doesn't show; "Not now" lasts until Radia is next opened (at most 12 hours, sessionStorage `radia:spotify:snoozed`). Settings has "Connected as …" with Disconnect, or "Connect Spotify".
 - **Locally,** the redirect address is `http://127.0.0.1:3000/api/spotify/callback` (Spotify refuses `localhost`), so open the dev site at `127.0.0.1`.
 
+### Searching as the person (`src/features/spotify/lookups.ts`)
+
+- **Which keys.** `/api/search`, `savePick` and `submitMixAnswer` get songs through `searchSongsFor(userId, query)` and `getSongFor(userId, id, { previous })`. Connected (and the switch on), Spotify is asked with the person's own access token (`getSpotifyAccess(userId)` in `session.ts`); otherwise with Radia's keys, exactly as before. With their token, Spotify searches their own country's catalogue first, and the calls count against the Spotify OAuth app's developer account rather than the live search app's.
+- **No fallback** (Ben, 17 December 2026). If their connection can't give a token, or Spotify refuses or fails a call made with it, the lookup fails with the usual message ("Search isn’t working right now…", "Spotify isn’t responding right now…"). It's never retried with Radia's keys. A connection Spotify no longer accepts is removed as before, so their next lookup uses Radia's keys.
+- **Recorded** for the admin centre: one server timing per lookup (`song-search-server` or `song-lookup-server`) with the source and any reason as its detail (`MusicError.reason`: 401 → `expired`, 429 `QUOTA_EXCEEDED` → `quota`, other 429 → `rate-limited`, anything else → `error`). Performance's "Spotify lookups" section shows speed and failure rate by source, the share of searches through people's own Spotify, and failures by reason per day; the Overview shows how many accounts are connected.
+- **Previews don't change.** Spotify has no 30-second clips, so previews stay iTunes, then Deezer.
+
 ## The music service (`src/lib/music/`)
 
-- **One interface.** Everything about songs goes through `music` (`service.ts`): `music.search(query)` for the picker and `music.getSong(id, { previous })` when saving. Nothing else calls Spotify, iTunes or Deezer directly, so providers can be swapped there.
+- **One interface.** Everything about songs goes through `music` (`service.ts`): `music.search(query, { userToken })` for the picker and `music.getSong(id, { previous, userToken })` when saving, called through `src/features/spotify/lookups.ts`, which picks the token. Nothing else calls Spotify, iTunes or Deezer directly, so providers can be swapped there.
   - **The catalogue** (Spotify) gives search results and a song's details.
   - **The sources** (`[itunesSource, deezerSource]`) add previews and links. They're asked at once, and each value comes from the first source, in order, that gives it. A source that fails counts as finding nothing, so the other's preview is still kept.
 - **Stored details.** `picks.music` holds a song's details as versioned JSON. Read and write it only through `SongDetails` (`schema.ts`), which checks every field (each address must be https on its expected host) and upgrades older versions. To change the shape, add a new version there; never edit an old one.
