@@ -60,6 +60,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - Only two database functions give this out: `group_lock_ins` (for groups you're in) and `friend_lock_ins` (for your own friends). The picks table's own rules are unchanged.
   - Strangers can't see even that.
 - **Spotify connections** (`spotify_connections`) and whether someone has connected are visible to nobody but the server. You see your own through `my_spotify_status()`. The one exception is the admin centre's total, `admin_spotify_connections()`: a count only, never who.
+- **Spotify listening** (saved plays, `spotify_plays`) and where a pick's song was chosen from (`song_choices`) are server-only too, and never shown to anyone else. A person's saved plays are kept 7 days and go when their connection does. The admin centre sees counts only.
 - **Strangers** see only your name and current profile photo, through name search and friend requests. Anyone can find anyone by name, and there's no setting to hide.
 - **Personal codes** can be read only by their owner.
 - **Accounts are created only by the app's server, or by Google login.**
@@ -120,7 +121,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 2. **Home.**
    - Its own header: the Midweek Mix CD on the left (rainbow and glowing while the mix is open, Tuesday to Thursday; silver otherwise), "Radia" in the middle (tap it to go back to the top or refresh) and your photo on the right.
    - A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
-3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same.
+3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same. For people who've connected Spotify, the empty search shows their 3 most played songs of the last 7 days (with play counts) and their playlists to choose from (the Midweek Mix's search too).
 4. **Feed.**
    - At the top, the Midweek Mix story bar: "Midweek Mix" with the prompt underneath, "Your mix" (pulsing while the mix is open and you haven't answered), then a CD for each of your people who has answered (rainbow until you've viewed it, then silver). It scrolls away with the Feed, and hides during the reveal animation and before the first prompt.
    - The latest revealed week, as compact, Instagram-style posts.
