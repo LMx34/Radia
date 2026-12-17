@@ -3,10 +3,10 @@
 // /api/timings; three API routes record theirs on the server. The database's
 // record_timings() checks the same rules again before storing anything.
 
-// The same nine kinds are listed in the database: the timings.kind check and
-// record_timings() (supabase/migrations/20261206200000_admin_centre_collect.sql),
-// and private.require_timing_kind() (20261207100000_admin_centre_performance.sql).
-// Change all of them together.
+// The same ten kinds are listed in the database: the timings.kind check,
+// record_timings() and private.require_timing_kind() (latest in
+// supabase/migrations/20261217200000_spotify_lookups.sql). Change all of them
+// together.
 export const TIMING_KINDS = [
   // Measured in the browser: what people actually wait for.
   "song-search", // typing settled → results shown
@@ -19,6 +19,9 @@ export const TIMING_KINDS = [
   "song-search-server", // /api/search
   "people-search-server", // /api/people
   "deezer-preview-server", // /api/previews/deezer/[id]
+  // Song lookups, with a detail naming whose Spotify keys were used and why one
+  // failed (src/features/spotify/lookups.ts). song-search-server has it too.
+  "song-lookup-server", // saving a pick or a Midweek Mix answer
 ] as const;
 
 export type TimingKind = (typeof TIMING_KINDS)[number];

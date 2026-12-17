@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { getRevealTimes } from "@/features/reveal/times";
 import { SongDetails } from "@/lib/music/schema";
-import { music } from "@/lib/music/service";
+import { getSongFor } from "@/features/spotify/lookups";
 import { createClient } from "@/lib/supabase/server";
 
 export type PickFormState = { error?: string };
@@ -14,7 +14,9 @@ export type PickFormState = { error?: string };
 // Saves your pick for the upcoming reveal, replacing the one you had.
 // The song's details come from the music service (Spotify, then previews and
 // links from iTunes and Deezer) rather than being trusted from the browser,
-// and the database only accepts the pick before the reveal.
+// and the database only accepts the pick before the reveal. Spotify is asked
+// with the person's own connection when they have one
+// (src/features/spotify/lookups.ts).
 export async function savePick(
   _previous: PickFormState,
   formData: FormData,
@@ -44,7 +46,7 @@ export async function savePick(
 
   let song;
   try {
-    song = await music.getSong(trackId, { previous: SongDetails.parse(current?.music ?? null) });
+    song = await getSongFor(user.id, trackId, { previous: SongDetails.parse(current?.music ?? null) });
   } catch (error) {
     console.error("Looking up the song failed:", error);
     return { error: "Spotify isn’t responding right now. Please try again." };

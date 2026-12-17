@@ -24,8 +24,31 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const MARGIN_MS = 60 * 1000;
 
 export async function getSpotifyAccessToken(userId: string): Promise<string | null> {
+  const access = await getSpotifyAccess(userId);
+  return access.kind === "token" ? access.token : null;
+}
+
+// What someone's connection can give a lookup made as them
+// (src/features/spotify/lookups.ts), following the rules above:
+// - not-connected: the feature is off, or they have no connection;
+// - token: a usable access token;
+// - failed, expired: Spotify refused the refresh (invalid_grant) or the
+//   tokens can't be decrypted, so the connection was removed;
+// - failed, error: anything else (reading the row, a refresh's network
+//   error, 429 or 5xx, or the connection changing while refreshing).
+export type SpotifyAccess =
+  | { kind: "not-connected" }
+  | { kind: "token"; token: string }
+  | { kind: "failed"; reason: "expired" | "error" };
+
+const NOT_CONNECTED: SpotifyAccess = { kind: "not-connected" };
+const EXPIRED: SpotifyAccess = { kind: "failed", reason: "expired" };
+const FAILED: SpotifyAccess = { kind: "failed", reason: "error" };
+const token = (value: string): SpotifyAccess => ({ kind: "token", token: value });
+
+export async function getSpotifyAccess(userId: string): Promise<SpotifyAccess> {
   const settings = spotifyOAuthSettings();
-  if (!settings) return null;
+  if (!settings) return NOT_CONNECTED;
   const admin = createAdminClient();
   try {
     const { data: row, error } = await admin
@@ -35,9 +58,9 @@ export async function getSpotifyAccessToken(userId: string): Promise<string | nu
       .maybeSingle();
     if (error) {
       console.error("Reading a Spotify connection failed:", error.code);
-      return null;
+      return FAILED;
     }
-    if (!row) return null;
+    if (!row) return NOT_CONNECTED;
 
     // Removes the connection, but only if it still holds the tokens read
     // above. Another request may have refreshed it meanwhile (Spotify then
@@ -52,7 +75,7 @@ export async function getSpotifyAccessToken(userId: string): Promise<string | nu
         .eq("refresh_token", row.refresh_token)
         .eq("access_token", row.access_token);
       if (deleteError) console.error("Removing a Spotify connection failed:", deleteError.code);
-      return null;
+      return EXPIRED;
     };
 
     const accessToken = openToken(row.access_token, settings.tokenKey);
@@ -60,11 +83,11 @@ export async function getSpotifyAccessToken(userId: string): Promise<string | nu
     if (accessToken === null || refreshToken === null) return forget("its tokens can't be decrypted");
 
     const expiresAt = Date.parse(row.access_expires_at);
-    if (Number.isFinite(expiresAt) && expiresAt - Date.now() > MARGIN_MS) return accessToken;
+    if (Number.isFinite(expiresAt) && expiresAt - Date.now() > MARGIN_MS) return token(accessToken);
 
     const refreshed = await refreshTokens(settings, refreshToken);
     if (!refreshed.ok) {
-      return refreshed.failure === "invalid_grant" ? forget("Spotify no longer accepts it") : null;
+      return refreshed.failure === "invalid_grant" ? forget("Spotify no longer accepts it") : FAILED;
     }
     const { value } = refreshed;
     const update: { access_token: string; access_expires_at: string; updated_at: string; refresh_token?: string } = {
@@ -89,22 +112,13 @@ export async function getSpotifyAccessToken(userId: string): Promise<string | nu
       // token, the stored one is now spent, and the next refresh will remove
       // the connection.
       console.error("Saving a refreshed Spotify token failed:", saveError.code);
-      return value.accessToken;
+      return token(value.accessToken);
     }
     // The connection changed or went while refreshing: this token belongs to
     // a grant that's no longer the person's connection.
-    return saved && saved.length > 0 ? value.accessToken : null;
+    return saved && saved.length > 0 ? token(value.accessToken) : FAILED;
   } catch (error) {
     console.error("Getting a Spotify access token failed:", error instanceof Error ? error.name : "unknown");
-    return null;
+    return FAILED;
   }
-}
-
-// Stub for /feature spotify-search: replaced by the implementation.
-export type SpotifyAccess = { kind: "not-connected" } | { kind: "token"; token: string } | { kind: "failed"; reason: "expired" | "error" };
-
-// Stub for /feature spotify-search: replaced by the implementation.
-export async function getSpotifyAccess(userId: string): Promise<SpotifyAccess> {
-  void userId;
-  return undefined as unknown as SpotifyAccess;
 }

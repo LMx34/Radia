@@ -11,14 +11,14 @@ import { MAX_TIMING_MS, type TimingKind } from "@/features/analytics/timings";
 // gets logged.
 export function startServerTiming(kind: TimingKind) {
   const started = performance.now();
-  // Stub for /feature spotify-search: replaced by the implementation (detail is ignored for now).
+  // `detail` says more, such as which keys a song lookup used ("user",
+  // "app-quota"…; see src/features/spotify/lookups.ts).
   return async (ok: boolean, detail?: string | null) => {
-    void detail;
     const ms = Math.min(MAX_TIMING_MS, Math.max(0, Math.round(performance.now() - started)));
     const supabase = await createClient();
     after(async () => {
       const { error } = await supabase.rpc("record_timings", {
-        p_events: [{ kind, ms, ok, detail: null }],
+        p_events: [{ kind, ms, ok, detail: detail ?? null }],
       });
       if (error) console.error("Recording a timing failed:", error.code, error.message);
     });

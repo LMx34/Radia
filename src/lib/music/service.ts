@@ -51,18 +51,46 @@ export interface MusicSource {
   find(song: CatalogueSong): Promise<SourceResult | null>;
 }
 
-// Stub for /feature spotify-search: replaced by the implementation.
+// Why a lookup failed, for the admin centre:
+// - expired: the person's Spotify token was refused (401), or their
+//   connection couldn't give one any more;
+// - quota: Spotify's 429 with reason QUOTA_EXCEEDED (the developer account's
+//   quota is used up);
+// - rate-limited: any other 429 (too many at once);
+// - error: anything else (network, 5xx, 403, an unusable answer).
 export type LookupFailure = "expired" | "quota" | "rate-limited" | "error";
 
 // The catalogue couldn't be reached, or answered with something unusable.
+// `reason` is worked out from the cause, unless it's given.
 export class MusicError extends Error {
-  // Stub for /feature spotify-search: replaced by the implementation.
-  declare readonly reason: LookupFailure;
+  readonly reason: LookupFailure;
 
-  constructor(message: string, options?: { cause?: unknown }) {
+  constructor(message: string, options?: { cause?: unknown; reason?: LookupFailure }) {
     super(message, options);
     this.name = "MusicError";
+    this.reason = options?.reason ?? failureOf(options?.cause);
   }
+}
+
+// The reason for a catalogue's error. Spotify's errors (SpotifyError) carry
+// the HTTP status and the body Spotify sent; they're recognised by shape, so
+// this file doesn't depend on the provider.
+function failureOf(cause: unknown): LookupFailure {
+  if (typeof cause !== "object" || cause === null) return "error";
+  const { status, details } = cause as { status?: unknown; details?: unknown };
+  if (status === 401) return "expired";
+  if (status === 429) return quotaReason(details) ? "quota" : "rate-limited";
+  return "error";
+}
+
+// Spotify puts the reason in the error object ({ error: { reason } }), and
+// its docs also show it at the top level ({ reason }).
+function quotaReason(details: unknown): boolean {
+  if (typeof details !== "object" || details === null) return false;
+  const body = details as { reason?: unknown; error?: unknown };
+  if (body.reason === "QUOTA_EXCEEDED") return true;
+  const inner = body.error;
+  return typeof inner === "object" && inner !== null && (inner as { reason?: unknown }).reason === "QUOTA_EXCEEDED";
 }
 
 type Extras = {
@@ -79,12 +107,14 @@ export class MusicService {
     this.#sources = [...options.sources];
   }
 
-  // Stub for /feature spotify-search: replaced by the implementation (options are ignored for now).
+  // Pass `userToken` to search as the person (their own Spotify connection)
+  // rather than with Radia's keys.
   async search(query: string, options: { userToken?: string } = {}): Promise<SongSummary[]> {
-    void options;
     let songs: CatalogueSong[];
     try {
-      songs = await this.#catalogue.search(query);
+      // Without a token the catalogue is asked exactly as before.
+      const { userToken } = options;
+      songs = await (userToken === undefined ? this.#catalogue.search(query) : this.#catalogue.search(query, userToken));
     } catch (error) {
       throw new MusicError("Song search failed", { cause: error });
     }
@@ -101,11 +131,12 @@ export class MusicService {
   // A song's full details, or null if the catalogue has no such song. Pass the
   // pick's `previous` details to keep the previews and links already found
   // for the same song, rather than asking the sources again.
-  // Stub for /feature spotify-search: replaced by the implementation (userToken is ignored for now).
+  // `userToken` looks it up as the person, as for search.
   async getSong(id: string, options: { previous?: SongDetails | null; userToken?: string } = {}): Promise<SongDetails | null> {
     let song: CatalogueSong | null;
     try {
-      song = await this.#catalogue.getSong(id);
+      const { userToken } = options;
+      song = await (userToken === undefined ? this.#catalogue.getSong(id) : this.#catalogue.getSong(id, userToken));
     } catch (error) {
       throw new MusicError("Song lookup failed", { cause: error });
     }

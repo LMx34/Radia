@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { findAlbumColour } from "@/features/pick/album-art";
 import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
-import { music } from "@/lib/music/service";
+import { getSongFor } from "@/features/spotify/lookups";
 import { createClient } from "@/lib/supabase/server";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 
@@ -16,7 +16,8 @@ const CAPTION_TOO_LONG = `Please keep your caption to ${MAX_CAPTION_LENGTH} char
 // Answers the current Midweek Mix with the song you selected and an optional
 // caption: one new answer, which can never be changed afterwards (only its
 // caption). The song's details come from the music service, never from the
-// browser, as for picks. The database only takes it while the prompt is
+// browser, as for picks, looked up with the person's own Spotify connection
+// when they have one (src/features/spotify/lookups.ts). The database only takes it while the prompt is
 // open, and only once per person. On success the page refreshes, so the
 // pop-out shows your answer.
 export async function submitMixAnswer(_previous: MixFormState, formData: FormData): Promise<MixFormState> {
@@ -31,7 +32,7 @@ export async function submitMixAnswer(_previous: MixFormState, formData: FormDat
 
   let song;
   try {
-    song = await music.getSong(trackId);
+    song = await getSongFor(user.id, trackId);
   } catch (error) {
     console.error("Looking up the song failed:", error);
     return { error: "Spotify isn’t responding right now. Please try again." };

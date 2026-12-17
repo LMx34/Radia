@@ -2,7 +2,9 @@ import "server-only";
 import type { Catalogue, CatalogueSong } from "@/lib/music/service";
 
 // Talks to the Spotify Web API from the server, using the app's own keys
-// (the "Client Credentials" flow). The client secret never reaches the browser.
+// (the "Client Credentials" flow), or a person's own access token when they've
+// connected Spotify and the caller passes it (src/features/spotify/lookups.ts).
+// The client secret and people's tokens never reach the browser.
 
 const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const SEARCH_URL = "https://api.spotify.com/v1/search";
@@ -103,7 +105,13 @@ export async function getTrack(id: string): Promise<SpotifyTrack | null> {
   return track ? toTrack(track) : null;
 }
 
-async function searchRaw(query: string): Promise<SpotifyTrackResponse[]> {
+// The Authorization header: the person's own token when given (Radia's own
+// token is then never fetched), otherwise Radia's.
+async function authorisation(userToken?: string): Promise<string> {
+  return `Bearer ${userToken ?? (await getAccessToken())}`;
+}
+
+async function searchRaw(query: string, userToken?: string): Promise<SpotifyTrackResponse[]> {
   const params = new URLSearchParams({
     q: query,
     type: "track",
@@ -111,8 +119,10 @@ async function searchRaw(query: string): Promise<SpotifyTrackResponse[]> {
     limit: String(SEARCH_LIMIT),
   });
 
+  // With a person's token, Spotify puts their own country's catalogue ahead
+  // of `market`.
   const response = await fetch(`${SEARCH_URL}?${params}`, {
-    headers: { Authorization: `Bearer ${await getAccessToken()}` },
+    headers: { Authorization: await authorisation(userToken) },
   });
   if (!response.ok) {
     throw new SpotifyError(
@@ -129,11 +139,11 @@ async function searchRaw(query: string): Promise<SpotifyTrackResponse[]> {
     .filter((track) => track !== null);
 }
 
-async function getRaw(id: string): Promise<SpotifyTrackResponse | null> {
+async function getRaw(id: string, userToken?: string): Promise<SpotifyTrackResponse | null> {
   if (!/^[0-9A-Za-z]{1,64}$/.test(id)) return null;
 
   const response = await fetch(`${TRACK_URL}/${id}?market=${MARKET}`, {
-    headers: { Authorization: `Bearer ${await getAccessToken()}` },
+    headers: { Authorization: await authorisation(userToken) },
   });
   if (response.status === 404 || response.status === 400) return null;
   if (!response.ok) {
@@ -163,13 +173,14 @@ function toTrack(track: SpotifyTrackResponse): SpotifyTrack {
   };
 }
 
-// Spotify as the music service's catalogue (src/lib/music/service.ts).
+// Spotify as the music service's catalogue (src/lib/music/service.ts), with
+// Radia's keys or, given one, a person's own access token.
 export const spotifyCatalogue: Catalogue = {
-  async search(query) {
-    return (await searchRaw(query)).map(toCatalogueSong);
+  async search(query, userToken) {
+    return (await searchRaw(query, userToken)).map(toCatalogueSong);
   },
-  async getSong(id) {
-    const track = await getRaw(id);
+  async getSong(id, userToken) {
+    const track = await getRaw(id, userToken);
     return track ? toCatalogueSong(track) : null;
   },
 };

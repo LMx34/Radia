@@ -1,38 +1,71 @@
 import type { LookupFailure } from "@/lib/music/service";
 
-// Stub for /feature spotify-search: replaced by the implementation.
+// The admin centre's sums for Spotify lookups: song searches and the lookup
+// when a pick or Midweek Mix answer is saved, each made with the person's own
+// Spotify connection ("user") or Radia's keys ("app"). The rows come from
+// admin_spotify_lookups(), counts only. Pure, so the figures are tested
+// without a database.
+
 export type SpotifyLookupRow = {
-  day: string;
+  day: string; // Brisbane date, YYYY-MM-DD
   action: "search" | "save";
   source: "user" | "app";
   outcome: "ok" | LookupFailure;
   lookups: number;
 };
 
-// Stub for /feature spotify-search: replaced by the implementation.
-export function userShare(rows: SpotifyLookupRow[], action: "search" | "save"): number | null {
-  void rows;
-  void action;
-  return null;
+type Action = SpotifyLookupRow["action"];
+
+// The source a timing's detail names: `user`, `app`, or `<source>-<reason>`.
+// No detail (recorded before lookups could use people's own Spotify) or an
+// unknown one counts as Radia's keys.
+export function sourceOf(detail: string | null): "user" | "app" {
+  return detail === "user" || detail?.startsWith("user-") ? "user" : "app";
 }
 
-// Stub for /feature spotify-search: replaced by the implementation.
-export function dailyShare(rows: SpotifyLookupRow[], action: "search" | "save"): { day: string; user: number; app: number }[] {
-  void rows;
-  void action;
-  return [];
+// The percentage of the action's lookups made with people's own Spotify,
+// failures included, to one decimal place (half up), or null when there were
+// none.
+export function userShare(rows: SpotifyLookupRow[], action: Action): number | null {
+  let user = 0;
+  let total = 0;
+  for (const row of rows) {
+    if (row.action !== action) continue;
+    total += row.lookups;
+    if (row.source === "user") user += row.lookups;
+  }
+  if (total <= 0) return null;
+  return Math.round((user * 1000) / total) / 10;
 }
 
-// Stub for /feature spotify-search: replaced by the implementation.
+// Each day's lookups for the action by source, oldest first. Days with none
+// of that action are left out.
+export function dailyShare(rows: SpotifyLookupRow[], action: Action): { day: string; user: number; app: number }[] {
+  const days = new Map<string, { day: string; user: number; app: number }>();
+  for (const row of rows) {
+    if (row.action !== action) continue;
+    const entry = days.get(row.day) ?? { day: row.day, user: 0, app: 0 };
+    entry[row.source] += row.lookups;
+    days.set(row.day, entry);
+  }
+  return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+
+// Failed lookups by day, action and reason, both sources together. Oldest
+// day first, then searches before saves, then by reason.
 export function failuresByReason(
   rows: SpotifyLookupRow[],
-): { day: string; action: "search" | "save"; reason: LookupFailure; lookups: number }[] {
-  void rows;
-  return [];
-}
-
-// Stub for /feature spotify-search: replaced by the implementation.
-export function sourceOf(detail: string | null): "user" | "app" {
-  void detail;
-  return undefined as unknown as "user" | "app";
+): { day: string; action: Action; reason: LookupFailure; lookups: number }[] {
+  const groups = new Map<string, { day: string; action: Action; reason: LookupFailure; lookups: number }>();
+  for (const row of rows) {
+    if (row.outcome === "ok") continue;
+    const key = `${row.day} ${row.action} ${row.outcome}`;
+    const entry = groups.get(key) ?? { day: row.day, action: row.action, reason: row.outcome, lookups: 0 };
+    entry.lookups += row.lookups;
+    groups.set(key, entry);
+  }
+  const actionOrder: Record<Action, number> = { search: 0, save: 1 };
+  return [...groups.values()].sort(
+    (a, b) => a.day.localeCompare(b.day) || actionOrder[a.action] - actionOrder[b.action] || a.reason.localeCompare(b.reason),
+  );
 }

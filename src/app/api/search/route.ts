@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { MIN_SEARCH_LENGTH } from "@/features/pick/rules";
-import { music } from "@/lib/music/service";
-import { startServerTiming } from "@/features/analytics/server-timing";
+import { searchSongsFor } from "@/features/spotify/lookups";
 
 // Song search for the picker, e.g. /api/search?q=mr%20brightside
-// Logged-in people only. The music service (Spotify) is called from here, so
-// the app's Spotify keys never reach the browser.
+// Logged-in people only. Spotify is called from the server, with the person's
+// own connection when they have one, otherwise Radia's keys
+// (src/features/spotify/lookups.ts, which also records the timing), so no
+// Spotify token ever reaches the browser.
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user) {
@@ -18,10 +19,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ tracks: [] });
   }
 
-  const finished = startServerTiming("song-search-server");
   try {
-    const tracks = await music.search(query);
-    await finished(true);
+    const tracks = await searchSongsFor(user.id, query);
     return NextResponse.json(
       { tracks },
       // The same search within five minutes is answered by the browser.
@@ -29,7 +28,6 @@ export async function GET(request: NextRequest) {
     );
   } catch (error) {
     console.error("Song search failed:", error);
-    await finished(false);
     return NextResponse.json(
       { error: "Search isn’t working right now. Please try again." },
       { status: 502 },
