@@ -18,6 +18,7 @@ import {
   claimsFor,
   fakeSpotify,
   redirectOf,
+  scopeList,
   stateCookie,
   switchOn,
   watchLogs,
@@ -39,12 +40,12 @@ describe("GET /api/spotify/connect, signed in", () => {
     expect(to?.pathname).toBe("/authorize");
   });
 
-  it("asks for a code for Radia's client, with the redirect address and the six permissions", async () => {
+  it("asks for a code for Radia's client, with the redirect address and the seven permissions (with playlist-read-private)", async () => {
     const query = redirectOf(await connect())?.searchParams;
     expect(query?.get("client_id")).toBe(CLIENT_ID);
     expect(query?.get("response_type")).toBe("code");
     expect(query?.get("redirect_uri")).toBe(REDIRECT_URI);
-    expect(query?.get("scope")).toBe(FULL_SCOPE);
+    expect(scopeList(query?.get("scope"))).toEqual(scopeList(`${FULL_SCOPE} playlist-read-private`));
   });
 
   it("sends a new random state of at least 128 bits each time", async () => {

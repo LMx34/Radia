@@ -3,7 +3,7 @@
 // callback (checking the state), and keeping "next" to a path on Radia.
 import { describe, expect, it } from "vitest";
 import { authoriseUrl, readCallback, safeNext } from "@/features/spotify/oauth";
-import { CLIENT_ID, CLIENT_SECRET, FULL_SCOPE, REDIRECT_URI, TOKEN_KEY } from "./kit";
+import { CLIENT_ID, CLIENT_SECRET, FULL_SCOPE, REDIRECT_URI, TOKEN_KEY, scopeList } from "./kit";
 
 const settings = { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, redirectUri: REDIRECT_URI, tokenKey: TOKEN_KEY };
 const STATE = "Zq3v8sJ0p1Xr2Lm5Nk7Wb9Yc4Td6Fh8";
@@ -24,9 +24,10 @@ describe("authoriseUrl", () => {
     expect(query.get("state")).toBe(STATE);
   });
 
-  it("asks for exactly the six permissions, joined by spaces", () => {
+  it("asks for exactly the seven permissions (with playlist-read-private), joined by spaces", () => {
     const query = new URL(authoriseUrl(settings, STATE) || "about:blank").searchParams;
-    expect(query.get("scope")).toBe(FULL_SCOPE);
+    expect(query.get("scope")).toMatch(/^\S+( \S+)*$/);
+    expect(scopeList(query.get("scope"))).toEqual(scopeList(`${FULL_SCOPE} playlist-read-private`));
   });
 
   it("never carries the client secret or the token key", () => {

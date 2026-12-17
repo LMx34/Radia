@@ -955,6 +955,7 @@ async function run() {
   await spotifyOpens(seeing, figures);
   await spotifyConnections(seeing);
   await spotifyLookups(seeing, figures);
+  await spotifyListening(seeing, figures);
   await suggestionFriends(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
   if (IS_LIVE) {
@@ -6418,6 +6419,488 @@ async function spotifyLookups({ sam, friend, groupMate: mate, stranger }, { boss
       JSON.stringify(during),
     );
   }
+}
+
+// Song suggestions and playlists from people's own Spotify: the saved plays
+// (spotify_plays), where songs were chosen (song_choices) and the play-saving
+// job's runs (spotify_play_syncs) are server-only: row-level security on, no
+// grants for signed-in people or visitors (42501 for everyone, the owner
+// included), only the secret key. record_timings takes the two new kinds;
+// admin_spotify_lookups counts them as the actions suggestions and playlists;
+// admin_song_choices and admin_spotify_play_syncs refuse everyone but admins
+// and give counts per Brisbane date only. A person's saved plays go with
+// their Spotify connection and their account, and a pick's record with the
+// pick. purge_old_spotify_plays() (secret key and Cron only) deletes plays
+// older than 7 days and runs older than 90. The timings are Late's, in April
+// of a year chosen from this run's id (2160 to 2199), so nobody else's fall
+// on it.
+async function spotifyListening({ sam, friend, groupMate: mate, stranger }, { boss, late }) {
+  console.log("\nSong suggestions and playlists from people's own Spotify");
+  const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+  const PLAYS = "spotify_plays";
+  const Z = 2160 + (parseInt(runId, 16) % 40);
+  const since = `${Z}-04-01T14:00:00.000Z`; // midnight on 2 April in Brisbane
+  const track = (id) => ({ id, title: `Song ${id}`, artists: "Test artist", album: "Test album", coverSmallUrl: null, explicit: false });
+  // One moment for every play, so the same minutes ago is the same played_at.
+  const base = Math.floor(serverNow() / 1000) * 1000;
+  const play = (person, minutesAgo, id = "TestTrack0000000000001") => ({
+    user_id: person.id,
+    played_at: new Date(base - minutesAgo * 60 * 1000).toISOString(),
+    spotify_track_id: id,
+    track: track(id),
+  });
+  const playsOf = async (person) => {
+    const { data, error } = await admin.from(PLAYS).select("user_id, played_at, spotify_track_id").eq("user_id", person.id);
+    return error ? { error: why(error) } : { rows: data ?? [] };
+  };
+  const callers = [
+    ["The owner", sam.client],
+    ["A friend", friend.client],
+    ["A group-mate", mate.client],
+    ["A stranger", stranger.client],
+    ["A logged-out visitor", loggedOut],
+  ];
+
+  // --- The tables are there, for the secret key ---------------------------------------------
+  for (const table of [PLAYS, "song_choices", "spotify_play_syncs"]) {
+    const { error } = await admin.from(table).select("*").limit(1);
+    check(`(The ${table} table exists, and the secret key reads it)`, !error, why(error));
+  }
+
+  // --- Saved plays: what the table takes ------------------------------------------------------------
+  {
+    const { error } = await admin.from(PLAYS).insert([play(sam, 5), play(sam, 10, "TestTrack0000000000002")]);
+    check("The secret key can save plays for someone (person, played_at, Spotify track ID, the song's summary)", !error, why(error));
+  }
+  {
+    const { error } = await admin.from(PLAYS).insert({ ...play(sam, 5), spotify_track_id: "TestTrack0000000000003" });
+    const stored = await playsOf(sam);
+    check(
+      "...each play once: the same person and played_at again is refused (23505)",
+      error?.code === "23505" && !stored.error && stored.rows.length === 2,
+      error ? why(error) : JSON.stringify(stored),
+    );
+  }
+  {
+    const big = { ...play(sam, 15, "TestTrack0000000000004"), track: { ...track("TestTrack0000000000004"), title: "x".repeat(3000) } };
+    const { error } = await admin.from(PLAYS).insert(big);
+    const stored = await playsOf(sam);
+    check(
+      "...and a song's summary over 2 KB is refused",
+      Boolean(error) && !NOT_THERE.includes(error.code) && !stored.error && stored.rows.length === 2,
+      error ? why(error) : "it was saved",
+    );
+  }
+  {
+    const { error } = await admin.from(PLAYS).insert(play(mate, 5));
+    check("(Saving a play for Sam's group-mate with the secret key worked)", !error, why(error));
+  }
+
+  // --- Nobody signed in reads or writes the three tables -------------------------------------------
+  for (const [who, client] of callers) {
+    const { data, error } = await client.from(PLAYS).select("user_id, played_at, spotify_track_id, track").eq("user_id", sam.id);
+    check(`${who} can't read Sam's saved plays (42501)`, error?.code === "42501", error ? why(error) : JSON.stringify(data));
+  }
+  for (const table of ["song_choices", "spotify_play_syncs"]) {
+    for (const [who, client] of callers) {
+      const { data, error } = await client.from(table).select("*").limit(5);
+      check(`${who} can't read ${table} (42501)`, error?.code === "42501", error ? why(error) : JSON.stringify(data));
+    }
+  }
+  {
+    const before = await playsOf(sam);
+    const { error: insertError } = await sam.client.from(PLAYS).insert(play(sam, 20, "TestTrack0000000000005"));
+    const { error: updateError } = await sam.client.from(PLAYS).update({ spotify_track_id: "Changed" }).eq("user_id", sam.id);
+    const { error: deleteError } = await sam.client.from(PLAYS).delete().eq("user_id", sam.id);
+    const after = await playsOf(sam);
+    check(
+      "The owner can't add, change or delete their own saved plays (42501)",
+      insertError?.code === "42501" && updateError?.code === "42501" && deleteError?.code === "42501" &&
+        !before.error && before.rows.length === 2 && JSON.stringify(after) === JSON.stringify(before),
+      JSON.stringify({ insertError: insertError?.code, updateError: updateError?.code, deleteError: deleteError?.code, after }),
+    );
+  }
+  for (const [who, client] of callers.slice(1)) {
+    const before = await playsOf(sam);
+    const { error: insertError } = await client.from(PLAYS).insert(play(sam, 25, "TestTrack0000000000006"));
+    const { error: updateError } = await client.from(PLAYS).update({ spotify_track_id: "Changed" }).eq("user_id", sam.id);
+    const { error: deleteError } = await client.from(PLAYS).delete().eq("user_id", sam.id);
+    const after = await playsOf(sam);
+    check(
+      `${who} can't add, change or delete Sam's saved plays (42501)`,
+      insertError?.code === "42501" && updateError?.code === "42501" && deleteError?.code === "42501" &&
+        JSON.stringify(after) === JSON.stringify(before),
+      JSON.stringify({ insertError: insertError?.code, updateError: updateError?.code, deleteError: deleteError?.code }),
+    );
+  }
+  for (const table of ["song_choices", "spotify_play_syncs"]) {
+    const refused = [];
+    for (const [who, client] of callers) {
+      const { error } = await client.from(table).insert({});
+      if (error?.code !== "42501") refused.push(`${who}: ${error ? error.code : "it was added"}`);
+    }
+    check(`Nobody signed in, nor a logged-out visitor, can add to ${table} (42501)`, refused.length === 0, refused.join("; "));
+  }
+
+  // --- record_timings takes the two new kinds ---------------------------------------------------
+  {
+    const { data, error } = await sam.client.rpc("record_timings", {
+      p_events: [
+        { kind: "spotify-suggestions-server", ms: 410, ok: true, detail: "user" },
+        { kind: "spotify-playlists-server", ms: 1200, ok: false, detail: "rate-limited" },
+      ],
+    });
+    const { data: stored } = await admin
+      .from("timings")
+      .select("kind, ok, detail")
+      .eq("user_id", sam.id)
+      .in("kind", ["spotify-suggestions-server", "spotify-playlists-server"]);
+    check(
+      "record_timings accepts spotify-suggestions-server and spotify-playlists-server timings, with their detail",
+      !error && data === 2 && (stored ?? []).length === 2 &&
+        (stored ?? []).some((row) => row.kind === "spotify-suggestions-server" && row.ok === true && row.detail === "user") &&
+        (stored ?? []).some((row) => row.kind === "spotify-playlists-server" && row.ok === false && row.detail === "rate-limited"),
+      error ? why(error) : JSON.stringify({ data, stored }),
+    );
+  }
+
+  // --- The admin functions refuse everyone but admins ----------------------------------------------
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  for (const name of ["admin_song_choices", "admin_spotify_play_syncs"]) {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = await client.rpc(name, { p_since: since });
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+    const { data, error } = await boss.client.rpc(name, { p_since: since });
+    check(`...and ${name}() answers an admin with a list of rows`, !error && Array.isArray(data), why(error));
+    check(
+      `...giving no user IDs`,
+      !error && ![sam, friend, mate, stranger, late, boss].some((person) => JSON.stringify(data ?? "").includes(person.id)),
+      JSON.stringify(data)?.slice(0, 200),
+    );
+  }
+
+  // --- admin_spotify_lookups counts the new kinds ----------------------------------------------
+  {
+    const day2 = `${Z}-04-02T02:00:00.000Z`;
+    const timing = (kind, ok, detail) => ({ user_id: late.id, kind, ms: 500, ok, detail, recorded_at: day2 });
+    const S = "spotify-suggestions-server";
+    const P = "spotify-playlists-server";
+    const { error: setUpError } = await admin.from("timings").insert([
+      timing(S, true, "user"),
+      timing(S, true, "user"),
+      timing(S, false, "quota"),
+      timing(P, true, "user"),
+      timing(P, false, "rate-limited"),
+      timing(P, false, "expired"),
+      timing(P, false, "error"),
+      timing(P, false, "error"),
+    ]);
+    check("(Setting up the suggestions and playlists timings with the secret key worked)", !setUpError, why(setUpError));
+    const { data, error } = await boss.client.rpc("admin_spotify_lookups", { p_since: since });
+    const rows = Array.isArray(data) ? data.map((row) => ({ ...row, day: String(row.day).slice(0, 10) })) : [];
+    const sortKey = (row) => `${row.action} ${row.source} ${row.outcome}`;
+    const found = rows
+      .filter((row) => row.day === `${Z}-04-02` && (row.action === "suggestions" || row.action === "playlists"))
+      .sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+    const r = (action, outcome, lookups) => ({ day: `${Z}-04-02`, action, source: "user", outcome, lookups });
+    const expected = [
+      r("playlists", "error", 2),
+      r("playlists", "expired", 1),
+      r("playlists", "ok", 1),
+      r("playlists", "rate-limited", 1),
+      r("suggestions", "ok", 2),
+      r("suggestions", "quota", 1),
+    ];
+    check(
+      "admin_spotify_lookups() counts suggestions and playlists loads per Brisbane date (actions suggestions and playlists, source user), with each outcome",
+      !error && isDeepStrictEqual(found, expected),
+      error ? why(error) : JSON.stringify(found),
+    );
+    check(
+      "...without counting them as searches or saves",
+      !error && !rows.some((row) => row.day === `${Z}-04-02` && (row.action === "search" || row.action === "save")),
+      JSON.stringify(rows.filter((row) => row.day === `${Z}-04-02`)),
+    );
+  }
+
+  // --- Saved plays go with the connection, and with the account ------------------------------------
+  {
+    const listener = await createTestPerson("Listener", { logIn: false });
+    const { error: connectError } = await admin.from("spotify_connections").insert({
+      user_id: listener.id,
+      spotify_user_id: `db-test-${runId}-listener`,
+      spotify_display_name: "Listener on Spotify",
+      scopes: ["user-read-recently-played", "playlist-read-private"],
+      access_token: "sealed-access-token-for-db-test",
+      refresh_token: "sealed-refresh-token-for-db-test",
+      access_expires_at: new Date(serverNow() + 60 * 60 * 1000).toISOString(),
+      authorised_at: new Date(serverNow()).toISOString(),
+    });
+    const { error: playsError } = await admin.from(PLAYS).insert([play(listener, 5), play(listener, 6)]);
+    check("(Connecting Listener and saving two plays with the secret key worked)", !connectError && !playsError, why(connectError ?? playsError));
+    const before = await playsOf(listener);
+    const mateBefore = await playsOf(mate);
+    const { error } = await admin.from("spotify_connections").delete().eq("user_id", listener.id);
+    const after = await playsOf(listener);
+    const mateAfter = await playsOf(mate);
+    check(
+      "Removing someone's Spotify connection deletes their saved plays",
+      !error && !before.error && before.rows.length === 2 && !after.error && after.rows.length === 0,
+      error ? why(error) : JSON.stringify({ before, after }),
+    );
+    check(
+      "...and nobody else's",
+      !mateBefore.error && mateBefore.rows.length === 1 && JSON.stringify(mateAfter) === JSON.stringify(mateBefore),
+      JSON.stringify(mateAfter),
+    );
+    await admin.from(PLAYS).insert(play(listener, 7));
+    const kept = await playsOf(listener);
+    await deletePerson(listener);
+    const gone = await playsOf(listener);
+    check(
+      "Deleting an account deletes its saved plays",
+      !kept.error && kept.rows.length === 1 && !gone.error && gone.rows.length === 0,
+      JSON.stringify({ kept, gone }),
+    );
+  }
+
+  // --- Where songs were chosen (song_choices) -------------------------------------------------
+  // Chooser's picks and Midweek Mix answers, with records filled in with the
+  // secret key on days in May of a year chosen from this run's id (2200 to
+  // 2239), so nobody else's fall on them.
+  const Y = 2200 + (parseInt(runId, 16) % 40);
+  const chooser = await createTestPerson("Chooser", { logIn: false });
+  const pickIds = [];
+  for (let index = 0; index < 6; index += 1) {
+    const { data, error } = await admin
+      .from("picks")
+      .insert({ ...testPick(new Date(serverNow() - (60 + 7 * index) * DAY)), user_id: chooser.id })
+      .select("id")
+      .single();
+    if (error) throw new Error(`Couldn't add Chooser's picks: ${error.message}`);
+    pickIds.push(data.id);
+  }
+  let answerIds = [];
+  if (IS_LIVE) {
+    console.log("  (Midweek Mix answers for song_choices: skipped on the live database.)");
+  } else {
+    const { data: usedDates } = await admin.from("mix_prompts").select("opens_on");
+    const used = new Set((usedDates ?? []).map((row) => row.opens_on));
+    const tuesdays = Array.from({ length: 1000 }, (_, week) => new Date(Date.UTC(1990, 0, 2) + week * 7 * DAY).toISOString().slice(0, 10))
+      .filter((date) => !used.has(date));
+    const opensOn = tuesdays[randomBytes(2).readUInt16BE() % tuesdays.length];
+    const { data: prompt, error: promptError } = await admin
+      .from("mix_prompts")
+      .insert({ opens_on: opensOn, prompt: `${TEST_PROMPT_PREFIX} ${runId} listening` })
+      .select("id")
+      .maybeSingle();
+    if (prompt) createdPromptIds.push(prompt.id);
+    if (promptError) throw new Error(`Couldn't add a test prompt: ${promptError.message}`);
+    const mixSong = (trackId) => ({
+      spotify_track_id: trackId,
+      track_name: "Listening test song",
+      artist_name: "Listening test artist",
+      album_name: "Listening test album",
+      album_art_url: "https://i.scdn.co/image/listening",
+      spotify_url: `https://open.spotify.com/track/${trackId}`,
+      music: { v: 2, title: "Listening test song", explicit: false },
+    });
+    for (const person of [chooser, late]) {
+      const { data, error } = await admin
+        .from("mix_answers")
+        .insert({ prompt_id: prompt.id, user_id: person.id, ...mixSong(`Listen${runId}${person.label}`) })
+        .select("id")
+        .single();
+      if (error) throw new Error(`Couldn't add a test answer: ${error.message}`);
+      answerIds.push(data.id);
+    }
+  }
+  const CHOICES = "song_choices";
+  // A record chosen at a Brisbane time on a day of May in year Y.
+  const chosenAt = (day, time) => new Date(`${Y}-${day}T${time}:00+10:00`).toISOString();
+  const choice = (ids, source, day, time) => ({
+    pick_id: ids.pick ?? null,
+    mix_answer_id: ids.answer ?? null,
+    user_id: ids.user ?? chooser.id,
+    source,
+    chosen_on: `${Y}-${day}`,
+    chosen_at: chosenAt(day, time),
+  });
+  {
+    const rows = [
+      // Before p_since (23:59 on 30 April in Brisbane): never counted.
+      choice({ pick: pickIds[0] }, "search", "04-30", "23:59"),
+      // 1 May: picks search ×2 and suggestion ×1, an answer from a playlist.
+      choice({ pick: pickIds[1] }, "search", "05-01", "00:00"),
+      choice({ pick: pickIds[2] }, "search", "05-01", "23:59"),
+      choice({ pick: pickIds[3] }, "suggestion", "05-01", "12:00"),
+      // 2 May: a pick from a suggestion, an answer from a search.
+      choice({ pick: pickIds[4] }, "suggestion", "05-02", "09:00"),
+    ];
+    if (answerIds.length === 2) {
+      rows.push(choice({ answer: answerIds[0] }, "playlist", "05-01", "18:00"));
+      rows.push(choice({ answer: answerIds[1], user: late.id }, "search", "05-02", "10:00"));
+    }
+    const { error } = await admin.from(CHOICES).insert(rows);
+    check("(The secret key can record where songs were chosen: pick_id or mix_answer_id, user_id, source, chosen_on, chosen_at)", !error, why(error));
+  }
+  {
+    const { error: both } = await admin.from(CHOICES).insert(choice({ pick: pickIds[5], answer: answerIds[0] }, "search", "05-03", "09:00"));
+    const { error: neither } = await admin.from(CHOICES).insert(choice({}, "search", "05-03", "09:00"));
+    const { error: badSource } = await admin.from(CHOICES).insert(choice({ pick: pickIds[5] }, "albums", "05-03", "09:00"));
+    const { error: twice } = await admin.from(CHOICES).insert(choice({ pick: pickIds[1] }, "playlist", "05-03", "09:00"));
+    const { data: left } = await admin.from(CHOICES).select("pick_id").eq("pick_id", pickIds[5]);
+    check(
+      "song_choices refuses a record with both a pick and an answer, or neither, or another source, and a second record for one pick (23505)",
+      Boolean(both) && !NOT_THERE.includes(both.code) && Boolean(neither) && !NOT_THERE.includes(neither.code) &&
+        Boolean(badSource) && !NOT_THERE.includes(badSource.code) && twice?.code === "23505" && (left ?? []).length === 0,
+      JSON.stringify({ both: both?.code, neither: neither?.code, badSource: badSource?.code, twice: twice?.code }),
+    );
+  }
+  {
+    const p_since = `${Y}-04-30T14:00:00.000Z`; // midnight on 1 May in Brisbane
+    const { data, error } = await boss.client.rpc("admin_song_choices", { p_since });
+    const rows = Array.isArray(data)
+      ? data.map((row) => ({ ...row, day: String(row.day).slice(0, 10) })).filter((row) => row.day.startsWith(`${Y}-`))
+      : [];
+    const r = (day, kind, source, choices) => ({ day: `${Y}-${day}`, kind, source, choices });
+    const expected = [
+      r("05-01", "pick", "search", 2),
+      r("05-01", "pick", "suggestion", 1),
+      r("05-02", "pick", "suggestion", 1),
+    ];
+    if (answerIds.length === 2) {
+      expected.splice(0, 0, r("05-01", "mix", "playlist", 1));
+      expected.splice(3, 0, r("05-02", "mix", "search", 1));
+    }
+    check(
+      "admin_song_choices() counts picks and Midweek Mix answers per Brisbane date, kind and source from p_since on, ordered by day, kind and source",
+      !error && isDeepStrictEqual(rows, expected),
+      error ? why(error) : JSON.stringify(rows),
+    );
+    const columns = Object.keys((Array.isArray(data) ? data : [])[0] ?? {}).sort().join();
+    check(
+      "...giving only day, kind, source and choices: never who chose",
+      !error && columns === "choices,day,kind,source" && ![chooser.id, late.id, ...pickIds, ...answerIds].some((id) => JSON.stringify(data).includes(id)),
+      columns,
+    );
+  }
+  {
+    const { error } = await admin.from("picks").delete().eq("id", pickIds[1]);
+    const { data } = await admin.from(CHOICES).select("pick_id").eq("pick_id", pickIds[1]);
+    const { data: others } = await admin.from(CHOICES).select("pick_id").in("pick_id", pickIds);
+    check(
+      "Removing a pick removes its song_choices record (and no other)",
+      !error && (data ?? []).length === 0 && (others ?? []).length === 4,
+      error ? why(error) : JSON.stringify({ gone: data, others: (others ?? []).length }),
+    );
+  }
+
+  // --- The job's runs (spotify_play_syncs) and admin_spotify_play_syncs ------------------------------
+  const SYNCS = "spotify_play_syncs";
+  {
+    const run = (ranAt, people, playsSaved, expired, quota, rateLimited, errors) => ({
+      ran_at: ranAt,
+      people,
+      plays_saved: playsSaved,
+      expired,
+      quota,
+      rate_limited: rateLimited,
+      errors,
+    });
+    const { error } = await admin.from(SYNCS).insert([
+      // 31 May in Brisbane, before p_since: never counted.
+      run(`${Y}-05-31T13:59:59.000Z`, 5, 50, 5, 5, 5, 5),
+      // 1 June in Brisbane: 11:00 and 23:59.
+      run(`${Y}-06-01T01:00:00.000Z`, 3, 10, 1, 0, 0, 2),
+      run(`${Y}-06-01T13:59:00.000Z`, 4, 5, 0, 1, 1, 0),
+      // 2 June in Brisbane: midnight.
+      run(`${Y}-06-01T14:00:00.000Z`, 2, 7, 0, 0, 0, 0),
+    ]);
+    check("(The secret key can record the job's runs: ran_at, people, plays_saved and failures by reason)", !error, why(error));
+    const { error: negative } = await admin.from(SYNCS).insert(run(`${Y}-06-03T01:00:00.000Z`, -1, 0, 0, 0, 0, 0));
+    check("...and a negative count is refused", Boolean(negative) && !NOT_THERE.includes(negative.code), why(negative));
+
+    const { data, error: readError } = await boss.client.rpc("admin_spotify_play_syncs", { p_since: `${Y}-05-31T14:00:00.000Z` });
+    const rows = Array.isArray(data)
+      ? data.map((row) => ({ ...row, day: String(row.day).slice(0, 10) })).filter((row) => row.day.startsWith(`${Y}-`))
+      : [];
+    const [june1, june2] = rows;
+    check(
+      "admin_spotify_play_syncs() adds up the runs per Brisbane date from p_since on, in day order: runs, plays saved and failures by reason",
+      !readError && rows.length === 2 &&
+        isDeepStrictEqual({ ...june1, people: undefined }, { day: `${Y}-06-01`, runs: 2, people: undefined, plays_saved: 15, expired: 1, quota: 1, rate_limited: 1, errors: 2 }) &&
+        isDeepStrictEqual({ ...june2, people: undefined }, { day: `${Y}-06-02`, runs: 1, people: undefined, plays_saved: 7, expired: 0, quota: 0, rate_limited: 0, errors: 0 }),
+      readError ? why(readError) : JSON.stringify(rows),
+    );
+    // The spec doesn't say whether a day's people are its runs' total or its
+    // busiest run: either is accepted.
+    check(
+      "...with the day's people from its runs",
+      !readError && [4, 7].includes(june1?.people) && june2?.people === 2,
+      JSON.stringify(rows.map((row) => row.people)),
+    );
+    check(
+      "...giving only the day and counts",
+      !readError && Object.keys(june1 ?? {}).sort().join() === "day,errors,expired,people,plays_saved,quota,rate_limited,runs",
+      JSON.stringify(Object.keys(june1 ?? {})),
+    );
+    await admin.from(SYNCS).delete().gte("ran_at", `${Y}-01-01T00:00:00.000Z`).lt("ran_at", `${Y + 1}-01-01T00:00:00.000Z`);
+  }
+
+  // --- purge_old_spotify_plays() ------------------------------------------------------------------
+  {
+    const answered = [];
+    for (const [who, client] of [...callers, ["The admin (signed in)", boss.client]]) {
+      const { error } = await client.rpc("purge_old_spotify_plays");
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : "it ran"}`);
+    }
+    check("purge_old_spotify_plays() is refused (42501) for everyone signed in, admins included, and logged-out visitors", answered.length === 0, answered.join("; "));
+  }
+  {
+    const now = serverNow();
+    const playAt = (ms, id) => ({ user_id: chooser.id, played_at: new Date(now - ms).toISOString(), spotify_track_id: id, track: track(id) });
+    const { error: playsError } = await admin.from(PLAYS).insert([
+      playAt(8 * DAY, "PurgeOld000000000000001"),
+      playAt(7 * DAY + 60 * 60 * 1000, "PurgeOld000000000000002"),
+      playAt(6 * DAY, "PurgeKeep00000000000001"),
+      playAt(60 * 60 * 1000, "PurgeKeep00000000000002"),
+    ]);
+    const marker = 900_000 + (parseInt(runId, 16) % 90_000);
+    const runAt = (days) => ({ ran_at: new Date(now - days * DAY).toISOString(), people: marker, plays_saved: days, expired: 0, quota: 0, rate_limited: 0, errors: 0 });
+    const { error: runsError } = await admin.from(SYNCS).insert([runAt(91), runAt(95), runAt(89), runAt(1)]);
+    check("(Setting up old and new plays and runs with the secret key worked)", !playsError && !runsError, why(playsError ?? runsError));
+    const { error } = await admin.rpc("purge_old_spotify_plays");
+    const { data: left } = await admin.from(PLAYS).select("spotify_track_id").eq("user_id", chooser.id);
+    const ids = (left ?? []).map((row) => row.spotify_track_id).sort();
+    check(
+      "purge_old_spotify_plays(), with the secret key, deletes saved plays older than 7 days and keeps newer ones",
+      !error && isDeepStrictEqual(ids, ["PurgeKeep00000000000001", "PurgeKeep00000000000002"]),
+      error ? why(error) : JSON.stringify(ids),
+    );
+    const { data: runsLeft } = await admin.from(SYNCS).select("plays_saved").eq("people", marker);
+    const days = (runsLeft ?? []).map((row) => row.plays_saved).sort((a, b) => a - b);
+    check(
+      "...and deletes runs older than 90 days, keeping newer ones",
+      !error && isDeepStrictEqual(days, [1, 89]),
+      error ? why(error) : JSON.stringify(days),
+    );
+    await admin.from(SYNCS).delete().eq("people", marker);
+  }
+  await deletePerson(chooser);
+
+  // Tidy up: Sam's and the group-mate's saved plays.
+  await admin.from(PLAYS).delete().in("user_id", [sam.id, mate.id]);
 }
 
 // Friends via suggestions: suggestion_friend_requests (one row per asker and

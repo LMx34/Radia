@@ -8,15 +8,18 @@ import { ALL_SETTINGS, CLIENT_ID, CLIENT_SECRET, OFF_SETTINGS, REDIRECT_URI, TOK
 const expected = { clientId: CLIENT_ID, clientSecret: CLIENT_SECRET, redirectUri: REDIRECT_URI, tokenKey: TOKEN_KEY };
 
 describe("SPOTIFY_SCOPES", () => {
-  it("asks for exactly the six permissions, in order", () => {
-    expect([...SPOTIFY_SCOPES]).toEqual([
-      "user-read-recently-played",
-      "user-top-read",
-      "user-read-currently-playing",
-      "user-library-read",
-      "playlist-modify-private",
-      "playlist-modify-public",
-    ]);
+  it("asks for exactly the seven permissions (with playlist-read-private, for the person's playlists), each once", () => {
+    expect([...SPOTIFY_SCOPES].sort()).toEqual(
+      [
+        "user-read-recently-played",
+        "user-top-read",
+        "user-read-currently-playing",
+        "user-library-read",
+        "playlist-modify-private",
+        "playlist-modify-public",
+        "playlist-read-private",
+      ].sort(),
+    );
   });
 });
 
