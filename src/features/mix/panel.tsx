@@ -8,6 +8,8 @@ import { ExplicitBadge } from "@/components/explicit-badge";
 import { requestRefresh } from "@/components/pull-to-refresh";
 import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { Cover, SongResults, SongSearchBox, useSongSearch } from "@/features/pick/search";
+import type { ChosenFrom } from "@/features/spotify/listening";
+import { SpotifyShelfView, useSpotifyShelf } from "@/features/spotify/shelf";
 import { recordMixOpen } from "@/features/analytics/mix-events";
 import { useNow } from "@/features/reveal/clock";
 import type { MixAnswerer } from "@/lib/db/mix";
@@ -362,6 +364,9 @@ function Answering({
   useEffect(() => () => clearTimeout(settleTimer.current), []);
   // A new search clears the song you'd selected.
   const search = useSongSearch({ onQueryChange: () => setSelected(null) });
+  // Suggestions and playlists from their own Spotify, if they've connected it.
+  const shelf = useSpotifyShelf();
+  const [chosenFrom, setChosenFrom] = useState<ChosenFrom>("search");
   const makingRoom = searchMakesRoom({ phone, focused, query: search.query, settled });
   const length = captionLength(caption);
 
@@ -416,8 +421,9 @@ function Answering({
 
   // Choosing a song settles the search and puts the keyboard away (if
   // tapping it hasn't already), so the caption and Submit show.
-  function choose(track: SongSummary) {
+  function choose(track: SongSummary, from: ChosenFrom = "search") {
     setSelected(track);
+    setChosenFrom(from);
     setSettled(true);
     if (document.activeElement instanceof HTMLElement && document.activeElement.id === "mix-search") {
       document.activeElement.blur();
@@ -448,6 +454,12 @@ function Answering({
           />
         </div>
         <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} />
+        <SpotifyShelfView
+          shelf={shelf}
+          hidden={search.query.trim() !== ""}
+          onChoose={choose}
+          selectedId={selected?.id ?? null}
+        />
       </div>
 
       <form
@@ -456,6 +468,7 @@ function Answering({
       >
         <input type="hidden" name="promptId" value={prompt.id} />
         <input type="hidden" name="trackId" value={selected?.id ?? ""} />
+        <input type="hidden" name="chosenFrom" value={chosenFrom} />
         <div className="flex items-baseline justify-between gap-3">
           <label htmlFor="mix-caption" className="text-sm font-medium text-text-2">
             Why this one? <span className="font-normal text-text-muted">(optional)</span>

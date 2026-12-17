@@ -9,6 +9,8 @@ import { FormError, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
 import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { Cover, SongLines, SongResults, SongSearchBox, Tick, useSongSearch } from "@/features/pick/search";
+import type { ChosenFrom } from "@/features/spotify/listening";
+import { SpotifyShelfView, useSpotifyShelf } from "@/features/spotify/shelf";
 import type { SongSummary } from "@/lib/music/service";
 
 export type CurrentPick = { track: SongSummary; caption: string };
@@ -28,9 +30,13 @@ export function SongPicker({
   // Kept here, so the search and its results are still there after the
   // confirm screen and Back.
   const search = useSongSearch();
+  // Suggestions and playlists from their own Spotify, if they've connected it.
+  const shelf = useSpotifyShelf();
+  const [chosenFrom, setChosenFrom] = useState<ChosenFrom>("search");
 
-  function choose(track: SongSummary) {
+  function choose(track: SongSummary, from: ChosenFrom = "search") {
     setChosen(track);
+    setChosenFrom(from);
     window.history.pushState(null, "", `?track=${encodeURIComponent(track.id)}`);
     window.scrollTo({ top: 0 });
   }
@@ -42,6 +48,7 @@ export function SongPicker({
         track={chosen}
         initialCaption={chosen.id === currentPick?.track.id ? currentPick.caption : ""}
         revealLabel={revealLabel}
+        chosenFrom={chosenFrom}
       />
     );
   }
@@ -86,6 +93,7 @@ export function SongPicker({
         />
       </div>
       <SongResults search={search} onChoose={choose} />
+      <SpotifyShelfView shelf={shelf} hidden={search.query.trim() !== ""} onChoose={choose} />
     </div>
   );
 }
@@ -95,10 +103,12 @@ function ConfirmPick({
   track,
   initialCaption,
   revealLabel,
+  chosenFrom,
 }: {
   track: SongSummary;
   initialCaption: string;
   revealLabel: string;
+  chosenFrom: ChosenFrom;
 }) {
   const [state, formAction, pending] = useActionState<PickFormState, FormData>(savePick, {});
   const [caption, setCaption] = useState(initialCaption);
@@ -136,6 +146,7 @@ function ConfirmPick({
       >
         <span aria-hidden="true" className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line-strong" />
         <input type="hidden" name="trackId" value={track.id} />
+        <input type="hidden" name="chosenFrom" value={chosenFrom} />
         <label htmlFor="caption" className="text-sm font-medium text-text-2">
           Caption <span className="font-normal text-text-muted">(optional)</span>
         </label>
