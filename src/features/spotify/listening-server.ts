@@ -78,29 +78,75 @@ export async function getSuggestionsFor(
     console.error("Reading someone's recent Spotify plays failed:", live.reason);
     await finished(false, live.reason);
   }
-  const plays: Play[] = live.ok ? [...saved, ...live.plays] : saved;
-  return { kind: "ok", suggestions: topPlayed(plays, now) };
+  // Live plays first, so a play in both keeps the live song's details.
+  const plays: Play[] = live.ok ? [...live.plays, ...saved.plays] : saved.plays;
+  return { kind: "ok", suggestions: await withDetails(userId, topPlayed(plays, now), saved.placeholders) };
 }
 
-// The plays Radia saved for the person in the 7 days before `now`. A read
+// The plays Radia saved for the person in the 7 days before `now`, newest
+// first. They're read a page at a time (the Data API answers at most 1000
+// rows a request, and the job can save up to 50 an hour), and without the
+// songs' details: those are fetched afterwards for the few suggested
+// (withDetails). Each saved play's song is a placeholder until then. A read
 // that fails counts as none (the live read may still give some).
-async function savedPlays(userId: string, now: Date): Promise<Play[]> {
-  const { data, error } = await createAdminClient()
-    .from("spotify_plays")
-    .select("played_at, spotify_track_id, track")
-    .eq("user_id", userId)
-    .gt("played_at", new Date(now.getTime() - WINDOW_MS).toISOString())
-    .lte("played_at", now.toISOString());
-  if (error) {
-    console.error("Reading someone's saved Spotify plays failed:", error.code);
-    return [];
+const PAGE = 1000;
+const MAX_PAGES = 10; // 7 days of at most 50 plays an hour is 8400
+
+type SavedPlays = { plays: Play[]; placeholders: Set<SongSummary> };
+
+async function savedPlays(userId: string, now: Date): Promise<SavedPlays> {
+  const admin = createAdminClient();
+  const saved: SavedPlays = { plays: [], placeholders: new Set() };
+  const songs = new Map<string, SongSummary>();
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const { data, error } = await admin
+      .from("spotify_plays")
+      .select("played_at, spotify_track_id")
+      .eq("user_id", userId)
+      .gt("played_at", new Date(now.getTime() - WINDOW_MS).toISOString())
+      .lte("played_at", now.toISOString())
+      .order("played_at", { ascending: false })
+      .range(page * PAGE, page * PAGE + PAGE - 1);
+    if (error) {
+      console.error("Reading someone's saved Spotify plays failed:", error.code);
+      return { plays: [], placeholders: new Set() };
+    }
+    for (const row of data ?? []) {
+      if (typeof row.spotify_track_id !== "string" || typeof row.played_at !== "string") continue;
+      let track = songs.get(row.spotify_track_id);
+      if (!track) {
+        track = { id: row.spotify_track_id, title: "", artists: "", album: "", coverSmallUrl: null, explicit: false };
+        songs.set(row.spotify_track_id, track);
+        saved.placeholders.add(track);
+      }
+      saved.plays.push({ playedAt: row.played_at, track });
+    }
+    if ((data ?? []).length < PAGE) break;
   }
-  const plays: Play[] = [];
-  for (const row of data ?? []) {
-    const track = storedSong(row.spotify_track_id, row.track);
-    if (track && typeof row.played_at === "string") plays.push({ playedAt: row.played_at, track });
-  }
-  return plays;
+  return saved;
+}
+
+// Fills in the details of suggested songs known only from saved plays, from
+// each one's most recent saved play. One that can't be read is left out.
+async function withDetails(userId: string, suggestions: Suggestion[], placeholders: Set<SongSummary>): Promise<Suggestion[]> {
+  const admin = createAdminClient();
+  const filled = await Promise.all(
+    suggestions.map(async (suggestion): Promise<Suggestion | null> => {
+      if (!placeholders.has(suggestion.track)) return suggestion;
+      const { data, error } = await admin
+        .from("spotify_plays")
+        .select("spotify_track_id, track")
+        .eq("user_id", userId)
+        .eq("spotify_track_id", suggestion.track.id)
+        .order("played_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) console.error("Reading a saved play's song failed:", error.code);
+      const track = data ? storedSong(data.spotify_track_id, data.track) : null;
+      return track ? { track, plays: suggestion.plays } : null;
+    }),
+  );
+  return filled.filter((suggestion): suggestion is Suggestion => suggestion !== null);
 }
 
 // A saved play's song, checked, or null if it isn't one.
@@ -134,9 +180,12 @@ async function playlistAccess(userId: string): Promise<Hidden | Reconnect | { ki
     .eq("user_id", userId)
     .maybeSingle();
   if (error || !data) return HIDDEN;
-  if (!hasPlaylistAccess(Array.isArray(data.scopes) ? data.scopes : [])) return { kind: "reconnect" };
+  // A connection that can't give a token looks as if not connected, as for
+  // the suggestions, whatever its permissions.
   const token = await tokenFor(userId);
-  return token === null ? HIDDEN : { kind: "token", token };
+  if (token === null) return HIDDEN;
+  if (!hasPlaylistAccess(Array.isArray(data.scopes) ? data.scopes : [])) return { kind: "reconnect" };
+  return { kind: "token", token };
 }
 
 export async function getPlaylistsFor(

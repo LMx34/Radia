@@ -29,9 +29,10 @@ export function SongPicker({
   const [chosen, setChosen] = useState<SongSummary | null>(null);
   // Kept here, so the search and its results are still there after the
   // confirm screen and Back.
-  const search = useSongSearch();
   // Suggestions and playlists from their own Spotify, if they've connected it.
+  // Typing leaves an open playlist, so clearing the box goes back to them.
   const shelf = useSpotifyShelf();
+  const search = useSongSearch({ onQueryChange: shelf.close });
   const [chosenFrom, setChosenFrom] = useState<ChosenFrom>("search");
 
   function choose(track: SongSummary, from: ChosenFrom = "search") {

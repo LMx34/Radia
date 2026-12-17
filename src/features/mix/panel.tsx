@@ -362,10 +362,15 @@ function Answering({
   const focusCount = useRef(0);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(settleTimer.current), []);
-  // A new search clears the song you'd selected.
-  const search = useSongSearch({ onQueryChange: () => setSelected(null) });
   // Suggestions and playlists from their own Spotify, if they've connected it.
   const shelf = useSpotifyShelf();
+  // A new search clears the song you'd selected, and leaves an open playlist.
+  const search = useSongSearch({
+    onQueryChange: () => {
+      setSelected(null);
+      shelf.close();
+    },
+  });
   const [chosenFrom, setChosenFrom] = useState<ChosenFrom>("search");
   const makingRoom = searchMakesRoom({ phone, focused, query: search.query, settled });
   const length = captionLength(caption);
