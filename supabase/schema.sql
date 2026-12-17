@@ -602,6 +602,16 @@ begin
   perform private.require_timing_kind(p_kind);
 
   return query
+    with t as (
+      select case
+               when timings.kind in ('song-search-server', 'song-lookup-server') then coalesce(timings.detail, 'app')
+               else timings.detail
+             end as detail,
+             timings.ok,
+             timings.ms
+        from public.timings
+        where timings.kind = p_kind and timings.recorded_at >= p_since
+    )
     select t.detail,
            (count(*) filter (where t.ok))::integer,
            (count(*) filter (where not t.ok))::integer,
@@ -609,8 +619,7 @@ begin
            round((percentile_cont(0.90) within group (order by t.ms) filter (where t.ok))::numeric)::integer,
            round((percentile_cont(0.95) within group (order by t.ms) filter (where t.ok))::numeric)::integer,
            round((percentile_cont(0.99) within group (order by t.ms) filter (where t.ok))::numeric)::integer
-      from public.timings as t
-      where t.kind = p_kind and t.recorded_at >= p_since
+      from t
       group by t.detail
       order by 2 desc, t.detail asc nulls last;
 end;
@@ -620,7 +629,7 @@ $$;
 ALTER FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) IS 'Admins only: one kind''s timings since a time, per detail (page or provider; null is its own row).';
+COMMENT ON FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) IS 'Admins only: one kind''s timings since a time, per detail (page, provider or source; null is its own row, except for the song-lookup kinds, where it counts as app).';
 
 
 

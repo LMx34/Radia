@@ -197,8 +197,11 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     supabase.rpc("admin_suggestion_friend_totals"),
     // Everyone's join date, for new accounts by day.
     supabase.rpc("admin_users"),
-    // Accounts with Spotify connected, now.
-    supabase.rpc("admin_spotify_connections"),
+    // Accounts with Spotify connected, now. On a database without the
+    // function yet, the card shows "–" rather than the whole page failing.
+    supabase.rpc("admin_spotify_connections").then((result) =>
+      isMissingFunction(result.error) ? { ...result, data: null, error: null } : result,
+    ),
     ...earlierReveals.map((revealAt) => supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(revealAt).toISOString() })),
   ]);
   for (const [what, result] of [
@@ -273,7 +276,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       totalRequests: suggestionTotals.data?.[0]?.requests ?? 0,
       totalAccepted: suggestionTotals.data?.[0]?.accepted ?? 0,
     },
-    spotifyConnected: typeof spotifyConnected.data === "number" ? spotifyConnected.data : 0,
+    spotifyConnected: typeof spotifyConnected.data === "number" ? spotifyConnected.data : undefined,
   };
 }
 
@@ -334,6 +337,12 @@ function figuresOf(row: { samples: number; failures: number; p50: number; p90: n
   };
 }
 
+// The Data API's answer when a function doesn't exist (yet): PostgREST's
+// PGRST202, or Postgres's own 42883.
+function isMissingFunction(error: { code?: string } | null): boolean {
+  return error?.code === "PGRST202" || error?.code === "42883";
+}
+
 function check<T>(what: string, result: { data: T | null; error: { code?: string; message: string } | null }): T {
   if (result.error) {
     console.error(`Loading ${what} for the admin performance page failed:`, result.error.code, result.error.message);
@@ -360,7 +369,11 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
     ),
     Promise.all(breakdownKinds.map((kind) => supabase.rpc("admin_timing_breakdown", { p_kind: kind, p_since: since }))),
     supabase.rpc("admin_timing_breakdown", { p_kind: "song-search-server", p_since: since }),
-    supabase.rpc("admin_spotify_lookups", { p_since: since }),
+    // On a database without the Spotify lookup figures yet, the section shows
+    // no data rather than the whole page failing.
+    supabase.rpc("admin_spotify_lookups", { p_since: since }).then((result) =>
+      isMissingFunction(result.error) ? { ...result, data: [], error: null } : result,
+    ),
   ]);
 
   const byKind = new Map(check("the timing summary", summary).map((row) => [row.kind, row]));
@@ -406,10 +419,12 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
   return { period, from, to, areas, spotify };
 }
 
-// A timing breakdown by detail ("user", "user-quota", "app", null…) added up
-// by source. Successful timings carry only "user" or "app" (or no detail,
-// from before), so each source's percentiles come from its row with the most
-// successful timings; failures are counted whatever their reason.
+// A timing breakdown by detail ("user", "user-quota", "app"…) added up by
+// source. For the song-lookup kinds the database counts a timing with no
+// detail (from before) as "app", and successful ones carry only "user" or
+// "app", so each source's successful timings, old and new, are one row: its
+// percentiles come from that row (the one with the most successes). Failures
+// are counted whatever their reason.
 function figuresBySource(rows: ({ detail: string | null } & TimingFigures)[]): Record<"user" | "app", TimingFigures> {
   const add = (source: "user" | "app"): TimingFigures => {
     const mine = rows.filter((row) => sourceOf(row.detail) === source);
