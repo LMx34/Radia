@@ -106,6 +106,15 @@ People can connect their own Spotify account (December 2026), so later features 
 - **Recorded:** `spotify-suggestions-server` and `spotify-playlists-server` timings (`user`, or the failure's reason). Performance's "Spotify lookups" panel shows their load times, their failures by reason, where songs were chosen, and the play-saving job per day.
 - **Locally** the hourly job doesn't run by itself (no Vault password or site address); call `POST /api/spotify/plays` with the Cron password to try it.
 
+### Saving the week to Spotify (`src/features/spotify/save-week*.ts`, `save-week-section.tsx`)
+
+- **Who.** Someone connected (and the switch on), when the week has something to save. On the Feed, under "This week’s picks", it saves every pick they can see for the latest reveal; on a group's page, that group's members' picks. Not connected, nothing shows.
+- **The playlist.** Private, in their own Spotify (`POST /v1/me/playlists`, `public: false`), named "Radia · 20 Dec 2026" or "<group> · Radia · 20 Dec 2026" (the group name cut to 60 characters), described "Songs of the week from Radia". Songs in the Feed's order, each once, set with `PUT /v1/playlists/{id}/items` (100) then `POST` in 100s. Nothing about who picked what goes to Spotify.
+- **Again.** One playlist per person, week and target, remembered in `spotify_week_playlists` as soon as it's made: saving again replaces its songs. If it's no longer in their library (`GET /v1/me/library/contains`) or Spotify says it's gone (404), a new one is made. Only the latest week; a page left open over a reveal is told "This week has moved on…".
+- **Permission.** `playlist-modify-private` (asked for since the first connections); a connection without it gets "Reconnect Spotify to save playlists".
+- **Recorded:** a `spotify-save-week-server` timing (`user` or the failure's reason) and a `spotify_week_saves` row per save. Performance's "Spotify lookups" panel shows its load times and failures, and "Saved weeks" with the completion rate (people who saved of people connected that week).
+- **Not checked yet:** whether Spotify's Personal tier allows the playlist-items write endpoints; try it with a real account.
+
 ## The music service (`src/lib/music/`)
 
 - **One interface.** Everything about songs goes through `music` (`service.ts`): `music.search(query, { userToken })` for the picker and `music.getSong(id, { previous, userToken })` when saving, called through `src/features/spotify/lookups.ts`, which picks the token. Nothing else calls Spotify, iTunes or Deezer directly, so providers can be swapped there.
