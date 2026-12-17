@@ -8,7 +8,7 @@ import { PERFORMANCE_AREAS, type PerformanceArea, type PerformancePeriod } from 
 import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
 import type { MixPromptFigures } from "./mix";
-import { sourceOf, type PlaySyncRow, type SongChoiceRow, type SpotifyLookupRow } from "./spotify";
+import { sourceOf, type PlaySyncRow, type SongChoiceRow, type SpotifyLookupRow, type WeekSaveRow } from "./spotify";
 
 // The admin centre's data. Every call goes through the logged-in person's
 // own client (never the secret key), so the database's admin_* functions
@@ -311,12 +311,15 @@ export type SpotifyLookupFigures = {
   // Searches and save lookups per Brisbane day, source and outcome; and
   // loading the song search's suggestions and playlists.
   lookups: SpotifyLookupRow[];
-  // How long the song search's suggestions and playlists took to load.
-  listening: { suggestions: TimingFigures; playlists: TimingFigures };
+  // How long the song search's suggestions and playlists took to load, and
+  // saving a week to Spotify.
+  listening: { suggestions: TimingFigures; playlists: TimingFigures; saveWeek: TimingFigures };
   // Picks and Midweek Mix answers by where their song was chosen from.
   choices: SongChoiceRow[];
   // The hourly job saving people's plays, per Brisbane day.
   syncs: PlaySyncRow[];
+  // Weeks saved to Spotify as playlists, per week.
+  weeks: WeekSaveRow[];
 };
 
 export type Performance = {
@@ -369,7 +372,7 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
   const since = new Date(Date.parse(`${from}T00:00:00+10:00`)).toISOString();
 
   const breakdownKinds = PERFORMANCE_AREAS.flatMap((area) => (area.breakdownKind ? [area.breakdownKind] : []));
-  const [summary, dailies, breakdowns, searchSources, lookups, choices, syncs] = await Promise.all([
+  const [summary, dailies, breakdowns, searchSources, lookups, choices, syncs, weeks] = await Promise.all([
     supabase.rpc("admin_timing_summary", { p_since: since }),
     Promise.all(
       PERFORMANCE_AREAS.map((area) => supabase.rpc("admin_timing_daily", { p_kind: area.kind, p_from: from, p_to: to })),
@@ -385,6 +388,9 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
       isMissingFunction(result.error) ? { ...result, data: [], error: null } : result,
     ),
     supabase.rpc("admin_spotify_play_syncs", { p_since: since }).then((result) =>
+      isMissingFunction(result.error) ? { ...result, data: [], error: null } : result,
+    ),
+    supabase.rpc("admin_spotify_week_saves", { p_since: since }).then((result) =>
       isMissingFunction(result.error) ? { ...result, data: [], error: null } : result,
     ),
   ]);
@@ -430,6 +436,7 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
     listening: {
       suggestions: figuresOf(byKind.get("spotify-suggestions-server")),
       playlists: figuresOf(byKind.get("spotify-playlists-server")),
+      saveWeek: figuresOf(byKind.get("spotify-save-week-server")),
     },
     choices: (check("where songs were chosen", choices) ?? []).map((row) => ({
       day: row.day,
@@ -446,6 +453,16 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
       quota: row.quota,
       rateLimited: row.rate_limited,
       errors: row.errors,
+    })),
+    weeks: (check("the saved weeks", weeks) ?? []).map((row) => ({
+      revealAt: row.reveal_at,
+      feedCreated: row.feed_created,
+      feedUpdated: row.feed_updated,
+      groupCreated: row.group_created,
+      groupUpdated: row.group_updated,
+      savers: row.savers,
+      // Null with no job runs that week, whatever the generated types say.
+      connected: typeof row.connected === "number" ? row.connected : null,
     })),
   };
 

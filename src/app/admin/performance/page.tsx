@@ -13,7 +13,7 @@ import { describeCount, describeDay, describeMs, SERIES } from "@/features/admin
 import { PeriodLinks } from "@/features/admin/period-links";
 import { failureRate, parsePerformancePeriod, type PerformancePeriod } from "@/features/admin/performance";
 import { RatingBadge } from "@/features/admin/rating";
-import { choiceShares, dailyShare, failuresByReason, userShare } from "@/features/admin/spotify";
+import { choiceShares, completionRate, dailyShare, failuresByReason, userShare } from "@/features/admin/spotify";
 import { LatencyScoreCard } from "@/features/admin/score-card";
 import { EmptyPanel, FiguresDisclosure, LoadingBlock, PageHeader, Panel, TABLE, TD, TH } from "@/features/admin/ui";
 
@@ -287,6 +287,7 @@ const ACTIONS: Record<string, string> = {
   save: "Save",
   suggestions: "Suggestions",
   playlists: "Playlists",
+  "save-week": "Saving to Spotify",
 };
 
 const CHOICE_SOURCES: Record<string, string> = {
@@ -306,8 +307,10 @@ const REASONS: Record<string, string> = {
 // own connection, or Radia's. Searches through people's own Spotify count
 // against the Spotify OAuth app's quota rather than the live search app's.
 function SpotifySection({ figures, period }: { figures: SpotifyLookupFigures; period: PerformancePeriod }) {
-  const { bySource, lookups, listening, choices, syncs } = figures;
-  const anyListening = [listening.suggestions, listening.playlists].some((row) => row.samples + row.failures > 0);
+  const { bySource, lookups, listening, choices, syncs, weeks } = figures;
+  const anyListening = [listening.suggestions, listening.playlists, listening.saveWeek].some(
+    (row) => row.samples + row.failures > 0,
+  );
   const share = userShare(lookups, "search");
   const days = dailyShare(lookups, "search");
   const failures = failuresByReason(lookups);
@@ -363,10 +366,17 @@ function SpotifySection({ figures, period }: { figures: SpotifyLookupFigures; pe
                 <tbody>
                   <FiguresRow label="Suggestions" figures={listening.suggestions} showTarget={false} />
                   <FiguresRow label="Playlists" figures={listening.playlists} showTarget={false} />
+                  <FiguresRow label="Saving to Spotify" figures={listening.saveWeek} showTarget={false} />
                 </tbody>
               </table>
             </div>
           )}
+        </ChartBlock>
+      </div>
+
+      <div className="mt-6">
+        <ChartBlock title="Saved weeks">
+          <SavedWeeks weeks={weeks} />
         </ChartBlock>
       </div>
 
@@ -492,6 +502,44 @@ function SongChoices({ choices }: { choices: SpotifyLookupFigures["choices"] }) 
         ))}
       </tbody>
     </table>
+  );
+}
+
+// Weeks saved to Spotify as playlists: per week (by its reveal's Brisbane
+// date), playlists made and updated from the Feed and from groups, and the
+// completion rate, the share of connected people who saved that week.
+function SavedWeeks({ weeks }: { weeks: SpotifyLookupFigures["weeks"] }) {
+  if (weeks.length === 0) return <p className="text-sm text-admin-text-2">No data</p>;
+  // Brisbane is always UTC+10.
+  const dayOf = (revealAt: string) => new Date(Date.parse(revealAt) + 10 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return (
+    <div className="max-h-72 overflow-x-auto overflow-y-auto">
+      <table className={`${TABLE} min-w-[36rem]`}>
+        <thead>
+          <tr>
+            {["Week of", "Feed: made", "Feed: updated", "Groups: made", "Groups: updated", "People", "Completion rate"].map((heading) => (
+              <th key={heading} scope="col" className={TH}>{heading}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {weeks.map((row) => {
+            const rate = completionRate(row);
+            return (
+              <tr key={row.revealAt} className="hover:bg-admin-raised">
+                <th scope="row" className={`${TD} font-semibold`}>{describeDay(dayOf(row.revealAt))}</th>
+                <td className={TD}>{describeCount(row.feedCreated)}</td>
+                <td className={TD}>{describeCount(row.feedUpdated)}</td>
+                <td className={TD}>{describeCount(row.groupCreated)}</td>
+                <td className={TD}>{describeCount(row.groupUpdated)}</td>
+                <td className={TD}>{describeCount(row.savers)}</td>
+                <td className={`${TD} text-admin-text-2`}>{rate === null ? "–" : `${rate}%`}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
