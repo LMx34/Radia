@@ -14,13 +14,14 @@ const KINDS = [
   "song-search-server",
   "people-search-server",
   "deezer-preview-server",
+  "song-lookup-server",
 ];
 
 const event = (changes: Record<string, unknown> = {}) => ({ kind: "song-search", ms: 420, ok: true, detail: null, ...changes });
 const batch = (...events: unknown[]) => ({ events });
 
 describe("parseTimingBatch", () => {
-  it("knows exactly the nine kinds, and accepts each of them", () => {
+  it("knows exactly the ten kinds (with song-lookup-server), and accepts each of them", () => {
     expect([...TIMING_KINDS].sort()).toEqual([...KINDS].sort());
     const parsed = parseTimingBatch(batch(...KINDS.map((kind) => event({ kind }))));
     expect(parsed?.map((found) => found.kind)).toEqual(KINDS);

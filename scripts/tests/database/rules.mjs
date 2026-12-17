@@ -954,6 +954,7 @@ async function run() {
   await playbacks(seeing, figures);
   await spotifyOpens(seeing, figures);
   await spotifyConnections(seeing);
+  await spotifyLookups(seeing, figures);
   await suggestionFriends(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
   if (IS_LIVE) {
@@ -6218,6 +6219,203 @@ async function spotifyConnections({ sam, friend, groupMate: mate, stranger }) {
       "Deleting an account deletes its Spotify connection and tokens",
       !error && !before.error && before.rows.length === 1 && !afterError && (data ?? []).length === 0,
       error ? why(error) : afterError ? why(afterError) : JSON.stringify(data),
+    );
+  }
+}
+
+// Song lookups through people's own Spotify, for the admin centre:
+// record_timings takes the new song-lookup-server kind; admin_spotify_lookups
+// (p_since) counts the server's song-search-server and song-lookup-server
+// timings per Brisbane date, action (search or save), source (user or app;
+// no detail counts as app) and outcome (ok or the failure's reason; an
+// unknown failed detail counts as error); and admin_spotify_connections()
+// counts the accounts with a Spotify connection. Both refuse everyone but
+// admins (42501) and never give user ids. The timings are Late's, filled in
+// with the secret key in April of a year chosen from this run's id (2120 to
+// 2159), so nobody else's fall on those days.
+async function spotifyLookups({ sam, friend, groupMate: mate, stranger }, { boss, late }) {
+  console.log("\nSong lookups through people's own Spotify (admin figures)");
+  const Z = 2120 + (parseInt(runId, 16) % 40);
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+  const timing = (kind, ok, recordedAt, detail = null) => ({ user_id: late.id, kind, ms: 500, ok, detail, recorded_at: recordedAt });
+  const since = `${Z}-04-01T13:00:00.000Z`;
+
+  // --- record_timings takes song-lookup-server ------------------------------------------
+  {
+    const { data, error } = await sam.client.rpc("record_timings", {
+      p_events: [
+        { kind: "song-lookup-server", ms: 640, ok: true, detail: "user" },
+        { kind: "song-lookup-server", ms: 2100, ok: false, detail: "app-rate-limited" },
+      ],
+    });
+    const { data: stored } = await admin.from("timings").select("kind, ok, detail").eq("user_id", sam.id).eq("kind", "song-lookup-server");
+    check(
+      "record_timings accepts song-lookup-server timings, with their source as the detail",
+      !error && data === 2 && (stored ?? []).length === 2 &&
+        (stored ?? []).some((row) => row.ok === true && row.detail === "user") &&
+        (stored ?? []).some((row) => row.ok === false && row.detail === "app-rate-limited"),
+      error ? why(error) : JSON.stringify({ data, stored }),
+    );
+  }
+
+  // --- Refused for everyone but admins ------------------------------------------
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  for (const [name, args] of [
+    ["admin_spotify_lookups", { p_since: since }],
+    ["admin_spotify_connections", undefined],
+  ]) {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+    const { error } = await boss.client.rpc(name, args);
+    check(`...and ${name}() answers for an admin`, !error, why(error));
+  }
+
+  // --- Setting up the timings --------------------------------------------------------------
+  // Brisbane is UTC+10: 1 April 13:59 UTC is still 1 April there, 14:00 UTC
+  // is 2 April. One timing a second before p_since, and one exactly at it.
+  {
+    const S = "song-search-server";
+    const L = "song-lookup-server";
+    const day2 = `${Z}-04-02T02:00:00.000Z`;
+    const { error } = await admin.from("timings").insert([
+      timing(S, true, `${Z}-04-01T12:59:59.000Z`, "user"),
+      timing(S, true, since, "user"),
+      timing(S, true, `${Z}-04-01T13:59:00.000Z`, "user"),
+      timing(S, true, `${Z}-04-01T14:00:00.000Z`, "user"),
+      timing(S, true, `${Z}-04-01T14:00:00.000Z`, "user"),
+      timing(S, true, day2, "app"),
+      timing(S, true, day2),
+      timing(S, false, day2),
+      timing(S, false, day2, "user-expired"),
+      timing(S, false, day2, "user-quota"),
+      timing(S, false, day2, "user-rate-limited"),
+      timing(S, false, day2, "user-error"),
+      timing(S, false, day2, "app-quota"),
+      timing(S, false, day2, "app-rate-limited"),
+      timing(S, false, day2, "app-error"),
+      timing(S, false, day2, "app-error"),
+      timing(L, true, day2, "user"),
+      timing(L, true, day2, "app"),
+      timing(L, false, day2, "user-expired"),
+      timing(L, false, day2, "app-error"),
+      // Other kinds never count.
+      timing("song-search", true, day2, "user"),
+      timing("people-search-server", true, day2),
+      timing("deezer-preview-server", false, day2, "user-error"),
+      // A failure with a detail that isn't one of the listed ones, on its own day.
+      timing(S, false, `${Z}-04-03T02:00:00.000Z`, "broken"),
+    ]);
+    check("(Setting up the song lookup timings with the secret key worked)", !error, why(error));
+  }
+
+  // --- admin_spotify_lookups ------------------------------------------------------------------
+  {
+    const { data, error } = await boss.client.rpc("admin_spotify_lookups", { p_since: since });
+    const rows = Array.isArray(data) ? data.map((row) => ({ ...row, day: String(row.day).slice(0, 10) })) : data;
+    const r = (day, action, source, outcome, lookups) => ({ day: `${Z}-04-${day}`, action, source, outcome, lookups });
+    const expected = [
+      r("01", "search", "user", "ok", 2),
+      r("02", "save", "app", "error", 1),
+      r("02", "save", "app", "ok", 1),
+      r("02", "save", "user", "expired", 1),
+      r("02", "save", "user", "ok", 1),
+      r("02", "search", "app", "error", 3),
+      r("02", "search", "app", "ok", 2),
+      r("02", "search", "app", "quota", 1),
+      r("02", "search", "app", "rate-limited", 1),
+      r("02", "search", "user", "error", 1),
+      r("02", "search", "user", "expired", 1),
+      r("02", "search", "user", "ok", 2),
+      r("02", "search", "user", "quota", 1),
+      r("02", "search", "user", "rate-limited", 1),
+    ];
+    const firstTwoDays = Array.isArray(rows) ? rows.filter((row) => row.day === `${Z}-04-01` || row.day === `${Z}-04-02`) : rows;
+    check(
+      "admin_spotify_lookups() counts the server's searches and save lookups per Brisbane date, action, source and outcome, in that order",
+      !error && isDeepStrictEqual(firstTwoDays, expected),
+      error ? why(error) : JSON.stringify(firstTwoDays),
+    );
+    const list = Array.isArray(rows) ? rows : [];
+    const on = (day) => list.filter((row) => row.day === `${Z}-04-${day}`);
+    check(
+      "...from p_since on: one exactly at it counts, one a second before doesn't, and 13:59 UTC is still the same Brisbane date",
+      on("01").reduce((sum, row) => sum + row.lookups, 0) === 2 && !list.some((row) => row.day < `${Z}-04-01`),
+      JSON.stringify(on("01")),
+    );
+    check(
+      "...counting timings with no detail (recorded before this feature) as app, ok or error as they were",
+      on("02").some((row) => row.action === "search" && row.source === "app" && row.outcome === "ok" && row.lookups === 2) &&
+        on("02").some((row) => row.action === "search" && row.source === "app" && row.outcome === "error" && row.lookups === 3),
+      JSON.stringify(on("02").filter((row) => row.source === "app")),
+    );
+    check(
+      "...counting a failure with an unknown detail as error",
+      on("03").length > 0 && on("03").every((row) => row.action === "search" && row.outcome === "error") &&
+        on("03").reduce((sum, row) => sum + row.lookups, 0) === 1,
+      JSON.stringify(on("03")),
+    );
+    check(
+      "...leaving out other kinds of timing (the browser's song-search, people search, Deezer previews): 17 on 2 April, not 20",
+      on("02").reduce((sum, row) => sum + row.lookups, 0) === 17,
+      JSON.stringify(on("02").reduce((sum, row) => sum + row.lookups, 0)),
+    );
+    const columns = Object.keys(list[0] ?? {}).sort().join();
+    check(
+      "...giving only day, action, source, outcome and lookups: never whose timings they were",
+      columns === "action,day,lookups,outcome,source" && !JSON.stringify(data ?? "").includes(late.id),
+      columns,
+    );
+  }
+  {
+    const { data, error } = await boss.client.rpc("admin_spotify_lookups", { p_since: `${Z}-04-02T14:00:00.000Z` });
+    const days = Array.isArray(data) ? [...new Set(data.map((row) => String(row.day).slice(0, 10)))] : data;
+    check(
+      "...and a later p_since leaves out the days before it",
+      !error && Array.isArray(days) && !days.includes(`${Z}-04-01`) && !days.includes(`${Z}-04-02`) && days.includes(`${Z}-04-03`),
+      error ? why(error) : JSON.stringify(days),
+    );
+  }
+
+  // --- admin_spotify_connections ------------------------------------------------------------
+  {
+    const count = async () => {
+      const { data, error } = await boss.client.rpc("admin_spotify_connections");
+      return error ? { error: why(error) } : data;
+    };
+    const before = await count();
+    const { error: insertError } = await admin.from("spotify_connections").insert({
+      user_id: late.id,
+      spotify_user_id: `db-test-${runId}-lookups`,
+      spotify_display_name: "Late on Spotify",
+      scopes: ["user-top-read"],
+      access_token: "sealed-access-token-for-db-test",
+      refresh_token: "sealed-refresh-token-for-db-test",
+      access_expires_at: new Date(serverNow() + 60 * 60 * 1000).toISOString(),
+      authorised_at: new Date(serverNow()).toISOString(),
+    });
+    const during = await count();
+    await admin.from("spotify_connections").delete().eq("user_id", late.id);
+    const after = await count();
+    check("(Adding a Spotify connection with the secret key worked)", !insertError, why(insertError));
+    check(
+      "admin_spotify_connections() gives the number of accounts with a Spotify connection, as a whole number",
+      Number.isInteger(before) && before >= 0 && during === before + 1 && after === before,
+      JSON.stringify({ before, during, after }),
+    );
+    check(
+      "...and nothing about who",
+      typeof during === "number" && !JSON.stringify(during).includes(late.id),
+      JSON.stringify(during),
     );
   }
 }
