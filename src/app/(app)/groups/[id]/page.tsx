@@ -17,6 +17,7 @@ import { LockedInRing } from "@/features/lock-ins/ring";
 import { getGroupLockIns } from "@/features/lock-ins/status";
 import { StreakFlame } from "@/features/streaks/flame";
 import { getGroupStreak } from "@/features/streaks/streaks";
+import { SaveWeek } from "@/features/spotify/save-week-section";
 import { isUuid } from "@/lib/ids";
 import { getSiteOrigin } from "@/features/codes/site";
 import { createClient } from "@/lib/supabase/server";
@@ -94,6 +95,11 @@ async function Group({ id }: { id: string }) {
             colour={group.colour}
           />
         )}
+        {/* "Save to Spotify" with this group's picks of the latest week, for
+            people who've connected Spotify. */}
+        <Suspense fallback={null}>
+          <SaveWeek target={{ kind: "group", groupId: group.id }} here={`/groups/${group.id}`} />
+        </Suspense>
       </header>
 
       <CodeSheetButton

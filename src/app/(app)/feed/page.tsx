@@ -19,6 +19,7 @@ import { REVEAL_SCHEDULE } from "@/config";
 import { getSharedGroupsByPerson } from "@/features/people/shared-groups";
 import { getStreaks } from "@/features/streaks/streaks";
 import { getSongCounts } from "@/features/posts/load-song-counts";
+import { SaveWeek } from "@/features/spotify/save-week-section";
 import { getListenCounts } from "@/features/posts/load-listen-counts";
 import { withLatestWeek } from "@/features/posts/song-counts";
 import { createClient } from "@/lib/supabase/server";
@@ -168,6 +169,10 @@ async function Feed({ play }: { play: Promise<boolean> }) {
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-[-0.3px]">This week’s picks</h1>
         <p className="mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
+        {/* "Save to Spotify", for people who've connected Spotify. */}
+        <Suspense fallback={null}>
+          <SaveWeek target={{ kind: "feed" }} here="/feed" />
+        </Suspense>
       </header>
       <FeedPlaceKeeper revealAt={previous} fromRevealLink={await play} />
       {/* A fresh start when switching between /feed and /feed?reveal=1
