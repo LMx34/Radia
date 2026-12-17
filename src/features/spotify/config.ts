@@ -21,6 +21,9 @@ export const SPOTIFY_SCOPES: readonly string[] = [
   "user-library-read",
   "playlist-modify-private",
   "playlist-modify-public",
+  // Added December 2026 for the song search's playlists. Connections made
+  // before then don't have it, and are asked to reconnect there.
+  "playlist-read-private",
 ];
 
 export type SpotifyOAuthSettings = {

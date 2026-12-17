@@ -8,7 +8,7 @@ import { PERFORMANCE_AREAS, type PerformanceArea, type PerformancePeriod } from 
 import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
 import type { MixPromptFigures } from "./mix";
-import { sourceOf, type SpotifyLookupRow } from "./spotify";
+import { sourceOf, type PlaySyncRow, type SongChoiceRow, type SpotifyLookupRow } from "./spotify";
 
 // The admin centre's data. Every call goes through the logged-in person's
 // own client (never the secret key), so the database's admin_* functions
@@ -308,8 +308,15 @@ export type SpotifyLookupFigures = {
   // Server song searches per source: successful ones' percentiles and
   // counts, and every failure whatever its reason.
   bySource: Record<"user" | "app", TimingFigures>;
-  // Searches and save lookups per Brisbane day, source and outcome.
+  // Searches and save lookups per Brisbane day, source and outcome; and
+  // loading the song search's suggestions and playlists.
   lookups: SpotifyLookupRow[];
+  // How long the song search's suggestions and playlists took to load.
+  listening: { suggestions: TimingFigures; playlists: TimingFigures };
+  // Picks and Midweek Mix answers by where their song was chosen from.
+  choices: SongChoiceRow[];
+  // The hourly job saving people's plays, per Brisbane day.
+  syncs: PlaySyncRow[];
 };
 
 export type Performance = {
@@ -362,7 +369,7 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
   const since = new Date(Date.parse(`${from}T00:00:00+10:00`)).toISOString();
 
   const breakdownKinds = PERFORMANCE_AREAS.flatMap((area) => (area.breakdownKind ? [area.breakdownKind] : []));
-  const [summary, dailies, breakdowns, searchSources, lookups] = await Promise.all([
+  const [summary, dailies, breakdowns, searchSources, lookups, choices, syncs] = await Promise.all([
     supabase.rpc("admin_timing_summary", { p_since: since }),
     Promise.all(
       PERFORMANCE_AREAS.map((area) => supabase.rpc("admin_timing_daily", { p_kind: area.kind, p_from: from, p_to: to })),
@@ -372,6 +379,12 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
     // On a database without the Spotify lookup figures yet, the section shows
     // no data rather than the whole page failing.
     supabase.rpc("admin_spotify_lookups", { p_since: since }).then((result) =>
+      isMissingFunction(result.error) ? { ...result, data: [], error: null } : result,
+    ),
+    supabase.rpc("admin_song_choices", { p_since: since }).then((result) =>
+      isMissingFunction(result.error) ? { ...result, data: [], error: null } : result,
+    ),
+    supabase.rpc("admin_spotify_play_syncs", { p_since: since }).then((result) =>
       isMissingFunction(result.error) ? { ...result, data: [], error: null } : result,
     ),
   ]);
@@ -413,6 +426,26 @@ export async function loadPerformance(period: PerformancePeriod): Promise<Perfor
       source: row.source as SpotifyLookupRow["source"],
       outcome: row.outcome as SpotifyLookupRow["outcome"],
       lookups: row.lookups,
+    })),
+    listening: {
+      suggestions: figuresOf(byKind.get("spotify-suggestions-server")),
+      playlists: figuresOf(byKind.get("spotify-playlists-server")),
+    },
+    choices: (check("where songs were chosen", choices) ?? []).map((row) => ({
+      day: row.day,
+      kind: row.kind as SongChoiceRow["kind"],
+      source: row.source as SongChoiceRow["source"],
+      choices: row.choices,
+    })),
+    syncs: (check("the play-saving runs", syncs) ?? []).map((row) => ({
+      day: row.day,
+      runs: row.runs,
+      people: row.people,
+      playsSaved: row.plays_saved,
+      expired: row.expired,
+      quota: row.quota,
+      rateLimited: row.rate_limited,
+      errors: row.errors,
     })),
   };
 

@@ -6,7 +6,9 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { getRevealTimes } from "@/features/reveal/times";
 import { SongDetails } from "@/lib/music/schema";
+import { chosenFrom } from "@/features/spotify/listening";
 import { getSongFor } from "@/features/spotify/lookups";
+import { recordPickChoice } from "@/features/spotify/song-choices";
 import { createClient } from "@/lib/supabase/server";
 
 export type PickFormState = { error?: string };
@@ -39,7 +41,7 @@ export async function savePick(
   // it already found if the song hasn't changed (say only the caption did).
   const { data: current } = await supabase
     .from("picks")
-    .select("spotify_track_id, preview_url, album_colour, music")
+    .select("id, spotify_track_id, preview_url, album_colour, music")
     .eq("user_id", user.id)
     .eq("reveal_at", revealAt)
     .maybeSingle();
@@ -92,6 +94,16 @@ export async function savePick(
     console.error("Saving a pick failed:", error.code, error.message);
     return { error: "We couldn’t save your pick. Please try again." };
   }
+
+  // Where the song was chosen from (search, a suggestion or a playlist), for
+  // the admin centre: kept if only the caption changed.
+  recordPickChoice({
+    userId: user.id,
+    revealAt,
+    previousPickId: current?.id ?? null,
+    source: chosenFrom(formData.get("chosenFrom")),
+    sameSong: current?.spotify_track_id === song.spotifyId,
+  });
 
   redirect("/");
 }

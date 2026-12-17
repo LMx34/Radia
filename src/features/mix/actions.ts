@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { findAlbumColour } from "@/features/pick/album-art";
 import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
+import { chosenFrom } from "@/features/spotify/listening";
 import { getSongFor } from "@/features/spotify/lookups";
+import { recordMixChoice } from "@/features/spotify/song-choices";
 import { createClient } from "@/lib/supabase/server";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 
@@ -74,6 +76,9 @@ export async function submitMixAnswer(_previous: MixFormState, formData: FormDat
     console.error("Saving a Midweek Mix answer failed:", error.code, error.message);
     return { error: "We couldn’t save your answer. Please try again." };
   }
+
+  // Where the song was chosen from, for the admin centre.
+  recordMixChoice({ userId: user.id, promptId, source: chosenFrom(formData.get("chosenFrom")) });
 
   refresh();
   return { saved: true };

@@ -13,7 +13,7 @@ import { describeCount, describeDay, describeMs, SERIES } from "@/features/admin
 import { PeriodLinks } from "@/features/admin/period-links";
 import { failureRate, parsePerformancePeriod, type PerformancePeriod } from "@/features/admin/performance";
 import { RatingBadge } from "@/features/admin/rating";
-import { dailyShare, failuresByReason, userShare } from "@/features/admin/spotify";
+import { choiceShares, dailyShare, failuresByReason, userShare } from "@/features/admin/spotify";
 import { LatencyScoreCard } from "@/features/admin/score-card";
 import { EmptyPanel, FiguresDisclosure, LoadingBlock, PageHeader, Panel, TABLE, TD, TH } from "@/features/admin/ui";
 
@@ -282,6 +282,19 @@ const SOURCES = [
   { key: "app", label: "Radia’s keys", color: SERIES.orange },
 ] as const;
 
+const ACTIONS: Record<string, string> = {
+  search: "Search",
+  save: "Save",
+  suggestions: "Suggestions",
+  playlists: "Playlists",
+};
+
+const CHOICE_SOURCES: Record<string, string> = {
+  search: "Search",
+  suggestion: "Suggestion",
+  playlist: "Playlist",
+};
+
 const REASONS: Record<string, string> = {
   expired: "Expired or revoked",
   quota: "Quota used up",
@@ -293,7 +306,8 @@ const REASONS: Record<string, string> = {
 // own connection, or Radia's. Searches through people's own Spotify count
 // against the Spotify OAuth app's quota rather than the live search app's.
 function SpotifySection({ figures, period }: { figures: SpotifyLookupFigures; period: PerformancePeriod }) {
-  const { bySource, lookups } = figures;
+  const { bySource, lookups, listening, choices, syncs } = figures;
+  const anyListening = [listening.suggestions, listening.playlists].some((row) => row.samples + row.failures > 0);
   const share = userShare(lookups, "search");
   const days = dailyShare(lookups, "search");
   const failures = failuresByReason(lookups);
@@ -332,6 +346,30 @@ function SpotifySection({ figures, period }: { figures: SpotifyLookupFigures; pe
         )}
       </ChartBlock>
 
+      <div className="mt-6">
+        <ChartBlock title="Suggestions and playlists">
+          {!anyListening ? (
+            <p className="text-sm text-admin-text-2">No data</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className={`${TABLE} min-w-[36rem]`}>
+                <thead>
+                  <tr>
+                    {["Loading, from their Spotify", "p50", "p90", "p95", "p99", "Successful", "Failure rate"].map((heading) => (
+                      <th key={heading} scope="col" className={TH}>{heading}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <FiguresRow label="Suggestions" figures={listening.suggestions} showTarget={false} />
+                  <FiguresRow label="Playlists" figures={listening.playlists} showTarget={false} />
+                </tbody>
+              </table>
+            </div>
+          )}
+        </ChartBlock>
+      </div>
+
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <ChartBlock title="Searches per day by source">
           {days.length === 0 ? (
@@ -366,7 +404,7 @@ function SpotifySection({ figures, period }: { figures: SpotifyLookupFigures; pe
                   {failures.map((row) => (
                     <tr key={`${row.day} ${row.action} ${row.reason}`} className="hover:bg-admin-raised">
                       <td className={TD}>{describeDay(row.day)}</td>
-                      <td className={TD}>{row.action === "search" ? "Search" : "Save"}</td>
+                      <td className={TD}>{ACTIONS[row.action] ?? row.action}</td>
                       <td className={TD}>{REASONS[row.reason] ?? row.reason}</td>
                       <td className={TD}>{describeCount(row.lookups)}</td>
                     </tr>
@@ -375,6 +413,15 @@ function SpotifySection({ figures, period }: { figures: SpotifyLookupFigures; pe
               </table>
             </div>
           )}
+        </ChartBlock>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <ChartBlock title="Where songs were chosen">
+          <SongChoices choices={choices} />
+        </ChartBlock>
+        <ChartBlock title="Saving plays">
+          <PlaySyncs syncs={syncs} />
         </ChartBlock>
       </div>
 
@@ -408,5 +455,75 @@ function SpotifySection({ figures, period }: { figures: SpotifyLookupFigures; pe
         </FiguresDisclosure>
       )}
     </Panel>
+  );
+}
+
+// Picks and Midweek Mix answers by where their song was chosen from: search,
+// a suggestion or a playlist (the last two only for people connected to
+// Spotify).
+function SongChoices({ choices }: { choices: SpotifyLookupFigures["choices"] }) {
+  const kinds = [
+    { kind: "pick", label: "Picks", rows: choiceShares(choices, "pick") },
+    { kind: "mix", label: "Midweek Mix answers", rows: choiceShares(choices, "mix") },
+  ] as const;
+  if (kinds.every(({ rows }) => rows.every((row) => row.choices === 0))) {
+    return <p className="text-sm text-admin-text-2">No data</p>;
+  }
+  return (
+    <table className={TABLE}>
+      <thead>
+        <tr>
+          {["", ...Object.values(CHOICE_SOURCES)].map((heading) => (
+            <th key={heading || "kind"} scope="col" className={TH}>{heading}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {kinds.map(({ kind, label, rows }) => (
+          <tr key={kind} className="hover:bg-admin-raised">
+            <th scope="row" className={`${TD} font-semibold`}>{label}</th>
+            {rows.map((row) => (
+              <td key={row.source} className={TD}>
+                {describeCount(row.choices)}
+                <span className="text-admin-text-2">{row.share === null ? "" : ` (${row.share}%)`}</span>
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// The hourly job saving people's Spotify plays, per day: runs, the most
+// people one run checked, the plays saved and failures by reason.
+function PlaySyncs({ syncs }: { syncs: SpotifyLookupFigures["syncs"] }) {
+  if (syncs.length === 0) return <p className="text-sm text-admin-text-2">No data</p>;
+  return (
+    <div className="max-h-72 overflow-x-auto overflow-y-auto">
+      <table className={`${TABLE} min-w-[32rem]`}>
+        <thead>
+          <tr>
+            {["Day", "Runs", "People", "Plays saved", "Expired", "Quota", "Rate limited", "Other"].map((heading) => (
+              <th key={heading} scope="col" className={TH}>{heading}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {syncs.map((row) => (
+            <tr key={row.day} className="hover:bg-admin-raised">
+              <th scope="row" className={`${TD} font-semibold`}>{describeDay(row.day)}</th>
+              <td className={TD}>{describeCount(row.runs)}</td>
+              <td className={TD}>{describeCount(row.people)}</td>
+              <td className={TD}>{describeCount(row.playsSaved)}</td>
+              <td className={TD}>{describeCount(row.expired)}</td>
+              <td className={TD}>{describeCount(row.quota)}</td>
+              <td className={TD}>{describeCount(row.rateLimited)}</td>
+              <td className={TD}>{describeCount(row.errors)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

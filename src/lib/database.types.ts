@@ -585,6 +585,38 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"song_choices": {
+                  Row: {
+                    "chosen_at": string,"chosen_on": string,"mix_answer_id": string | null,"pick_id": string | null,"source": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "chosen_at"?: string,"chosen_on": string,"mix_answer_id"?: string | null,"pick_id"?: string | null,"source": string,"user_id": string
+                  }
+                  Update: {
+                    "chosen_at"?: string,"chosen_on"?: string,"mix_answer_id"?: string | null,"pick_id"?: string | null,"source"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "song_choices_mix_answer_id_fkey"
+      columns: ["mix_answer_id"]
+isOneToOne: true
+      referencedRelation: "mix_answers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "song_choices_pick_id_fkey"
+      columns: ["pick_id"]
+isOneToOne: true
+      referencedRelation: "picks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "song_choices_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"spotify_connections": {
                   Row: {
                     "access_expires_at": string,"access_token": string,"authorised_at": string,"refresh_token": string,"scopes": (string)[],"spotify_display_name": string | null,"spotify_user_id": string,"updated_at": string,"user_id": string
@@ -619,6 +651,40 @@ isOneToOne: true
                   Relationships: [
                     {
       foreignKeyName: "spotify_open_days_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"spotify_play_syncs": {
+                  Row: {
+                    "errors": number,"expired": number,"id": number,"people": number,"plays_saved": number,"quota": number,"ran_at": string,"rate_limited": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "errors"?: number,"expired"?: number,"id"?: never,"people": number,"plays_saved": number,"quota"?: number,"ran_at"?: string,"rate_limited"?: number
+                  }
+                  Update: {
+                    "errors"?: number,"expired"?: number,"id"?: never,"people"?: number,"plays_saved"?: number,"quota"?: number,"ran_at"?: string,"rate_limited"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"spotify_plays": {
+                  Row: {
+                    "played_at": string,"spotify_track_id": string,"track": NonNullable<Json>,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "played_at": string,"spotify_track_id": string,"track": NonNullable<Json>,"user_id": string
+                  }
+                  Update: {
+                    "played_at"?: string,"spotify_track_id"?: string,"track"?: NonNullable<Json>,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spotify_plays_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
@@ -725,6 +791,11 @@ isOneToOne: false
               "last_month": number,"this_month": number
             }[]
                            },
+"admin_song_choices":
+{ Args: { "p_since": string }; Returns: {
+              "choices": number,"day": string,"kind": string,"source": string
+            }[]
+                           },
 "admin_spotify_connections":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
@@ -736,6 +807,11 @@ isOneToOne: false
 "admin_spotify_open_months":
 { Args: { "p_today": string }; Returns: {
               "last_month": number,"this_month": number
+            }[]
+                           },
+"admin_spotify_play_syncs":
+{ Args: { "p_since": string }; Returns: {
+              "day": string,"errors": number,"expired": number,"people": number,"plays_saved": number,"quota": number,"rate_limited": number,"runs": number
             }[]
                            },
 "admin_suggestion_friend_totals":
@@ -877,6 +953,9 @@ isOneToOne: false
 { Args: { "pick_ids": (string)[] }; Returns: {
               "listeners": number,"pick_id": string
             }[]
+                           },
+"purge_old_spotify_plays":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "purge_old_timings":
 { Args: Record<PropertyKey, never>; Returns: number

@@ -3,13 +3,15 @@ import type { LookupFailure } from "@/lib/music/service";
 
 // The admin centre's sums for Spotify lookups: song searches and the lookup
 // when a pick or Midweek Mix answer is saved, each made with the person's own
-// Spotify connection ("user") or Radia's keys ("app"). The rows come from
-// admin_spotify_lookups(), counts only. Pure, so the figures are tested
+// Spotify connection ("user") or Radia's keys ("app"), and loading the song
+// search's suggestions and playlists (always the person's own). The rows come
+// from admin_spotify_lookups(), admin_song_choices() and
+// admin_spotify_play_syncs(), counts only. Pure, so the figures are tested
 // without a database.
 
 export type SpotifyLookupRow = {
   day: string; // Brisbane date, YYYY-MM-DD
-  // Stub for /feature spotify-listening: "suggestions" and "playlists" added.
+  // search and save use either source; suggestions and playlists only "user".
   action: "search" | "save" | "suggestions" | "playlists";
   source: "user" | "app";
   outcome: "ok" | LookupFailure;
@@ -66,18 +68,18 @@ export function failuresByReason(
     entry.lookups += row.lookups;
     groups.set(key, entry);
   }
-  // Stub for /feature spotify-listening: Partial, so the wider Action still type-checks.
-  const actionOrder: Partial<Record<Action, number>> = { search: 0, save: 1 };
+  const actionOrder: Record<Action, number> = { search: 0, save: 1, suggestions: 2, playlists: 3 };
   return [...groups.values()].sort(
-    (a, b) =>
-      a.day.localeCompare(b.day) || (actionOrder[a.action] ?? 2) - (actionOrder[b.action] ?? 2) || a.reason.localeCompare(b.reason),
+    (a, b) => a.day.localeCompare(b.day) || actionOrder[a.action] - actionOrder[b.action] || a.reason.localeCompare(b.reason),
   );
 }
 
-// Stub for /feature spotify-listening: replaced by the implementation.
+// Picks and Midweek Mix answers per Brisbane date (when the song was chosen)
+// and where the song was chosen from.
 export type SongChoiceRow = { day: string; kind: "pick" | "mix"; source: ChosenFrom; choices: number };
 
-// Stub for /feature spotify-listening: replaced by the implementation.
+// The play-saving job per Brisbane date: how many runs, the most connections
+// one run checked, the plays saved and the people who failed, by reason.
 export type PlaySyncRow = {
   day: string;
   runs: number;
@@ -89,12 +91,23 @@ export type PlaySyncRow = {
   errors: number;
 };
 
-// Stub for /feature spotify-listening: replaced by the implementation.
+const CHOICE_SOURCES: readonly ChosenFrom[] = ["search", "suggestion", "playlist"];
+
+// Each source's picks (or answers) over the period, with its share of them
+// (one decimal place, half up), in the order search, suggestion, playlist.
+// Shares are null when there were none.
 export function choiceShares(
   rows: SongChoiceRow[],
   kind: "pick" | "mix",
 ): { source: ChosenFrom; choices: number; share: number | null }[] {
-  void rows;
-  void kind;
-  return [];
+  const counts = new Map<ChosenFrom, number>(CHOICE_SOURCES.map((source) => [source, 0]));
+  for (const row of rows) {
+    if (row.kind !== kind || !counts.has(row.source)) continue;
+    counts.set(row.source, (counts.get(row.source) ?? 0) + row.choices);
+  }
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  return CHOICE_SOURCES.map((source) => {
+    const choices = counts.get(source) ?? 0;
+    return { source, choices, share: total > 0 ? Math.round((choices * 1000) / total) / 10 : null };
+  });
 }

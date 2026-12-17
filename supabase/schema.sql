@@ -480,6 +480,39 @@ COMMENT ON FUNCTION "public"."admin_playback_months"("p_today" "date") IS 'Admin
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_song_choices"("p_since" timestamp with time zone) RETURNS TABLE("day" "date", "kind" "text", "source" "text", "choices" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  if p_since is null then
+    raise exception 'p_since is needed' using errcode = '22023';
+  end if;
+
+  return query
+    select c.chosen_on,
+           case when c.pick_id is not null then 'pick' else 'mix' end,
+           c.source,
+           count(*)::integer
+      from public.song_choices as c
+      where c.chosen_at >= p_since
+      group by 1, 2, 3
+      order by 1, 2, 3;
+end;
+$$;
+
+
+
+ALTER FUNCTION "public"."admin_song_choices"("p_since" timestamp with time zone) OWNER TO "postgres";
+
+
+
+COMMENT ON FUNCTION "public"."admin_song_choices"("p_since" timestamp with time zone) IS 'Admins only: picks and Midweek Mix answers chosen since a time, counted per Brisbane date, kind (pick or mix) and source (search, suggestion, playlist).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_spotify_connections"() RETURNS integer
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -512,16 +545,27 @@ begin
   return query
     with lookups as (
       select (t.recorded_at at time zone 'Australia/Brisbane')::date as day,
-             case t.kind when 'song-search-server' then 'search' else 'save' end as action,
-             case when t.detail = 'user' or t.detail like 'user-%' then 'user' else 'app' end as source,
+             case t.kind
+               when 'song-search-server' then 'search'
+               when 'song-lookup-server' then 'save'
+               when 'spotify-suggestions-server' then 'suggestions'
+               else 'playlists'
+             end as action,
+             case
+               when t.kind in ('spotify-suggestions-server', 'spotify-playlists-server') then 'user'
+               when t.detail = 'user' or t.detail like 'user-%' then 'user'
+               else 'app'
+             end as source,
              case
                when t.ok then 'ok'
+               when t.kind in ('spotify-suggestions-server', 'spotify-playlists-server')
+                 then case when t.detail in ('expired', 'quota', 'rate-limited', 'error') then t.detail else 'error' end
                when substring(t.detail from '^(?:user|app)-(.+)$') in ('expired', 'quota', 'rate-limited', 'error')
                  then substring(t.detail from '^(?:user|app)-(.+)$')
                else 'error'
              end as outcome
         from public.timings as t
-        where t.kind in ('song-search-server', 'song-lookup-server')
+        where t.kind in ('song-search-server', 'song-lookup-server', 'spotify-suggestions-server', 'spotify-playlists-server')
           and t.recorded_at >= p_since
     )
     select lookups.day, lookups.action, lookups.source, lookups.outcome, count(*)::integer
@@ -535,7 +579,7 @@ $_$;
 ALTER FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) IS 'Admins only: song searches and save lookups since a time, counted per Brisbane date, action, source (user or app) and outcome (ok or the failure''s reason).';
+COMMENT ON FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) IS 'Admins only: song searches, save lookups, and the song search''s suggestions and playlists since a time, counted per Brisbane date, action, source (user or app) and outcome (ok or the failure''s reason).';
 
 
 
@@ -568,6 +612,43 @@ ALTER FUNCTION "public"."admin_spotify_open_months"("p_today" "date") OWNER TO "
 
 
 COMMENT ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") IS 'Admins only: everyone''s "Open in Spotify" taps this calendar month so far (up to p_today) and in the whole of last month.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_spotify_play_syncs"("p_since" timestamp with time zone) RETURNS TABLE("day" "date", "runs" integer, "people" integer, "plays_saved" integer, "expired" integer, "quota" integer, "rate_limited" integer, "errors" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  if p_since is null then
+    raise exception 'p_since is needed' using errcode = '22023';
+  end if;
+
+  return query
+    select (s.ran_at at time zone 'Australia/Brisbane')::date,
+           count(*)::integer,
+           max(s.people)::integer,
+           sum(s.plays_saved)::integer,
+           sum(s.expired)::integer,
+           sum(s.quota)::integer,
+           sum(s.rate_limited)::integer,
+           sum(s.errors)::integer
+      from public.spotify_play_syncs as s
+      where s.ran_at >= p_since
+      group by 1
+      order by 1;
+end;
+$$;
+
+
+
+ALTER FUNCTION "public"."admin_spotify_play_syncs"("p_since" timestamp with time zone) OWNER TO "postgres";
+
+
+
+COMMENT ON FUNCTION "public"."admin_spotify_play_syncs"("p_since" timestamp with time zone) IS 'Admins only: the play-saving job''s runs since a time, per Brisbane date (runs, the busiest run''s people, plays saved, failures by reason).';
 
 
 
@@ -1662,6 +1743,22 @@ COMMENT ON FUNCTION "public"."post_listen_counts"("pick_ids" "uuid"[]) IS 'For e
 
 
 
+CREATE OR REPLACE FUNCTION "public"."purge_old_spotify_plays"() RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  delete from public.spotify_plays where spotify_plays.played_at <= now() - interval '7 days';
+  delete from public.spotify_play_syncs where spotify_play_syncs.ran_at <= now() - interval '90 days';
+end;
+$$;
+
+
+
+ALTER FUNCTION "public"."purge_old_spotify_plays"() OWNER TO "postgres";
+
+
+
 CREATE OR REPLACE FUNCTION "public"."purge_old_timings"() RETURNS integer
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -1923,7 +2020,8 @@ begin
        or jsonb_typeof(event -> 'kind') is distinct from 'string'
        or (event ->> 'kind') not in (
          'song-search', 'people-search', 'preview-start', 'page-ttfb', 'page-fcp', 'page-lcp',
-         'song-search-server', 'people-search-server', 'deezer-preview-server', 'song-lookup-server'
+         'song-search-server', 'people-search-server', 'deezer-preview-server', 'song-lookup-server',
+         'spotify-suggestions-server', 'spotify-playlists-server'
        )
        or jsonb_typeof(event -> 'ms') is distinct from 'number'
        or (event ->> 'ms')::numeric not between 0 and 120000
@@ -3002,6 +3100,27 @@ COMMENT ON TABLE "public"."sent_notifications" IS 'The weekly notifications (Sun
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."song_choices" (
+    "pick_id" "uuid",
+    "mix_answer_id" "uuid",
+    "user_id" "uuid" NOT NULL,
+    "source" "text" NOT NULL,
+    "chosen_on" "date" NOT NULL,
+    "chosen_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "song_choices_one_item" CHECK (("num_nonnulls"("pick_id", "mix_answer_id") = 1)),
+    CONSTRAINT "song_choices_source" CHECK (("source" = ANY (ARRAY['search'::"text", 'suggestion'::"text", 'playlist'::"text"])))
+);
+
+
+
+ALTER TABLE "public"."song_choices" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."song_choices" IS 'Where each pick''s and Midweek Mix answer''s song was chosen from (search, suggestion, playlist), for the admin centre. Server only.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."spotify_connections" (
     "user_id" "uuid" NOT NULL,
     "spotify_user_id" "text" NOT NULL,
@@ -3041,6 +3160,64 @@ COMMENT ON TABLE "public"."spotify_open_days" IS 'One row per person per Brisban
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."spotify_play_syncs" (
+    "id" bigint NOT NULL,
+    "ran_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "people" integer NOT NULL,
+    "plays_saved" integer NOT NULL,
+    "expired" integer DEFAULT 0 NOT NULL,
+    "quota" integer DEFAULT 0 NOT NULL,
+    "rate_limited" integer DEFAULT 0 NOT NULL,
+    "errors" integer DEFAULT 0 NOT NULL,
+    CONSTRAINT "spotify_play_syncs_errors_check" CHECK (("errors" >= 0)),
+    CONSTRAINT "spotify_play_syncs_expired_check" CHECK (("expired" >= 0)),
+    CONSTRAINT "spotify_play_syncs_people_check" CHECK (("people" >= 0)),
+    CONSTRAINT "spotify_play_syncs_plays_saved_check" CHECK (("plays_saved" >= 0)),
+    CONSTRAINT "spotify_play_syncs_quota_check" CHECK (("quota" >= 0)),
+    CONSTRAINT "spotify_play_syncs_rate_limited_check" CHECK (("rate_limited" >= 0))
+);
+
+
+
+ALTER TABLE "public"."spotify_play_syncs" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."spotify_play_syncs" IS 'One row per run of the hourly play-saving job: connections checked, plays saved, failures by reason. Server only.';
+
+
+
+ALTER TABLE "public"."spotify_play_syncs" ALTER COLUMN "id" ADD GENERATED ALWAYS AS IDENTITY (
+    SEQUENCE NAME "public"."spotify_play_syncs_id_seq"
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1
+);
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."spotify_plays" (
+    "user_id" "uuid" NOT NULL,
+    "played_at" timestamp with time zone NOT NULL,
+    "spotify_track_id" "text" NOT NULL,
+    "track" "jsonb" NOT NULL,
+    CONSTRAINT "spotify_plays_track_id_length" CHECK ((("char_length"("spotify_track_id") >= 1) AND ("char_length"("spotify_track_id") <= 64))),
+    CONSTRAINT "spotify_plays_track_object" CHECK (("jsonb_typeof"("track") = 'object'::"text")),
+    CONSTRAINT "spotify_plays_track_size" CHECK (("octet_length"(("track")::"text") <= 2048))
+);
+
+
+
+ALTER TABLE "public"."spotify_plays" OWNER TO "postgres";
+
+
+
+COMMENT ON TABLE "public"."spotify_plays" IS 'Each connected person''s Spotify plays (kept 7 days), for the song search''s suggestions. Server only.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."suggestion_friend_requests" (
     "user_id" "uuid" NOT NULL,
     "suggested_id" "uuid" NOT NULL,
@@ -3067,7 +3244,7 @@ CREATE TABLE IF NOT EXISTS "public"."timings" (
     "detail" "text",
     "recorded_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     CONSTRAINT "timings_detail_check" CHECK (("detail" ~ '^[a-z0-9-]{1,32}$'::"text")),
-    CONSTRAINT "timings_kind_check" CHECK (("kind" = ANY (ARRAY['song-search'::"text", 'people-search'::"text", 'preview-start'::"text", 'page-ttfb'::"text", 'page-fcp'::"text", 'page-lcp'::"text", 'song-search-server'::"text", 'people-search-server'::"text", 'deezer-preview-server'::"text", 'song-lookup-server'::"text"]))),
+    CONSTRAINT "timings_kind_check" CHECK (("kind" = ANY (ARRAY['song-search'::"text", 'people-search'::"text", 'preview-start'::"text", 'page-ttfb'::"text", 'page-fcp'::"text", 'page-lcp'::"text", 'song-search-server'::"text", 'people-search-server'::"text", 'deezer-preview-server'::"text", 'song-lookup-server'::"text", 'spotify-suggestions-server'::"text", 'spotify-playlists-server'::"text"]))),
     CONSTRAINT "timings_ms_check" CHECK ((("ms" >= 0) AND ("ms" <= 120000)))
 );
 
@@ -3245,6 +3422,16 @@ ALTER TABLE ONLY "public"."sent_notifications"
 
 
 
+ALTER TABLE ONLY "public"."song_choices"
+    ADD CONSTRAINT "song_choices_mix_answer_id_key" UNIQUE ("mix_answer_id");
+
+
+
+ALTER TABLE ONLY "public"."song_choices"
+    ADD CONSTRAINT "song_choices_pick_id_key" UNIQUE ("pick_id");
+
+
+
 ALTER TABLE ONLY "public"."spotify_connections"
     ADD CONSTRAINT "spotify_connections_pkey" PRIMARY KEY ("user_id");
 
@@ -3257,6 +3444,16 @@ ALTER TABLE ONLY "public"."spotify_connections"
 
 ALTER TABLE ONLY "public"."spotify_open_days"
     ADD CONSTRAINT "spotify_open_days_pkey" PRIMARY KEY ("user_id", "day");
+
+
+
+ALTER TABLE ONLY "public"."spotify_play_syncs"
+    ADD CONSTRAINT "spotify_play_syncs_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."spotify_plays"
+    ADD CONSTRAINT "spotify_plays_pkey" PRIMARY KEY ("user_id", "played_at");
 
 
 
@@ -3362,7 +3559,15 @@ CREATE INDEX "push_subscriptions_user_id_idx" ON "public"."push_subscriptions" U
 
 
 
+CREATE INDEX "song_choices_chosen_at" ON "public"."song_choices" USING "btree" ("chosen_at");
+
+
+
 CREATE INDEX "spotify_open_days_day_idx" ON "public"."spotify_open_days" USING "btree" ("day");
+
+
+
+CREATE INDEX "spotify_play_syncs_ran_at" ON "public"."spotify_play_syncs" USING "btree" ("ran_at");
 
 
 
@@ -3439,6 +3644,10 @@ CREATE OR REPLACE TRIGGER "picks_set_updated_at" BEFORE UPDATE ON "public"."pick
 
 
 CREATE CONSTRAINT TRIGGER "profiles_settle_new" AFTER INSERT ON "public"."profiles" DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION "private"."settle_new_profile"();
+
+
+
+CREATE OR REPLACE TRIGGER "spotify_connections_forget_plays" AFTER DELETE ON "public"."spotify_connections" FOR EACH ROW EXECUTE FUNCTION "private"."forget_spotify_plays"();
 
 
 
@@ -3626,6 +3835,21 @@ ALTER TABLE ONLY "public"."push_subscriptions"
 
 
 
+ALTER TABLE ONLY "public"."song_choices"
+    ADD CONSTRAINT "song_choices_mix_answer_id_fkey" FOREIGN KEY ("mix_answer_id") REFERENCES "public"."mix_answers"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."song_choices"
+    ADD CONSTRAINT "song_choices_pick_id_fkey" FOREIGN KEY ("pick_id") REFERENCES "public"."picks"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."song_choices"
+    ADD CONSTRAINT "song_choices_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."spotify_connections"
     ADD CONSTRAINT "spotify_connections_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
@@ -3633,6 +3857,11 @@ ALTER TABLE ONLY "public"."spotify_connections"
 
 ALTER TABLE ONLY "public"."spotify_open_days"
     ADD CONSTRAINT "spotify_open_days_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."spotify_plays"
+    ADD CONSTRAINT "spotify_plays_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -3860,10 +4089,22 @@ ALTER TABLE "public"."sent_notifications" ENABLE ROW LEVEL SECURITY;
 
 
 
+ALTER TABLE "public"."song_choices" ENABLE ROW LEVEL SECURITY;
+
+
+
 ALTER TABLE "public"."spotify_connections" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."spotify_open_days" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."spotify_play_syncs" ENABLE ROW LEVEL SECURITY;
+
+
+
+ALTER TABLE "public"."spotify_plays" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."suggestion_friend_requests" ENABLE ROW LEVEL SECURITY;
@@ -3877,6 +4118,12 @@ GRANT USAGE ON SCHEMA "public" TO "anon";
 GRANT USAGE ON SCHEMA "public" TO "authenticated";
 GRANT USAGE ON SCHEMA "public" TO "service_role";
 GRANT USAGE ON SCHEMA "public" TO "supabase_auth_admin";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_song_choices"("p_since" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_song_choices"("p_since" timestamp with time zone) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_song_choices"("p_since" timestamp with time zone) TO "service_role";
 
 
 
@@ -3937,6 +4184,13 @@ GRANT ALL ON FUNCTION "public"."admin_spotify_connections"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_spotify_lookups"("p_since" timestamp with time zone) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_spotify_play_syncs"("p_since" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_spotify_play_syncs"("p_since" timestamp with time zone) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_spotify_play_syncs"("p_since" timestamp with time zone) TO "service_role";
 
 
 
@@ -4110,6 +4364,11 @@ GRANT ALL ON FUNCTION "public"."password_reset_allowed"("p_email" "text") TO "se
 
 
 
+REVOKE ALL ON FUNCTION "public"."purge_old_spotify_plays"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."purge_old_spotify_plays"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval) TO "authenticated";
 
@@ -4167,6 +4426,7 @@ GRANT ALL ON FUNCTION "public"."record_spotify_open"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."record_timings"("p_events" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."record_timings"("p_events" "jsonb") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."record_timings"("p_events" "jsonb") TO "service_role";
 
 
 
@@ -4442,11 +4702,29 @@ GRANT ALL ON TABLE "public"."sent_notifications" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."song_choices" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."spotify_connections" TO "service_role";
 
 
 
 GRANT ALL ON TABLE "public"."spotify_open_days" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."spotify_play_syncs" TO "service_role";
+
+
+
+GRANT ALL ON SEQUENCE "public"."spotify_play_syncs_id_seq" TO "anon";
+GRANT ALL ON SEQUENCE "public"."spotify_play_syncs_id_seq" TO "authenticated";
+GRANT ALL ON SEQUENCE "public"."spotify_play_syncs_id_seq" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."spotify_plays" TO "service_role";
 
 
 

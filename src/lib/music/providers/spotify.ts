@@ -202,6 +202,154 @@ function toCatalogueSong(response: SpotifyTrackResponse): CatalogueSong {
   };
 }
 
+// ---------------------------------------------------------------------------
+// A person's own listening and playlists (always with their own token), for
+// the song search's suggestions and playlists (src/features/spotify/
+// listening-server.ts). Failures throw SpotifyError with Spotify's status and
+// body, so the caller can tell why (MusicError's reason).
+// ---------------------------------------------------------------------------
+
+const API = "https://api.spotify.com/v1";
+
+// A song as search results show it (the same shape as SongSummary).
+export type SpotifySongSummary = {
+  id: string;
+  title: string;
+  artists: string;
+  album: string;
+  coverSmallUrl: string | null;
+  explicit: boolean;
+};
+
+export type SpotifyPlay = { playedAt: string; track: SpotifySongSummary };
+
+export type SpotifyPlaylistSummary = { id: string; name: string; coverUrl: string | null; songs: number; ownerId: string | null };
+
+type Page<T> = { items?: (T | null)[]; total?: number; offset?: number; limit?: number; next?: string | null };
+
+async function getJson<T>(url: string, userToken: string, what: string): Promise<T> {
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${userToken}` } });
+  if (!response.ok) throw new SpotifyError(what, response.status, await readBody(response));
+  try {
+    return (await response.json()) as T;
+  } catch (error) {
+    throw new SpotifyError(`${what}: an unusable answer`, response.status, error instanceof Error ? error.name : null);
+  }
+}
+
+// A real song from a play or a playlist, or null for anything else: podcast
+// episodes, local files (no Spotify ID), missing entries and songs Spotify
+// marks unplayable.
+export function songSummaryOf(value: unknown): SpotifySongSummary | null {
+  if (typeof value !== "object" || value === null) return null;
+  const track = value as Partial<SpotifyTrackResponse> & { type?: unknown; is_local?: unknown; is_playable?: unknown };
+  if (track.type !== undefined && track.type !== "track") return null;
+  if (track.is_local === true || track.is_playable === false) return null;
+  if (typeof track.id !== "string" || !/^[0-9A-Za-z]{1,64}$/.test(track.id) || typeof track.name !== "string") return null;
+  const images = Array.isArray(track.album?.images) ? track.album.images : [];
+  const small = images.findLast((image) => (image.width ?? 0) >= 150) ?? images[0];
+  return {
+    id: track.id,
+    title: track.name,
+    artists: (Array.isArray(track.artists) ? track.artists : []).map((artist) => artist.name).filter(Boolean).join(", "),
+    album: typeof track.album?.name === "string" ? track.album.name : "",
+    coverSmallUrl: typeof small?.url === "string" ? small.url : null,
+    explicit: track.explicit === true,
+  };
+}
+
+// The person's last plays (at most 50, newest first), only after `after`
+// (milliseconds since 1970) when given. Songs only.
+export async function getRecentlyPlayed(userToken: string, after?: number): Promise<SpotifyPlay[]> {
+  const params = new URLSearchParams({ limit: "50" });
+  if (after !== undefined) params.set("after", String(after));
+  const data = await getJson<Page<{ track?: unknown; played_at?: unknown }>>(
+    `${API}/me/player/recently-played?${params}`,
+    userToken,
+    "Spotify's recently played failed",
+  );
+  const plays: SpotifyPlay[] = [];
+  for (const item of data.items ?? []) {
+    const track = songSummaryOf(item?.track);
+    const playedAt = item?.played_at;
+    if (track && typeof playedAt === "string" && Number.isFinite(Date.parse(playedAt))) plays.push({ playedAt, track });
+  }
+  return plays;
+}
+
+// The next offset of a page, or null on the last.
+function nextOffset(page: Page<unknown>, offset: number, limit: number): number | null {
+  const total = typeof page.total === "number" ? page.total : 0;
+  return offset + limit < total ? offset + limit : null;
+}
+
+// A page of the person's playlists (owned and followed), in Spotify's order.
+export async function getMyPlaylists(
+  userToken: string,
+  offset: number,
+  limit: number,
+): Promise<{ playlists: SpotifyPlaylistSummary[]; next: number | null }> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const data = await getJson<Page<{
+    id?: unknown;
+    name?: unknown;
+    images?: { url?: unknown }[] | null;
+    owner?: { id?: unknown } | null;
+    items?: { total?: unknown } | null;
+    tracks?: { total?: unknown } | null;
+  }>>(`${API}/me/playlists?${params}`, userToken, "Spotify's playlists failed");
+
+  const playlists: SpotifyPlaylistSummary[] = [];
+  for (const item of data.items ?? []) {
+    if (!item || typeof item.id !== "string" || typeof item.name !== "string") continue;
+    const cover = Array.isArray(item.images) ? item.images[0]?.url : undefined;
+    const songs = item.items?.total ?? item.tracks?.total;
+    playlists.push({
+      id: item.id,
+      name: item.name,
+      coverUrl: typeof cover === "string" ? cover : null,
+      songs: typeof songs === "number" ? songs : 0,
+      ownerId: typeof item.owner?.id === "string" ? item.owner.id : null,
+    });
+  }
+  return { playlists, next: nextOffset(data, offset, limit) };
+}
+
+// A playlist's name and a page of its songs, or null when Spotify won't list
+// it (404, as for its own editorial playlists).
+export async function getPlaylistSongs(
+  userToken: string,
+  playlistId: string,
+  offset: number,
+  limit: number,
+): Promise<{ name: string; songs: SpotifySongSummary[]; next: number | null } | null> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  const ask = <T>(url: string, what: string) =>
+    getJson<T>(url, userToken, what).then(
+      (value) => ({ found: true as const, value }),
+      (error: unknown) => {
+        if (error instanceof SpotifyError && error.status === 404) return { found: false as const };
+        throw error;
+      },
+    );
+  const [playlist, page] = await Promise.all([
+    ask<{ name?: unknown }>(`${API}/playlists/${playlistId}?fields=name`, "Spotify's playlist failed"),
+    ask<Page<{ item?: unknown; track?: unknown }>>(`${API}/playlists/${playlistId}/items?${params}`, "Spotify's playlist songs failed"),
+  ]);
+  if (!playlist.found || !page.found) return null;
+
+  const songs: SpotifySongSummary[] = [];
+  for (const entry of page.value.items ?? []) {
+    const song = songSummaryOf(entry?.item ?? entry?.track);
+    if (song) songs.push(song);
+  }
+  return {
+    name: typeof playlist.value.name === "string" ? playlist.value.name : "",
+    songs,
+    next: nextOffset(page.value, offset, limit),
+  };
+}
+
 async function readBody(response: Response): Promise<unknown> {
   const text = await response.text();
   try {
