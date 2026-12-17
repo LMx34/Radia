@@ -956,6 +956,7 @@ async function run() {
   await spotifyConnections(seeing);
   await spotifyLookups(seeing, figures);
   await spotifyListening(seeing, figures);
+  await spotifySaveWeek(seeing, figures);
   await suggestionFriends(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
   if (IS_LIVE) {
@@ -6901,6 +6902,348 @@ async function spotifyListening({ sam, friend, groupMate: mate, stranger }, { bo
 
   // Tidy up: Sam's and the group-mate's saved plays.
   await admin.from(PLAYS).delete().in("user_id", [sam.id, mate.id]);
+}
+
+// Saving the week to Spotify: remembered playlists (spotify_week_playlists,
+// one per person, week and target: the Feed, with no group, or one group)
+// and the log of saves (spotify_week_saves) are server-only: row-level
+// security on, no grants for signed-in people or visitors (42501 for
+// everyone, the owner included), only the secret key. A person's remembered
+// playlists go with their account, the group, or their Spotify connection,
+// and nothing else goes with them; the log keeps a save when its group goes
+// (group_id set to null). record_timings takes spotify-save-week-server, and
+// admin_spotify_lookups counts it as the action save-week (source user).
+// admin_spotify_week_saves(p_since) refuses everyone but admins and gives one
+// row per week: playlists made and updated from the Feed and from groups,
+// how many people saved, and the most connections the play-saving job
+// checked in one run between that reveal and the next. Its figures and
+// timings are in a year chosen from this run's id (2240 to 2279), so nobody
+// else's fall on them.
+async function spotifySaveWeek({ sam, friend, groupMate: mate, stranger }, { boss, late }) {
+  console.log("\nSaving the week to Spotify");
+  const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+  const PLAYLISTS = "spotify_week_playlists";
+  const SAVES = "spotify_week_saves";
+  const Z = 2240 + (parseInt(runId, 16) % 40);
+  const iso = (ms) => new Date(ms).toISOString();
+  const sameTime = (a, b) => Date.parse(a) === Date.parse(b);
+  // Four reveals in a row on the real schedule (Sunday 1pm in Brisbane), in March of year Z.
+  const { previous: reveal0, next: reveal1 } = weeklyTimesAround(Date.parse(`${Z}-03-02T00:00:00.000Z`), REVEAL_SCHEDULE);
+  const { next: reveal2 } = weeklyTimesAround(reveal1 + 60 * 60 * 1000, REVEAL_SCHEDULE);
+  const { next: reveal3 } = weeklyTimesAround(reveal2 + 60 * 60 * 1000, REVEAL_SCHEDULE);
+  const callers = [
+    ["The owner", sam.client],
+    ["A friend", friend.client],
+    ["A group-mate", mate.client],
+    ["A stranger", stranger.client],
+    ["A logged-out visitor", loggedOut],
+  ];
+  const playlistRow = (person, revealAt, groupId, playlistId) => ({
+    user_id: person.id,
+    reveal_at: iso(revealAt),
+    group_id: groupId,
+    playlist_id: playlistId,
+    created_at: iso(serverNow()),
+    updated_at: iso(serverNow()),
+  });
+  const saveRow = (person, revealAt, groupId, created, savedAt = revealAt + DAY) => ({
+    user_id: person.id,
+    reveal_at: iso(revealAt),
+    group_id: groupId,
+    target: groupId ? "group" : "feed",
+    created,
+    saved_at: iso(savedAt),
+  });
+  const playlistsOf = async (person) => {
+    const { data, error } = await admin.from(PLAYLISTS).select("user_id, reveal_at, group_id, playlist_id").eq("user_id", person.id);
+    return error ? { error: why(error) } : { rows: data ?? [] };
+  };
+  const savesOf = async (person) => {
+    const { data, error } = await admin.from(SAVES).select("user_id, reveal_at, group_id, target, created").eq("user_id", person.id);
+    return error ? { error: why(error) } : { rows: data ?? [] };
+  };
+
+  // --- The tables are there, for the secret key ---------------------------------------------
+  for (const table of [PLAYLISTS, SAVES]) {
+    const { error } = await admin.from(table).select("*").limit(1);
+    check(`(The ${table} table exists, and the secret key reads it)`, !error, why(error));
+  }
+
+  const { data: groupId, error: groupError } = await sam.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Saves` });
+  check("(Sam made a group for the saved weeks)", !groupError && Boolean(groupId), why(groupError));
+
+  // --- Remembered playlists: what the table takes ---------------------------------------------
+  {
+    const { error } = await admin.from(PLAYLISTS).insert([
+      playlistRow(sam, reveal1, null, "DbTestFeed000000000001"),
+      playlistRow(sam, reveal1, groupId, "DbTestGroup00000000001"),
+      playlistRow(sam, reveal2, null, "DbTestFeed000000000002"),
+      playlistRow(mate, reveal1, null, "DbTestMate000000000001"),
+    ]);
+    check(
+      "The secret key can remember playlists: per person, week and target (the Feed with no group, or a group)",
+      !error,
+      why(error),
+    );
+  }
+  {
+    const { error: feedAgain } = await admin.from(PLAYLISTS).insert(playlistRow(sam, reveal1, null, "DbTestFeed000000000009"));
+    const { error: groupAgain } = await admin.from(PLAYLISTS).insert(playlistRow(sam, reveal1, groupId, "DbTestGroup00000000009"));
+    const stored = await playlistsOf(sam);
+    check(
+      "...one per person, week and target: a second for the Feed (no group) or the same group that week is refused (23505)",
+      feedAgain?.code === "23505" && groupAgain?.code === "23505" && !stored.error && stored.rows.length === 3,
+      JSON.stringify({ feedAgain: feedAgain?.code, groupAgain: groupAgain?.code, stored: stored.rows?.length ?? stored.error }),
+    );
+  }
+
+  // --- The log of saves: what it takes ---------------------------------------------------------
+  {
+    const { error } = await admin.from(SAVES).insert(saveRow(sam, reveal0, null, true));
+    check("The secret key can log a save (who, which week, the Feed or a group, created or updated)", !error, why(error));
+    const { error: badTarget } = await admin.from(SAVES).insert({ ...saveRow(sam, reveal0, null, true), target: "mix" });
+    check("...and a target other than feed or group is refused", Boolean(badTarget) && !NOT_THERE.includes(badTarget.code), why(badTarget));
+  }
+
+  // --- Nobody signed in reads or writes either table -------------------------------------------
+  for (const table of [PLAYLISTS, SAVES]) {
+    for (const [who, client] of callers) {
+      const { data, error } = await client.from(table).select("*").eq("user_id", sam.id);
+      check(`${who} can't read Sam's rows in ${table} (42501)`, error?.code === "42501", error ? why(error) : JSON.stringify(data));
+    }
+  }
+  for (const [who, client] of callers) {
+    const before = { playlists: await playlistsOf(sam), saves: await savesOf(sam) };
+    const errors = {
+      playlistInsert: (await client.from(PLAYLISTS).insert(playlistRow(sam, reveal3, null, "DbTestForged0000000001"))).error,
+      playlistUpdate: (await client.from(PLAYLISTS).update({ playlist_id: "DbTestForged0000000002" }).eq("user_id", sam.id)).error,
+      playlistDelete: (await client.from(PLAYLISTS).delete().eq("user_id", sam.id)).error,
+      saveInsert: (await client.from(SAVES).insert(saveRow(sam, reveal3, null, true))).error,
+      saveUpdate: (await client.from(SAVES).update({ created: false }).eq("user_id", sam.id)).error,
+      saveDelete: (await client.from(SAVES).delete().eq("user_id", sam.id)).error,
+    };
+    const after = { playlists: await playlistsOf(sam), saves: await savesOf(sam) };
+    const codes = Object.fromEntries(Object.entries(errors).map(([name, error]) => [name, error?.code ?? "allowed"]));
+    check(
+      `${who} can't add, change or delete Sam's remembered playlists or saves (42501)`,
+      Object.values(errors).every((error) => error?.code === "42501") && JSON.stringify(after) === JSON.stringify(before),
+      JSON.stringify(codes),
+    );
+  }
+
+  // --- record_timings takes spotify-save-week-server ----------------------------------------
+  {
+    const { data, error } = await sam.client.rpc("record_timings", {
+      p_events: [
+        { kind: "spotify-save-week-server", ms: 1450, ok: true, detail: "user" },
+        { kind: "spotify-save-week-server", ms: 900, ok: false, detail: "expired" },
+      ],
+    });
+    const { data: stored } = await admin.from("timings").select("kind, ok, detail").eq("user_id", sam.id).eq("kind", "spotify-save-week-server");
+    check(
+      "record_timings accepts spotify-save-week-server timings, with user or the failure's reason as the detail",
+      !error && data === 2 && (stored ?? []).length === 2 &&
+        (stored ?? []).some((row) => row.ok === true && row.detail === "user") &&
+        (stored ?? []).some((row) => row.ok === false && row.detail === "expired"),
+      error ? why(error) : JSON.stringify({ data, stored }),
+    );
+  }
+
+  // --- admin_spotify_lookups counts it as save-week ---------------------------------------------
+  {
+    const since = `${Z}-04-01T14:00:00.000Z`; // midnight on 2 April in Brisbane
+    const day2 = `${Z}-04-02T02:00:00.000Z`;
+    const timing = (ok, detail) => ({ user_id: late.id, kind: "spotify-save-week-server", ms: 800, ok, detail, recorded_at: day2 });
+    const { error: setUpError } = await admin.from("timings").insert([
+      timing(true, "user"),
+      timing(true, "user"),
+      timing(true, "user"),
+      timing(false, "quota"),
+      timing(false, "expired"),
+      timing(false, "error"),
+      timing(false, "error"),
+    ]);
+    check("(Setting up the save-the-week timings with the secret key worked)", !setUpError, why(setUpError));
+    const { data, error } = await boss.client.rpc("admin_spotify_lookups", { p_since: since });
+    const rows = Array.isArray(data) ? data.map((row) => ({ ...row, day: String(row.day).slice(0, 10) })) : [];
+    const sortKey = (row) => `${row.action} ${row.source} ${row.outcome}`;
+    const found = rows.filter((row) => row.day === `${Z}-04-02` && row.action === "save-week").sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+    const r = (outcome, lookups) => ({ day: `${Z}-04-02`, action: "save-week", source: "user", outcome, lookups });
+    check(
+      "admin_spotify_lookups() counts saves to Spotify per Brisbane date as the action save-week (source user), with each outcome",
+      !error && isDeepStrictEqual(found, [r("error", 2), r("expired", 1), r("ok", 3), r("quota", 1)]),
+      error ? why(error) : JSON.stringify(found),
+    );
+    check(
+      "...without counting them as anything else",
+      !error && rows.filter((row) => row.day === `${Z}-04-02`).every((row) => row.action === "save-week"),
+      JSON.stringify(rows.filter((row) => row.day === `${Z}-04-02`)),
+    );
+  }
+
+  // --- admin_spotify_week_saves refuses everyone but admins -----------------------------------------
+  {
+    const answered = [];
+    for (const [who, client] of [
+      ["a stranger", stranger.client],
+      ["an admin's friend", friend.client],
+      ["an admin's group-mate", mate.client],
+      ["a logged-in non-admin", sam.client],
+      ["a logged-out visitor", loggedOut],
+    ]) {
+      const { data, error } = await client.rpc("admin_spotify_week_saves", { p_since: iso(reveal1) });
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(
+      "admin_spotify_week_saves() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors",
+      answered.length === 0,
+      answered.join("; "),
+    );
+  }
+
+  // --- admin_spotify_week_saves' figures ----------------------------------------------------------
+  {
+    const { error: savesError } = await admin.from(SAVES).insert([
+      // Week 1: the Feed made once and updated three times, a group made
+      // once and updated once, by three different people.
+      saveRow(sam, reveal1, null, true),
+      saveRow(sam, reveal1, null, false, reveal1 + 2 * DAY),
+      saveRow(sam, reveal1, null, false, reveal1 + 3 * DAY),
+      saveRow(mate, reveal1, groupId, true),
+      saveRow(late, reveal1, null, false),
+      saveRow(late, reveal1, groupId, false),
+      // Week 2: one group playlist made.
+      saveRow(sam, reveal2, groupId, true),
+    ]);
+    const SYNCS = "spotify_play_syncs";
+    const run = (ranAt, people) => ({ ran_at: iso(ranAt), people, plays_saved: 0, expired: 0, quota: 0, rate_limited: 0, errors: 0 });
+    const { error: syncsError } = await admin.from(SYNCS).insert([
+      run(reveal1 - 60 * 1000, 50), // a minute before week 1's reveal: the week before's
+      run(reveal1 + 60 * 60 * 1000, 4),
+      run(reveal1 + 2 * DAY, 7),
+      run(reveal2 - 60 * 1000, 5), // a minute before week 2's reveal: still week 1's
+      run(reveal3 + 60 * 60 * 1000, 99), // after week 2's next reveal: not week 2's
+    ]);
+    check("(Setting up the saves and the job's runs with the secret key worked)", !savesError && !syncsError, why(savesError ?? syncsError));
+
+    const { data, error } = await boss.client.rpc("admin_spotify_week_saves", { p_since: iso(reveal1) });
+    const list = Array.isArray(data) ? data : [];
+    const inYear = list.filter((row) => String(new Date(row.reveal_at).getUTCFullYear()) === String(Z));
+    const week1 = inYear.find((row) => sameTime(row.reveal_at, iso(reveal1)));
+    const week2 = inYear.find((row) => sameTime(row.reveal_at, iso(reveal2)));
+    const figures = (row) => row && { ...row, reveal_at: undefined };
+    check(
+      "admin_spotify_week_saves() gives a week's playlists made and updated from the Feed and from groups, and how many different people saved",
+      !error && isDeepStrictEqual(
+        { ...figures(week1), connected: undefined },
+        { reveal_at: undefined, feed_created: 1, feed_updated: 3, group_created: 1, group_updated: 1, savers: 3, connected: undefined },
+      ) && isDeepStrictEqual(
+        { ...figures(week2), connected: undefined },
+        { reveal_at: undefined, feed_created: 0, feed_updated: 0, group_created: 1, group_updated: 0, savers: 1, connected: undefined },
+      ),
+      error ? why(error) : JSON.stringify(inYear),
+    );
+    check(
+      "...connected: the most connections one run of the job checked between that reveal and the next, or null with no runs then",
+      !error && week1?.connected === 7 && week2?.connected === null,
+      JSON.stringify(inYear.map((row) => row.connected)),
+    );
+    check(
+      "...one row per week from p_since on (a week exactly at it counts, the week before doesn't), ordered by week",
+      !error && inYear.length === 2 && sameTime(inYear[0]?.reveal_at, iso(reveal1)) && sameTime(inYear[1]?.reveal_at, iso(reveal2)),
+      JSON.stringify(inYear.map((row) => row.reveal_at)),
+    );
+    check(
+      "...giving only the week and counts: never who saved",
+      !error && Object.keys(list[0] ?? {}).sort().join() === "connected,feed_created,feed_updated,group_created,group_updated,reveal_at,savers" &&
+        ![sam, friend, mate, stranger, late, boss].some((person) => JSON.stringify(data ?? "").includes(person.id)) &&
+        !JSON.stringify(data ?? "").includes(groupId ?? "no group"),
+      JSON.stringify(list[0] ?? null),
+    );
+    const { data: later, error: laterError } = await boss.client.rpc("admin_spotify_week_saves", { p_since: iso(reveal2) });
+    const laterWeeks = (Array.isArray(later) ? later : []).filter((row) => String(new Date(row.reveal_at).getUTCFullYear()) === String(Z));
+    check(
+      "...and a later p_since leaves out the weeks before it",
+      !laterError && laterWeeks.length === 1 && sameTime(laterWeeks[0]?.reveal_at, iso(reveal2)),
+      laterError ? why(laterError) : JSON.stringify(laterWeeks),
+    );
+    await admin.from(SYNCS).delete().gte("ran_at", `${Z}-01-01T00:00:00.000Z`).lt("ran_at", `${Z + 1}-01-01T00:00:00.000Z`);
+  }
+
+  // --- Remembered playlists go with the Spotify connection, and nothing else -------------------------
+  {
+    const saver = await createTestPerson("Saver", { logIn: false });
+    const { error: connectError } = await admin.from("spotify_connections").insert({
+      user_id: saver.id,
+      spotify_user_id: `db-test-${runId}-saver`,
+      spotify_display_name: "Saver on Spotify",
+      scopes: ["playlist-modify-private"],
+      access_token: "sealed-access-token-for-db-test",
+      refresh_token: "sealed-refresh-token-for-db-test",
+      access_expires_at: iso(serverNow() + 60 * 60 * 1000),
+      authorised_at: iso(serverNow()),
+    });
+    const { error: rowsError } = await admin.from(PLAYLISTS).insert([
+      playlistRow(saver, reveal1, null, "DbTestSaver00000000001"),
+      playlistRow(saver, reveal1, groupId, "DbTestSaver00000000002"),
+    ]);
+    const { error: logError } = await admin.from(SAVES).insert(saveRow(saver, reveal1, null, true));
+    check("(Connecting Saver, remembering two playlists and logging a save worked)", !connectError && !rowsError && !logError, why(connectError ?? rowsError ?? logError));
+    const mateBefore = await playlistsOf(mate);
+    const samBefore = await playlistsOf(sam);
+    const { error } = await admin.from("spotify_connections").delete().eq("user_id", saver.id);
+    const after = await playlistsOf(saver);
+    check(
+      "Removing someone's Spotify connection forgets their remembered playlists",
+      !error && !after.error && after.rows.length === 0,
+      error ? why(error) : JSON.stringify(after),
+    );
+    check(
+      "...and nobody else's, and keeps the log of their saves",
+      JSON.stringify(await playlistsOf(mate)) === JSON.stringify(mateBefore) &&
+        JSON.stringify(await playlistsOf(sam)) === JSON.stringify(samBefore) &&
+        ((await savesOf(saver)).rows ?? []).length === 1,
+      JSON.stringify({ mate: (await playlistsOf(mate)).rows?.length, saves: (await savesOf(saver)).rows?.length }),
+    );
+
+    // --- ...and with the account ------------------------------------------------------------------
+    await admin.from(PLAYLISTS).insert(playlistRow(saver, reveal2, null, "DbTestSaver00000000003"));
+    const kept = await playlistsOf(saver);
+    await deletePerson(saver);
+    const gone = await playlistsOf(saver);
+    const goneSaves = await savesOf(saver);
+    check(
+      "Deleting an account deletes its remembered playlists and its saves",
+      !kept.error && kept.rows.length === 1 && !gone.error && gone.rows.length === 0 && !goneSaves.error && goneSaves.rows.length === 0,
+      JSON.stringify({ kept, gone, goneSaves }),
+    );
+  }
+
+  // --- ...and with the group -------------------------------------------------------------------------
+  {
+    const before = await playlistsOf(sam);
+    const { error } = await sam.client.rpc("leave_group", { p_group_id: groupId });
+    const after = await playlistsOf(sam);
+    const groupRows = (after.rows ?? []).filter((row) => row.group_id === groupId);
+    check(
+      "When a group goes, its remembered playlists go, and Sam's Feed playlists stay",
+      !error && (await groupRow(groupId)) === null && groupRows.length === 0 &&
+        (after.rows ?? []).length === (before.rows ?? []).filter((row) => row.group_id !== groupId).length &&
+        (after.rows ?? []).some((row) => row.playlist_id === "DbTestFeed000000000001"),
+      error ? why(error) : JSON.stringify({ before: before.rows, after: after.rows }),
+    );
+    const { data: logged } = await admin.from(SAVES).select("group_id, target").eq("user_id", sam.id).eq("reveal_at", iso(reveal2));
+    check(
+      "...and the log keeps that group's saves, with no group (group_id set to null)",
+      (logged ?? []).length === 1 && logged[0].group_id === null && logged[0].target === "group",
+      JSON.stringify(logged),
+    );
+  }
+
+  // Tidy up.
+  await admin.from(PLAYLISTS).delete().in("user_id", [sam.id, mate.id, late.id]);
+  await admin.from(SAVES).delete().in("user_id", [sam.id, mate.id, late.id]);
 }
 
 // Friends via suggestions: suggestion_friend_requests (one row per asker and

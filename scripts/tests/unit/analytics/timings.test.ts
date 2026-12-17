@@ -17,13 +17,14 @@ const KINDS = [
   "song-lookup-server",
   "spotify-suggestions-server",
   "spotify-playlists-server",
+  "spotify-save-week-server",
 ];
 
 const event = (changes: Record<string, unknown> = {}) => ({ kind: "song-search", ms: 420, ok: true, detail: null, ...changes });
 const batch = (...events: unknown[]) => ({ events });
 
 describe("parseTimingBatch", () => {
-  it("knows exactly the twelve kinds (with spotify-suggestions-server and spotify-playlists-server), and accepts each of them", () => {
+  it("knows exactly the thirteen kinds (with spotify-save-week-server), and accepts each of them", () => {
     expect([...TIMING_KINDS].sort()).toEqual([...KINDS].sort());
     const parsed = parseTimingBatch(batch(...KINDS.map((kind) => event({ kind }))));
     expect(parsed?.map((found) => found.kind)).toEqual(KINDS);
