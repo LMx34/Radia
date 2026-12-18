@@ -372,6 +372,22 @@ export async function createPrivatePlaylist(userToken: string, name: string, des
   return { id: data.id };
 }
 
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+export async function createPlaylist(userToken: string, name: string, description: string, isPublic: boolean): Promise<{ id: string }> {
+  void userToken;
+  void name;
+  void description;
+  void isPublic;
+  return { id: "" };
+}
+
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+export async function uploadPlaylistCover(userToken: string, playlistId: string, jpegBase64: string): Promise<void> {
+  void userToken;
+  void playlistId;
+  void jpegBase64;
+}
+
 // Spotify takes at most 100 songs per request.
 const SONGS_PER_REQUEST = 100;
 

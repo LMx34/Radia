@@ -44,3 +44,46 @@ export function hasPlaylistSaving(scopes: readonly string[]): boolean {
 export function playlistUrl(id: string): string {
   return `https://open.spotify.com/playlist/${id}`;
 }
+
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+export const PLAYLIST_NAME_MAX = 0;
+
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+export const COVER_MAX_BASE64 = 0;
+
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+export function checkPlaylistName(name: string): { ok: true; name: string } | { ok: false; error: "empty" | "too-long" } {
+  void name;
+  return undefined as unknown as { ok: true; name: string };
+}
+
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+export function checkCover(base64: string): boolean {
+  void base64;
+  return undefined as unknown as boolean;
+}
+
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+export function hasCoverUpload(scopes: readonly string[]): boolean {
+  void scopes;
+  return undefined as unknown as boolean;
+}
+
+export type WeekSong = { trackId: string; title: string; artist: string; artworkUrl: string | null; liked: boolean };
+
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+export function weekSongList(
+  picks: { id: string; spotify_track_id: string; track_name: string; artist_name: string; album_art_url: string | null }[],
+  likedPickIds: ReadonlySet<string>,
+): WeekSong[] {
+  void picks;
+  void likedPickIds;
+  return [];
+}
+
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+export function chosenTrackUris(songs: readonly WeekSong[], chosenIds: readonly string[]): string[] {
+  void songs;
+  void chosenIds;
+  return [];
+}

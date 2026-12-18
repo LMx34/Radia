@@ -2,7 +2,6 @@
 
 import { getCurrentUser } from "@/features/auth/current-user";
 import { spotifyOAuthSettings } from "@/features/spotify/config";
-import { saveWeekFor, type WeekTarget } from "@/features/spotify/save-week-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -61,39 +60,14 @@ export async function dismissSpotifyPrompt(): Promise<{ saved: boolean }> {
   }
 }
 
-// "Save to Spotify" on the Feed and a group's page: saves the week the page
-// showed (revealAt) as a private playlist in the signed-in person's Spotify,
-// for the Feed or, with a groupId, that group. Gives the playlist's address,
-// or the message to show. Never throws.
-export type SaveWeekState = { saved: { url: string } | null; error: string | null };
+// "Create in Spotify" on the Feed and a group's page.
+export type SaveWeekState = { saved: { url: string; coverFailed: boolean } | null; error: string | null };
 
-const MOVED_ON = "This week has moved on. Refresh to save the new week.";
-const SAVE_FAILED = "Couldn’t save to Spotify. Please try again.";
-const CONNECTION_ENDED = "Your Spotify connection has ended. Connect it again in Settings.";
-
+// Stub for /feature spotify-playlist-builder: replaced by the implementation.
 export async function saveWeekToSpotify(previous: SaveWeekState, form: FormData): Promise<SaveWeekState> {
   void previous;
-  try {
-    const user = await getCurrentUser();
-    if (!user) return { saved: null, error: SAVE_FAILED };
-    const revealAt = String(form.get("revealAt") ?? "");
-    const groupId = form.get("groupId");
-    const target: WeekTarget = typeof groupId === "string" && groupId ? { kind: "group", groupId } : { kind: "feed" };
-    const outcome = await saveWeekFor(user.id, target, revealAt);
-    switch (outcome.kind) {
-      case "ok":
-        return { saved: { url: outcome.url }, error: null };
-      case "stale":
-        return { saved: null, error: MOVED_ON };
-      case "expired":
-        return { saved: null, error: CONNECTION_ENDED };
-      default:
-        return { saved: null, error: SAVE_FAILED };
-    }
-  } catch (error) {
-    console.error("Saving a week to Spotify failed:", error instanceof Error ? error.name : "unknown");
-    return { saved: null, error: SAVE_FAILED };
-  }
+  void form;
+  return undefined as unknown as SaveWeekState;
 }
 
 // Settings' "Disconnect": deletes their connection and its tokens. Only the
