@@ -282,9 +282,15 @@ function PlaylistSongs({
         {playlist.name}
       </h2>
       {playlist.state === "loading" && (
-        <p aria-live="polite" className="mt-3 px-1 text-sm text-text-muted">
-          Loading…
-        </p>
+        // A turning ring while the songs load (a still one with "reduce
+        // motion"), named for screen readers.
+        <div role="status" data-playlist-loading className="mt-6 flex justify-center text-lilac">
+          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-7 motion-safe:animate-spin">
+            <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
+            <path d="M12 2.5a9.5 9.5 0 0 1 9.5 9.5" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+          </svg>
+          <span className="sr-only">Loading songs</span>
+        </div>
       )}
       {playlist.state === "not-found" && <p className="mt-3 px-1 text-sm text-text-muted">{playlist.message}</p>}
       {playlist.state === "failed" && (
