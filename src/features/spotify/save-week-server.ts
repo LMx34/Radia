@@ -114,7 +114,9 @@ async function weekSongs(
 
   let query = supabase
     .from("picks")
-    .select("id, spotify_track_id, track_name, artist_name, album_art_url, created_at")
+    // Each pick's likes come with it (only those row-level security shows),
+    // rather than a second query listing every pick's ID.
+    .select("id, spotify_track_id, track_name, artist_name, album_art_url, created_at, likes(user_id)")
     .eq("reveal_at", revealAt);
   if (members) query = query.in("user_id", members);
   // The Feed's order: when each person first picked.
@@ -125,21 +127,8 @@ async function weekSongs(
   }
   const rows = picks ?? [];
 
-  // Their own likes on these picks only.
-  let liked = new Set<string>();
-  if (rows.length > 0) {
-    const { data: likes, error: likesError } = await supabase
-      .from("likes")
-      .select("pick_id")
-      .eq("user_id", userId)
-      .in(
-        "pick_id",
-        rows.map((row) => row.id),
-      );
-    // Without the likes the list still works, just with no hearts.
-    if (likesError) console.error("Reading likes to save to Spotify failed:", likesError.code);
-    liked = new Set((likes ?? []).map((row) => row.pick_id));
-  }
+  // Their own likes only.
+  const liked = new Set(rows.filter((row) => (row.likes ?? []).some((like) => like.user_id === userId)).map((row) => row.id));
   return { songs: weekSongList(rows, liked), groupName };
 }
 

@@ -17,7 +17,7 @@ export async function SaveWeek({ target, here }: { target: WeekTarget; here: str
       // A plain link: it's an API route that goes on to Spotify.
       <a
         href={`/api/spotify/connect?next=${encodeURIComponent(here)}`}
-        className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-lilac hover:underline"
+        className="ml-auto inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-lilac hover:underline"
       >
         Reconnect Spotify to save playlists
       </a>
