@@ -79,11 +79,18 @@ async function Group({ id }: { id: string }) {
         ← People
       </Link>
       <header className="mt-3 mb-5">
-        <h1 className="flex items-center gap-3 text-2xl font-semibold tracking-[-0.3px]">
-          <GroupDot colour={group.colour} className="size-4" />
-          <span className="min-w-0 break-words">{group.name}</span>
-          <StreakFlame weeks={streak} size="md" />
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <h1 className="flex min-w-0 items-center gap-3 text-2xl font-semibold tracking-[-0.3px]">
+            <GroupDot colour={group.colour} className="size-4" />
+            <span className="min-w-0 break-words">{group.name}</span>
+            <StreakFlame weeks={streak} size="md" />
+          </h1>
+          {/* "Create in Spotify" with this group's picks of the latest week,
+              right of the heading, for people who've connected Spotify. */}
+          <Suspense fallback={null}>
+            <SaveWeek target={{ kind: "group", groupId: group.id }} here={`/groups/${group.id}`} />
+          </Suspense>
+        </div>
         <p className="mt-1 text-sm text-text-muted">
           {members.length === 1 ? "1 member" : `${members.length} members`}
           {isCreator ? " · You created this group" : creator ? ` · Created by ${creator.display_name}` : ""}
@@ -95,11 +102,6 @@ async function Group({ id }: { id: string }) {
             colour={group.colour}
           />
         )}
-        {/* "Save to Spotify" with this group's picks of the latest week, for
-            people who've connected Spotify. */}
-        <Suspense fallback={null}>
-          <SaveWeek target={{ kind: "group", groupId: group.id }} here={`/groups/${group.id}`} />
-        </Suspense>
       </header>
 
       <CodeSheetButton

@@ -167,12 +167,15 @@ async function Feed({ play }: { play: Promise<boolean> }) {
             Revealed {describeShortTime(previous, REVEAL_SCHEDULE.timeZone)}
           </time>
         </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-[-0.3px]">This week’s picks</h1>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <h1 className="text-2xl font-semibold tracking-[-0.3px]">This week’s picks</h1>
+          {/* "Create in Spotify", right of the heading, for people who've
+              connected Spotify. */}
+          <Suspense fallback={null}>
+            <SaveWeek target={{ kind: "feed" }} here="/feed" />
+          </Suspense>
+        </div>
         <p className="mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
-        {/* "Save to Spotify", for people who've connected Spotify. */}
-        <Suspense fallback={null}>
-          <SaveWeek target={{ kind: "feed" }} here="/feed" />
-        </Suspense>
       </header>
       <FeedPlaceKeeper revealAt={previous} fromRevealLink={await play} />
       {/* A fresh start when switching between /feed and /feed?reveal=1

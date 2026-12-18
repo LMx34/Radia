@@ -2,10 +2,11 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { SaveWeekButton } from "@/features/spotify/save-week-button";
 import { getWeekSaveStatus, type WeekTarget } from "@/features/spotify/save-week-server";
 
-// The Feed's and a group page's "Save to Spotify": nothing for anyone not
-// connected (or with the switch off, or nothing to save), a reconnect link for
-// a connection without permission to make playlists, otherwise the button.
-// `here` is the page to come back to after reconnecting.
+// The Feed's and a group page's "Create in Spotify", beside the heading:
+// nothing for anyone not connected (or with the switch off, or nothing to
+// save), a reconnect link for a connection without permission to make
+// playlists, otherwise the button and its sheet. `here` is the page to come
+// back to after reconnecting.
 export async function SaveWeek({ target, here }: { target: WeekTarget; here: string }) {
   const user = await getCurrentUser();
   if (!user) return null;
@@ -16,7 +17,7 @@ export async function SaveWeek({ target, here }: { target: WeekTarget; here: str
       // A plain link: it's an API route that goes on to Spotify.
       <a
         href={`/api/spotify/connect?next=${encodeURIComponent(here)}`}
-        className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-lilac hover:underline"
+        className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-lilac hover:underline"
       >
         Reconnect Spotify to save playlists
       </a>
@@ -26,7 +27,10 @@ export async function SaveWeek({ target, here }: { target: WeekTarget; here: str
     <SaveWeekButton
       revealAt={status.revealAt}
       groupId={target.kind === "group" ? target.groupId : null}
-      savedUrl={status.saved?.url ?? null}
+      defaultName={status.defaultName}
+      songs={status.songs}
+      canUploadCover={status.canUploadCover}
+      here={here}
     />
   );
 }
