@@ -359,11 +359,12 @@ function sendJson(url: string, userToken: string, method: "POST" | "PUT", body: 
   });
 }
 
-// Makes a private playlist in the person's own account (POST /me/playlists,
-// public: false; needs playlist-modify-private), and gives its ID.
-export async function createPrivatePlaylist(userToken: string, name: string, description: string): Promise<{ id: string }> {
+// Makes a playlist in the person's own account (POST /me/playlists), public
+// or private as they chose (playlist-modify-public or -private), and gives
+// its ID.
+export async function createPlaylist(userToken: string, name: string, description: string, isPublic: boolean): Promise<{ id: string }> {
   const what = "Making a Spotify playlist failed";
-  const response = await sendJson(`${API}/me/playlists`, userToken, "POST", { name, description, public: false });
+  const response = await sendJson(`${API}/me/playlists`, userToken, "POST", { name, description, public: isPublic });
   if (!response.ok) throw new SpotifyError(what, response.status, await readBody(response));
   const data = (await readBody(response)) as { id?: unknown } | null;
   if (typeof data?.id !== "string" || !/^[0-9A-Za-z]{1,64}$/.test(data.id)) {
@@ -372,20 +373,16 @@ export async function createPrivatePlaylist(userToken: string, name: string, des
   return { id: data.id };
 }
 
-// Stub for /feature spotify-playlist-builder: replaced by the implementation.
-export async function createPlaylist(userToken: string, name: string, description: string, isPublic: boolean): Promise<{ id: string }> {
-  void userToken;
-  void name;
-  void description;
-  void isPublic;
-  return { id: "" };
-}
-
-// Stub for /feature spotify-playlist-builder: replaced by the implementation.
+// Sets a playlist's cover (PUT /playlists/{id}/images; needs
+// ugc-image-upload): the body is the JPEG as base64, at most 256 KB.
 export async function uploadPlaylistCover(userToken: string, playlistId: string, jpegBase64: string): Promise<void> {
-  void userToken;
-  void playlistId;
-  void jpegBase64;
+  const response = await fetch(`${API}/playlists/${encodeURIComponent(playlistId)}/images`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${userToken}`, "Content-Type": "image/jpeg" },
+    body: jpegBase64,
+  });
+  if (!response.ok) throw new SpotifyError("Setting a Spotify playlist's cover failed", response.status, await readBody(response));
+  await response.body?.cancel();
 }
 
 // Spotify takes at most 100 songs per request.
@@ -409,14 +406,6 @@ export async function replacePlaylistSongs(userToken: string, playlistId: string
     await added.body?.cancel();
   }
   return "ok";
-}
-
-// Whether a playlist is still in the person's library (deleting your own
-// playlist in Spotify only unfollows it, so it can still be changed).
-export async function isPlaylistInLibrary(userToken: string, playlistId: string): Promise<boolean> {
-  const params = new URLSearchParams({ uris: `spotify:playlist:${playlistId}` });
-  const data = await getJson<unknown>(`${API}/me/library/contains?${params}`, userToken, "Spotify's library check failed");
-  return Array.isArray(data) && data[0] === true;
 }
 
 async function readBody(response: Response): Promise<unknown> {
