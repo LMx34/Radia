@@ -121,3 +121,32 @@ export async function getProfile(accessToken: string): Promise<Result<SpotifyPro
   const name = typeof body?.display_name === "string" && body.display_name.trim() ? body.display_name.trim().slice(0, 255) : null;
   return { ok: true, value: { id, displayName: name } };
 }
+
+// The profile picture of the Spotify account the access token belongs to,
+// for Settings: the smallest one at least 64px across (Spotify sends one or
+// two sizes), or null if there's none or anything goes wrong. Only an https
+// address is accepted, as it goes straight into an <img>.
+export async function getProfilePicture(accessToken: string): Promise<string | null> {
+  try {
+    const response = await fetch(ME_URL, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      console.warn("Reading the Spotify profile picture failed:", response.status);
+      return null;
+    }
+    const body = await readJson(response);
+    const images: { url?: unknown; width?: unknown }[] = Array.isArray(body?.images) ? body.images : [];
+    const usable = images
+      .filter((image) => typeof image?.url === "string" && image.url.startsWith("https://"))
+      .map((image) => ({ url: image.url as string, width: typeof image.width === "number" ? image.width : 0 }))
+      .sort((a, b) => a.width - b.width);
+    const chosen = usable.find((image) => image.width >= 64) ?? usable.at(-1);
+    return chosen?.url ?? null;
+  } catch {
+    console.warn("Reading the Spotify profile picture failed: no answer.");
+    return null;
+  }
+}

@@ -14,6 +14,7 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { getNotificationKeys } from "@/features/notifications/server";
 import { getMySpotifyStatus } from "@/features/spotify/actions";
 import { SpotifyOutcome } from "@/features/spotify/outcome";
+import { SpotifyPicture, SpotifyPicturePlaceholder } from "@/features/spotify/picture";
 import { SpotifySettings } from "@/features/spotify/settings";
 import { getRevealTimes } from "@/features/reveal/times";
 import { createClient } from "@/lib/supabase/server";
@@ -88,7 +89,17 @@ async function Settings() {
       </Card>
       {spotify.enabled && (
         <Card>
-          <SpotifySettings connected={spotify.connected} spotifyName={spotify.spotifyName} />
+          <SpotifySettings
+            connected={spotify.connected}
+            spotifyName={spotify.spotifyName}
+            picture={
+              spotify.connected ? (
+                <Suspense fallback={<SpotifyPicturePlaceholder />}>
+                  <SpotifyPicture />
+                </Suspense>
+              ) : null
+            }
+          />
         </Card>
       )}
       <Card>

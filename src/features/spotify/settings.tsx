@@ -1,14 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { SECONDARY_BUTTON } from "@/components/buttons";
 import { ConfirmSheet } from "@/components/confirm-sheet";
 import { disconnectSpotify } from "@/features/spotify/actions";
 
-// Settings' Spotify row: "Connected as <name>" with Disconnect (asking first),
-// or "Connect Spotify". Connecting works here even after "Don't ask again".
-export function SpotifySettings({ connected, spotifyName }: { connected: boolean; spotifyName: string | null }) {
+// Settings' Spotify row: the Spotify account's picture (drawn on the server,
+// src/features/spotify/picture.tsx) beside "Connected as <name>", with
+// Disconnect (asking first), or "Connect Spotify". Connecting works here even
+// after "Don't ask again".
+export function SpotifySettings({
+  connected,
+  spotifyName,
+  picture,
+}: {
+  connected: boolean;
+  spotifyName: string | null;
+  picture?: ReactNode;
+}) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -18,15 +28,18 @@ export function SpotifySettings({ connected, spotifyName }: { connected: boolean
       <h2 className="text-lg font-semibold">Spotify</h2>
       {connected ? (
         <>
-          <p className="mt-1 text-sm text-text-muted">
-            {spotifyName ? (
-              <>
-                Connected as <span className="font-semibold text-text break-words">{spotifyName}</span>
-              </>
-            ) : (
-              "Connected"
-            )}
-          </p>
+          <div className="mt-2 flex items-center gap-3">
+            {picture}
+            <p className="min-w-0 text-sm text-text-muted">
+              {spotifyName ? (
+                <>
+                  Connected as <span className="font-semibold text-text break-words">{spotifyName}</span>
+                </>
+              ) : (
+                "Connected"
+              )}
+            </p>
+          </div>
           {note && <p role="status" className="mt-2 text-sm text-balance text-text-muted">{note}</p>}
           <button type="button" onClick={() => setConfirming(true)} className={`mt-4 w-full ${SECONDARY_BUTTON}`}>
             Disconnect
