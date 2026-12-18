@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import {
   addFriendWithCode,
@@ -31,14 +32,15 @@ export function AcceptCodeForm({ code, kind, label }: { code: string; kind: Code
 
 type Panel = "friend" | "join" | "create";
 
-// The three buttons on People. Each opens a small form underneath.
+// The buttons on People: three that each open a small form underneath, then
+// Settings (a link to /settings).
 export function PeopleActions() {
   const [open, setOpen] = useState<Panel | null>(null);
   const toggle = (panel: Panel) => setOpen((current) => (current === panel ? null : panel));
 
   return (
     <section aria-label="Add people">
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-4 gap-2">
         <PanelButton panel="friend" open={open} onToggle={toggle} icon={<PersonPlusIcon />}>
           Add a friend
         </PanelButton>
@@ -48,6 +50,10 @@ export function PeopleActions() {
         <PanelButton panel="create" open={open} onToggle={toggle} icon={<PlusIcon />}>
           Create a group
         </PanelButton>
+        <Link href="/settings" className={`${TILE_CLASS} border-line bg-surface text-text-2 hover:border-line-strong`}>
+          <GearIcon />
+          Settings
+        </Link>
       </div>
       <div id="people-panel">
         {/* One form for both codes, so switching between "Add a friend" and
@@ -108,7 +114,7 @@ function PanelButton({
       onMouseDown={(event) => event.preventDefault()}
       aria-expanded={active}
       aria-controls="people-panel"
-      className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-sm font-semibold transition ${
+      className={`${TILE_CLASS} ${
         active
           ? "border-lilac bg-lilac text-on-lilac"
           : "border-line bg-surface text-text-2 hover:border-line-strong"
@@ -119,6 +125,9 @@ function PanelButton({
     </button>
   );
 }
+
+const TILE_CLASS =
+  "flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-3 text-center text-sm font-semibold transition";
 
 const PANEL_CLASS =
   "mt-3 flex flex-col gap-3 rounded-[18px] border border-line bg-surface p-5 shadow-xl shadow-black/30";
@@ -341,6 +350,15 @@ function KeyIcon() {
     <svg {...iconProps}>
       <circle cx="8" cy="15" r="4" />
       <path d="M11 12l9-9M17 6l3 3M14 9l2 2" />
+    </svg>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg {...iconProps}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
     </svg>
   );
 }

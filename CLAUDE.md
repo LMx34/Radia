@@ -135,7 +135,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 6. **People.**
    - Friend requests, name search, "People you might know" (up to 5, with "Add friend" and ×; "Add friend" turns the row into a jade "Requested ✓", which swipes away to bring in the next of up to 5 spares, for this visit only), and your code (its QR code and link open in a sheet).
    - Your friends (a jade ring on each one who's locked in) and groups. Tapping a person opens their profile, and tapping a group opens its page.
-   - Buttons to create or join a group and to add a friend.
+   - Buttons to create or join a group and to add a friend, and one for Settings beside them.
 7. **Group page.** "7/12 locked in" with a bar in the group's colour, members (a jade ring around the photo of each one who's picked), the invite code, the creator's controls and "Leave group".
 8. **Profile.**
    - A grid of past picks.
