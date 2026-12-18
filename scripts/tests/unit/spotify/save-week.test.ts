@@ -1,18 +1,15 @@
 // Saving the latest revealed week to Spotify, the parts with no I/O
-// (src/features/spotify/save-week.ts): the playlist's name and description,
-// the songs' Spotify URIs, whether a connection may make playlists, and the
-// playlist's address.
+// (src/features/spotify/save-week.ts) that stay as they were: the default
+// playlist name, the description, whether a connection may make playlists,
+// and the playlist's address. The playlist builder's own helpers are in
+// save-week-builder.test.ts.
 import { describe, expect, it } from "vitest";
 import {
   WEEK_PLAYLIST_DESCRIPTION,
   hasPlaylistSaving,
   playlistUrl,
   weekPlaylistName,
-  weekTrackUris,
 } from "@/features/spotify/save-week";
-
-// A valid Spotify track ID: 22 letters and digits.
-const id = (n: number) => `Trk${String(n).padStart(19, "0")}`;
 
 describe("weekPlaylistName", () => {
   it("names the Feed's playlist Radia · and the reveal's date in Brisbane (day, short month, year)", () => {
@@ -45,48 +42,6 @@ describe("weekPlaylistName", () => {
 describe("WEEK_PLAYLIST_DESCRIPTION", () => {
   it("is Songs of the week from Radia", () => {
     expect(WEEK_PLAYLIST_DESCRIPTION).toBe("Songs of the week from Radia");
-  });
-});
-
-describe("weekTrackUris", () => {
-  it("gives each pick's song as spotify:track:<id>, in the picks' order", () => {
-    expect(weekTrackUris([{ spotify_track_id: id(3) }, { spotify_track_id: id(1) }, { spotify_track_id: id(2) }])).toEqual([
-      `spotify:track:${id(3)}`,
-      `spotify:track:${id(1)}`,
-      `spotify:track:${id(2)}`,
-    ]);
-  });
-
-  it("gives a song picked by several people once, at its first place", () => {
-    expect(
-      weekTrackUris([
-        { spotify_track_id: id(1) },
-        { spotify_track_id: id(2) },
-        { spotify_track_id: id(1) },
-        { spotify_track_id: id(3) },
-        { spotify_track_id: id(2) },
-      ]),
-    ).toEqual([`spotify:track:${id(1)}`, `spotify:track:${id(2)}`, `spotify:track:${id(3)}`]);
-  });
-
-  it("leaves out IDs that aren't 22 letters and digits", () => {
-    const valid = "4uLU6hMCjMI75M1A2tKUQC";
-    expect(
-      weekTrackUris([
-        { spotify_track_id: valid.slice(0, 21) }, // 21
-        { spotify_track_id: `${valid}A` }, // 23
-        { spotify_track_id: "4uLU6hMCjMI75M1A2tKU-C" }, // a dash
-        { spotify_track_id: "4uLU6hMCjMI75M1A2tKU C" }, // a space
-        { spotify_track_id: "4uLU6hMCjMI75M1A2tKUé" + "C" }, // not a plain letter
-        { spotify_track_id: "" },
-        { spotify_track_id: valid },
-      ]),
-    ).toEqual([`spotify:track:${valid}`]);
-  });
-
-  it("gives an empty list when no ID is valid, or there are no picks", () => {
-    expect(weekTrackUris([{ spotify_track_id: "not-a-spotify-id" }, { spotify_track_id: "" }])).toEqual([]);
-    expect(weekTrackUris([])).toEqual([]);
   });
 });
 

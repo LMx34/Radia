@@ -1,24 +1,16 @@
-// The three Spotify calls for saving a week as a playlist
-// (src/lib/music/providers/spotify.ts), always with the person's own token:
-// - createPrivatePlaylist: POST /v1/me/playlists, private (public: false);
-// - replacePlaylistSongs: PUT /v1/playlists/{id}/items with the first 100
-//   URIs (replacing what's there), then POST the rest in 100s, in order;
-//   "not-found" when Spotify says the playlist is gone (404);
-// - isPlaylistInLibrary: GET /v1/me/library/contains?uris=spotify:playlist:<id>.
-// Spotify's failures throw SpotifyError, as the other calls do.
+// Setting a new playlist's songs (replacePlaylistSongs in
+// src/lib/music/providers/spotify.ts), always with the person's own token:
+// PUT /v1/playlists/{id}/items with the first 100 URIs, then POST the rest in
+// 100s, in order; "not-found" when Spotify says the playlist is gone (404).
+// Spotify's failures throw SpotifyError, as the other calls do. Making the
+// playlist and uploading its cover are in save-week-create-calls.test.ts.
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  SpotifyError,
-  createPrivatePlaylist,
-  isPlaylistInLibrary,
-  replacePlaylistSongs,
-} from "@/lib/music/providers/spotify";
+import { SpotifyError, replacePlaylistSongs } from "@/lib/music/providers/spotify";
 import {
   NOT_FOUND,
   QUOTA,
   SERVER_ERROR,
   UNAUTHORISED,
-  answer,
   fakeSpotifyWeb,
   playlistIdOf,
   urisOf,
@@ -51,39 +43,6 @@ const FAILURES: [string, WebReply, number | undefined][] = [
   ["429 QUOTA_EXCEEDED", QUOTA, 429],
   ["500", SERVER_ERROR, 500],
 ];
-
-describe("createPrivatePlaylist", () => {
-  it("makes a private playlist in the person's account with their own token, and gives its ID", async () => {
-    const made = await createPrivatePlaylist(TOKEN, "Radia · 20 Dec 2026", "Songs of the week from Radia");
-    expect(made).toEqual({ id: "NewPlaylist00000000001" });
-    const [request] = web.to("create");
-    expect(web.to("create")).toHaveLength(1);
-    expect(request?.url.href).toBe("https://api.spotify.com/v1/me/playlists");
-    expect(request?.method).toBe("POST");
-    expect(request?.authorization).toBe(`Bearer ${TOKEN}`);
-    expect(request?.body).toMatchObject({ name: "Radia · 20 Dec 2026", description: "Songs of the week from Radia", public: false });
-  });
-
-  it("never asks for Radia's own keys", async () => {
-    await createPrivatePlaylist(TOKEN, "Radia · 20 Dec 2026", "Songs of the week from Radia");
-    expect(web.sent.length).toBeGreaterThan(0);
-    expect(web.to("token")).toEqual([]);
-  });
-
-  it.each(FAILURES)("throws SpotifyError after %s", async (_label, failure, status) => {
-    web.reply.create = () => failure;
-    expect(await rejection(createPrivatePlaylist(TOKEN, "Radia · 20 Dec 2026", "Songs of the week from Radia"))).toEqual({
-      spotifyError: true,
-      status,
-    });
-  });
-
-  it("rejects after a network error, rather than giving an ID", async () => {
-    web.reply.create = () => "network";
-    const outcome = await rejection(createPrivatePlaylist(TOKEN, "Radia · 20 Dec 2026", "Songs of the week from Radia"));
-    expect(outcome).not.toHaveProperty("resolved");
-  });
-});
 
 describe("replacePlaylistSongs", () => {
   it("replaces the playlist's songs with one PUT when there are 100 or fewer, with the person's token", async () => {
@@ -130,29 +89,5 @@ describe("replacePlaylistSongs", () => {
   it("throws SpotifyError when adding a later batch fails", async () => {
     web.reply.add = () => SERVER_ERROR;
     expect(await rejection(replacePlaylistSongs(TOKEN, PLAYLIST, uris(150)))).toEqual({ spotifyError: true, status: 500 });
-  });
-});
-
-describe("isPlaylistInLibrary", () => {
-  it("asks /v1/me/library/contains for spotify:playlist:<id> with the person's token, and gives true", async () => {
-    web.reply.contains = () => answer(200, [true]);
-    expect(await isPlaylistInLibrary(TOKEN, PLAYLIST)).toBe(true);
-    const [request] = web.to("contains");
-    expect(web.to("contains")).toHaveLength(1);
-    expect(request?.method).toBe("GET");
-    expect(request?.url.origin + (request?.url.pathname ?? "")).toBe("https://api.spotify.com/v1/me/library/contains");
-    expect(request?.url.searchParams.get("uris")).toBe(`spotify:playlist:${PLAYLIST}`);
-    expect(request?.authorization).toBe(`Bearer ${TOKEN}`);
-  });
-
-  it("gives false when Spotify answers false", async () => {
-    web.reply.contains = () => answer(200, [false]);
-    expect(await isPlaylistInLibrary(TOKEN, PLAYLIST)).toBe(false);
-    expect(web.to("contains")).toHaveLength(1);
-  });
-
-  it.each(FAILURES)("throws SpotifyError after %s", async (_label, failure, status) => {
-    web.reply.contains = () => failure;
-    expect(await rejection(isPlaylistInLibrary(TOKEN, PLAYLIST))).toEqual({ spotifyError: true, status });
   });
 });

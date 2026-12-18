@@ -1,8 +1,8 @@
 // Shared parts for the tests of saving the latest revealed week to Spotify
 // (src/features/spotify/save-week-server.ts and the Spotify calls it makes):
 // - a stand-in for the Spotify addresses it uses (the token endpoint, making
-//   a playlist, setting and adding its songs, and asking whether a playlist
-//   is in the person's library);
+//   a playlist, setting and adding its songs, uploading its cover, and
+//   asking whether a playlist is in the person's library);
 // - small in-memory tables that can sit on either Supabase client: the fake
 //   behind createAdminClient() (the secret key) or a second fake standing in
 //   for the person's own login (createClient()), so a test can tell which
@@ -21,13 +21,15 @@ import type { Row } from "./kit";
 export const TOKEN_URL = "https://accounts.spotify.com/api/token";
 export const API = "https://api.spotify.com";
 
-export type Route = "token" | "create" | "replace" | "add" | "contains" | "other";
+export type Route = "token" | "create" | "replace" | "add" | "image" | "contains" | "other";
 
 export type WebRequest = {
   url: URL;
   method: string;
   authorization: string | null;
   token: string | null;
+  // The Content-Type header as sent.
+  contentType: string | null;
   // The body as sent, and read as JSON when it is JSON.
   raw: string;
   body: unknown;
@@ -44,6 +46,7 @@ export function routeOf(method: string, url: URL): Route {
   if (method === "POST" && url.pathname === "/v1/me/playlists") return "create";
   if (method === "PUT" && /^\/v1\/playlists\/[^/]+\/items$/.test(url.pathname)) return "replace";
   if (method === "POST" && /^\/v1\/playlists\/[^/]+\/items$/.test(url.pathname)) return "add";
+  if (method === "PUT" && /^\/v1\/playlists\/[^/]+\/images$/.test(url.pathname)) return "image";
   if (method === "GET" && url.pathname === "/v1/me/library/contains") return "contains";
   return "other";
 }
@@ -51,6 +54,11 @@ export function routeOf(method: string, url: URL): Route {
 // The playlist ID in a /v1/playlists/{id}/items address.
 export function playlistIdOf(request: WebRequest): string | null {
   return /^\/v1\/playlists\/([^/]+)\/items$/.exec(request.url.pathname)?.[1] ?? null;
+}
+
+// The playlist ID in a /v1/playlists/{id}/images address.
+export function imagePlaylistIdOf(request: WebRequest): string | null {
+  return /^\/v1\/playlists\/([^/]+)\/images$/.exec(request.url.pathname)?.[1] ?? null;
 }
 
 // The song URIs a set or add request sent: in the JSON body's `uris`, or in
@@ -79,7 +87,8 @@ export const NEW_PLAYLIST_IDS = ["NewPlaylist00000000001", "NewPlaylist000000000
 
 // Replaces the global fetch with a stand-in for Spotify. By default: a token
 // refresh succeeds, making a playlist gives the next of NEW_PLAYLIST_IDS,
-// setting and adding songs succeed, and every playlist is in the library.
+// setting and adding songs succeed, uploading a cover is accepted (202), and
+// every playlist is in the library.
 export function fakeSpotifyWeb(): SpotifyWeb {
   let made = 0;
   const web: SpotifyWeb = {
@@ -103,6 +112,7 @@ export function fakeSpotifyWeb(): SpotifyWeb {
       },
       replace: () => answer(200, { snapshot_id: "snapshot-1" }),
       add: () => answer(201, { snapshot_id: "snapshot-2" }),
+      image: () => answer(202),
       contains: () => answer(200, [true]),
     },
   };
@@ -117,7 +127,8 @@ export function fakeSpotifyWeb(): SpotifyWeb {
     } catch {
       body = null;
     }
-    const sent: WebRequest = { url: new URL(request.url), method: request.method, authorization, token, raw, body };
+    const contentType = request.headers.get("content-type");
+    const sent: WebRequest = { url: new URL(request.url), method: request.method, authorization, token, contentType, raw, body };
     web.sent.push(sent);
     const reply = web.reply[routeOf(sent.method, sent.url)]?.(sent);
     if (!reply || reply === "network") throw new TypeError("fetch failed");
