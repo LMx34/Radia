@@ -24,10 +24,10 @@ describe("authoriseUrl", () => {
     expect(query.get("state")).toBe(STATE);
   });
 
-  it("asks for exactly the eight permissions (with playlist-read-private and ugc-image-upload), joined by spaces", () => {
+  it("asks for exactly the seven permissions (with playlist-read-private), joined by spaces", () => {
     const query = new URL(authoriseUrl(settings, STATE) || "about:blank").searchParams;
     expect(query.get("scope")).toMatch(/^\S+( \S+)*$/);
-    expect(scopeList(query.get("scope"))).toEqual(scopeList(`${FULL_SCOPE} playlist-read-private ugc-image-upload`));
+    expect(scopeList(query.get("scope"))).toEqual(scopeList(`${FULL_SCOPE} playlist-read-private`));
   });
 
   it("never carries the client secret or the token key", () => {
