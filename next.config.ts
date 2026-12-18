@@ -9,6 +9,12 @@ const nextConfig: NextConfig = {
   // in later. It's Next's own list plus a few more.
   htmlLimitedBots: LINK_PREVIEW_BOTS,
   partialPrefetching: true,
+  // The dev server trusts only localhost, and refuses its live-reload
+  // connection to any other address, which leaves pages lifeless (no
+  // buttons, pop-ups or countdown). Connecting Spotify locally needs
+  // http://127.0.0.1:3000 (Spotify accepts only the loopback IP), so it's
+  // trusted too. Development only; it changes nothing on Vercel.
+  allowedDevOrigins: ["127.0.0.1"],
   images: {
     // Album covers come from Spotify's image servers.
     remotePatterns: [
