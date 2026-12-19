@@ -11,8 +11,8 @@ import { MAX_TIMING_MS, type TimingKind } from "@/features/analytics/timings";
 // gets logged.
 export function startServerTiming(kind: TimingKind) {
   const started = performance.now();
-  // `detail` says more, such as which keys a song lookup used ("user",
-  // "app-quota"…; see src/features/spotify/lookups.ts).
+  // `detail` says more, such as how a song lookup went ("user",
+  // "user-quota"…; see src/features/spotify/lookups.ts).
   return async (ok: boolean, detail?: string | null) => {
     const ms = Math.min(MAX_TIMING_MS, Math.max(0, Math.round(performance.now() - started)));
     const supabase = await createClient();
