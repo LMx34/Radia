@@ -331,3 +331,36 @@ describe("the default music service", () => {
     });
   });
 });
+
+describe("findPreviews (a search result's preview, before it's picked)", () => {
+  it("gives both previews when both sources find the song", async () => {
+    const service = new MusicService({ catalogue: catalogue(), sources: [source("itunes", itunesFinds()), source("deezer", deezerFinds())] });
+    expect(await service.findPreviews(song.id)).toEqual({ itunes: ITUNES, deezerId: "3135556" });
+  });
+
+  it("keeps the other's preview when one source fails, and gives nulls when none has one", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const oneDown = new MusicService({ catalogue: catalogue(), sources: [failingSource("itunes", "rejects"), source("deezer", deezerFinds())] });
+    expect(await oneDown.findPreviews(song.id)).toEqual({ itunes: null, deezerId: "3135556" });
+    const none = new MusicService({ catalogue: catalogue(), sources: [source("itunes", null), source("deezer", {})] });
+    expect(await none.findPreviews(song.id)).toEqual({ itunes: null, deezerId: null });
+  });
+
+  it("drops a preview address on an unexpected host", async () => {
+    const odd = source("itunes", { previews: { itunes: "https://example.com/evil.m4a" } });
+    const service = new MusicService({ catalogue: catalogue(), sources: [odd] });
+    expect(await service.findPreviews(song.id)).toEqual({ itunes: null, deezerId: null });
+  });
+
+  it("gives null for a song the catalogue doesn't have, without asking the sources", async () => {
+    const itunes = source("itunes", itunesFinds());
+    const service = new MusicService({ catalogue: catalogue({ getSong: async () => null }), sources: [itunes] });
+    expect(await service.findPreviews("Missing123")).toBeNull();
+    expect(itunes.find).not.toHaveBeenCalled();
+  });
+
+  it("throws a MusicError when the catalogue fails", async () => {
+    const service = new MusicService({ catalogue: catalogue({ getSong: async () => Promise.reject(new Error("503")) }), sources: [] });
+    expect(await rejection(service.findPreviews(song.id))).toBeInstanceOf(MusicError);
+  });
+});

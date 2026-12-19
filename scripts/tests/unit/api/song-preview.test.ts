@@ -1,0 +1,94 @@
+// Playing a search result's preview before it's picked
+// (src/app/api/previews/song/[id]/route.ts). Search results come from
+// Spotify, which has no previews, so this route asks the music service for
+// the song's previews and sends the browser to Apple's (?from=itunes) or a
+// fresh Deezer one (?from=deezer). Logged-in people only.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { GET } from "@/app/api/previews/song/[id]/route";
+import { signOut } from "../support/user";
+
+const mocks = vi.hoisted(() => ({ findPreviews: vi.fn(), getFreshDeezerPreviewUrl: vi.fn() }));
+vi.mock("@/lib/music/service", () => ({ music: { findPreviews: mocks.findPreviews } }));
+vi.mock("@/lib/music/providers/deezer", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/music/providers/deezer")>()),
+  getFreshDeezerPreviewUrl: mocks.getFreshDeezerPreviewUrl,
+}));
+
+const ITUNES = "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview/a/b/c/brightside.m4a";
+const DEEZER = "https://cdnt-preview.dzcdn.net/api/1/1/a/b/c/0/brightside.mp3?hdnea=exp=1";
+
+// The route keeps each song's lookup for 10 minutes, so each test uses its
+// own song IDs.
+function get(id: string, from?: string) {
+  const query = from ? `?from=${from}` : "";
+  const request = new NextRequest(`https://radia.test/api/previews/song/${encodeURIComponent(id)}${query}`);
+  return GET(request, { params: Promise.resolve({ id }) });
+}
+
+beforeEach(() => {
+  mocks.findPreviews.mockReset();
+  mocks.getFreshDeezerPreviewUrl.mockReset();
+});
+
+describe("the search result preview route", () => {
+  it("refuses logged-out visitors, without looking the song up", async () => {
+    signOut();
+    mocks.findPreviews.mockResolvedValue({ itunes: ITUNES, deezerId: "3135556" });
+    const response = await get("Song1Out", "itunes");
+    expect(response.status).toBe(401);
+    expect(mocks.findPreviews).not.toHaveBeenCalled();
+  });
+
+  it("sends the browser to Apple's preview, and lets it keep that for 10 minutes", async () => {
+    mocks.findPreviews.mockResolvedValue({ itunes: ITUNES, deezerId: "3135556" });
+    const response = await get("Song2Apple", "itunes");
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(ITUNES);
+    expect(response.headers.get("cache-control")).toBe("private, max-age=600");
+    expect(mocks.findPreviews).toHaveBeenCalledWith("Song2Apple");
+    expect(mocks.getFreshDeezerPreviewUrl).not.toHaveBeenCalled();
+  });
+
+  it("with ?from=deezer, sends the browser to a fresh Deezer preview", async () => {
+    mocks.findPreviews.mockResolvedValue({ itunes: ITUNES, deezerId: "3135556" });
+    mocks.getFreshDeezerPreviewUrl.mockResolvedValue(DEEZER);
+    const response = await get("Song3Deezer", "deezer");
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(DEEZER);
+    expect(mocks.getFreshDeezerPreviewUrl).toHaveBeenCalledWith("3135556");
+  });
+
+  it("says 'not found' when the song has no preview of the kind asked for, so the button tries the next", async () => {
+    mocks.findPreviews.mockResolvedValue({ itunes: null, deezerId: null });
+    expect((await get("Song4None", "itunes")).status).toBe(404);
+    expect((await get("Song4None", "deezer")).status).toBe(404);
+    expect(mocks.getFreshDeezerPreviewUrl).not.toHaveBeenCalled();
+  });
+
+  it("says 'not found' when Spotify has no such song, or the lookup fails", async () => {
+    mocks.findPreviews.mockResolvedValueOnce(null);
+    expect((await get("Song5Missing", "itunes")).status).toBe(404);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.findPreviews.mockRejectedValueOnce(new Error("Spotify is down"));
+    expect((await get("Song6Fails", "itunes")).status).toBe(404);
+  });
+
+  it("says 'not found' for an ID that isn't a Spotify ID, without looking it up", async () => {
+    for (const id of ["../x", "a b", "a-b", "", "x".repeat(65)]) {
+      const response = await get(id, "itunes");
+      expect(response.status, id).toBe(404);
+      expect(response.headers.get("location"), id).toBeNull();
+    }
+    expect(mocks.findPreviews).not.toHaveBeenCalled();
+  });
+
+  it("looks a song up once, so Apple then Deezer (or playing again) doesn't ask iTunes twice", async () => {
+    mocks.findPreviews.mockResolvedValue({ itunes: ITUNES, deezerId: "3135556" });
+    mocks.getFreshDeezerPreviewUrl.mockResolvedValue(DEEZER);
+    for (const from of ["itunes", "deezer", "itunes"]) {
+      expect((await get("Song7Twice", from)).status).toBe(302);
+    }
+    expect(mocks.findPreviews).toHaveBeenCalledTimes(1);
+  });
+});

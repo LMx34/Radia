@@ -6,6 +6,7 @@ import { CAPS_LABEL } from "@/components/buttons";
 import { ExplicitBadge } from "@/components/explicit-badge";
 import { INPUT_CLASS } from "@/components/form-parts";
 import { startTiming } from "@/features/analytics/timing-queue";
+import { PreviewButton, songPreviewSources } from "@/features/pick/preview-button";
 import { MIN_SEARCH_LENGTH } from "@/features/pick/rules";
 import type { SongSummary } from "@/lib/music/service";
 
@@ -200,14 +201,18 @@ export function SongSearchBox({
 // The results. With `selectedId` (the Midweek Mix), tapping one selects it:
 // it's highlighted with a lilac border and tick, and screen readers hear it
 // as pressed. Without it (the picker), tapping one chooses it straight away.
+// With `previews` (the picker), each has a play button beside it for its
+// 30-second preview, so you can listen before choosing.
 export function SongResults({
   search,
   onChoose,
   selectedId,
+  previews = false,
 }: {
   search: SongSearch;
   onChoose: (track: SongSummary) => void;
   selectedId?: string | null;
+  previews?: boolean;
 }) {
   const { tracks, upToDate } = search;
   if (tracks.length === 0) return null;
@@ -217,12 +222,12 @@ export function SongResults({
       {tracks.map((track) => {
         const selected = selecting && track.id === selectedId;
         return (
-          <li key={track.id}>
+          <li key={track.id} className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => onChoose(track)}
               aria-pressed={selecting ? selected : undefined}
-              className={`flex min-h-16 w-full items-center gap-3 rounded-[14px] border p-2 text-left transition ${
+              className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-[14px] border p-2 text-left transition ${
                 selected
                   ? "border-lilac bg-surface-raised"
                   : "border-transparent hover:bg-surface active:border-line-strong active:bg-surface-raised"
@@ -232,6 +237,7 @@ export function SongResults({
               <SongLines track={track} />
               {selected && <Tick />}
             </button>
+            {previews && <SongPreview track={track} className="mr-1" />}
           </li>
         );
       })}
@@ -256,6 +262,19 @@ export function SongLines({ track, heading = false }: { track: SongSummary; head
         {track.album && ` · ${track.album}`}
       </span>
     </Wrapper>
+  );
+}
+
+// A song's preview button (looked up when it's tapped, as search results
+// have no previews of their own).
+export function SongPreview({ track, className }: { track: SongSummary; className?: string }) {
+  return (
+    <PreviewButton
+      sources={songPreviewSources(track.id)}
+      song={`${track.title} by ${track.artists}`}
+      size="sm"
+      className={className}
+    />
   );
 }
 
