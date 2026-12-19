@@ -36,9 +36,11 @@ export type SongSummary = {
   explicit: boolean;
 };
 
+// Always asked with a person's own Spotify access token: Radia has no
+// Spotify keys of its own.
 export interface Catalogue {
-  search(query: string, userToken?: string): Promise<CatalogueSong[]>;
-  getSong(id: string, userToken?: string): Promise<CatalogueSong | null>;
+  search(query: string, userToken: string): Promise<CatalogueSong[]>;
+  getSong(id: string, userToken: string): Promise<CatalogueSong | null>;
 }
 
 export type SourceResult = {
@@ -111,14 +113,14 @@ export class MusicService {
     this.#sources = [...options.sources];
   }
 
-  // Pass `userToken` to search as the person (their own Spotify connection)
-  // rather than with Radia's keys.
-  async search(query: string, options: { userToken?: string } = {}): Promise<SongSummary[]> {
+  // Every lookup needs `userToken`, the person's own Spotify access token.
+  // Without one (missing or empty) it fails with a MusicError before anything
+  // is asked: not Spotify, iTunes or Deezer.
+  async search(query: string, options: { userToken: string }): Promise<SongSummary[]> {
+    const userToken = requireToken(options);
     let songs: CatalogueSong[];
     try {
-      // Without a token the catalogue is asked exactly as before.
-      const { userToken } = options;
-      songs = await (userToken === undefined ? this.#catalogue.search(query) : this.#catalogue.search(query, userToken));
+      songs = await this.#catalogue.search(query, userToken);
     } catch (error) {
       throw new MusicError("Song search failed", { cause: error });
     }
@@ -135,12 +137,11 @@ export class MusicService {
   // A song's full details, or null if the catalogue has no such song. Pass the
   // pick's `previous` details to keep the previews and links already found
   // for the same song, rather than asking the sources again.
-  // `userToken` looks it up as the person, as for search.
-  async getSong(id: string, options: { previous?: SongDetails | null; userToken?: string } = {}): Promise<SongDetails | null> {
+  async getSong(id: string, options: { userToken: string; previous?: SongDetails | null }): Promise<SongDetails | null> {
+    const userToken = requireToken(options);
     let song: CatalogueSong | null;
     try {
-      const { userToken } = options;
-      song = await (userToken === undefined ? this.#catalogue.getSong(id) : this.#catalogue.getSong(id, userToken));
+      song = await this.#catalogue.getSong(id, userToken);
     } catch (error) {
       throw new MusicError("Song lookup failed", { cause: error });
     }
@@ -177,12 +178,11 @@ export class MusicService {
 
   // Just a song's previews, for playing a search result before it's picked,
   // or null if the catalogue has no such song. Nothing is stored.
-  // `options`: stub for /feature no-app-spotify-keys: replaced by the implementation.
-  async findPreviews(id: string, options?: { userToken: string }): Promise<SongPreviews | null> {
-    void options;
+  async findPreviews(id: string, options: { userToken: string }): Promise<SongPreviews | null> {
+    const userToken = requireToken(options);
     let song: CatalogueSong | null;
     try {
-      song = await this.#catalogue.getSong(id);
+      song = await this.#catalogue.getSong(id, userToken);
     } catch (error) {
       throw new MusicError("Song lookup failed", { cause: error });
     }
@@ -214,6 +214,15 @@ export class MusicService {
   }
 }
 
+// The person's token, or a MusicError if there isn't one.
+function requireToken(options: { userToken?: unknown } | undefined): string {
+  const token = options?.userToken;
+  if (typeof token !== "string" || token === "") {
+    throw new MusicError("A person's Spotify token is needed");
+  }
+  return token;
+}
+
 // A source's answer, or null if it fails in any way.
 async function askSource(source: MusicSource, song: CatalogueSong): Promise<SourceResult | null> {
   try {
@@ -224,6 +233,6 @@ async function askSource(source: MusicSource, song: CatalogueSong): Promise<Sour
   }
 }
 
-// The app's music service: Spotify for search and details, then iTunes and
+// The app's music service: Spotify (with the person's own token) for search and details, then iTunes and
 // Deezer for previews and links (iTunes first).
 export const music = new MusicService({ catalogue: spotifyCatalogue, sources: [itunesSource, deezerSource] });

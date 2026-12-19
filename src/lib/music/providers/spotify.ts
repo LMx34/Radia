@@ -1,17 +1,16 @@
 import "server-only";
 import type { Catalogue, CatalogueSong } from "@/lib/music/service";
 
-// Talks to the Spotify Web API from the server, using the app's own keys
-// (the "Client Credentials" flow), or a person's own access token when they've
-// connected Spotify and the caller passes it (src/features/spotify/lookups.ts).
-// The client secret and people's tokens never reach the browser.
+// Talks to the Spotify Web API from the server, always with a person's own
+// access token (from their Spotify connection, src/features/spotify/session.ts).
+// Radia has no Spotify keys of its own for this: without a person's token,
+// nothing is asked. People's tokens never reach the browser.
 
-const TOKEN_URL = "https://accounts.spotify.com/api/token";
 const SEARCH_URL = "https://api.spotify.com/v1/search";
 const TRACK_URL = "https://api.spotify.com/v1/tracks";
 
-// With no Spotify user logged in, Spotify needs to know which country's
-// catalogue to search.
+// Which country's catalogue to search. With a person's token, Spotify puts
+// their own country's catalogue ahead of it.
 const MARKET = "AU";
 
 // Spotify allows at most 10 results per search request (2026 rules).
@@ -52,66 +51,17 @@ export class SpotifyError extends Error {
   }
 }
 
-let cachedToken: { value: string; expiresAt: number } | null = null;
-
-// A Spotify token lasts about an hour, so reuse it until just before it expires.
-async function getAccessToken(): Promise<string> {
-  if (cachedToken && Date.now() < cachedToken.expiresAt) {
-    return cachedToken.value;
+// The Authorization header for a person's own token. Without one (missing or
+// empty), it throws before anything is asked.
+function authorisation(userToken: string): string {
+  if (typeof userToken !== "string" || userToken === "") {
+    throw new SpotifyError("A person's Spotify token is needed");
   }
-
-  const clientId = process.env.SPOTIFY_CLIENT_ID;
-  const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
-  if (!clientId || !clientSecret) {
-    throw new SpotifyError(
-      "SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET is missing from .env.local",
-    );
-  }
-
-  const response = await fetch(TOKEN_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({ grant_type: "client_credentials" }),
-  });
-  if (!response.ok) {
-    throw new SpotifyError(
-      "Spotify didn't accept the app's keys",
-      response.status,
-      await readBody(response),
-    );
-  }
-
-  const data = (await response.json()) as {
-    access_token: string;
-    expires_in: number;
-  };
-  cachedToken = {
-    value: data.access_token,
-    expiresAt: Date.now() + (data.expires_in - 60) * 1000,
-  };
-  return cachedToken.value;
+  return `Bearer ${userToken}`;
 }
 
-export async function searchTracks(query: string): Promise<SpotifyTrack[]> {
-  return (await searchRaw(query)).map(toTrack);
-}
-
-// One song by its Spotify ID, or null if Spotify has no such song.
-export async function getTrack(id: string): Promise<SpotifyTrack | null> {
-  const track = await getRaw(id);
-  return track ? toTrack(track) : null;
-}
-
-// The Authorization header: the person's own token when given (Radia's own
-// token is then never fetched), otherwise Radia's.
-async function authorisation(userToken?: string): Promise<string> {
-  return `Bearer ${userToken ?? (await getAccessToken())}`;
-}
-
-async function searchRaw(query: string, userToken?: string): Promise<SpotifyTrackResponse[]> {
+async function searchRaw(query: string, userToken: string): Promise<SpotifyTrackResponse[]> {
+  const authorization = authorisation(userToken);
   const params = new URLSearchParams({
     q: query,
     type: "track",
@@ -119,10 +69,8 @@ async function searchRaw(query: string, userToken?: string): Promise<SpotifyTrac
     limit: String(SEARCH_LIMIT),
   });
 
-  // With a person's token, Spotify puts their own country's catalogue ahead
-  // of `market`.
   const response = await fetch(`${SEARCH_URL}?${params}`, {
-    headers: { Authorization: await authorisation(userToken) },
+    headers: { Authorization: authorization },
   });
   if (!response.ok) {
     throw new SpotifyError(
@@ -139,11 +87,12 @@ async function searchRaw(query: string, userToken?: string): Promise<SpotifyTrac
     .filter((track) => track !== null);
 }
 
-async function getRaw(id: string, userToken?: string): Promise<SpotifyTrackResponse | null> {
+async function getRaw(id: string, userToken: string): Promise<SpotifyTrackResponse | null> {
+  const authorization = authorisation(userToken);
   if (!/^[0-9A-Za-z]{1,64}$/.test(id)) return null;
 
   const response = await fetch(`${TRACK_URL}/${id}?market=${MARKET}`, {
-    headers: { Authorization: await authorisation(userToken) },
+    headers: { Authorization: authorization },
   });
   if (response.status === 404 || response.status === 400) return null;
   if (!response.ok) {
@@ -173,8 +122,8 @@ function toTrack(track: SpotifyTrackResponse): SpotifyTrack {
   };
 }
 
-// Spotify as the music service's catalogue (src/lib/music/service.ts), with
-// Radia's keys or, given one, a person's own access token.
+// Spotify as the music service's catalogue (src/lib/music/service.ts), always
+// with a person's own access token.
 export const spotifyCatalogue: Catalogue = {
   async search(query, userToken) {
     return (await searchRaw(query, userToken)).map(toCatalogueSong);

@@ -6,22 +6,24 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { findAlbumColour } from "@/features/pick/album-art";
 import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { chosenFrom } from "@/features/spotify/listening";
-import { getSongFor } from "@/features/spotify/lookups";
+import { getSongFor, SpotifyNotConnectedError } from "@/features/spotify/lookups";
 import { recordMixChoice } from "@/features/spotify/song-choices";
 import { createClient } from "@/lib/supabase/server";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 
-// needsSpotify: stub for /feature no-app-spotify-keys: replaced by the implementation.
+// needsSpotify: the person isn't connected to Spotify, so the picker asks them to connect.
 export type MixFormState = { error?: string; saved?: boolean; needsSpotify?: boolean };
+
+const CONNECT_TO_PICK = "Connect your Spotify to pick a song.";
 
 const CAPTION_TOO_LONG = `Please keep your caption to ${MAX_CAPTION_LENGTH} characters or fewer.`;
 
 // Answers the current Midweek Mix with the song you selected and an optional
 // caption: one new answer, which can never be changed afterwards (only its
 // caption). The song's details come from the music service, never from the
-// browser, as for picks, looked up with the person's own Spotify connection
-// when they have one (src/features/spotify/lookups.ts). The database only takes it while the prompt is
-// open, and only once per person. On success the page refreshes, so the
+// browser, as for picks, looked up only with the person's own Spotify
+// connection (src/features/spotify/lookups.ts; without one, needsSpotify asks
+// them to connect). The database only takes it while the prompt is open, and only once per person. On success the page refreshes, so the
 // pop-out shows your answer.
 export async function submitMixAnswer(_previous: MixFormState, formData: FormData): Promise<MixFormState> {
   const user = await getCurrentUser();
@@ -37,6 +39,7 @@ export async function submitMixAnswer(_previous: MixFormState, formData: FormDat
   try {
     song = await getSongFor(user.id, trackId);
   } catch (error) {
+    if (error instanceof SpotifyNotConnectedError) return { error: CONNECT_TO_PICK, needsSpotify: true };
     console.error("Looking up the song failed:", error);
     return { error: "Spotify isn’t responding right now. Please try again." };
   }

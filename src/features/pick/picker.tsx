@@ -8,7 +8,7 @@ import { ExplicitBadge } from "@/components/explicit-badge";
 import { FormError, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
 import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
-import { Cover, SongLines, SongPreview, SongResults, SongSearchBox, Tick, useSongSearch } from "@/features/pick/search";
+import { Cover, SongLines, SongPreview, SongResults, SongSearchBox, SpotifyNeeded, Tick, useSongSearch } from "@/features/pick/search";
 import type { ChosenFrom } from "@/features/spotify/listening";
 import { SpotifyShelfView, useSpotifyShelf } from "@/features/spotify/shelf";
 import type { SongSummary } from "@/lib/music/service";
@@ -174,8 +174,10 @@ function ConfirmPick({
         >
           {captionLength(caption)} / {MAX_CAPTION_LENGTH}
         </p>
-        <FormError message={state.error} />
-        <div ref={saveRef} className="flex flex-col">
+        {/* Not connected to Spotify: the song can't be looked up, so they're
+            asked to connect rather than shown the error. */}
+        {state.needsSpotify ? <SpotifyNeeded access="connect" /> : <FormError message={state.error} />}
+        <div ref={saveRef} className={state.needsSpotify ? "hidden" : "flex flex-col"}>
           <SubmitButton pending={pending}>Save pick</SubmitButton>
         </div>
         <p className="mt-2 text-center text-xs text-balance text-text-muted">

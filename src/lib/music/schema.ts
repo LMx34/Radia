@@ -65,8 +65,7 @@ const SongDetailsV1 = z.object({
 });
 
 // Version 2 (December 2026) adds whether Spotify marks the song explicit, or
-// null when that isn't known (picks saved before it, until
-// `npm run explicit:backfill` fills it in).
+// null when that isn't known (picks saved before it).
 const SongDetailsV2 = SongDetailsV1.extend({
   v: z.literal(2),
   explicit: z.boolean().nullable(),

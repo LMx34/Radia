@@ -5,46 +5,45 @@ import { getSpotifyAccess } from "@/features/spotify/session";
 import type { SongDetails } from "@/lib/music/schema";
 import { music, MusicError, type LookupFailure, type SongPreviews, type SongSummary } from "@/lib/music/service";
 
-// Getting songs for a signed-in person: the picker's search (/api/search) and
-// the lookup when a pick or Midweek Mix answer is saved.
+// Getting songs for a signed-in person: the picker's search (/api/search),
+// a search result's preview (/api/previews/song/<id>), and the lookup when a
+// pick or Midweek Mix answer is saved.
 //
-// - Connected to Spotify (and the feature switched on): Spotify is asked with
-//   their own access token, so the searches count against the Spotify OAuth
-//   app's quota rather than the live search app's, and Spotify searches their
-//   own country's catalogue first.
-// - Otherwise: Radia's own keys, exactly as before.
-// - No fallback (Ben, 17 December 2026): if their connection can't give a
-//   token, or Spotify refuses or fails a call made with it, the lookup fails
-//   and they see the usual error. It's never retried with Radia's keys. A
-//   connection Spotify no longer accepts is removed (session.ts), so their
-//   next lookup uses Radia's keys.
-// - Each lookup records one server timing for the admin centre, after the
+// - Spotify is only ever asked with the person's own access token, from their
+//   Spotify connection. Radia has no Spotify keys of its own (Ben, 19
+//   December 2026), so searches count against the Spotify OAuth app's quota,
+//   and Spotify searches the person's own country's catalogue first.
+// - Not connected (or the feature switched off): SpotifyNotConnectedError,
+//   and nothing is asked and no timing recorded. The picker then asks them to
+//   connect.
+// - A connection Spotify no longer accepts (its refresh is refused, or the
+//   tokens can't be decrypted) is removed (session.ts) and counts as not
+//   connected too.
+// - Any other failure (reading the connection, a refresh's network error,
+//   Spotify failing the call): MusicError, the usual "try again" error.
+// - Each search or save lookup that asks Spotify (its token endpoint
+//   included) records one server timing for the admin centre, after the
 //   answer has gone: song-search-server or song-lookup-server, with a detail
-//   naming the source and, on failure, why (lookupDetail).
+//   of "user" or, on failure, "user-<reason>" (lookupDetail). Not connected
+//   records none. Preview lookups record none, as before.
 
-type Source = "user" | "app";
-
-// Stub for /feature no-app-spotify-keys: replaced by the implementation.
-export class SpotifyNotConnectedError extends Error {}
-
-// Stub for /feature no-app-spotify-keys: replaced by the implementation.
-export async function findPreviewsFor(userId: string, id: string): Promise<SongPreviews | null> {
-  void userId;
-  void id;
-  return null;
+// Thrown when the person isn't connected to Spotify, so the song can't be
+// looked up at all.
+export class SpotifyNotConnectedError extends Error {
+  constructor(message = "The person isn't connected to Spotify") {
+    super(message);
+    this.name = "SpotifyNotConnectedError";
+  }
 }
 
-// A timing's detail: "user" or "app" on success, otherwise
-// "<source>-<reason>" (user-expired, user-quota, app-rate-limited…).
-export function lookupDetail(source: Source, failure: LookupFailure | null): string {
+// A timing's detail: "user" on success, otherwise "user-<reason>"
+// (user-expired, user-quota, user-rate-limited, user-error).
+export function lookupDetail(source: "user", failure: LookupFailure | null): string {
   return failure === null ? source : `${source}-${failure}`;
 }
 
 export async function searchSongsFor(userId: string, query: string): Promise<SongSummary[]> {
-  return lookUp("song-search-server", userId, (userToken) =>
-    // Called exactly as before when it's Radia's keys.
-    userToken === undefined ? music.search(query) : music.search(query, { userToken }),
-  );
+  return lookUp("song-search-server", userId, (userToken) => music.search(query, { userToken }));
 }
 
 export async function getSongFor(
@@ -52,39 +51,33 @@ export async function getSongFor(
   id: string,
   options?: { previous?: SongDetails | null },
 ): Promise<SongDetails | null> {
-  return lookUp("song-lookup-server", userId, (userToken) => {
-    if (userToken !== undefined) return music.getSong(id, { ...options, userToken });
-    return options === undefined ? music.getSong(id) : music.getSong(id, options);
-  });
+  return lookUp("song-lookup-server", userId, (userToken) => music.getSong(id, { ...options, userToken }));
 }
 
-async function lookUp<T>(kind: TimingKind, userId: string, ask: (userToken: string | undefined) => Promise<T>): Promise<T> {
-  const finished = startServerTiming(kind);
-  const access = await getSpotifyAccess(userId);
+// A search result's previews (before it's picked), looked up with the
+// person's own token. Nothing is stored.
+export async function findPreviewsFor(userId: string, id: string): Promise<SongPreviews | null> {
+  return lookUp(null, userId, (userToken) => music.findPreviews(id, { userToken }));
+}
 
+async function lookUp<T>(kind: TimingKind | null, userId: string, ask: (userToken: string) => Promise<T>): Promise<T> {
+  const finished = kind === null ? null : startServerTiming(kind);
+  const access = await getSpotifyAccess(userId);
+  // Nobody was asked, so there's nothing to time.
+  if (access.kind === "not-connected") throw new SpotifyNotConnectedError();
   if (access.kind === "failed") {
-    await finished(false, lookupDetail("user", access.reason));
+    await finished?.(false, lookupDetail("user", access.reason));
+    if (access.reason === "expired") throw new SpotifyNotConnectedError("The person's Spotify connection was removed");
     throw new MusicError("The person's Spotify connection couldn't give a token", { reason: access.reason });
   }
 
-  const source: Source = access.kind === "token" ? "user" : "app";
   try {
-    const answer = await ask(access.kind === "token" ? access.token : undefined);
-    await finished(true, lookupDetail(source, null));
+    const answer = await ask(access.token);
+    await finished?.(true, lookupDetail("user", null));
     return answer;
   } catch (error) {
-    const failure = failureFor(source, error);
-    await finished(false, lookupDetail(source, failure));
-    if (error instanceof MusicError && error.reason !== failure) {
-      throw new MusicError(error.message, { cause: error.cause, reason: failure });
-    }
+    const failure = error instanceof MusicError ? error.reason : "error";
+    await finished?.(false, lookupDetail("user", failure));
     throw error;
   }
-}
-
-// Why a lookup failed. "expired" is only ever the person's token: a 401 to
-// Radia's own token is just an error.
-function failureFor(source: Source, error: unknown): LookupFailure {
-  const reason = error instanceof MusicError ? error.reason : "error";
-  return source === "app" && reason === "expired" ? "error" : reason;
 }

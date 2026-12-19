@@ -8,8 +8,10 @@
 // connect, so the switch stays off on the live site until Spotify approves
 // the app. With it off, nothing about connecting shows anywhere.
 //
-// This is separate from the music service (src/lib/music/), which searches
-// Spotify's catalogue with Radia's own credentials (Client Credentials).
+// The music service (src/lib/music/) searches Spotify's catalogue only with
+// a connected person's own token (src/features/spotify/lookups.ts): Radia
+// has no Spotify keys of its own for that, so with the switch off nobody can
+// search or pick.
 
 // What Radia asks permission for, in this order. Asked for up front so later
 // features don't need people to connect again. `/v1/me` (the Spotify ID and

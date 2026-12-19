@@ -234,6 +234,7 @@ function ReadyPanel({
           now={now}
           answerers={mix.answerers}
           error={submitted.error}
+          needsSpotify={submitted.needsSpotify === true}
           submit={submit}
           submitting={submitting}
         />
@@ -339,6 +340,7 @@ function Answering({
   now,
   answerers,
   error,
+  needsSpotify,
   submit,
   submitting,
 }: {
@@ -346,6 +348,9 @@ function Answering({
   now: number;
   answerers: MixAnswerer[];
   error?: string;
+  // Submit answered that they aren't connected to Spotify: the search asks
+  // them to connect.
+  needsSpotify: boolean;
   submit: (formData: FormData) => void;
   submitting: boolean;
 }) {
@@ -456,6 +461,7 @@ function Answering({
             quiet={phone}
             onFocus={startSearching}
             onBlur={stopTyping}
+            needsSpotify={needsSpotify}
           />
         </div>
         <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} />

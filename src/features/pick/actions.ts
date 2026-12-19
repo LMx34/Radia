@@ -7,19 +7,21 @@ import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick
 import { getRevealTimes } from "@/features/reveal/times";
 import { SongDetails } from "@/lib/music/schema";
 import { chosenFrom } from "@/features/spotify/listening";
-import { getSongFor } from "@/features/spotify/lookups";
+import { getSongFor, SpotifyNotConnectedError } from "@/features/spotify/lookups";
 import { recordPickChoice } from "@/features/spotify/song-choices";
 import { createClient } from "@/lib/supabase/server";
 
-// needsSpotify: stub for /feature no-app-spotify-keys: replaced by the implementation.
+// needsSpotify: the person isn't connected to Spotify, so the picker asks them to connect.
 export type PickFormState = { error?: string; needsSpotify?: boolean };
+
+const CONNECT_TO_PICK = "Connect your Spotify to pick a song.";
 
 // Saves your pick for the upcoming reveal, replacing the one you had.
 // The song's details come from the music service (Spotify, then previews and
 // links from iTunes and Deezer) rather than being trusted from the browser,
 // and the database only accepts the pick before the reveal. Spotify is asked
-// with the person's own connection when they have one
-// (src/features/spotify/lookups.ts).
+// only with the person's own connection (src/features/spotify/lookups.ts):
+// without one, nothing is saved and needsSpotify asks them to connect.
 export async function savePick(
   _previous: PickFormState,
   formData: FormData,
@@ -51,6 +53,7 @@ export async function savePick(
   try {
     song = await getSongFor(user.id, trackId, { previous: SongDetails.parse(current?.music ?? null) });
   } catch (error) {
+    if (error instanceof SpotifyNotConnectedError) return { error: CONNECT_TO_PICK, needsSpotify: true };
     console.error("Looking up the song failed:", error);
     return { error: "Spotify isn’t responding right now. Please try again." };
   }

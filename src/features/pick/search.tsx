@@ -2,12 +2,15 @@
 
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import Image from "next/image";
-import { CAPS_LABEL } from "@/components/buttons";
+import { CAPS_LABEL, PRIMARY_BUTTON } from "@/components/buttons";
 import { ExplicitBadge } from "@/components/explicit-badge";
 import { INPUT_CLASS } from "@/components/form-parts";
 import { startTiming } from "@/features/analytics/timing-queue";
 import { PreviewButton, songPreviewSources } from "@/features/pick/preview-button";
 import { MIN_SEARCH_LENGTH } from "@/features/pick/rules";
+import { songSearchAccess, type SongSearchAccess } from "@/features/pick/search-access";
+import { mySpotifyStatusOnce } from "@/features/spotify/connect-sheet";
+import type { SpotifyStatus } from "@/features/spotify/actions";
 import type { SongSummary } from "@/lib/music/service";
 
 // Searching Spotify for a song, shared by the song picker and the Midweek
@@ -18,6 +21,12 @@ import type { SongSummary } from "@/lib/music/service";
 //
 // The search's state lives in useSongSearch(), which the page keeps, so it
 // survives the box being hidden (the picker's confirm screen, then Back).
+//
+// Songs are only ever looked up with the person's own Spotify connection, so
+// someone not connected sees a "Connect Spotify" view in place of the box,
+// and with the feature switched off, "Song search isn't available right now."
+// (songSearchAccess). A 403 with needsSpotify from /api/search switches to
+// the connect view too.
 
 type Results = { term: string; tracks: SongSummary[]; error?: string };
 
@@ -25,16 +34,39 @@ type Results = { term: string; tracks: SongSummary[]; error?: string };
 const SEARCH_DELAY_MS = 300;
 const SEARCH_FAILED = "Search isn’t working right now. Please try again.";
 
-export type SongSearch = ReturnType<typeof useSongSearch>;
+export type SongSearch = {
+  query: string;
+  changeQuery: (value: string) => void;
+  searchNow: (event: KeyboardEvent<HTMLInputElement>) => void;
+  tracks: SongSummary[];
+  upToDate: boolean;
+  status: string;
+  // What to show in place of the box (songSearchAccess); missing means the box.
+  access?: SongSearchAccess;
+};
 
 // `onQueryChange` runs whenever what's typed changes (the Midweek Mix
 // clears its selected song then).
-export function useSongSearch({ onQueryChange }: { onQueryChange?: () => void } = {}) {
+export function useSongSearch({ onQueryChange }: { onQueryChange?: () => void } = {}): SongSearch {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Results | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const request = useRef<AbortController | null>(null);
   const cache = useRef(new Map<string, SongSummary[]>());
+  // Their Spotify status (null until read, or if it couldn't be), and whether
+  // the server has said they need to connect.
+  const [spotify, setSpotify] = useState<SpotifyStatus | null>(null);
+  const [needsSpotify, setNeedsSpotify] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void mySpotifyStatusOnce().then((status) => {
+      if (live) setSpotify(status);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // Cancel any waiting search when leaving the page.
   useEffect(() => {
@@ -89,8 +121,13 @@ export function useSongSearch({ onQueryChange }: { onQueryChange?: () => void } 
       const body = (await response.json().catch(() => null)) as {
         tracks?: SongSummary[];
         error?: string;
+        needsSpotify?: boolean;
       } | null;
-      if (response.ok && body?.tracks) {
+      if (response.status === 403 && body?.needsSpotify) {
+        setNeedsSpotify(true);
+        setResults(null);
+        if (!controller.signal.aborted) finished(false);
+      } else if (response.ok && body?.tracks) {
         cache.current.set(key, body.tracks);
         setResults({ term, tracks: body.tracks });
         if (!controller.signal.aborted) finished(true);
@@ -122,7 +159,33 @@ export function useSongSearch({ onQueryChange }: { onQueryChange?: () => void } 
             ? "No songs found. Try different words."
             : "";
 
-  return { query, changeQuery, searchNow, tracks, upToDate, status };
+  const allowed = songSearchAccess(spotify);
+  const access: SongSearchAccess = needsSpotify && allowed === "search" ? "connect" : allowed;
+
+  return { query, changeQuery, searchNow, tracks: access === "search" ? tracks : [], upToDate, status, access };
+}
+
+// In place of the search box when songs can't be looked up: a line and a
+// "Connect Spotify" button (it leaves Radia for Spotify's own page and comes
+// back here), or, with the feature switched off, a line saying so.
+export function SpotifyNeeded({ access }: { access: Exclude<SongSearchAccess, "search"> }) {
+  if (access === "unavailable") {
+    return (
+      <p data-song-search-unavailable className="mt-2 rounded-[18px] border border-line bg-surface p-4 text-center text-sm text-text-muted">
+        Song search isn’t available right now.
+      </p>
+    );
+  }
+  const here = typeof window === "undefined" ? "/" : window.location.pathname + window.location.search;
+  return (
+    <div data-song-search-connect className="mt-2 rounded-[18px] border border-line bg-surface p-4 text-center">
+      <p className="text-sm text-balance text-text-muted">Connect your Spotify to search for songs.</p>
+      {/* A plain link: it leaves Radia for Spotify's own page. */}
+      <a href={`/api/spotify/connect?next=${encodeURIComponent(here)}`} className={`mt-4 ${PRIMARY_BUTTON}`}>
+        Connect Spotify
+      </a>
+    </div>
+  );
 }
 
 // The labelled search box, its clear button, and the line saying what the
@@ -138,6 +201,7 @@ export function SongSearchBox({
   quiet = false,
   onFocus,
   onBlur,
+  needsSpotify = false,
 }: {
   search: SongSearch;
   id: string;
@@ -146,9 +210,20 @@ export function SongSearchBox({
   quiet?: boolean;
   onFocus?: (event: FocusEvent<HTMLInputElement>) => void;
   onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
+  // A save answered needsSpotify: show the connect view.
+  needsSpotify?: boolean;
 }) {
-  const { query, changeQuery, searchNow, tracks, upToDate, status } = search;
+  const { query, changeQuery, searchNow, tracks, upToDate, status, access = "search" } = search;
   const lineHidden = quiet && tracks.length > 0;
+  const shown: SongSearchAccess = needsSpotify && access === "search" ? "connect" : access;
+  if (shown !== "search") {
+    return (
+      <>
+        <p className={`block ${CAPS_LABEL}`}>{label}</p>
+        <SpotifyNeeded access={shown} />
+      </>
+    );
+  }
   return (
     <>
       <label htmlFor={id} className={`block ${CAPS_LABEL}`}>

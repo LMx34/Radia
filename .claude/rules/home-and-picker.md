@@ -14,7 +14,6 @@ paths:
   - "src/config.ts"
   - "scripts/tests/logic/song-previews.mjs"
   - "scripts/tests/logic/weekly-time.mjs"
-  - "scripts/maintenance/backfill-music.mjs"
   - "src/lib/music/**"
   - "src/app/api/previews/**"
   - "scripts/tests/unit/music/**"
@@ -65,19 +64,17 @@ This is the landing page after login.
 ## The song picker
 
 - **Search.** Spotify search runs as you type (at least 2 letters), with a short delay. Results show the album cover, song and artist, with a small "E" beside explicit songs (otherwise an explicit and a clean version look the same). The confirm screen and your current pick show it too.
-- **Listening first.** Each result has a small preview button beside it (not inside the row's choose button), and the confirm screen has one beside the chosen song. Search results have no previews of their own, so these play `/api/previews/song/<Spotify ID>?from=itunes`, then `?from=deezer` (`songPreviewSources`). That route (logged in only) asks `music.findPreviews(id)` and redirects to Apple's preview or a fresh Deezer one, keeping each song's lookup (even one still on its way) on the server for 10 minutes, or 1 minute if it found no Apple preview (iTunes may just have been busy), so the fallback, replays and double taps don't ask iTunes again (about 20 calls a minute). Nothing is looked up until someone taps play. The Midweek Mix's results don't have them.
+- **Listening first.** Each result has a small preview button beside it (not inside the row's choose button), and the confirm screen has one beside the chosen song. Search results have no previews of their own, so these play `/api/previews/song/<Spotify ID>?from=itunes`, then `?from=deezer` (`songPreviewSources`). That route (logged in only) asks `findPreviewsFor(userId, id)` (the person's own Spotify token; 404 if they aren't connected) and redirects to Apple's preview or a fresh Deezer one, keeping each person's lookup of a song (even one still on its way) on the server for 10 minutes, or 1 minute if it found no Apple preview (iTunes may just have been busy), so the fallback, replays and double taps don't ask iTunes again (about 20 calls a minute). Nothing is looked up until someone taps play. The Midweek Mix's results don't have them.
 - **Confirming.** Tapping a result opens a confirm screen with an optional caption (up to 150 characters).
 - **Saving** creates or updates the pick for the upcoming week, and looks up its preview.
 
 ## Spotify (2026 rules)
 
 - **The app.** The app owner needs Spotify Premium, and the app is in Development Mode.
-- **Server only.** Calls are made only from the server: with the person's own access token when they've connected Spotify (see "Searching as the person" below), otherwise with Client Credentials.
+- **Server only.** Calls are made only from the server, and only ever with the person's own access token (see "Searching as the person" below). Radia has no Spotify keys of its own for search (Ben, 19 December 2026).
 - **Limits.** Search returns at most 10 results per request.
 - **Changing APIs.** Some endpoints and fields have been removed, so check the current docs rather than relying on memory.
-- **Two Spotify apps.**
-  - Live: its keys are only in Vercel's Production settings.
-  - "Radia Test": its keys are in `.env.development.local` and Vercel's Preview settings.
+- **One Spotify app per site,** the OAuth app people connect to (`SPOTIFY_OAUTH_*`, see "Connecting Spotify"). The older search-only apps' keys (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`) are no longer read.
 
 ## Connecting Spotify (`src/features/spotify/`)
 
@@ -92,10 +89,15 @@ People can connect their own Spotify account (December 2026), so later features 
 
 ### Searching as the person (`src/features/spotify/lookups.ts`)
 
-- **Which keys.** `/api/search`, `savePick` and `submitMixAnswer` get songs through `searchSongsFor(userId, query)` and `getSongFor(userId, id, { previous })`. Connected (and the switch on), Spotify is asked with the person's own access token (`getSpotifyAccess(userId)` in `session.ts`); otherwise with Radia's keys, exactly as before. With their token, Spotify searches their own country's catalogue first, and the calls count against the Spotify OAuth app's developer account rather than the live search app's.
-- **No fallback** (Ben, 17 December 2026). If their connection can't give a token, or Spotify refuses or fails a call made with it, the lookup fails with the usual message ("Search isn’t working right now…", "Spotify isn’t responding right now…"). It's never retried with Radia's keys. A connection Spotify no longer accepts is removed as before, so their next lookup uses Radia's keys.
-- **Recorded** for the admin centre: one server timing per lookup (`song-search-server` or `song-lookup-server`) with the source and any reason as its detail (`MusicError.reason`: 401 → `expired`, 429 `QUOTA_EXCEEDED` → `quota`, other 429 → `rate-limited`, anything else → `error`). Performance's "Spotify lookups" section shows speed and failure rate by source, the share of searches through people's own Spotify, and failures by reason per day; the Overview shows how many accounts are connected.
-- **Previews don't change.** Spotify has no 30-second clips, so previews stay iTunes, then Deezer.
+- **Which keys.** `/api/search`, `savePick` and `submitMixAnswer` get songs through `searchSongsFor(userId, query)` and `getSongFor(userId, id, { previous })`. Spotify is asked only with the person's own access token (`getSpotifyAccess(userId)` in `session.ts`). With their token, Spotify searches their own country's catalogue first, and the calls count against the Spotify OAuth app's developer account rather than the live search app's.
+- **Not connected** (Ben, 19 December 2026: Radia's own keys are gone). No connection, the switch off, or a connection Spotify no longer accepts (its refresh refused or its tokens undecryptable, which removes it) throws `SpotifyNotConnectedError`, asking nobody:
+  - `/api/search` answers 403 `{ error: "Connect your Spotify to search for songs.", needsSpotify: true }`;
+  - `savePick` and `submitMixAnswer` save nothing and return `{ error: "Connect your Spotify to pick a song.", needsSpotify: true }` (a caption-only change too, as the song is looked up again);
+  - `/api/previews/song/<id>` answers 404;
+  - the search (picker and Midweek Mix) shows "Connect your Spotify to search for songs." and a "Connect Spotify" button (`/api/spotify/connect?next=<this page>`) in place of the box, or "Song search isn’t available right now." with the switch off (`songSearchAccess` in `src/features/pick/search-access.ts`). A 403 or a save with `needsSpotify` switches to the connect view.
+- **Any other failure** (a refresh's network error, 429 or 5xx, or Spotify failing a call made with their token) is the usual message ("Search isn’t working right now…", "Spotify isn’t responding right now…").
+- **Recorded** for the admin centre: one server timing per search or save lookup that asks Spotify (`song-search-server` or `song-lookup-server`; none when not connected) with `user` and any reason as its detail (`MusicError.reason`: 401 → `expired`, 429 `QUOTA_EXCEEDED` → `quota`, other 429 → `rate-limited`, anything else → `error`). Performance's "Spotify lookups" section shows speed and failure rate by source, the share of searches through people's own Spotify (older rows may still say `app`, from Radia's former keys), and failures by reason per day; the Overview shows how many accounts are connected.
+- **Previews.** Spotify has no 30-second clips, so previews stay iTunes, then Deezer. A search result's preview is looked up with the person's own token (`findPreviewsFor(userId, id)`).
 
 ### Suggestions and playlists in the search (`src/features/spotify/listening*.ts`, `shelf.tsx`)
 
@@ -121,7 +123,7 @@ People can connect their own Spotify account (December 2026), so later features 
 
 ## The music service (`src/lib/music/`)
 
-- **One interface.** Everything about songs goes through `music` (`service.ts`): `music.search(query, { userToken })` for the picker, `music.findPreviews(id)` for a search result's preview, and `music.getSong(id, { previous, userToken })` when saving, the search and the save called through `src/features/spotify/lookups.ts`, which picks the token. Nothing else calls Spotify, iTunes or Deezer directly, so providers can be swapped there.
+- **One interface.** Everything about songs goes through `music` (`service.ts`): `music.search(query, { userToken })` for the picker, `music.findPreviews(id, { userToken })` for a search result's preview, and `music.getSong(id, { previous, userToken })` when saving, all called through `src/features/spotify/lookups.ts`, which gets the person's token. Each needs `userToken`: without one it fails with `MusicError` before asking anything. Nothing else calls Spotify, iTunes or Deezer directly, so providers can be swapped there.
   - **The catalogue** (Spotify) gives search results and a song's details.
   - **The sources** (`[itunesSource, deezerSource]`) add previews and links. They're asked at once, and each value comes from the first source, in order, that gives it. A source that fails counts as finding nothing, so the other's preview is still kept.
 - **Stored details.** `picks.music` holds a song's details as versioned JSON. Read and write it only through `SongDetails` (`schema.ts`), which checks every field (each address must be https on its expected host) and upgrades older versions. To change the shape, add a new version there; never edit an old one.
@@ -136,8 +138,7 @@ People can connect their own Spotify account (December 2026), so later features 
 - **Deezer:** looked up by the song's ISRC when Spotify gives one, otherwise searched by artist and title. Its preview addresses are signed and expire, so only the track ID is stored, and `/api/previews/deezer/<id>` (logged in only) redirects to a fresh one. About 50 calls every 5 seconds.
 - **Both are kept** when both are found. `previewSourcesForPick(row)` gives the addresses to try (Apple's first), and `PreviewButton` moves on to the next if one won't play.
 - **`preview_url`** only ever holds Apple's preview (the database checks it).
-- **Older picks.** `npm run music:backfill` fills in `music` for picks without it (test project by default; a co-owner runs it with `--live`). It never changes the other columns.
-  - `npm run explicit:backfill` fills in `explicit` for picks whose details don't say yet, asking Spotify a second apart. It prints counts only, changes nothing but `music`, and skips a pick whose song has changed meanwhile (test project by default; a co-owner runs it with `--live`).
+- **Older picks.** The one-off backfills that filled in `music` and `explicit` for older picks were deleted on 19 December 2026, with Radia's own Spotify keys. Picks they missed keep `explicit` as null (no "E").
 
 ## Timing
 
