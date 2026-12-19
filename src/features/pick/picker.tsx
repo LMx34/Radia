@@ -8,7 +8,7 @@ import { ExplicitBadge } from "@/components/explicit-badge";
 import { FormError, SubmitButton } from "@/components/form-parts";
 import { bringSearchToTop, keepAboveKeyboard } from "@/lib/keyboard";
 import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
-import { Cover, SongLines, SongResults, SongSearchBox, Tick, useSongSearch } from "@/features/pick/search";
+import { Cover, SongLines, SongPreview, SongResults, SongSearchBox, Tick, useSongSearch } from "@/features/pick/search";
 import type { SongSummary } from "@/lib/music/service";
 
 export type CurrentPick = { track: SongSummary; caption: string };
@@ -85,7 +85,7 @@ export function SongPicker({
           onFocus={(event) => bringSearchToTop(event.currentTarget)}
         />
       </div>
-      <SongResults search={search} onChoose={choose} />
+      <SongResults search={search} onChoose={choose} previews />
     </div>
   );
 }
@@ -114,11 +114,14 @@ function ConfirmPick({
         ← Back to search
       </button>
 
-      {/* The chosen song, as a selected row with a lilac tick. */}
+      {/* The chosen song, as a selected row with its preview and a lilac tick. */}
       <div className="mt-3 flex items-center gap-3 rounded-[14px] border border-line-strong bg-surface-raised p-2">
         <Cover src={track.coverSmallUrl} size={48} alt={`Album cover for ${track.album}`} className="size-12 rounded-lg" />
         <SongLines track={track} heading />
-        <Tick />
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          <SongPreview track={track} />
+          <Tick />
+        </span>
       </div>
       <a
         href={`https://open.spotify.com/track/${encodeURIComponent(track.id)}`}

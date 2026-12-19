@@ -59,8 +59,12 @@ export class MusicError extends Error {
   }
 }
 
+// A song's previews: Apple's address, and Deezer's track ID (played through
+// /api/previews/deezer/<id> or /api/previews/song/<id>, as its addresses expire).
+export type SongPreviews = { itunes: string | null; deezerId: string | null };
+
 type Extras = {
-  previews: { itunes: string | null; deezerId: string | null };
+  previews: SongPreviews;
   links: { appleMusic: string | null; deezer: string | null };
 };
 
@@ -129,6 +133,19 @@ export class MusicService {
       }
       throw error;
     }
+  }
+
+  // Just a song's previews, for playing a search result before it's picked,
+  // or null if the catalogue has no such song. Nothing is stored.
+  async findPreviews(id: string): Promise<SongPreviews | null> {
+    let song: CatalogueSong | null;
+    try {
+      song = await this.#catalogue.getSong(id);
+    } catch (error) {
+      throw new MusicError("Song lookup failed", { cause: error });
+    }
+    if (!song) return null;
+    return (await this.#findExtras(song)).previews;
   }
 
   // Asks every source at once. Each value comes from the first source, in
