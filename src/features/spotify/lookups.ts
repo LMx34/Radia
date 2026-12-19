@@ -3,7 +3,7 @@ import { startServerTiming } from "@/features/analytics/server-timing";
 import type { TimingKind } from "@/features/analytics/timings";
 import { getSpotifyAccess } from "@/features/spotify/session";
 import type { SongDetails } from "@/lib/music/schema";
-import { music, MusicError, type LookupFailure, type SongSummary } from "@/lib/music/service";
+import { music, MusicError, type LookupFailure, type SongPreviews, type SongSummary } from "@/lib/music/service";
 
 // Getting songs for a signed-in person: the picker's search (/api/search) and
 // the lookup when a pick or Midweek Mix answer is saved.
@@ -23,6 +23,16 @@ import { music, MusicError, type LookupFailure, type SongSummary } from "@/lib/m
 //   naming the source and, on failure, why (lookupDetail).
 
 type Source = "user" | "app";
+
+// Stub for /feature no-app-spotify-keys: replaced by the implementation.
+export class SpotifyNotConnectedError extends Error {}
+
+// Stub for /feature no-app-spotify-keys: replaced by the implementation.
+export async function findPreviewsFor(userId: string, id: string): Promise<SongPreviews | null> {
+  void userId;
+  void id;
+  return null;
+}
 
 // A timing's detail: "user" or "app" on success, otherwise
 // "<source>-<reason>" (user-expired, user-quota, app-rate-limited…).

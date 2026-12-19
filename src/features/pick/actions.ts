@@ -11,7 +11,8 @@ import { getSongFor } from "@/features/spotify/lookups";
 import { recordPickChoice } from "@/features/spotify/song-choices";
 import { createClient } from "@/lib/supabase/server";
 
-export type PickFormState = { error?: string };
+// needsSpotify: stub for /feature no-app-spotify-keys: replaced by the implementation.
+export type PickFormState = { error?: string; needsSpotify?: boolean };
 
 // Saves your pick for the upcoming reveal, replacing the one you had.
 // The song's details come from the music service (Spotify, then previews and

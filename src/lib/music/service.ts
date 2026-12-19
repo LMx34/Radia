@@ -177,7 +177,9 @@ export class MusicService {
 
   // Just a song's previews, for playing a search result before it's picked,
   // or null if the catalogue has no such song. Nothing is stored.
-  async findPreviews(id: string): Promise<SongPreviews | null> {
+  // `options`: stub for /feature no-app-spotify-keys: replaced by the implementation.
+  async findPreviews(id: string, options?: { userToken: string }): Promise<SongPreviews | null> {
+    void options;
     let song: CatalogueSong | null;
     try {
       song = await this.#catalogue.getSong(id);

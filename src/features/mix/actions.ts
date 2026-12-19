@@ -11,7 +11,8 @@ import { recordMixChoice } from "@/features/spotify/song-choices";
 import { createClient } from "@/lib/supabase/server";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 
-export type MixFormState = { error?: string; saved?: boolean };
+// needsSpotify: stub for /feature no-app-spotify-keys: replaced by the implementation.
+export type MixFormState = { error?: string; saved?: boolean; needsSpotify?: boolean };
 
 const CAPTION_TOO_LONG = `Please keep your caption to ${MAX_CAPTION_LENGTH} characters or fewer.`;
 
