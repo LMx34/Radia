@@ -6,19 +6,20 @@ import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
 import { INPUT_CLASS } from "@/components/form-parts";
 import { HEART } from "@/features/posts/likes";
 import { saveWeekToSpotify, type SaveWeekState } from "@/features/spotify/actions";
-import { coverFromFile } from "@/features/spotify/cover";
+import { RADIA_LOGO_COVER, coverFromFile, radiaLogoCover } from "@/features/spotify/cover";
 import { SpotifyLogo } from "@/features/spotify/logo";
 import { PLAYLIST_NAME_MAX, checkPlaylistName, type WeekSong } from "@/features/spotify/save-week";
 
 // "Turn into a playlist" on the Feed and a group's page (save-week-section.tsx
-// decides whether it shows). It opens a sheet in three stages: (1) the
-// playlist's name and an optional cover, (2) private or public, (3) which of
-// the week's songs go in (all ticked to start with, a heart on the ones you
-// liked, and "Liked only" to show just those). Creating makes a new playlist
-// in the person's own Spotify every time, then offers to open it. Closing the
-// sheet forgets what was entered.
+// decides whether it shows). It opens a sheet in two stages: (1) the
+// playlist's name and its cover (Radia's logo unless another image is
+// chosen), (2) which of the week's songs go in (all ticked to start with, a
+// heart on the ones you liked, and "Liked only" to show just those). Creating
+// makes a new public playlist in the person's own Spotify every time (Spotify's
+// API can't make one truly private), then offers to open it. Closing the sheet
+// forgets what was entered.
 
-const STAGES = ["Name your playlist", "Who can see it?", "Choose the songs"] as const;
+const STAGES = ["Name your playlist", "Choose the songs"] as const;
 
 export function SaveWeekButton({
   revealAt,
@@ -41,9 +42,10 @@ export function SaveWeekButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-line-strong px-3.5 text-sm font-semibold text-text transition hover:-translate-y-0.5 hover:border-focus hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac active:translate-y-0 active:scale-[0.97] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+        // Small enough to share a row with "This week's picks" at 390px.
+        className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-strong px-3 text-[13px] font-semibold text-text transition hover:-translate-y-0.5 hover:border-focus hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac active:translate-y-0 active:scale-[0.97] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       >
-        <SpotifyLogo className="size-5" />
+        <SpotifyLogo className="size-4" />
         Turn into a playlist
       </button>
       {open && (
@@ -61,6 +63,7 @@ export function SaveWeekButton({
   );
 }
 
+// A chosen image; null means Radia’s logo.
 type Cover = { base64: string; preview: string };
 
 function CreateSheet({
@@ -84,7 +87,6 @@ function CreateSheet({
   const [name, setName] = useState(defaultName);
   const [nameError, setNameError] = useState<string | null>(null);
   const [cover, setCover] = useState<Cover | null>(null);
-  const [isPublic, setIsPublic] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(songs.map((song) => song.trackId)));
   const [result, setResult] = useState<SaveWeekState>({ saved: null, error: null });
   const [creating, startCreating] = useTransition();
@@ -109,11 +111,13 @@ function CreateSheet({
     form.set("revealAt", revealAt);
     if (groupId) form.set("groupId", groupId);
     form.set("name", name);
-    form.set("visibility", isPublic ? "public" : "private");
+    form.set("visibility", "public");
     // In the list's order; the server keeps the Feed's order either way.
     for (const song of songs) if (chosen.has(song.trackId)) form.append("trackId", song.trackId);
-    form.set("cover", cover?.base64 ?? "");
     startCreating(async () => {
+      // Without a chosen image, Radia's logo; if even that can't be made, no cover.
+      const base64 = cover?.base64 ?? (canUploadCover ? await radiaLogoCover() : null);
+      form.set("cover", base64 ?? "");
       setResult(await saveWeekToSpotify(result, form));
     });
   }
@@ -140,7 +144,7 @@ function CreateSheet({
   );
 
   return (
-    <BottomSheet title={title} onClose={onClose} footer={footer} tall={!done && stage === 2}>
+    <BottomSheet title={title} onClose={onClose} footer={footer} tall={!done && stage === 1}>
       {done ? (
         <Made url={result.saved!.url} coverFailed={result.saved!.coverFailed} />
       ) : (
@@ -162,8 +166,7 @@ function CreateSheet({
               here={here}
             />
           )}
-          {stage === 1 && <PrivacyStage isPublic={isPublic} onChange={setIsPublic} />}
-          {stage === 2 && <SongsStage songs={songs} chosen={chosen} onChosen={setChosen} />}
+          {stage === 1 && <SongsStage songs={songs} chosen={chosen} onChosen={setChosen} />}
           {result.error && (
             <p className="mt-3 text-center text-sm text-rose-tint-text" role="alert">
               {result.error}
@@ -263,17 +266,17 @@ function NameStage({
         {canUploadCover ? (
           <div className="flex items-center gap-4">
             <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-surface-raised">
-              {cover ? (
-                // A data: URL the browser made itself, so next/image adds nothing.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={cover.preview} alt="Your playlist cover" className="size-full object-cover" />
-              ) : (
-                <SpotifyLogo className="size-8 opacity-60" />
-              )}
+              {/* A data: URL the browser made itself, or the app icon, so next/image adds nothing. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={cover ? cover.preview : RADIA_LOGO_COVER}
+                alt={cover ? "Your playlist cover" : "Playlist cover: Radia’s logo"}
+                className="size-full object-cover"
+              />
             </div>
             <div className="flex flex-col items-start gap-1">
               <label htmlFor={fileId} className={`${SECONDARY_BUTTON} cursor-pointer text-sm`}>
-                {reading ? "Reading…" : cover ? "Change cover" : "Add a cover"}
+                {reading ? "Reading…" : "Change cover"}
               </label>
               <input
                 id={fileId}
@@ -288,7 +291,7 @@ function NameStage({
                   onClick={() => onCover(null)}
                   className="min-h-11 px-1 text-sm font-semibold text-lilac hover:underline"
                 >
-                  Remove
+                  Use Radia’s logo
                 </button>
               )}
             </div>
@@ -308,41 +311,9 @@ function NameStage({
           </p>
         )}
       </div>
-    </div>
-  );
-}
 
-function PrivacyStage({ isPublic, onChange }: { isPublic: boolean; onChange: (isPublic: boolean) => void }) {
-  const name = useId();
-  const options = [
-    { value: false, label: "Private", line: "Only you can see it on Spotify." },
-    { value: true, label: "Public", line: "Anyone can find it on your Spotify profile." },
-  ];
-  return (
-    <fieldset className="mt-3 flex flex-col gap-2">
-      <legend className="sr-only">Who can see it</legend>
-      {options.map((option) => {
-        const selected = option.value === isPublic;
-        return (
-          <label
-            key={option.label}
-            className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-[18px] border px-4 py-3 transition ${selected ? "border-lilac bg-lilac-tint" : "border-line hover:bg-surface-raised"}`}
-          >
-            <input
-              type="radio"
-              name={name}
-              checked={selected}
-              onChange={() => onChange(option.value)}
-              className="size-5 shrink-0 accent-lilac"
-            />
-            <span>
-              <span className="block font-semibold">{option.label}</span>
-              <span className="block text-sm text-text-muted">{option.line}</span>
-            </span>
-          </label>
-        );
-      })}
-    </fieldset>
+      <p className="text-sm text-text-muted">The playlist will be public: anyone can find it on your Spotify profile.</p>
+    </div>
   );
 }
 

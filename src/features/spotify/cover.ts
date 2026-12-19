@@ -5,14 +5,28 @@ import { COVER_MAX_BASE64, checkCover } from "@/features/spotify/save-week";
 // "Turn into a playlist"'s cover, made in the browser: the chosen image (JPEG,
 // PNG or WebP) cropped to its middle square and turned into a JPEG small
 // enough for Spotify (at most 256 KB as base64), as plain base64 with no
-// data: prefix. Null when the image can't be read.
+// data: prefix. Null when the image can't be read. Without a chosen image,
+// the cover is Radia's logo (the app icon), made the same way.
 
 // Spotify shows covers at up to 640px; smaller tries come after.
 const SIZES = [640, 480, 320];
 const QUALITIES = [0.85, 0.7, 0.55, 0.4];
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 
-export async function coverFromFile(file: File): Promise<string | null> {
+// The default cover, shown in the sheet until another is chosen.
+export const RADIA_LOGO_COVER = "/icon-512.png";
+
+export async function radiaLogoCover(): Promise<string | null> {
+  try {
+    const response = await fetch(RADIA_LOGO_COVER);
+    if (!response.ok) return null;
+    return await coverFromFile(await response.blob());
+  } catch {
+    return null;
+  }
+}
+
+export async function coverFromFile(file: Blob): Promise<string | null> {
   if (!ACCEPTED.includes(file.type)) return null;
   let bitmap: ImageBitmap;
   try {
