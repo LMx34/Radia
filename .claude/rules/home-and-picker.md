@@ -65,6 +65,7 @@ This is the landing page after login.
 ## The song picker
 
 - **Search.** Spotify search runs as you type (at least 2 letters), with a short delay. Results show the album cover, song and artist, with a small "E" beside explicit songs (otherwise an explicit and a clean version look the same). The confirm screen and your current pick show it too.
+- **Listening first.** Each result has a small preview button beside it (not inside the row's choose button), and the confirm screen has one beside the chosen song. Search results have no previews of their own, so these play `/api/previews/song/<Spotify ID>?from=itunes`, then `?from=deezer` (`songPreviewSources`). That route (logged in only) asks `music.findPreviews(id)` and redirects to Apple's preview or a fresh Deezer one, keeping each song's lookup (even one still on its way) on the server for 10 minutes, or 1 minute if it found no Apple preview (iTunes may just have been busy), so the fallback, replays and double taps don't ask iTunes again (about 20 calls a minute). Nothing is looked up until someone taps play. The Midweek Mix's results don't have them.
 - **Confirming.** Tapping a result opens a confirm screen with an optional caption (up to 150 characters).
 - **Saving** creates or updates the pick for the upcoming week, and looks up its preview.
 
@@ -120,7 +121,7 @@ People can connect their own Spotify account (December 2026), so later features 
 
 ## The music service (`src/lib/music/`)
 
-- **One interface.** Everything about songs goes through `music` (`service.ts`): `music.search(query, { userToken })` for the picker and `music.getSong(id, { previous, userToken })` when saving, called through `src/features/spotify/lookups.ts`, which picks the token. Nothing else calls Spotify, iTunes or Deezer directly, so providers can be swapped there.
+- **One interface.** Everything about songs goes through `music` (`service.ts`): `music.search(query, { userToken })` for the picker, `music.findPreviews(id)` for a search result's preview, and `music.getSong(id, { previous, userToken })` when saving, the search and the save called through `src/features/spotify/lookups.ts`, which picks the token. Nothing else calls Spotify, iTunes or Deezer directly, so providers can be swapped there.
   - **The catalogue** (Spotify) gives search results and a song's details.
   - **The sources** (`[itunesSource, deezerSource]`) add previews and links. They're asked at once, and each value comes from the first source, in order, that gives it. A source that fails counts as finding nothing, so the other's preview is still kept.
 - **Stored details.** `picks.music` holds a song's details as versioned JSON. Read and write it only through `SongDetails` (`schema.ts`), which checks every field (each address must be https on its expected host) and upgrades older versions. To change the shape, add a new version there; never edit an old one.
