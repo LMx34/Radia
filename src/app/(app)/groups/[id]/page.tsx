@@ -85,7 +85,7 @@ async function Group({ id }: { id: string }) {
             <span className="min-w-0 break-words">{group.name}</span>
             <StreakFlame weeks={streak} size="md" />
           </h1>
-          {/* "Create in Spotify" with this group's picks of the latest week,
+          {/* "Turn into a playlist" with this group's picks of the latest week,
               right of the heading, for people who've connected Spotify. */}
           <Suspense fallback={null}>
             <SaveWeek target={{ kind: "group", groupId: group.id }} here={`/groups/${group.id}`} />

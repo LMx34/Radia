@@ -61,7 +61,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - Strangers can't see even that.
 - **Spotify connections** (`spotify_connections`) and whether someone has connected are visible to nobody but the server. You see your own through `my_spotify_status()`. The one exception is the admin centre's total, `admin_spotify_connections()`: a count only, never who.
 - **Spotify listening** (saved plays, `spotify_plays`) and where a pick's song was chosen from (`song_choices`) are server-only too, and never shown to anyone else. A person's saved plays are kept 7 days and go when their connection does. The admin centre sees counts only.
-- **Saving the week to Spotify** ("Create in Spotify") reads the picks and your likes with the person's own login, so only songs they can already see are listed and go to their Spotify, and sends only song IDs, the name they chose, public or private and their cover (never who picked what, captions or likes). A public playlist is never the default. The log of saves (`spotify_week_saves`) is server-only, as is the unused `spotify_week_playlists` (from the earlier "one playlist per week" saving).
+- **Saving the week to Spotify** ("Turn into a playlist") reads the picks and your likes with the person's own login, so only songs they can already see are listed and go to their Spotify, and sends only song IDs, the name they chose, public or private and their cover (never who picked what, captions or likes). A public playlist is never the default. The log of saves (`spotify_week_saves`) is server-only, as is the unused `spotify_week_playlists` (from the earlier "one playlist per week" saving).
 - **Strangers** see only your name and current profile photo, through name search and friend requests. Anyone can find anyone by name, and there's no setting to hide.
 - **Personal codes** can be read only by their owner.
 - **Accounts are created only by the app's server, or by Google login.**
@@ -128,7 +128,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - The latest revealed week, as compact, Instagram-style posts.
    - "People you might know" at the bottom (hidden while the reveal animation plays).
    - Likes, and comments in a slide-up sheet.
-   - For people who've connected Spotify, "Create in Spotify" (with Spotify's logo, right of "This week's picks") opens a sheet in three stages: the playlist's name and an optional cover image, private or public, then which of the week's songs go in (all ticked to start, a heart on the ones you liked, and "Liked only"). Each run makes a new playlist in their Spotify. Each group's page has one for that group's picks.
+   - For people who've connected Spotify, "Turn into a playlist" (with Spotify's logo, right of "This week's picks") opens a sheet in three stages: the playlist's name and an optional cover image, private or public, then which of the week's songs go in (all ticked to start, a heart on the ones you liked, and "Liked only"). Each run makes a new playlist in their Spotify. Each group's page has one for that group's picks.
    - A reveal animation on the first visit after a reveal.
    - Coming back from a post, a profile or Home returns to the same post.
 5. **Post.** One pick on its own page, with its likes and comments.

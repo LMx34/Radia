@@ -10,7 +10,7 @@ import { coverFromFile } from "@/features/spotify/cover";
 import { SpotifyLogo } from "@/features/spotify/logo";
 import { PLAYLIST_NAME_MAX, checkPlaylistName, type WeekSong } from "@/features/spotify/save-week";
 
-// "Create in Spotify" on the Feed and a group's page (save-week-section.tsx
+// "Turn into a playlist" on the Feed and a group's page (save-week-section.tsx
 // decides whether it shows). It opens a sheet in three stages: (1) the
 // playlist's name and an optional cover, (2) private or public, (3) which of
 // the week's songs go in (all ticked to start with, a heart on the ones you
@@ -44,7 +44,7 @@ export function SaveWeekButton({
         className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border border-line-strong px-3.5 text-sm font-semibold text-text transition hover:-translate-y-0.5 hover:border-focus hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac active:translate-y-0 active:scale-[0.97] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       >
         <SpotifyLogo className="size-5" />
-        Create in Spotify
+        Turn into a playlist
       </button>
       {open && (
         <CreateSheet

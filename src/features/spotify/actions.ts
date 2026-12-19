@@ -61,7 +61,7 @@ export async function dismissSpotifyPrompt(): Promise<{ saved: boolean }> {
   }
 }
 
-// "Create in Spotify" on the Feed and a group's page: makes a new playlist of
+// "Turn into a playlist" on the Feed and a group's page: makes a new playlist of
 // the week the page showed (revealAt) in the signed-in person's Spotify, for
 // the Feed or, with a groupId, that group, with the sheet's name, privacy
 // (visibility "public", otherwise private), ticked songs (one trackId each)

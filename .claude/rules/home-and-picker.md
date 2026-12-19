@@ -106,10 +106,10 @@ People can connect their own Spotify account (December 2026), so later features 
 - **Recorded:** `spotify-suggestions-server` and `spotify-playlists-server` timings (`user`, or the failure's reason). Performance's "Spotify lookups" panel shows their load times, their failures by reason, where songs were chosen, and the play-saving job per day.
 - **Locally** the hourly job doesn't run by itself (no Vault password or site address); call `POST /api/spotify/plays` with the Cron password to try it.
 
-### Saving the week to Spotify: "Create in Spotify" (`src/features/spotify/save-week*.ts`, `save-week-section.tsx`, `cover.ts`)
+### Saving the week to Spotify: "Turn into a playlist" (`src/features/spotify/save-week*.ts`, `save-week-section.tsx`, `cover.ts`)
 
 - **Who.** Someone connected (and the switch on), when the week has something to save. On the Feed, right of "This week’s picks", it lists every pick they can see for the latest reveal; on a group's page, right of the group's name, that group's members' picks. Not connected, nothing shows; without `playlist-modify-private`, "Reconnect Spotify to save playlists".
-- **The sheet** (Ben, 18 December 2026). "Create in Spotify" (Spotify's logo) opens Radia's slide-up sheet in three stages, "1 of 3" to "3 of 3", with Back and Next. Closing it forgets what was entered.
+- **The sheet** (Ben, 18 December 2026). "Turn into a playlist" (Spotify's logo) opens Radia's slide-up sheet in three stages, "1 of 3" to "3 of 3", with Back and Next. Closing it forgets what was entered.
   1. **Name and cover.** The name starts as "Radia · 20 Dec 2026" or "<group> · Radia · 20 Dec 2026" (the group name cut to 60 characters), is trimmed, and must be 1 to 100 characters. "Add a cover" takes a JPEG, PNG or WebP, which the browser crops to its middle square and turns into a JPEG of at most 256 KB as base64 (Spotify's limit; `cover.ts`). A connection without `ugc-image-upload` (added December 2026) gets "Reconnect Spotify to add a cover" instead, and can still make the playlist.
   2. **Private or public.** Private by default.
   3. **Songs.** The week's songs in the Feed's order, each once, all ticked to start. A filled heart marks a song the person liked on Radia (any pick of it that week). "Select all"/"Deselect all", tap a row to toggle, and "Liked only" (hidden when nothing's liked) hides the other rows without unticking them. "12 of 14 songs", and "Create playlist" is disabled with nothing ticked.

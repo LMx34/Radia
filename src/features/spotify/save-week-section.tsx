@@ -2,7 +2,7 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { SaveWeekButton } from "@/features/spotify/save-week-button";
 import { getWeekSaveStatus, type WeekTarget } from "@/features/spotify/save-week-server";
 
-// The Feed's and a group page's "Create in Spotify", beside the heading:
+// The Feed's and a group page's "Turn into a playlist", beside the heading:
 // nothing for anyone not connected (or with the switch off, or nothing to
 // save), a reconnect link for a connection without permission to make
 // playlists, otherwise the button and its sheet. `here` is the page to come

@@ -24,7 +24,7 @@ export const SPOTIFY_SCOPES: readonly string[] = [
   // Added December 2026 for the song search's playlists. Connections made
   // before then don't have it, and are asked to reconnect there.
   "playlist-read-private",
-  // Added December 2026 for "Create in Spotify"'s playlist cover. Connections
+  // Added December 2026 for "Turn into a playlist"'s playlist cover. Connections
   // made before then don't have it, and are asked to reconnect only where the
   // cover would be.
   "ugc-image-upload",

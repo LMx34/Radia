@@ -21,7 +21,7 @@ import { MusicError, type LookupFailure } from "@/lib/music/service";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-// "Create in Spotify" (December 2026): the latest revealed week as a new
+// "Turn into a playlist" (December 2026): the latest revealed week as a new
 // playlist in the person's own Spotify, from the Feed (every pick they can
 // see) or a group's page (that group's picks), with the name, privacy, songs
 // and cover they chose in the sheet.

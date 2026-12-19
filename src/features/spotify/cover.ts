@@ -2,7 +2,7 @@
 
 import { COVER_MAX_BASE64, checkCover } from "@/features/spotify/save-week";
 
-// "Create in Spotify"'s cover, made in the browser: the chosen image (JPEG,
+// "Turn into a playlist"'s cover, made in the browser: the chosen image (JPEG,
 // PNG or WebP) cropped to its middle square and turned into a JPEG small
 // enough for Spotify (at most 256 KB as base64), as plain base64 with no
 // data: prefix. Null when the image can't be read.

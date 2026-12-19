@@ -1,4 +1,4 @@
-// "Create in Spotify", the parts with no I/O: the default name and the
+// "Turn into a playlist", the parts with no I/O: the default name and the
 // description, checking the chosen name and cover, the week's song list for
 // the sheet, the ticked songs' Spotify URIs, what a connection may do, and a
 // playlist's address.
@@ -32,7 +32,7 @@ export function playlistUrl(id: string): string {
   return `https://open.spotify.com/playlist/${id}`;
 }
 
-// "Create in Spotify": a playlist's name is at most 100 characters, and its
+// "Turn into a playlist": a playlist's name is at most 100 characters, and its
 // cover a JPEG of at most 256 KB as base64 (Spotify's own limit).
 export const PLAYLIST_NAME_MAX = 100;
 export const COVER_MAX_BASE64 = 256 * 1024;
