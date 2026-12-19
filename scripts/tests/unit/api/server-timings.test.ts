@@ -17,6 +17,13 @@ vi.mock("@/lib/music/service", async (importOriginal) => ({
   music: { search: service.search },
 }));
 
+// The person is connected to Spotify, so song searches are asked (with
+// their own token) and timed.
+vi.mock("@/features/spotify/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/spotify/session")>()),
+  getSpotifyAccess: async () => ({ kind: "token", token: "PERSON-ACCESS-TOKEN" }),
+}));
+
 const deezer = vi.hoisted(() => ({ getFreshDeezerPreviewUrl: vi.fn() }));
 vi.mock("@/lib/music/providers/deezer", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/music/providers/deezer")>()),

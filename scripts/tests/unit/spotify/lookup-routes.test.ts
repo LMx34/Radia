@@ -1,9 +1,10 @@
 // The picker's search (GET /api/search), saving a pick (savePick) and
 // answering the Midweek Mix (submitMixAnswer) with a person's own Spotify
 // connection: their token is used when they're connected, failures give
-// today's messages with no retry using Radia's keys, nothing is half-saved,
+// today's messages with no retry, nothing is half-saved,
 // and each lookup records its timing (song-search-server for search,
-// song-lookup-server for saving) with the source and any reason.
+// song-lookup-server for saving) with the source and any reason. Not being
+// connected is in needs-connect-routes.test.ts.
 //
 // The catalogue (Spotify's Web API) is swapped for spies; everything between
 // it and the route or action is real, with the fake Supabase, an in-memory
@@ -23,8 +24,6 @@ import {
   TOKEN_KEY,
   connectionsTable,
   fakeSpotify,
-  json,
-  switchOff,
   switchOn,
   type ConnectionsTable,
   type Row,
@@ -128,12 +127,6 @@ function connection(userId: string, left: number, changes: Row = {}): Row {
 
 const connected = () => table.rows.push(connection(testUser.id, 10 * 60 * SECOND));
 
-// A connection whose refresh Spotify refuses with invalid_grant.
-function connectedButRevoked() {
-  table.rows.push(connection(testUser.id, 0));
-  spotify.token(json(400, { error: "invalid_grant" }));
-}
-
 type TimingEvent = { kind: string; ms: number; ok: boolean; detail: string | null };
 
 // The kind, ok and detail of every timing recorded since the last look.
@@ -175,32 +168,6 @@ describe("GET /api/search", () => {
     expect(await response.json()).toEqual({ tracks: [SUMMARY] });
     expect(catalogue.search.mock.calls).toEqual([["killers", "ACCESS-STORED"]]);
     expect(await recorded()).toEqual([{ kind: "song-search-server", ok: true, detail: "user" }]);
-  });
-
-  it("searches with Radia's keys when the switch is off, as today, and records app", async () => {
-    switchOff();
-    connected();
-    const response = await searchSongs(get("/api/search?q=killers"));
-    expect(await response.json()).toEqual({ tracks: [SUMMARY] });
-    expect(response.headers.get("cache-control")).toBe("private, max-age=300");
-    expect(searchTokens()).toEqual([undefined]);
-    expect(await recorded()).toEqual([{ kind: "song-search-server", ok: true, detail: "app" }]);
-  });
-
-  it("searches with Radia's keys for someone not connected, and records app", async () => {
-    const response = await searchSongs(get("/api/search?q=killers"));
-    expect(await response.json()).toEqual({ tracks: [SUMMARY] });
-    expect(searchTokens()).toEqual([undefined]);
-    expect(await recorded()).toEqual([{ kind: "song-search-server", ok: true, detail: "app" }]);
-  });
-
-  it("answers 502 with today's message when the connection can't give a token, without using Radia's keys", async () => {
-    connectedButRevoked();
-    const response = await searchSongs(get("/api/search?q=killers"));
-    expect(response.status).toBe(502);
-    expect(await response.json()).toEqual({ error: SEARCH_FAILED });
-    expect(catalogue.search).not.toHaveBeenCalled();
-    expect(await recorded()).toEqual([{ kind: "song-search-server", ok: false, detail: "user-expired" }]);
   });
 
   it("answers 502 when Spotify refuses the person's token, asking only once and never with Radia's keys", async () => {
@@ -250,22 +217,6 @@ describe("savePick", () => {
     expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: true, detail: "user" }]);
   });
 
-  it("uses Radia's keys when the switch is off, and records app", async () => {
-    switchOff();
-    connected();
-    expect(await rejection(pick())).toEqual(expect.objectContaining({ url: "/" }));
-    expect(lookupTokens()).toEqual([undefined]);
-    expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: true, detail: "app" }]);
-  });
-
-  it("gives today's message and saves nothing when the connection can't give a token", async () => {
-    connectedButRevoked();
-    expect(await pickOutcome()).toEqual({ error: LOOKUP_FAILED });
-    expect(catalogue.getSong).not.toHaveBeenCalled();
-    expect(pickSaved()).toBe(false);
-    expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: false, detail: "user-expired" }]);
-  });
-
   it("gives today's message and saves nothing when Spotify fails the person's token, with no retry", async () => {
     connected();
     catalogue.getSong.mockImplementation(async () => {
@@ -305,20 +256,6 @@ describe("submitMixAnswer", () => {
     expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: true, detail: "user" }]);
   });
 
-  it("uses Radia's keys for someone not connected, and records app", async () => {
-    expect(await answer()).toEqual({ saved: true });
-    expect(lookupTokens()).toEqual([undefined]);
-    expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: true, detail: "app" }]);
-  });
-
-  it("gives today's message and saves nothing when the connection can't give a token", async () => {
-    connectedButRevoked();
-    expect(await answer()).toEqual({ error: LOOKUP_FAILED });
-    expect(catalogue.getSong).not.toHaveBeenCalled();
-    expect(answerSaved()).toBe(false);
-    expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: false, detail: "user-expired" }]);
-  });
-
   it("gives today's message and saves nothing when Spotify fails the person's token, with no retry", async () => {
     connected();
     catalogue.getSong.mockImplementation(async () => {
@@ -330,12 +267,4 @@ describe("submitMixAnswer", () => {
     expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: false, detail: "user-error" }]);
   });
 
-  it("records a failure with Radia's keys as app-rate-limited", async () => {
-    catalogue.getSong.mockImplementation(async () => {
-      throw new SpotifyError("Spotify song lookup failed", 429, { error: { status: 429, message: "API rate limit exceeded" } });
-    });
-    expect(await answer()).toEqual({ error: LOOKUP_FAILED });
-    expect(lookupTokens()).toEqual([undefined]);
-    expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: false, detail: "app-rate-limited" }]);
-  });
 });

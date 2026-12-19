@@ -1,6 +1,6 @@
 // The music service with a person's own Spotify token
 // (src/lib/music/service.ts): search and getSong pass the token on to the
-// catalogue (and nothing when there's none), and a failure's MusicError says
+// catalogue, and a failure's MusicError says
 // why (reason): 401 → expired, 429 QUOTA_EXCEEDED → quota, other 429 →
 // rate-limited, anything else → error.
 import { describe, expect, it, vi } from "vitest";
@@ -56,7 +56,7 @@ const FAILURES: [string, unknown, string][] = [
   ["a 403", new SpotifyError("Spotify search failed", 403, { error: { status: 403, message: "Forbidden" } }), "error"],
   ["a 500", new SpotifyError("Spotify search failed", 500, {}), "error"],
   ["a 503", new SpotifyError("Spotify search failed", 503, "Service unavailable"), "error"],
-  ["a SpotifyError with no status (missing keys)", new SpotifyError("SPOTIFY_CLIENT_ID or SPOTIFY_CLIENT_SECRET is missing"), "error"],
+  ["a SpotifyError with no status", new SpotifyError("Spotify search failed"), "error"],
   ["a network error", new TypeError("fetch failed"), "error"],
 ];
 
@@ -69,15 +69,6 @@ describe("search with a person's token", () => {
     expect(source.search.mock.calls[0]).toEqual(["killers", TOKEN]);
   });
 
-  it("passes no token without one", async () => {
-    const source = catalogue();
-    const service = new MusicService({ catalogue: source, sources: [] });
-    await service.search("killers");
-    await service.search("killers", {});
-    await service.search("killers", { userToken: TOKEN });
-    expect(source.search.mock.calls.map((call) => call[1])).toEqual([undefined, undefined, TOKEN]);
-  });
-
   it("says why it failed", async () => {
     for (const [label, error, reason] of FAILURES) {
       const service = new MusicService({ catalogue: catalogue({ search: failingWith(error) }), sources: [] });
@@ -87,14 +78,6 @@ describe("search with a person's token", () => {
     }
   });
 
-  it("says why it failed with Radia's keys too", async () => {
-    for (const [label, error, reason] of FAILURES) {
-      const service = new MusicService({ catalogue: catalogue({ search: failingWith(error) }), sources: [] });
-      const thrown = await rejection(service.search("killers"));
-      expect(thrown, label).toBeInstanceOf(MusicError);
-      expect((thrown as MusicError | undefined)?.reason, label).toBe(reason);
-    }
-  });
 });
 
 describe("getSong with a person's token", () => {
@@ -126,15 +109,6 @@ describe("getSong with a person's token", () => {
     expect(source.getSong.mock.calls[0]).toEqual([song.id, TOKEN]);
     expect(details?.previews.itunes).toBe(ITUNES);
     expect(find).not.toHaveBeenCalled();
-  });
-
-  it("passes no token without one", async () => {
-    const source = catalogue();
-    const service = new MusicService({ catalogue: source, sources: [] });
-    await service.getSong(song.id);
-    await service.getSong(song.id, { previous: null });
-    await service.getSong(song.id, { userToken: TOKEN });
-    expect(source.getSong.mock.calls.map((call) => call[1])).toEqual([undefined, undefined, TOKEN]);
   });
 
   it("gives null, not an error, when the catalogue has no such song", async () => {

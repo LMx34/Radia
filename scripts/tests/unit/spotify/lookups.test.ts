@@ -1,18 +1,17 @@
-// Getting songs for a person (src/features/spotify/lookups.ts): with their
-// own Spotify token when they're connected (and the switch is on), otherwise
-// with Radia's keys; never falling back to Radia's keys when their
-// connection or Spotify fails; and one server timing per lookup, after the
-// answer, naming the source and the reason for a failure (user, app,
-// user-expired, user-quota, user-rate-limited, user-error, app-quota,
-// app-rate-limited, app-error).
+// Getting songs for a person (src/features/spotify/lookups.ts) who's
+// connected to Spotify (and the switch is on): always with their own Spotify
+// token; a refresh failing for a reason other than Spotify refusing it, or
+// Spotify failing a call, gives the usual MusicError; and one server timing
+// per lookup, after the answer, with the reason for a failure (user,
+// user-expired, user-quota, user-rate-limited, user-error). Not being
+// connected is in not-connected.test.ts.
 //
 // The catalogue (Spotify's Web API) is swapped for spies; the music service,
 // the Spotify connection (session.ts) and startServerTiming are the real ones,
 // with the fake Supabase, an in-memory spotify_connections table and a
 // stand-in for Spotify's token endpoint.
-import { randomBytes } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getSongFor, lookupDetail, searchSongsFor } from "@/features/spotify/lookups";
+import { getSongFor, lookupDetail, searchSongsFor, SpotifyNotConnectedError } from "@/features/spotify/lookups";
 import { sealToken } from "@/features/spotify/crypto";
 import { SpotifyError } from "@/lib/music/providers/spotify";
 import { SongDetails } from "@/lib/music/schema";
@@ -25,7 +24,6 @@ import {
   connectionsTable,
   fakeSpotify,
   json,
-  switchOff,
   switchOn,
   watchLogs,
   type ConnectionsTable,
@@ -158,65 +156,28 @@ const USER_FAILURES: [string, () => unknown, string, string][] = [
   ["a network error", () => new TypeError("fetch failed"), "error", "user-error"],
 ];
 
-// The same failures with Radia's keys (401 isn't the person's to expire).
-const APP_FAILURES: [string, () => unknown, string, string][] = [
-  ["429 QUOTA_EXCEEDED", quota, "quota", "app-quota"],
-  ["429", rateLimited, "rate-limited", "app-rate-limited"],
-  ["500", () => new SpotifyError("Spotify search failed", 500, {}), "error", "app-error"],
-  ["a network error", () => new TypeError("fetch failed"), "error", "app-error"],
-];
-
 describe("lookupDetail", () => {
-  it("names the source on success", () => {
+  it("says user on success", () => {
     expect(lookupDetail("user", null)).toBe("user");
-    expect(lookupDetail("app", null)).toBe("app");
   });
 
-  it("names the source and the reason on failure", () => {
+  it("says user and the reason on failure", () => {
     expect(lookupDetail("user", "expired")).toBe("user-expired");
     expect(lookupDetail("user", "quota")).toBe("user-quota");
     expect(lookupDetail("user", "rate-limited")).toBe("user-rate-limited");
     expect(lookupDetail("user", "error")).toBe("user-error");
-    expect(lookupDetail("app", "quota")).toBe("app-quota");
-    expect(lookupDetail("app", "rate-limited")).toBe("app-rate-limited");
-    expect(lookupDetail("app", "error")).toBe("app-error");
   });
 
   it("gives only details record_timings accepts", () => {
     const all = [
       lookupDetail("user", null),
-      lookupDetail("app", null),
-      ...(["expired", "quota", "rate-limited", "error"] as const).flatMap((reason) => [lookupDetail("user", reason), lookupDetail("app", reason)]),
+      ...(["expired", "quota", "rate-limited", "error"] as const).map((reason) => lookupDetail("user", reason)),
     ];
     expect(all.every((detail) => /^[a-z0-9-]{1,32}$/.test(detail))).toBe(true);
   });
 });
 
-describe("searchSongsFor: which keys", () => {
-  it("uses Radia's keys when the switch is off, even for someone with a connection", async () => {
-    switchOff();
-    connected();
-    expect(await searchSongsFor(testUser.id, "killers")).toEqual([SUMMARY]);
-    expect(searchTokens()).toEqual([undefined]);
-    expect(await recorded()).toEqual([{ kind: "song-search-server", ok: true, detail: "app" }]);
-    expect(spotify.sent).toEqual([]);
-  });
-
-  it("uses Radia's keys when a setting is missing", async () => {
-    switchOn({ SPOTIFY_TOKEN_KEY: undefined });
-    connected();
-    expect(await searchSongsFor(testUser.id, "killers")).toEqual([SUMMARY]);
-    expect(searchTokens()).toEqual([undefined]);
-    expect(await recorded()).toEqual([{ kind: "song-search-server", ok: true, detail: "app" }]);
-  });
-
-  it("uses Radia's keys for someone with no connection", async () => {
-    table.rows.push(connection("22222222-2222-4222-8222-222222222222", 10 * 60 * SECOND));
-    expect(await searchSongsFor(testUser.id, "killers")).toEqual([SUMMARY]);
-    expect(searchTokens()).toEqual([undefined]);
-    expect(await recorded()).toEqual([{ kind: "song-search-server", ok: true, detail: "app" }]);
-  });
-
+describe("searchSongsFor: the person's own token", () => {
   it("uses the person's own token when they're connected, without refreshing a valid one", async () => {
     connected();
     expect(await searchSongsFor(testUser.id, "killers")).toEqual([SUMMARY]);
@@ -235,42 +196,6 @@ describe("searchSongsFor: which keys", () => {
 });
 
 describe("searchSongsFor: when the person's connection can't give a token", () => {
-  it("fails as expired on invalid_grant, without asking Spotify with Radia's keys, and removes the connection", async () => {
-    quietly();
-    table.rows.push(connection(testUser.id, 0));
-    spotify.token(json(400, { error: "invalid_grant" }));
-    const thrown = await rejection(searchSongsFor(testUser.id, "killers"));
-    expect(thrown).toBeInstanceOf(MusicError);
-    expect((thrown as MusicError | undefined)?.reason).toBe("expired");
-    expect(catalogue.search).not.toHaveBeenCalled();
-    expect(table.rowFor(testUser.id)).toBeUndefined();
-    expect(await recorded()).toEqual([{ kind: "song-search-server", ok: false, detail: "user-expired" }]);
-  });
-
-  it("uses Radia's keys on the next search, once the connection has gone", async () => {
-    quietly();
-    table.rows.push(connection(testUser.id, 0));
-    spotify.token(json(400, { error: "invalid_grant" }));
-    expect(await rejection(searchSongsFor(testUser.id, "killers"))).toBeInstanceOf(MusicError);
-    expect(await searchSongsFor(testUser.id, "killers")).toEqual([SUMMARY]);
-    expect(searchTokens()).toEqual([undefined]);
-    expect(await recorded()).toEqual([
-      { kind: "song-search-server", ok: false, detail: "user-expired" },
-      { kind: "song-search-server", ok: true, detail: "app" },
-    ]);
-  });
-
-  it("fails as expired when the tokens can't be decrypted", async () => {
-    quietly();
-    // Sealed with another key, as after SPOTIFY_TOKEN_KEY changes.
-    table.rows.push(connection(testUser.id, 10 * 60 * SECOND, {}, randomBytes(32).toString("base64")));
-    const thrown = await rejection(searchSongsFor(testUser.id, "killers"));
-    expect((thrown as MusicError | undefined)?.reason).toBe("expired");
-    expect(thrown).toBeInstanceOf(MusicError);
-    expect(catalogue.search).not.toHaveBeenCalled();
-    expect(await recorded()).toEqual([{ kind: "song-search-server", ok: false, detail: "user-expired" }]);
-  });
-
   it("fails as error when the refresh fails any other way, keeping the connection and never using Radia's keys", async () => {
     quietly();
     for (const [label, reply] of [
@@ -284,6 +209,7 @@ describe("searchSongsFor: when the person's connection can't give a token", () =
       spotify.token(reply);
       const thrown = await rejection(searchSongsFor(testUser.id, "killers"));
       expect(thrown, label).toBeInstanceOf(MusicError);
+      expect(thrown, label).not.toBeInstanceOf(SpotifyNotConnectedError);
       expect((thrown as MusicError | undefined)?.reason, label).toBe("error");
       expect(table.rowFor(testUser.id), label).toEqual(row);
       expect(await recorded(), label).toEqual([{ kind: "song-search-server", ok: false, detail: "user-error" }]);
@@ -322,20 +248,6 @@ describe("searchSongsFor: when Spotify fails", () => {
     expect(await recorded()).toEqual([{ kind: "song-search-server", ok: false, detail: "user-expired" }]);
   });
 
-  it("fails with Radia's keys and records why", async () => {
-    quietly();
-    for (const [label, failure, reason, detail] of APP_FAILURES) {
-      catalogue.search.mockReset();
-      catalogue.search.mockImplementation(async () => {
-        throw failure();
-      });
-      const thrown = await rejection(searchSongsFor(testUser.id, "killers"));
-      expect(thrown, label).toBeInstanceOf(MusicError);
-      expect((thrown as MusicError | undefined)?.reason, label).toBe(reason);
-      expect(searchTokens(), label).toEqual([undefined]);
-      expect(await recorded(), label).toEqual([{ kind: "song-search-server", ok: false, detail }]);
-    }
-  });
 });
 
 describe("searchSongsFor: recording", () => {
@@ -402,20 +314,6 @@ describe("getSongFor", () => {
     expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: true, detail: "user" }]);
   });
 
-  it("uses Radia's keys when the switch is off or there's no connection, and records app", async () => {
-    switchOff();
-    connected();
-    expect((await getSongFor(testUser.id, TRACK_ID))?.spotifyId).toBe(TRACK_ID);
-    switchOn();
-    table.rows.length = 0;
-    expect((await getSongFor(testUser.id, TRACK_ID))?.spotifyId).toBe(TRACK_ID);
-    expect(lookupTokens()).toEqual([undefined, undefined]);
-    expect(await recorded()).toEqual([
-      { kind: "song-lookup-server", ok: true, detail: "app" },
-      { kind: "song-lookup-server", ok: true, detail: "app" },
-    ]);
-  });
-
   it("gives null for a song Spotify doesn't have, as a success", async () => {
     connected();
     catalogue.getSong.mockImplementation(async () => null);
@@ -444,17 +342,6 @@ describe("getSongFor", () => {
     expect(lookupTokens()).toEqual(["ACCESS-STORED"]);
   });
 
-  it("fails as expired when the connection's refresh gets invalid_grant, without using Radia's keys", async () => {
-    quietly();
-    table.rows.push(connection(testUser.id, 0));
-    spotify.token(json(400, { error: "invalid_grant" }));
-    const thrown = await rejection(getSongFor(testUser.id, TRACK_ID));
-    expect(thrown).toBeInstanceOf(MusicError);
-    expect((thrown as MusicError | undefined)?.reason).toBe("expired");
-    expect(catalogue.getSong).not.toHaveBeenCalled();
-    expect(await recorded()).toEqual([{ kind: "song-lookup-server", ok: false, detail: "user-expired" }]);
-  });
-
   it("fails with the person's token without retrying with Radia's keys, and records why", async () => {
     quietly();
     for (const [label, failure, reason, detail] of USER_FAILURES) {
@@ -468,19 +355,6 @@ describe("getSongFor", () => {
       expect(thrown, label).toBeInstanceOf(MusicError);
       expect((thrown as MusicError | undefined)?.reason, label).toBe(reason);
       expect(lookupTokens(), label).toEqual(["ACCESS-STORED"]);
-      expect(await recorded(), label).toEqual([{ kind: "song-lookup-server", ok: false, detail }]);
-    }
-  });
-
-  it("fails with Radia's keys and records why", async () => {
-    quietly();
-    for (const [label, failure, reason, detail] of APP_FAILURES) {
-      catalogue.getSong.mockReset();
-      catalogue.getSong.mockImplementation(async () => {
-        throw failure();
-      });
-      const thrown = await rejection(getSongFor(testUser.id, TRACK_ID));
-      expect((thrown as MusicError | undefined)?.reason, label).toBe(reason);
       expect(await recorded(), label).toEqual([{ kind: "song-lookup-server", ok: false, detail }]);
     }
   });

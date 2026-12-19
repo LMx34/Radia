@@ -1,18 +1,20 @@
-// The two searches the app calls from the browser: songs, through the music
-// service (src/app/api/search/route.ts), and people by name
+// The two searches the app calls from the browser: songs, through the
+// person's own Spotify connection (searchSongsFor, src/app/api/search/route.ts),
+// which asks someone not connected to connect, and people by name
 // (src/app/api/people/route.ts).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET as searchPeople } from "@/app/api/people/route";
 import { GET as searchSongs } from "@/app/api/search/route";
+import { SpotifyNotConnectedError } from "@/features/spotify/lookups";
 import { MusicError, type SongSummary } from "@/lib/music/service";
 import { fake } from "../support/fake-supabase";
-import { signOut } from "../support/user";
+import { signOut, testUser } from "../support/user";
 
 const service = vi.hoisted(() => ({ search: vi.fn() }));
-vi.mock("@/lib/music/service", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/music/service")>()),
-  music: { search: service.search },
+vi.mock("@/features/spotify/lookups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/spotify/lookups")>()),
+  searchSongsFor: service.search,
 }));
 
 // Nothing here may reach the internet.
@@ -50,7 +52,7 @@ describe("song search", () => {
   it("passes the search on, trimmed and cut to 100 characters, and lets the browser keep it for 5 minutes", async () => {
     service.search.mockResolvedValue([summary]);
     const response = await searchSongs(get(`/api/search?q=${encodeURIComponent(`  ${"k".repeat(150)}  `)}`));
-    expect(service.search).toHaveBeenCalledWith("k".repeat(100));
+    expect(service.search).toHaveBeenCalledWith(testUser.id, "k".repeat(100));
     expect(await response.json()).toEqual({ tracks: [summary] });
     expect(response.headers.get("cache-control")).toBe("private, max-age=300");
   });
@@ -68,6 +70,26 @@ describe("song search", () => {
     const response = await searchSongs(get("/api/search?q=killers"));
     expect(response.status).toBe(502);
     expect(response.headers.get("cache-control") ?? "").not.toMatch(/max-age/);
+    expect(await response.json()).toEqual({ error: "Search isn’t working right now. Please try again." });
+  });
+
+  it("asks someone who hasn't connected Spotify to connect: 403 with needsSpotify, not kept", async () => {
+    service.search.mockRejectedValue(new SpotifyNotConnectedError("not connected"));
+    const response = await searchSongs(get("/api/search?q=killers"));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Connect your Spotify to search for songs.", needsSpotify: true });
+    expect(response.headers.get("cache-control") ?? "").not.toMatch(/max-age/);
+    expect(service.search).toHaveBeenCalledWith(testUser.id, "killers");
+  });
+
+  it("still waits for 2 letters for someone not connected, giving no songs and asking nobody", async () => {
+    service.search.mockRejectedValue(new SpotifyNotConnectedError("not connected"));
+    expect((await searchSongs(get("/api/search?q=killers"))).status).toBe(403);
+    service.search.mockClear();
+    const response = await searchSongs(get("/api/search?q=k"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ tracks: [] });
+    expect(service.search).not.toHaveBeenCalled();
   });
 });
 

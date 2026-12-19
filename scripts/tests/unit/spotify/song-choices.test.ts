@@ -10,7 +10,7 @@
 //
 // picks, mix_answers and song_choices are in-memory tables on the fake
 // Supabase (song_choices with pick_id and mix_answer_id each unique); the
-// music service is swapped for a spy. The after() work is run after each
+// person's song lookup (getSongFor) is swapped for a spy. The after() work is run after each
 // action, so the record may be written there.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { savePick } from "@/features/pick/actions";
@@ -22,9 +22,10 @@ import { switchOff } from "./kit";
 import { memoryTable, type MemoryTable } from "./listening-kit";
 
 const services = vi.hoisted(() => ({ getSong: vi.fn(), findAlbumColour: vi.fn() }));
-vi.mock("@/lib/music/service", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/music/service")>()),
-  music: { getSong: services.getSong, search: vi.fn() },
+// The song lookup made as the person (getSongFor), answered by the spy.
+vi.mock("@/features/spotify/lookups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/spotify/lookups")>()),
+  getSongFor: (_userId: string, id: string, options?: unknown) => services.getSong(id, options),
 }));
 vi.mock("@/features/pick/album-art", () => ({ findAlbumColour: services.findAlbumColour }));
 

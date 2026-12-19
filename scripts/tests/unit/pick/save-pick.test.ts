@@ -6,6 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { savePick } from "@/features/pick/actions";
 import { SongDetails, type SongDetailsData } from "@/lib/music/schema";
+import { SpotifyNotConnectedError } from "@/features/spotify/lookups";
 import { MusicError } from "@/lib/music/service";
 import { fake } from "../support/fake-supabase";
 import { signOut, testUser } from "../support/user";
@@ -24,9 +25,10 @@ const services = vi.hoisted(() => ({
   getSong: vi.fn(),
   findAlbumColour: vi.fn(),
 }));
-vi.mock("@/lib/music/service", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/music/service")>()),
-  music: { getSong: services.getSong, search: vi.fn() },
+// The song lookup made as the person (getSongFor(userId, id, options)).
+vi.mock("@/features/spotify/lookups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/spotify/lookups")>()),
+  getSongFor: services.getSong,
 }));
 vi.mock("@/features/pick/album-art", () => ({ findAlbumColour: services.findAlbumColour }));
 
@@ -82,7 +84,7 @@ function savedPick() {
 
 // The `previous` the music service was given, as plain data (or null).
 function previousGiven() {
-  const options = services.getSong.mock.calls[0]?.[1] as { previous?: SongDetails | null } | undefined;
+  const options = services.getSong.mock.calls[0]?.[2] as { previous?: SongDetails | null } | undefined;
   expect(services.getSong, "the music service was asked").toHaveBeenCalled();
   const previous = options?.previous;
   return previous === null ? null : previous?.toJSON?.();
@@ -129,7 +131,7 @@ describe("savePick", () => {
 
   it("asks the music service for the song in the form", async () => {
     expect(await rejection(save({}))).toEqual(expect.objectContaining({ url: "/" }));
-    expect(services.getSong).toHaveBeenCalledWith(TRACK_ID, expect.objectContaining({ previous: null }));
+    expect(services.getSong).toHaveBeenCalledWith(testUser.id, TRACK_ID, expect.objectContaining({ previous: null }));
   });
 
   it("never puts a Deezer preview in preview_url", async () => {
@@ -183,7 +185,7 @@ describe("savePick", () => {
     expect(await save({ trackId: "../me" })).toEqual({
       error: "We couldn’t find that song on Spotify. Please choose another.",
     });
-    expect(services.getSong).toHaveBeenCalledWith("../me", expect.anything());
+    expect(services.getSong).toHaveBeenCalledWith(testUser.id, "../me", expect.anything());
     // Your stored pick may be read (for its details), but nothing is saved.
     expect(fake().argsOf("table:picks", "upsert")).toBeUndefined();
   });
@@ -191,7 +193,27 @@ describe("savePick", () => {
   it("says so when the music service fails", async () => {
     services.getSong.mockRejectedValue(new MusicError("Spotify is down"));
     expect(await save({})).toEqual({ error: "Spotify isn’t responding right now. Please try again." });
+    services.getSong.mockRejectedValue(new MusicError("refused", { reason: "expired" }));
+    expect(await save({})).toEqual({ error: "Spotify isn’t responding right now. Please try again." });
     expect(services.getSong).toHaveBeenCalled();
+    expect(fake().argsOf("table:picks", "upsert")).toBeUndefined();
+  });
+
+  it("asks someone who isn't connected to Spotify to connect, and saves nothing", async () => {
+    services.getSong.mockRejectedValue(new SpotifyNotConnectedError("not connected"));
+    expect(await save({ caption: "Tune" })).toEqual({ error: "Connect your Spotify to pick a song.", needsSpotify: true });
+    expect(fake().argsOf("table:picks", "upsert")).toBeUndefined();
+  });
+
+  it("won't change only the caption of your pick without a Spotify connection", async () => {
+    services.getSong.mockRejectedValue(new SpotifyNotConnectedError("not connected"));
+    fake().answer(
+      "table:picks",
+      { data: { spotify_track_id: TRACK_ID, preview_url: ITUNES, album_colour: "#111111", music: songData() } },
+      { data: null },
+    );
+    expect(await save({ caption: "New words" })).toEqual({ error: "Connect your Spotify to pick a song.", needsSpotify: true });
+    expect(services.getSong).toHaveBeenCalledWith(testUser.id, TRACK_ID, expect.anything());
     expect(fake().argsOf("table:picks", "upsert")).toBeUndefined();
   });
 

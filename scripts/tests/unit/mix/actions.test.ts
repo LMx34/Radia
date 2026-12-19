@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveMixCaption, submitMixAnswer } from "@/features/mix/actions";
 import { SongDetails, type SongDetailsData } from "@/lib/music/schema";
+import { SpotifyNotConnectedError } from "@/features/spotify/lookups";
 import { MusicError } from "@/lib/music/service";
 import { fake } from "../support/fake-supabase";
 import { nextState } from "../support/next";
@@ -33,9 +34,10 @@ const services = vi.hoisted(() => ({
   getSong: vi.fn(),
   findAlbumColour: vi.fn(),
 }));
-vi.mock("@/lib/music/service", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/music/service")>()),
-  music: { getSong: services.getSong, search: vi.fn() },
+// The song lookup made as the person (getSongFor(userId, id, options)).
+vi.mock("@/features/spotify/lookups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/spotify/lookups")>()),
+  getSongFor: services.getSong,
 }));
 vi.mock("@/features/pick/album-art", () => ({ findAlbumColour: services.findAlbumColour }));
 
@@ -146,7 +148,8 @@ describe("submitMixAnswer", () => {
   it("looks the song up on the server with the track in the form, and the cover's colour", async () => {
     expect(await submit()).toEqual({ saved: true });
     expect(services.getSong).toHaveBeenCalledTimes(1);
-    expect(services.getSong.mock.calls[0]?.[0]).toBe(TRACK_ID);
+    expect(services.getSong.mock.calls[0]?.[0]).toBe(testUser.id);
+    expect(services.getSong.mock.calls[0]?.[1]).toBe(TRACK_ID);
     expect(services.findAlbumColour).toHaveBeenCalledWith(COVER);
   });
 
@@ -261,12 +264,19 @@ describe("submitMixAnswer", () => {
     expect(fake().argsOf(ANSWERS, "insert")).toBeUndefined();
   });
 
+  it("asks someone who isn't connected to Spotify to connect, and saves nothing", async () => {
+    services.getSong.mockRejectedValue(new SpotifyNotConnectedError("not connected"));
+    expect(await submit({ caption: "Tune" })).toEqual({ error: "Connect your Spotify to pick a song.", needsSpotify: true });
+    expect(services.getSong.mock.calls[0]?.[0]).toBe(testUser.id);
+    expect(fake().argsOf(ANSWERS, "insert")).toBeUndefined();
+  });
+
   it("says the song wasn't found when Spotify has no such song, and saves nothing", async () => {
     services.getSong.mockResolvedValue(null);
     expect(await submit({ trackId: "../me" })).toEqual({
       error: "We couldn’t find that song on Spotify. Please choose another.",
     });
-    expect(services.getSong.mock.calls[0]?.[0]).toBe("../me");
+    expect(services.getSong.mock.calls[0]?.[1]).toBe("../me");
     expect(fake().argsOf(ANSWERS, "insert")).toBeUndefined();
   });
 

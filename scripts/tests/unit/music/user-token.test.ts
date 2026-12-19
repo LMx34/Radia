@@ -1,8 +1,7 @@
 // Spotify as the catalogue, asked with a person's own access token
 // (spotifyCatalogue in src/lib/music/providers/spotify.ts): the token is the
-// Bearer token and Radia's own (Client Credentials) token is never fetched;
-// the same questions are asked as with Radia's keys; without a token,
-// today's behaviour. Spotify's answers are faked.
+// Bearer token and Radia's own token is never fetched, even with Radia's old
+// keys set. Spotify's answers are faked.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Spotify = typeof import("@/lib/music/providers/spotify");
@@ -59,7 +58,7 @@ function requests(): { url: string; authorization: string | null }[] {
 const tokenRequests = () => requests().filter((request) => request.url.includes("accounts.spotify.com"));
 const apiRequests = () => requests().filter((request) => request.url.includes("api.spotify.com"));
 
-// Radia's token endpoint answers with APP_TOKEN, and the Web API with `body`
+// Spotify's token endpoint (which should never be asked) answers with APP_TOKEN, and the Web API with `body`
 // (or `status`).
 function spotifyAnswers(body: unknown, status = 200) {
   fetchMock.mockImplementation(async (url: string) =>
@@ -89,7 +88,7 @@ describe("searching with a person's token", () => {
     expect(apiRequests().map((request) => request.authorization)).toEqual([`Bearer ${USER_TOKEN}`]);
   });
 
-  it("asks Spotify the same as with Radia's keys: type=track, at most 10 results, market=AU", async () => {
+  it("asks Spotify for songs only (type=track), at most 10 results, market=AU", async () => {
     const spotify = await loadSpotify();
     spotifyAnswers({ tracks: { items: [] } });
     await spotify.spotifyCatalogue.search("mr brightside", USER_TOKEN);
@@ -99,25 +98,6 @@ describe("searching with a person's token", () => {
     expect(url.origin + url.pathname).toBe("https://api.spotify.com/v1/search");
     expect(Object.fromEntries(url.searchParams)).toEqual({ q: "mr brightside", type: "track", market: "AU", limit: "10" });
     expect(search?.authorization).toBe(`Bearer ${USER_TOKEN}`);
-  });
-
-  it("gives the same songs back as with Radia's keys", async () => {
-    const spotify = await loadSpotify();
-    spotifyAnswers({ tracks: { items: [spotifyTrack(), null, spotifyTrack({ id: "Second1", explicit: true })] } });
-    const withApp = await spotify.spotifyCatalogue.search("killers");
-    const withUser = await spotify.spotifyCatalogue.search("killers", USER_TOKEN);
-    expect(withUser).toEqual(withApp);
-    expect(withUser.map((song) => song.id)).toEqual(["3n3Ppam7vgaVa1iaRUc9Lp", "Second1"]);
-    expect(apiRequests().map((request) => request.authorization)).toEqual([`Bearer ${APP_TOKEN}`, `Bearer ${USER_TOKEN}`]);
-  });
-
-  it("never keeps a person's token as Radia's own", async () => {
-    const spotify = await loadSpotify();
-    spotifyAnswers({ tracks: { items: [] } });
-    await spotify.spotifyCatalogue.search("one", USER_TOKEN);
-    await spotify.spotifyCatalogue.search("two");
-    expect(apiRequests().map((request) => request.authorization)).toEqual([`Bearer ${USER_TOKEN}`, `Bearer ${APP_TOKEN}`]);
-    expect(tokenRequests()).toHaveLength(1);
   });
 
   it("throws Spotify's status when it refuses the person's token", async () => {
@@ -151,15 +131,6 @@ describe("looking a song up with a person's token", () => {
     expect(apiRequests()).toEqual([
       { url: "https://api.spotify.com/v1/tracks/3n3Ppam7vgaVa1iaRUc9Lp?market=AU", authorization: `Bearer ${USER_TOKEN}` },
     ]);
-  });
-
-  it("gives the same song back as with Radia's keys", async () => {
-    const spotify = await loadSpotify();
-    spotifyAnswers(spotifyTrack({ explicit: true }));
-    const withApp = await spotify.spotifyCatalogue.getSong("3n3Ppam7vgaVa1iaRUc9Lp");
-    const withUser = await spotify.spotifyCatalogue.getSong("3n3Ppam7vgaVa1iaRUc9Lp", USER_TOKEN);
-    expect(withUser).toEqual(withApp);
-    expect(apiRequests().map((request) => request.authorization)).toEqual([`Bearer ${APP_TOKEN}`, `Bearer ${USER_TOKEN}`]);
   });
 
   it("gives null for a song Spotify doesn't have (404 or 400), not an error", async () => {
