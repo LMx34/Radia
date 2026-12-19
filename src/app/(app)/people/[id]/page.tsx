@@ -16,6 +16,7 @@ import { GroupTags } from "@/features/people/group-tag";
 import { ConfirmButton } from "@/features/people/forms";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { StreakFlame } from "@/features/streaks/flame";
+import { ProfileSpotifyBadge } from "@/features/spotify/profile-badge";
 import { getCurrentUser } from "@/features/auth/current-user";
 import type { Relation } from "@/features/people/friend-requests";
 import type { GroupSummary } from "@/features/people/groups";
@@ -130,6 +131,12 @@ async function Profile({ id }: { id: string }) {
             </span>
           )}
         </h1>
+        {/* "Spotify connected", on your own profile only. */}
+        {isYou && (
+          <Suspense fallback={null}>
+            <ProfileSpotifyBadge />
+          </Suspense>
+        )}
         <p className="mt-1 text-sm text-text-muted">
           Joined {describeMonthOf(Date.parse(profile.created_at))} ·{" "}
           {count === 1 ? "1 pick" : `${count} picks`}

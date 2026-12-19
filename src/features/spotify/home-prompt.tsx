@@ -16,7 +16,7 @@ export function HomePrompts() {
   const [setup, setSetup] = useState<"deciding" | "showing" | "not-showing">("deciding");
   return (
     <>
-      <SpotifyOutcome quietWhenConnected />
+      <SpotifyOutcome />
       <FirstRunSetup onDecided={(showing) => setSetup(showing ? "showing" : "not-showing")} />
       {setup === "not-showing" && <SpotifyPrompt />}
     </>

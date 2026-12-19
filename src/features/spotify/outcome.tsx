@@ -24,9 +24,7 @@ function readSpotifyOutcome(): string | null {
   }
 }
 
-// `quietWhenConnected`: Home shows a badge under your avatar instead of
-// "Spotify connected." (src/features/spotify/home-badge.tsx).
-export function SpotifyOutcome({ quietWhenConnected = false }: { quietWhenConnected?: boolean } = {}) {
+export function SpotifyOutcome() {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -34,7 +32,7 @@ export function SpotifyOutcome({ quietWhenConnected = false }: { quietWhenConnec
     if (!outcome) return;
     snoozeSpotifyPrompt();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from the address after hydration
-    setMessage(quietWhenConnected && outcome === "connected" ? null : (MESSAGES[outcome] ?? null));
+    setMessage(MESSAGES[outcome] ?? null);
     try {
       const url = new URL(window.location.href);
       url.searchParams.delete("spotify");
@@ -42,7 +40,7 @@ export function SpotifyOutcome({ quietWhenConnected = false }: { quietWhenConnec
     } catch {
       // The note still shows.
     }
-  }, [quietWhenConnected]);
+  }, []);
 
   if (!message) return null;
   return (

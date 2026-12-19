@@ -1,5 +1,5 @@
-// Home's "Spotify connected" badge under the avatar
-// (src/features/spotify/home-badge.tsx) and Settings' Spotify picture
+// The "Spotify connected" pill on your own profile
+// (src/features/spotify/profile-badge.tsx) and Settings' Spotify picture
 // (getProfilePicture in src/features/spotify/spotify-accounts.ts).
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -7,23 +7,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const getMySpotifyStatus = vi.hoisted(() => vi.fn());
 vi.mock("@/features/spotify/actions", () => ({ getMySpotifyStatus }));
 
-const { HomeSpotifyBadge } = await import("@/features/spotify/home-badge");
+const { ProfileSpotifyBadge } = await import("@/features/spotify/profile-badge");
 const { getProfilePicture } = await import("@/features/spotify/spotify-accounts");
 
 const status = (enabled: boolean, connected: boolean) => ({ enabled, connected, spotifyName: null, dismissed: false });
 
 async function badge() {
-  const element = await HomeSpotifyBadge();
+  const element = await ProfileSpotifyBadge();
   return element ? renderToStaticMarkup(element) : "";
 }
 
-describe("Home's Spotify badge", () => {
-  it("shows the logo and a tick, labelled Spotify connected, while connected", async () => {
+describe("The profile's Spotify pill", () => {
+  it("shows Spotify's logo and the words Spotify connected, while connected", async () => {
     getMySpotifyStatus.mockResolvedValueOnce(status(true, true));
     const html = await badge();
-    expect(html).toContain('aria-label="Spotify connected"');
+    expect(html).toContain("Spotify connected");
     expect(html).toContain("data-spotify-badge");
-    expect(html.match(/<svg/g)).toHaveLength(2);
+    expect(html.match(/<svg/g)).toHaveLength(1);
   });
 
   it("shows nothing when not connected, or with the feature off", async () => {
