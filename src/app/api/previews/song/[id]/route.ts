@@ -19,19 +19,35 @@ const SPOTIFY_ID = /^[0-9A-Za-z]{1,64}$/;
 const NOT_FOUND = "There’s no preview for this song.";
 
 // Each lookup asks Spotify, iTunes and Deezer, and iTunes allows only about
-// 20 calls a minute, so a song's previews are kept for a while on this
-// server: playing it again, or the ?from=deezer fallback, doesn't ask again.
+// 20 calls a minute, so a song's lookup is kept for a while on this server:
+// playing it again, or the ?from=deezer fallback, doesn't ask again. A lookup
+// still on its way is kept too, so two requests at once share it.
+//
+// A lookup with no Apple preview is kept for only a minute (long enough for
+// the fallback straight after), as it may only mean iTunes was refusing
+// calls for a moment. A failed lookup isn't kept at all.
 const KEEP_MS = 10 * 60 * 1000;
+const KEEP_MISS_MS = 60 * 1000;
 const MAX_KEPT = 300;
-const kept = new Map<string, { at: number; previews: SongPreviews | null }>();
+const kept = new Map<string, { at: number; keepMs: number; previews: Promise<SongPreviews | null> }>();
 
-async function previewsFor(id: string): Promise<SongPreviews | null> {
+function previewsFor(id: string): Promise<SongPreviews | null> {
   const hit = kept.get(id);
-  if (hit && Date.now() - hit.at < KEEP_MS) return hit.previews;
-  const previews = await music.findPreviews(id);
+  if (hit && Date.now() - hit.at < hit.keepMs) return hit.previews;
+  kept.delete(id);
   if (kept.size >= MAX_KEPT) kept.delete(kept.keys().next().value as string);
-  kept.set(id, { at: Date.now(), previews });
-  return previews;
+
+  const entry = { at: Date.now(), keepMs: KEEP_MS, previews: music.findPreviews(id) };
+  kept.set(id, entry);
+  entry.previews.then(
+    (previews) => {
+      if (!previews?.itunes) entry.keepMs = KEEP_MISS_MS;
+    },
+    () => {
+      if (kept.get(id) === entry) kept.delete(id);
+    },
+  );
+  return entry.previews;
 }
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }): Promise<Response> {

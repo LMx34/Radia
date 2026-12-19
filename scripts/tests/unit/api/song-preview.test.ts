@@ -91,4 +91,40 @@ describe("the search result preview route", () => {
     }
     expect(mocks.findPreviews).toHaveBeenCalledTimes(1);
   });
+
+  it("shares a lookup still on its way, so a double tap looks the song up once", async () => {
+    let finish: (value: unknown) => void = () => {};
+    mocks.findPreviews.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const first = get("Song8Together", "itunes");
+    const second = get("Song8Together", "itunes");
+    finish({ itunes: ITUNES, deezerId: null });
+    expect((await first).status).toBe(302);
+    expect((await second).status).toBe(302);
+    expect(mocks.findPreviews).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a lookup with no Apple preview for only a minute, as iTunes may just have been busy", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      mocks.findPreviews.mockResolvedValueOnce({ itunes: null, deezerId: "3135556" });
+      mocks.getFreshDeezerPreviewUrl.mockResolvedValue(DEEZER);
+      expect((await get("Song9Busy", "itunes")).status).toBe(404);
+      expect((await get("Song9Busy", "deezer")).status).toBe(302); // the fallback, straight after
+      expect(mocks.findPreviews).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(61_000);
+      mocks.findPreviews.mockResolvedValueOnce({ itunes: ITUNES, deezerId: "3135556" });
+      expect((await get("Song9Busy", "itunes")).status).toBe(302);
+      expect(mocks.findPreviews).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("doesn't keep a lookup that failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.findPreviews.mockRejectedValueOnce(new Error("Spotify is down"));
+    expect((await get("Song10Retry", "itunes")).status).toBe(404);
+    mocks.findPreviews.mockResolvedValueOnce({ itunes: ITUNES, deezerId: null });
+    expect((await get("Song10Retry", "itunes")).status).toBe(302);
+  });
 });
