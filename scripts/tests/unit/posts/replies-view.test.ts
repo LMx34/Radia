@@ -414,9 +414,9 @@ describe("the comments sheet on the Feed", () => {
   });
 
   it("says “Replying to Someone” for a comment by someone whose name you can't see", () => {
-    const view = feedPost({ comments: [comment("c-ghost", null, "Old friend's words", 1)], isYourPick: true });
+    const view = feedPost({ comments: [comment("c-ghost", null, "words from the past", 1)], isYourPick: true });
     openSheet(view);
-    replyTo(view, "Old friend's words");
+    replyTo(view, "words from the past");
     expect(barText(view)).toMatch(/Replying to Someone/);
   });
 
@@ -477,6 +477,7 @@ describe("deleting a comment with replies", () => {
     expect(deleteButtonOf(theirs, YOUR_REPLY.body)).toBeDefined(); // ...and it's your reply's
     expect(buttons(theirs, "reply")).toHaveLength(5);
 
+    resetHooks();
     const yours = postPage({ isYourPick: true });
     tap(viewRepliesOf(yours, SAMS.body));
     tap(viewRepliesOf(yours, RILEYS.body));
