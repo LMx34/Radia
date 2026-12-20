@@ -85,6 +85,7 @@ const comment = (id: string, name: string | null, body: string, minute: number, 
   body,
   postedAt: minutes(minute),
   parentId,
+  gif: null,
 });
 
 // Oldest first, as the Feed and the post page load them: two comments, Sam's

@@ -166,6 +166,7 @@ describe("loadRack", () => {
           body: "First",
           postedAt: Date.parse("2026-12-16T05:00:00+00:00"),
           parentId: null,
+          gif: null,
         },
         {
           id: "c2",
@@ -176,6 +177,7 @@ describe("loadRack", () => {
           body: "Second\n\nline",
           postedAt: Date.parse("2026-12-16T06:00:00+00:00"),
           parentId: null,
+          gif: null,
         },
       ],
       likes: LIKES_LOADED,

@@ -76,6 +76,7 @@ function overview(suggestionFriends: SuggestionFriends): Overview {
     lastWeek: { eligible: 4, picked: 2, revealAt: Date.parse("2027-01-10T03:00:00.000Z") },
     pickHistory: [{ revealAt: Date.parse("2027-01-10T03:00:00.000Z"), percent: 50 }],
     latency: { overall: "no-data", actions: [] },
+    gifComments: { daily: [], lastWeek: 0, total: 0 },
     playbacks: { daily: plays, thisMonth: 1, lastMonth: 1 },
     spotifyOpens: { daily: plays.map(({ day }) => ({ day, opens: 1 })), thisMonth: 1, lastMonth: 1 },
     suggestionFriends,

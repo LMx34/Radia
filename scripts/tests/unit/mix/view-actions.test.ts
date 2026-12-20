@@ -106,8 +106,8 @@ describe("postMixComment", () => {
   });
 
   it("refuses an empty comment, or only spaces, before writing anything", async () => {
-    expect(await postMixComment(ANSWER, "")).toEqual({ error: "Please write a comment first." });
-    expect(await postMixComment(ANSWER, "  \n  \t ")).toEqual({ error: "Please write a comment first." });
+    expect(await postMixComment(ANSWER, "")).toEqual({ error: "Write something or choose a GIF." });
+    expect(await postMixComment(ANSWER, "  \n  \t ")).toEqual({ error: "Write something or choose a GIF." });
     expect(fake().calls).toEqual([]);
   });
 

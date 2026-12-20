@@ -53,6 +53,7 @@ const comment = (id: string, answerId: string, name: string, body: string, minut
   body,
   postedAt: at(minute),
   parentId: null,
+  gif: null,
 });
 const ON_SAM = [
   comment("c1", SAM.id, "Riley", "no shot you picked this again", 5),

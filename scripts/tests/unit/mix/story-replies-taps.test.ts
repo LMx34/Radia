@@ -82,6 +82,7 @@ const comment = (id: string, name: string | null, body: string, hour: number, pa
   body,
   postedAt: at(hour),
   parentId,
+  gif: null,
 });
 const RILEYS = comment("c-riley", "Riley", "no shot you picked this again", 5);
 const CASEYS = comment("c-casey", "Casey", "the album art goes hard", 6);

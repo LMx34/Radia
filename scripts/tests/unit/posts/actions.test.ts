@@ -74,8 +74,8 @@ describe("posting a comment", () => {
     expect(fake().argsOf("table:comments", "insert")).toEqual([expect.objectContaining({ body: "one\ntwo\n\nthree" })]);
   });
 
-  it("needs some words", async () => {
-    expect(await postComment(PICK, " \n ")).toEqual({ error: "Please write a comment first." });
+  it("needs some words (or a GIF)", async () => {
+    expect(await postComment(PICK, " \n ")).toEqual({ error: "Write something or choose a GIF." });
     expect(fake().wasCalled("table:comments")).toBe(false);
   });
 
@@ -90,7 +90,7 @@ describe("posting a comment", () => {
   });
 
   it("copes with no text at all", async () => {
-    expect(await postComment(PICK, undefined as unknown as string)).toEqual({ error: "Please write a comment first." });
+    expect(await postComment(PICK, undefined as unknown as string)).toEqual({ error: "Write something or choose a GIF." });
   });
 
   it("explains a refusal from the rules (the pick isn't revealed, or isn't yours to see)", async () => {
@@ -160,7 +160,7 @@ describe("telling the pick's owner about a comment", () => {
       { error: { code: "XX000", message: "down" } },
       { data: { id: NEW_COMMENT } },
     );
-    expect(await postComment(PICK, " \n\n ")).toEqual({ error: "Please write a comment first." });
+    expect(await postComment(PICK, " \n\n ")).toEqual({ error: "Write something or choose a GIF." });
     expect(await postComment(PICK, "a".repeat(501))).toEqual({ error: "Please keep comments to 500 characters or fewer." });
     expect(await postComment("nope", "Great tune")).toEqual({ error: "Something went wrong. Please refresh the page." });
     expect(await postComment(PICK, "Great tune")).toEqual({ error: "Comments open once this pick is revealed." });
