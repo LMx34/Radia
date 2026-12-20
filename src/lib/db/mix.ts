@@ -82,6 +82,22 @@ export async function listMixComments(db: Db, answerIds: string[]): Promise<MixC
   );
 }
 
+export type MixLikeRow = Row<"mix_likes"> & { author: Author };
+
+// The likes on these answers that you may read, newest first, each with who
+// liked it (null for someone whose profile you can't see).
+export async function listMixLikes(db: Db, answerIds: string[]): Promise<MixLikeRow[]> {
+  if (answerIds.length === 0) return [];
+  return many(
+    "Loading Midweek Mix likes",
+    await db
+      .from("mix_likes")
+      .select("*, author:profiles!mix_likes_user_id_fkey(display_name, avatar_url)")
+      .in("answer_id", answerIds)
+      .order("created_at", { ascending: false }),
+  );
+}
+
 export async function addMixComment(
   db: Db,
   comment: { answerId: string; userId: string; body: string },

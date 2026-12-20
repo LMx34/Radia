@@ -32,8 +32,9 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
   - You see likes from your connections on picks you can see, and every like on your own picks.
   - If someone who liked your pick later unfriends you, their like stays but shows as "Someone".
   - `likes` also links picks and profiles. Embeds must name the foreign key (`profiles!picks_user_id_fkey`), or Supabase refuses the request as ambiguous.
-- **Midweek Mix** (`mix_prompts`, `mix_answers`, `mix_comments`, `mix_views`; the plan is `docs/specs/midweek-mix.md`).
-  - **Nothing is ever deleted.** Signed-in people can't delete anything, their own comments included, and a prompt with answers can't be deleted even with the secret key.
+- **Midweek Mix** (`mix_prompts`, `mix_answers`, `mix_comments`, `mix_likes`, `mix_views`; the plan is `docs/specs/midweek-mix.md`).
+  - **Nothing is ever deleted,** except your own like (unliking). Signed-in people can't delete anything else, their own comments included, and a prompt with answers can't be deleted even with the secret key.
+  - **Likes** (`mix_likes`, 20 December 2026) follow the rules for `likes` on posts: one per person per answer, only on an answer you can read, never your own; you see likes from your people (and your own) on answers you can read, and every like on your own answer. Nobody can change a like, inserts name only `answer_id` and `user_id`, and nobody is notified. Embeds name the foreign key (`profiles!mix_likes_user_id_fkey`).
   - **Prompts** are added by hand in the Table Editor: only `opens_on` (a Tuesday) and `prompt`. A trigger fills in `opens_at` (Tuesday 00:00:00) and `closes_at` (Thursday 23:59:59), Brisbane time, and works them out again if the date is corrected. They can be null only in the generated types, never in the table. Nobody signed in can read a prompt before `opens_at`, so the current mix is the readable prompt with the latest `opens_at`.
   - **Answers** have the same song columns and limits as `picks`, so a new song column on one needs adding to both. There's one per person per prompt, added only while it's open.
   - **Answer to see.** You read a connection's answer if its prompt has closed, or if you've answered that prompt too (`private.my_mix_prompt_ids()`).
