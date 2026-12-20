@@ -934,6 +934,7 @@ async function run() {
   } else {
     await midweekMix(seeing);
     await mixLikes(seeing);
+    await mixReplies(seeing);
   }
   await preferences(seeing);
   await signUpCodes(a);
@@ -943,6 +944,7 @@ async function run() {
   await uniqueDisplayNames();
   await notifications();
   await commentNotificationSwitch(seeing);
+  await commentReplies(seeing);
   await streaks();
   await groupStreaks();
   await lockIns();
@@ -2420,6 +2422,391 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
 // deleted) and a friend of both Sam and Sam's friend who never answers. Its
 // prompts are filed under free Tuesdays from 1990 to 1995 (so they're never
 // anyone's current mix), and removed at the end (cleanUp).
+// Replies to comments (comments.parent_id and mix_comments.parent_id): a
+// reply is a comment that answers an original comment on the same pick or
+// answer, one level deep. You see a reply only if you could see it as a
+// comment and you can see the comment it answers; you can reply only to an
+// original comment you can see, as yourself, on the same pick or answer.
+// On picks, deleting a comment deletes its replies; Midweek Mix comments and
+// replies can't be deleted. Uses whoCanSeeWhat()'s Sam, friend, group-mate
+// (connected to Sam, not to each other) and stranger.
+const REPLY_NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+// Turned away by the rules, rather than because the column doesn't exist yet.
+const replyRefused = (error) => Boolean(error) && !REPLY_NOT_THERE.includes(error.code);
+const replyWhy = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+
+async function commentReplies(seeing) {
+  console.log("\nReplies to comments on picks");
+  try {
+    await commentRepliesChecks(seeing);
+  } catch (error) {
+    check("The replies-on-picks checks ran to the end", false, error.message);
+  }
+}
+
+async function commentRepliesChecks({ sam, friend, groupMate: mate, stranger }) {
+  const text = (label) => `Replies ${runId} ${label}`;
+  // Two older revealed picks of Sam's of their own, so nothing else's counts change.
+  const { data: picks, error: picksError } = await admin
+    .from("picks")
+    .insert([
+      { ...testPick(new Date(serverNow() - 15 * DAY)), user_id: sam.id },
+      { ...testPick(new Date(serverNow() - 22 * DAY)), user_id: sam.id },
+    ])
+    .select("id, reveal_at");
+  if (picksError) throw new Error(`Couldn't add Sam's picks for the replies: ${picksError.message}`);
+  const [pick, otherPick] = picks.sort((x, y) => Date.parse(y.reveal_at) - Date.parse(x.reveal_at));
+
+  try {
+    // Writing as a person (never asking for the row back, as not being
+    // allowed to read it would look like a refusal), and reading what's
+    // really stored with the secret key (null if it isn't there).
+    const say = async (person, pickId, label, extra = {}) =>
+      (await person.client.from("comments").insert({ pick_id: pickId, body: text(label), ...extra })).error;
+    const stored = async (label) =>
+      (await admin.from("comments").select("id, pick_id, user_id, parent_id").eq("body", text(label)).maybeSingle()).data;
+    const stillThere = async (id) => Boolean(id) && Boolean((await admin.from("comments").select("id").eq("id", id).maybeSingle()).data);
+    const sees = async (client, id) => {
+      const { data, error } = await client.from("comments").select("id").eq("id", id);
+      return !error && data.length === 1;
+    };
+
+    // --- Original comments to reply to ---------------------------------------------------
+    await say(sam, pick.id, "Sam's comment");
+    await say(friend, pick.id, "Friend's comment");
+    const samsComment = await stored("Sam's comment");
+    const friendsComment = await stored("Friend's comment");
+    if (!samsComment || !friendsComment) throw new Error("Couldn't add the comments to reply to.");
+
+    // --- Replying -------------------------------------------------------------------------
+    for (const [who, person, label] of [
+      ["A friend", friend, "Friend's reply to Sam"],
+      ["A group-mate", mate, "Group-mate's reply to Sam"],
+    ]) {
+      const error = await say(person, pick.id, label, { parent_id: samsComment.id });
+      const row = await stored(label);
+      check(
+        `${who} can reply to Sam's comment on Sam's pick, as themselves`,
+        !error && row?.parent_id === samsComment.id && row?.user_id === person.id && row?.pick_id === pick.id,
+        replyWhy(error),
+      );
+    }
+    {
+      const error = await say(sam, pick.id, "Sam's reply to friend", { parent_id: friendsComment.id });
+      const row = await stored("Sam's reply to friend");
+      check("Sam can reply to their friend's comment on their own pick", !error && row?.parent_id === friendsComment.id, replyWhy(error));
+    }
+    const friendsReply = await stored("Friend's reply to Sam");
+    const matesReply = await stored("Group-mate's reply to Sam");
+    const samsReply = await stored("Sam's reply to friend");
+    {
+      const error = await say(stranger, pick.id, "Stranger's reply", { parent_id: samsComment.id });
+      check(
+        "A stranger can't reply to Sam's comment",
+        replyRefused(error) && (await stored("Stranger's reply")) === null,
+        replyWhy(error),
+      );
+    }
+    {
+      const { error } = await loggedOut.from("comments").insert({ pick_id: pick.id, body: text("Logged out"), parent_id: samsComment.id });
+      check(
+        "Logged-out visitors can't reply",
+        replyRefused(error) && (await stored("Logged out")) === null,
+        replyWhy(error),
+      );
+    }
+    {
+      const error = await say(mate, pick.id, "Group-mate's reply to friend", { parent_id: friendsComment.id });
+      check(
+        "A group-mate can't reply to a comment they can't see (Sam's friend's, who they aren't connected to)",
+        replyRefused(error) && (await stored("Group-mate's reply to friend")) === null,
+        replyWhy(error),
+      );
+    }
+    {
+      const error = await say(friend, pick.id, "Reply to a reply", { parent_id: samsReply?.id });
+      check(
+        "Nobody can reply to a reply (replies are one level deep)",
+        Boolean(samsReply) && replyRefused(error) && (await stored("Reply to a reply")) === null,
+        replyWhy(error),
+      );
+    }
+    {
+      const error = await say(friend, otherPick.id, "Reply on another pick", { parent_id: samsComment.id });
+      check(
+        "A reply can only be on the same pick as the comment it answers",
+        replyRefused(error) && (await stored("Reply on another pick")) === null,
+        replyWhy(error),
+      );
+    }
+    {
+      const error = await say(friend, pick.id, "Reply as Sam", { parent_id: friendsComment.id, user_id: sam.id });
+      check(
+        "Nobody can reply in someone else's name",
+        replyRefused(error) && (await stored("Reply as Sam")) === null,
+        replyWhy(error),
+      );
+    }
+
+    // --- Who sees which replies -------------------------------------------------------------
+    const allThere = Boolean(friendsReply && matesReply && samsReply);
+    check(
+      "Sam sees every reply on their pick",
+      allThere && (await sees(sam.client, friendsReply.id)) && (await sees(sam.client, matesReply.id)) && (await sees(sam.client, samsReply.id)),
+    );
+    check(
+      "Sam's friend sees Sam's reply to them and their own reply, but not the group-mate's (they aren't connected)",
+      allThere &&
+        (await sees(friend.client, samsReply.id)) &&
+        (await sees(friend.client, friendsReply.id)) &&
+        !(await sees(friend.client, matesReply.id)),
+    );
+    check(
+      "A reply is hidden from someone who can't see the comment it answers: the group-mate doesn't see Sam's reply to Sam's friend",
+      allThere && (await sees(mate.client, samsReply.id)) === false && (await sees(mate.client, matesReply.id)),
+    );
+    check(
+      "A stranger sees none of the replies",
+      allThere &&
+        !(await sees(stranger.client, friendsReply.id)) &&
+        !(await sees(stranger.client, matesReply.id)) &&
+        !(await sees(stranger.client, samsReply.id)),
+    );
+    {
+      const { data, error } = await loggedOut.from("comments").select("id").eq("pick_id", pick.id);
+      check("Logged-out visitors see no replies", allThere && (Boolean(error) || data.length === 0));
+    }
+
+    // --- Deleting ------------------------------------------------------------------------------
+    {
+      await say(friend, pick.id, "Friend's second reply", { parent_id: samsComment.id });
+      const second = await stored("Friend's second reply");
+      await mate.client.from("comments").delete().eq("id", second?.id);
+      check("Nobody else can delete someone's reply (a group-mate, the friend's)", Boolean(second) && (await stillThere(second?.id)));
+      const { data, error } = await friend.client.from("comments").delete().eq("id", second?.id).select("id");
+      check("People can delete their own replies", Boolean(second) && !error && data?.length === 1 && !(await stillThere(second?.id)), replyWhy(error));
+    }
+    {
+      const { data, error } = await sam.client.from("comments").delete().eq("id", matesReply?.id).select("id");
+      check(
+        "The person whose pick it is can delete any reply on it",
+        Boolean(matesReply) && !error && data?.length === 1 && !(await stillThere(matesReply?.id)),
+        replyWhy(error),
+      );
+    }
+    {
+      const hadReply = await stillThere(samsReply?.id);
+      const { error } = await friend.client.from("comments").delete().eq("id", friendsComment.id);
+      check(
+        "Deleting a comment deletes its replies too (the friend's comment takes Sam's reply with it)",
+        hadReply && !error && !(await stillThere(friendsComment.id)) && !(await stillThere(samsReply?.id)),
+        replyWhy(error),
+      );
+    }
+    {
+      const hadReply = await stillThere(friendsReply?.id);
+      const { error } = await sam.client.from("comments").delete().eq("id", samsComment.id);
+      check(
+        "...and so does deleting your own comment on your own pick (Sam's takes the friend's reply with it)",
+        hadReply && !error && !(await stillThere(samsComment.id)) && !(await stillThere(friendsReply?.id)),
+        replyWhy(error),
+      );
+    }
+  } finally {
+    await admin.from("picks").delete().in("id", [pick.id, otherPick.id]);
+  }
+}
+
+async function mixReplies(seeing) {
+  console.log("\nReplies to Midweek Mix comments");
+  try {
+    await mixRepliesChecks(seeing);
+  } catch (error) {
+    check("The Midweek Mix replies checks ran to the end", false, error.message);
+  }
+}
+
+async function mixRepliesChecks({ sam, friend, groupMate: mate, stranger }) {
+  const WEEK = 7 * DAY;
+  const iso = (time) => new Date(time).toISOString();
+  const text = (label) => `${TEST_PROMPT_PREFIX} ${runId} replies ${label}`;
+
+  // A free Tuesday from 1996 to 2001, from a random one on (the likes checks
+  // use 1990 to 1995).
+  const { data: usedDates } = await admin.from("mix_prompts").select("opens_on");
+  const used = new Set((usedDates ?? []).map((row) => row.opens_on));
+  const freeTuesdays = Array.from({ length: 300 }, (_, week) => iso(Date.UTC(1996, 0, 2) + week * WEEK).slice(0, 10)).filter(
+    (date) => !used.has(date),
+  );
+  freeTuesdays.splice(0, randomBytes(2).readUInt16BE() % (freeTuesdays.length - 20));
+  const date = freeTuesdays.shift();
+  const { data: prompt, error: promptError } = await admin
+    .from("mix_prompts")
+    .insert({ opens_on: date, prompt: text("prompt"), opens_at: iso(Date.parse(`${date}T00:00:00+10:00`)), closes_at: iso(serverNow() + DAY) })
+    .select("id")
+    .maybeSingle();
+  if (prompt) createdPromptIds.push(prompt.id);
+  if (promptError || !prompt) throw new Error(`Couldn't add a test prompt: ${replyWhy(promptError)}`);
+
+  const answer = async (person) => {
+    const trackId = `MixReplies${runId}${person.label}`;
+    const { data, error } = await person.client
+      .from("mix_answers")
+      .insert({
+        prompt_id: prompt.id,
+        spotify_track_id: trackId,
+        track_name: "Mix replies song",
+        artist_name: "Mix replies artist",
+        album_name: "Mix replies album",
+        album_art_url: "https://i.scdn.co/image/mixreplies",
+        spotify_url: `https://open.spotify.com/track/${trackId}`,
+        preview_url: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/mixreplies.m4a",
+        album_colour: "#3a86ff",
+        music: { v: 2, title: "Mix replies song", explicit: false },
+      })
+      .select("id")
+      .maybeSingle();
+    if (error || !data) throw new Error(`${person.label} couldn't answer a test prompt: ${replyWhy(error)}`);
+    return data.id;
+  };
+  // Everyone answers, so the friend and group-mate may read Sam's answer,
+  // and the stranger is turned away only for not being connected.
+  const samsAnswer = await answer(sam);
+  const friendsAnswer = await answer(friend);
+  await answer(mate);
+  await answer(stranger);
+
+  const say = async (person, answerId, label, extra = {}) =>
+    (await person.client.from("mix_comments").insert({ answer_id: answerId, body: text(label), ...extra })).error;
+  const stored = async (label) =>
+    (await admin.from("mix_comments").select("id, answer_id, user_id, parent_id").eq("body", text(label)).maybeSingle()).data;
+  const stillThere = async (id) => Boolean(id) && Boolean((await admin.from("mix_comments").select("id").eq("id", id).maybeSingle()).data);
+  const sees = async (client, id) => {
+    const { data, error } = await client.from("mix_comments").select("id").eq("id", id);
+    return !error && data.length === 1;
+  };
+
+  // --- Original comments to reply to -----------------------------------------------------
+  await say(sam, samsAnswer, "Sam's comment");
+  await say(friend, samsAnswer, "Friend's comment");
+  const samsComment = await stored("Sam's comment");
+  const friendsComment = await stored("Friend's comment");
+  if (!samsComment || !friendsComment) throw new Error("Couldn't add the Midweek Mix comments to reply to.");
+
+  // --- Replying ---------------------------------------------------------------------------
+  for (const [who, person, label] of [
+    ["A friend", friend, "Friend's reply to Sam"],
+    ["A group-mate", mate, "Group-mate's reply to Sam"],
+  ]) {
+    const error = await say(person, samsAnswer, label, { parent_id: samsComment.id });
+    const row = await stored(label);
+    check(
+      `${who} who has answered can reply to Sam's comment on Sam's answer, as themselves`,
+      !error && row?.parent_id === samsComment.id && row?.user_id === person.id && row?.answer_id === samsAnswer,
+      replyWhy(error),
+    );
+  }
+  {
+    const error = await say(sam, samsAnswer, "Sam's reply to friend", { parent_id: friendsComment.id });
+    const row = await stored("Sam's reply to friend");
+    check("Sam can reply to their friend's comment on their own answer", !error && row?.parent_id === friendsComment.id, replyWhy(error));
+  }
+  const friendsReply = await stored("Friend's reply to Sam");
+  const matesReply = await stored("Group-mate's reply to Sam");
+  const samsReply = await stored("Sam's reply to friend");
+  {
+    const error = await say(stranger, samsAnswer, "Stranger's reply", { parent_id: samsComment.id });
+    check(
+      "A stranger who has answered still can't reply to Sam's comment",
+      replyRefused(error) && (await stored("Stranger's reply")) === null,
+      replyWhy(error),
+    );
+  }
+  {
+    const { error } = await loggedOut
+      .from("mix_comments")
+      .insert({ answer_id: samsAnswer, body: text("Logged out"), parent_id: samsComment.id });
+    check("Logged-out visitors can't reply", replyRefused(error) && (await stored("Logged out")) === null, replyWhy(error));
+  }
+  {
+    const error = await say(mate, samsAnswer, "Group-mate's reply to friend", { parent_id: friendsComment.id });
+    check(
+      "A group-mate can't reply to a comment they can't see (Sam's friend's)",
+      replyRefused(error) && (await stored("Group-mate's reply to friend")) === null,
+      replyWhy(error),
+    );
+  }
+  {
+    const error = await say(friend, samsAnswer, "Reply to a reply", { parent_id: samsReply?.id });
+    check(
+      "Nobody can reply to a reply (replies are one level deep)",
+      Boolean(samsReply) && replyRefused(error) && (await stored("Reply to a reply")) === null,
+      replyWhy(error),
+    );
+  }
+  {
+    const error = await say(friend, friendsAnswer, "Reply on another answer", { parent_id: samsComment.id });
+    check(
+      "A reply can only be on the same answer as the comment it answers",
+      replyRefused(error) && (await stored("Reply on another answer")) === null,
+      replyWhy(error),
+    );
+  }
+  {
+    const error = await say(friend, samsAnswer, "Reply as Sam", { parent_id: friendsComment.id, user_id: sam.id });
+    check("Nobody can reply in someone else's name", replyRefused(error) && (await stored("Reply as Sam")) === null, replyWhy(error));
+  }
+
+  // --- Who sees which replies ---------------------------------------------------------------
+  const allThere = Boolean(friendsReply && matesReply && samsReply);
+  check(
+    "Sam sees every reply on their answer",
+    allThere && (await sees(sam.client, friendsReply.id)) && (await sees(sam.client, matesReply.id)) && (await sees(sam.client, samsReply.id)),
+  );
+  check(
+    "Sam's friend sees Sam's reply to them and their own reply, but not the group-mate's",
+    allThere &&
+      (await sees(friend.client, samsReply.id)) &&
+      (await sees(friend.client, friendsReply.id)) &&
+      !(await sees(friend.client, matesReply.id)),
+  );
+  check(
+    "A reply is hidden from someone who can't see the comment it answers: the group-mate doesn't see Sam's reply to Sam's friend",
+    allThere && (await sees(mate.client, samsReply.id)) === false && (await sees(mate.client, matesReply.id)),
+  );
+  check(
+    "A stranger sees none of the replies",
+    allThere &&
+      !(await sees(stranger.client, friendsReply.id)) &&
+      !(await sees(stranger.client, matesReply.id)) &&
+      !(await sees(stranger.client, samsReply.id)),
+  );
+  {
+    const { data, error } = await loggedOut.from("mix_comments").select("id").eq("answer_id", samsAnswer);
+    check("Logged-out visitors see no replies", allThere && (Boolean(error) || data.length === 0));
+  }
+
+  // --- Nothing can be deleted -------------------------------------------------------------------
+  {
+    await friend.client.from("mix_comments").delete().eq("id", friendsReply?.id);
+    await sam.client.from("mix_comments").delete().eq("id", matesReply?.id);
+    check(
+      "Nobody can delete a reply: not the person who wrote it, nor the person whose answer it's on",
+      allThere && (await stillThere(friendsReply.id)) && (await stillThere(matesReply.id)),
+    );
+    await sam.client.from("mix_comments").delete().eq("id", samsComment.id);
+    await friend.client.from("mix_comments").delete().eq("id", friendsComment.id);
+    check(
+      "...and a comment with replies can't be deleted either, so its replies stay",
+      allThere &&
+        (await stillThere(samsComment.id)) &&
+        (await stillThere(friendsComment.id)) &&
+        (await stillThere(friendsReply.id)) &&
+        (await stillThere(samsReply.id)),
+    );
+  }
+}
+
 async function mixLikes(seeing) {
   console.log("\nMidweek Mix likes");
   try {
