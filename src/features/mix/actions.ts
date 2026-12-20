@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { findAlbumColour } from "@/features/pick/album-art";
 import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
+import { isUuid } from "@/lib/ids";
 import { music } from "@/lib/music/service";
 import { createClient } from "@/lib/supabase/server";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
@@ -106,9 +107,25 @@ export async function saveMixCaption(_previous: MixFormState, formData: FormData
   return { saved: true };
 }
 
-// Stub for /feature mix-likes: replaced by the implementation.
+// Likes (liked: true) or unlikes a Midweek Mix answer, as you, like a post.
+// The database refuses likes on your own answer and on answers you can't
+// read. Says whether it worked, so the heart (already filled in on screen)
+// can go back if it didn't. Nobody is notified.
 export async function setMixLike(answerId: string, liked: boolean): Promise<{ ok: boolean }> {
-  void answerId;
-  void liked;
-  return undefined as unknown as { ok: boolean };
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (!isUuid(answerId)) return { ok: false };
+
+  const supabase = await createClient();
+  const { error } = liked
+    ? await supabase.from("mix_likes").insert({ answer_id: answerId, user_id: user.id })
+    : await supabase.from("mix_likes").delete().eq("answer_id", answerId).eq("user_id", user.id);
+  // Already liked (from another tab, say) is fine too.
+  if (error && error.code !== "23505") {
+    console.error("Saving a Midweek Mix like failed:", error.code, error.message);
+    return { ok: false };
+  }
+
+  refresh();
+  return { ok: true };
 }

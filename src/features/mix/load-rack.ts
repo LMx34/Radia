@@ -1,7 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { getProfile, listMixAnswers, listMixComments, listMixViewedIds } from "@/lib/db";
+import { getProfile, listMixAnswers, listMixComments, listMixLikes, listMixViewedIds } from "@/lib/db";
 import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
 import { createClient } from "@/lib/supabase/server";
 import { readClock } from "./home-cd";
@@ -17,7 +17,9 @@ export type RackComment = {
   postedAt: number; // milliseconds since 1970
 };
 
-// Stub for /feature mix-likes: replaced by the implementation.
+// A like on an answer, as the heart and the "Likes" sheet show it. `name`
+// is null for someone whose profile you can no longer see (only on your own
+// answer, after they've unfriended you); they still count.
 export type RackLike = {
   answerId: string;
   userId: string;
@@ -30,14 +32,15 @@ export type RackLike = {
 // you are:
 // - "error": something couldn't be read;
 // - "ready": the answers you may read (oldest first), the comments on them
-//   (oldest first), you, and the server's clock.
+//   (oldest first), the likes on them you may see (newest first), you, and
+//   the server's clock.
 export type LoadedRack =
   | { status: "error" }
   | {
       status: "ready";
       answers: RackAnswer[];
       comments: RackComment[];
-      likes: RackLike[]; // Stub for /feature mix-likes: replaced by the implementation.
+      likes: RackLike[]; // newest first
       you: { id: string; name: string; photo: string | null };
       now: number;
     };
@@ -64,9 +67,10 @@ export async function loadRackAndDetails(
     const db = await createClient();
     const rows = await listMixAnswers(db, promptId);
     const ids = rows.map((row) => row.id);
-    const [viewed, comments, profile, now] = await Promise.all([
+    const [viewed, comments, likes, profile, now] = await Promise.all([
       listMixViewedIds(db, ids),
       listMixComments(db, ids),
+      listMixLikes(db, ids),
       getProfile(db, user.id).catch(() => null),
       readClock(),
     ]);
@@ -107,8 +111,15 @@ export async function loadRackAndDetails(
           body: comment.body,
           postedAt: Date.parse(comment.created_at),
         })),
-        // Stub for /feature mix-likes: replaced by the implementation.
-        likes: [],
+        likes: likes
+          .map((like) => ({
+            answerId: like.answer_id,
+            userId: like.user_id,
+            name: like.author?.display_name ?? null,
+            photo: like.author?.avatar_url ?? null,
+            likedAt: Date.parse(like.created_at),
+          }))
+          .sort((a, b) => b.likedAt - a.likedAt),
         you: {
           id: user.id,
           name: profile?.display_name ?? user.displayName,

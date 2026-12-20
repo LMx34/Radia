@@ -32,7 +32,7 @@ const ALEX = rackAnswer("alex", { userId: "user-alex", name: "Alex", trackId: "T
 const YOURS = rackAnswer("you", { userId: testUser.id, name: "Test Person", trackId: "T-MINE", createdAt: at(4), mine: true });
 const FULL = [SAM, RILEY, ALEX, YOURS];
 
-const rackOf = (answers: RackAnswer[]): LoadedRack => ({ status: "ready", answers, comments: [], you: YOU, now: WEDNESDAY_NOON });
+const rackOf = (answers: RackAnswer[]): LoadedRack => ({ status: "ready", answers, comments: [], likes: [], you: YOU, now: WEDNESDAY_NOON });
 
 type Ready = Extract<LoadedMix, { status: "ready" }>;
 const ready = (changes: Partial<Ready> = {}): LoadedMix => ({
