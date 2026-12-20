@@ -10,7 +10,7 @@ import { addMixComment, DbError, recordMixView } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/server";
 import { characterCount } from "@/lib/text-length";
-import type { CommentGif } from "@/lib/gifs";
+import { GIF_NOT_VALID, NOTHING_TO_POST, gifColumns, type CommentGif } from "@/lib/gifs";
 
 // Notes that the player has shown you an answer, so its CD turns from
 // rainbow to silver. Already noted is fine. It never refreshes the page: the
@@ -43,9 +43,8 @@ export async function postMixComment(
   answerId: string,
   text: string,
   replyTo?: string,
-  gif?: CommentGif, // Stub for /feature gif-comments: replaced by the implementation.
+  gif?: CommentGif,
 ): Promise<{ error?: string }> {
-  void gif;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
@@ -54,15 +53,18 @@ export async function postMixComment(
     .trim()
     .replace(/\n{3,}/g, "\n\n");
   if (!isUuid(answerId)) return { error: "Something went wrong. Please refresh the page." };
-  if (!body) return { error: "Please write a comment first." };
+  // A GIF (Lewis, 21 December 2026), with words or on its own.
+  const gifFields = gif ? gifColumns(gif) : null;
+  if (gif && !gifFields) return { error: GIF_NOT_VALID };
+  if (!body && !gifFields) return { error: NOTHING_TO_POST };
   if (characterCount(body) > MAX_COMMENT_LENGTH) {
     return { error: `Please keep comments to ${MAX_COMMENT_LENGTH} characters or fewer.` };
   }
 
-  if (replyTo !== undefined) return postMixReply(user, answerId, body, replyTo);
+  if (replyTo !== undefined) return postMixReply(user, answerId, body, replyTo, gifFields);
 
   try {
-    await addMixComment(await createClient(), { answerId, userId: user.id, body });
+    await addMixComment(await createClient(), { answerId, userId: user.id, body, gif: gifFields });
   } catch (error) {
     if (error instanceof DbError && error.code === "42501") return { error: CANT_COMMENT };
     console.error("Adding a Midweek Mix comment failed:", error instanceof Error ? error.message : error);
@@ -82,6 +84,7 @@ async function postMixReply(
   answerId: string,
   body: string,
   replyTo: string,
+  gifFields: ReturnType<typeof gifColumns>,
 ): Promise<{ error?: string }> {
   if (!isUuid(replyTo)) return { error: COMMENT_GONE };
   const supabase = await createClient();
@@ -102,7 +105,7 @@ async function postMixReply(
 
   const { data: reply, error } = await supabase
     .from("mix_comments")
-    .insert({ answer_id: answerId, user_id: user.id, body, parent_id: tapped.parent_id ?? tapped.id })
+    .insert({ answer_id: answerId, user_id: user.id, body, parent_id: tapped.parent_id ?? tapped.id, ...(gifFields ?? {}) })
     .select("id")
     .single();
   if (error) {
@@ -123,7 +126,7 @@ async function postMixReply(
       .maybeSingle();
     if (answerError) console.error("Finding whose answer was replied on failed:", answerError.code, answerError.message);
     if (answer?.user_id) {
-      const message = MESSAGES.reply(user.displayName, body, `/mix?person=${answer.user_id}`, reply.id);
+      const message = MESSAGES.reply(user.displayName, body || "GIF", `/mix?person=${answer.user_id}`, reply.id);
       const to = tapped.user_id;
       after(() => sendNotifications([to], "comment", message));
     }

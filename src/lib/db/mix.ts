@@ -100,11 +100,18 @@ export async function listMixLikes(db: Db, answerIds: string[]): Promise<MixLike
 
 export async function addMixComment(
   db: Db,
-  comment: { answerId: string; userId: string; body: string },
+  comment: {
+    answerId: string;
+    userId: string;
+    body: string;
+    gif?: { gif_id: string; gif_title: string | null; gif_width: number; gif_height: number } | null;
+  },
 ): Promise<void> {
   done(
     "Adding a Midweek Mix comment",
-    await db.from("mix_comments").insert({ answer_id: comment.answerId, user_id: comment.userId, body: comment.body }),
+    await db
+      .from("mix_comments")
+      .insert({ answer_id: comment.answerId, user_id: comment.userId, body: comment.body, ...(comment.gif ?? {}) }),
   );
 }
 
