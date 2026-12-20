@@ -73,17 +73,23 @@ isOneToOne: false
                   ]
                 },"comments": {
                   Row: {
-                    "body": string,"created_at": string,"id": string,"pick_id": string,"user_id": string
+                    "body": string,"created_at": string,"id": string,"parent_id": string | null,"pick_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"created_at"?: string,"id"?: string,"pick_id": string,"user_id"?: string
+                    "body": string,"created_at"?: string,"id"?: string,"parent_id"?: string | null,"pick_id": string,"user_id"?: string
                   }
                   Update: {
-                    "body"?: string,"created_at"?: string,"id"?: string,"pick_id"?: string,"user_id"?: string
+                    "body"?: string,"created_at"?: string,"id"?: string,"parent_id"?: string | null,"pick_id"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "comments_parent_id_fkey"
+      columns: ["parent_id"]
+isOneToOne: false
+      referencedRelation: "comments"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "comments_pick_id_fkey"
       columns: ["pick_id"]
 isOneToOne: false
@@ -275,17 +281,23 @@ isOneToOne: false
                   ]
                 },"mix_comments": {
                   Row: {
-                    "answer_id": string,"body": string,"created_at": string,"id": string,"user_id": string
+                    "answer_id": string,"body": string,"created_at": string,"id": string,"parent_id": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "answer_id": string,"body": string,"created_at"?: string,"id"?: string,"user_id"?: string
+                    "answer_id": string,"body": string,"created_at"?: string,"id"?: string,"parent_id"?: string | null,"user_id"?: string
                   }
                   Update: {
-                    "answer_id"?: string,"body"?: string,"created_at"?: string,"id"?: string,"user_id"?: string
+                    "answer_id"?: string,"body"?: string,"created_at"?: string,"id"?: string,"parent_id"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "mix_comments_parent_id_fkey"
+      columns: ["parent_id"]
+isOneToOne: false
+      referencedRelation: "mix_comments"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "mix_comments_answer_id_fkey"
       columns: ["answer_id"]
 isOneToOne: false

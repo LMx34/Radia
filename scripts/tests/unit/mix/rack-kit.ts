@@ -59,15 +59,18 @@ export function commentWithAuthor(
   name: string | null,
   createdAt: string,
   body = "Great pick",
+  parentId: string | null = null,
 ): MixCommentRow {
+  // parent_id: which comment a reply answers (null for an original comment).
   return {
     id,
     answer_id: answerId,
     user_id: userId,
+    parent_id: parentId,
     body,
     created_at: createdAt,
     author: name === null ? null : { display_name: name, avatar_url: `${userId}/face.jpg` },
-  };
+  } as MixCommentRow;
 }
 
 export { ANSWER_ID, PROMPT, songData, testUser };

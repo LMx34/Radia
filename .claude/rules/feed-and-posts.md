@@ -26,8 +26,8 @@ paths:
   4. an action row: a heart, comments, and a small "Open in Spotify" pill with Spotify's logo;
   5. "Liked by Sam and 3 others", with up to three small faces;
   6. the caption, after the person's name in bold, with no quotation marks, in white and a little larger than the comments;
-  7. the latest two comments, smaller and muted, with names in lilac, each cut off after two lines;
-  8. then "View all N comments", or a quiet "Add a comment…" when there are none.
+  7. the latest two original comments (never replies), smaller and muted, with names in lilac, each cut off after two lines;
+  8. then "View all N comments" (N counts replies too), or a quiet "Add a comment…" when there are none.
 - **Captions and comments must be easy to tell apart.** 
 - **Before the very first reveal,** the Feed shows a friendly empty state.
 - **The Midweek Mix story bar** sits above everything (`src/features/mix/feed-bar.tsx`, `bar-view.tsx`, `bar.ts`; the full rules are in `docs/specs/midweek-mix.md`, "Feed story bar").
@@ -53,8 +53,13 @@ paths:
 - **Opening.** The comment button and "Add a comment…" open the sheet with the box focused, so the keyboard comes up.
 - **The sheet** lists every comment oldest first, scrolled to the newest, with the box pinned at the bottom. With the iPhone keyboard up, it fits the space above the keyboard.
 - **Posting** keeps you in the sheet: the comment appears straight away, the box clears, and the post's inline comments update. If it fails, it disappears and the words go back in the box with a note.
-- **Deleting** (your own comments, or any on your own post) asks first, and works the same way.
-- **Notifying.** A saved comment sends the post's owner a notification (`postComment` in `src/features/posts/actions.ts`; see the notifications rules), never you about your own post.
+- **Deleting** (your own comments, or any on your own post) asks first, and works the same way. Deleting a comment deletes its replies (the database does it), and the sheet adds "Its reply will be deleted too." or "Its N replies will be deleted too.".
+- **Replies** (Lewis, 20 December 2026), Instagram's look without @mentions, the same on posts and in the Midweek Mix (shared parts in `src/components/comment-replies.tsx`, threading in `src/lib/comment-threads.ts`):
+  - A small "Reply" under every comment and reply puts the box into reply mode: a "Replying to Sam ×" bar above it, with nothing added to the words. × leaves reply mode and keeps the words.
+  - One level deep: replying to a reply joins the same thread, under the original comment (`parent_id` is always an original comment).
+  - Replies are collapsed under their comment as "View N replies" (counting only the ones you can see), which shows them oldest first, indented with a ↳ (hidden from screen readers, which hear "Reply to Sam"), and becomes "Hide replies". Your new reply opens its thread; if it can't be saved, the words and reply mode come back with the note. Replying to a comment that's gone says "That comment has been deleted.".
+  - You only see a reply if you can see the comment it answers (enforced in the database).
+- **Notifying.** A saved comment sends the post's owner a notification (`postComment` in `src/features/posts/actions.ts`; see the notifications rules), never you about your own post. A reply notifies the person replied to instead of the owner when they're the same person, so nobody gets two.
 - **Length.** Comments are up to 500 characters.
 - **Loading.** The Feed loads each post's comments with it (a week's worth only), so the sheet opens instantly.
 

@@ -165,6 +165,7 @@ describe("loadRack", () => {
           photo: `${SAM}/face.jpg`,
           body: "First",
           postedAt: Date.parse("2026-12-16T05:00:00+00:00"),
+          parentId: null,
         },
         {
           id: "c2",
@@ -174,6 +175,7 @@ describe("loadRack", () => {
           photo: null,
           body: "Second\n\nline",
           postedAt: Date.parse("2026-12-16T06:00:00+00:00"),
+          parentId: null,
         },
       ],
       likes: LIKES_LOADED,

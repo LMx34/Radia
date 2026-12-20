@@ -51,7 +51,7 @@ async function Post({ id }: { id: string }) {
       .maybeSingle(),
     supabase
       .from("comments")
-      .select("id, user_id, body, created_at, author:profiles(display_name, avatar_url)")
+      .select("id, user_id, parent_id, body, created_at, author:profiles(display_name, avatar_url)")
       .eq("pick_id", id)
       .order("created_at", { ascending: true }),
     getSharedGroupsByPerson(),
@@ -88,6 +88,7 @@ async function Post({ id }: { id: string }) {
           photo: comment.author?.avatar_url ?? null,
           body: comment.body,
           postedAt: Date.parse(comment.created_at),
+          parentId: comment.parent_id,
         }))}
         you={viewer}
         isYourPick={isYourPick}
