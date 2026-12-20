@@ -17,6 +17,15 @@ export type RackComment = {
   postedAt: number; // milliseconds since 1970
 };
 
+// Stub for /feature mix-likes: replaced by the implementation.
+export type RackLike = {
+  answerId: string;
+  userId: string;
+  name: string | null;
+  photo: string | null;
+  likedAt: number; // milliseconds since 1970
+};
+
 // The prompt's answers as the rack shows them, with their comments and who
 // you are:
 // - "error": something couldn't be read;
@@ -28,6 +37,7 @@ export type LoadedRack =
       status: "ready";
       answers: RackAnswer[];
       comments: RackComment[];
+      likes: RackLike[]; // Stub for /feature mix-likes: replaced by the implementation.
       you: { id: string; name: string; photo: string | null };
       now: number;
     };
@@ -97,6 +107,8 @@ export async function loadRackAndDetails(
           body: comment.body,
           postedAt: Date.parse(comment.created_at),
         })),
+        // Stub for /feature mix-likes: replaced by the implementation.
+        likes: [],
         you: {
           id: user.id,
           name: profile?.display_name ?? user.displayName,

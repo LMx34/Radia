@@ -105,3 +105,10 @@ export async function saveMixCaption(_previous: MixFormState, formData: FormData
   refresh();
   return { saved: true };
 }
+
+// Stub for /feature mix-likes: replaced by the implementation.
+export async function setMixLike(answerId: string, liked: boolean): Promise<{ ok: boolean }> {
+  void answerId;
+  void liked;
+  return undefined as unknown as { ok: boolean };
+}

@@ -38,3 +38,8 @@ export function deadlineLabel(closesAt: string | null, now: number): string | nu
   const night = Number(HOUR.format(closes)) >= NIGHT_FROM ? " night" : "";
   return `Submissions close ${day}${night} ${time}`;
 }
+
+// Stub for /feature mix-likes: replaced by the implementation.
+export function closedLabel(): string {
+  return "";
+}
