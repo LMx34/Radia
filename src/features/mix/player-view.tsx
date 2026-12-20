@@ -203,15 +203,23 @@ export function PlayerView({
   function postComment(text: string) {
     const id = answer.id;
     const replyTo = drafts[id]?.replyTo ?? null;
+    const gif = drafts[id]?.gif ?? null;
     changeDraft(id, () => EMPTY_DRAFT);
     // A reply opens its thread, so it shows straight away.
     if (replyTo) showThread(replyTo.parentId ?? replyTo.id);
     post(
       id,
       text,
-      // Back to replying, with your words and why.
-      (error) => changeDraft(id, (draft) => ({ text: draft.text || text, error, replyTo: draft.replyTo ?? replyTo })),
+      // Back to replying, with your words, your GIF and why.
+      (error) =>
+        changeDraft(id, (draft) => ({
+          text: draft.text || text,
+          error,
+          replyTo: draft.replyTo ?? replyTo,
+          gif: draft.gif ?? gif,
+        })),
       replyTo,
+      gif,
     );
   }
 
@@ -410,6 +418,7 @@ export function PlayerView({
         onType={(text) => changeDraft(answer.id, (draft) => ({ ...draft, text }))}
         onPost={postComment}
         onStopReplying={() => changeDraft(answer.id, (draft) => ({ ...draft, replyTo: null }))}
+        onChooseGif={(gif) => changeDraft(answer.id, (draft) => ({ ...draft, gif }))}
       />
     </div>
   );

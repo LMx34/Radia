@@ -57,3 +57,16 @@ export function addRecentGif(list: CommentGif[], gif: CommentGif): CommentGif[] 
 // isn't one Radia can show.
 export const NOTHING_TO_POST = "Write something or choose a GIF.";
 export const GIF_NOT_VALID = "That GIF can’t be used. Please choose another.";
+
+// A saved comment's GIF, from its columns (null if it has none, or its
+// saved details aren't ones Radia can show).
+export function gifFromColumns(row: {
+  gif_id?: string | null;
+  gif_title?: string | null;
+  gif_width?: number | null;
+  gif_height?: number | null;
+}): CommentGif | null {
+  if (!row.gif_id || !row.gif_width || !row.gif_height) return null;
+  const gif = { id: row.gif_id, title: row.gif_title ?? null, width: row.gif_width, height: row.gif_height };
+  return gifColumns(gif) ? gif : null;
+}

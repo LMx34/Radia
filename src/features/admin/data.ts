@@ -151,7 +151,9 @@ export type Overview = {
   // "Add friend" on a friend suggestion: requests sent and friendships
   // accepted per Brisbane day over the chart's period, and all-time totals.
   suggestionFriends: { daily: DailySuggestionFriends[]; totalRequests: number; totalAccepted: number };
-  // Stub for /feature gif-comments: replaced by the implementation.
+  // GIF comments and replies (Feed and Midweek Mix together) per Brisbane
+  // day over the chart's period, the last 7 days (today included), and all
+  // time. Counts only.
   gifComments: { daily: { day: string; gifComments: number }[]; lastWeek: number; total: number };
 };
 
@@ -174,7 +176,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const from = range === "all" ? null : daysBefore(today, Number(range) - 1);
   const earlierReveals = Array.from({ length: PICK_HISTORY_WEEKS - 1 }, (_, index) => previous - (index + 1) * WEEK_MS);
 
-  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, spotifyOpens, spotifyMonths, suggestionDaily, suggestionTotals, users, ...earlierWeeks] = await Promise.all([
+  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, spotifyOpens, spotifyMonths, suggestionDaily, suggestionTotals, gifDaily, gifTotal, users, ...earlierWeeks] = await Promise.all([
     supabase.rpc("admin_user_totals"),
     // The "all" range is limited only by the Data API's 1 000-row answers
     // (about 2.7 years of days).
@@ -192,6 +194,9 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     // Friends added via suggestions, over the same period, and all time.
     supabase.rpc("admin_daily_suggestion_friends", { p_from: from as string, p_to: today }),
     supabase.rpc("admin_suggestion_friend_totals"),
+    // GIF comments, over the same period, and all time.
+    supabase.rpc("admin_gif_comment_counts", { p_from: from as string, p_to: today }),
+    supabase.rpc("admin_gif_comment_total"),
     // Everyone's join date, for new accounts by day.
     supabase.rpc("admin_users"),
     ...earlierReveals.map((revealAt) => supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(revealAt).toISOString() })),
@@ -208,6 +213,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     ["the month's Spotify opens", spotifyMonths],
     ["daily friends via suggestions", suggestionDaily],
     ["friends via suggestions totals", suggestionTotals],
+    ["daily GIF comments", gifDaily],
+    ["the GIF comments total", gifTotal],
     ["the users list", users],
     ...earlierWeeks.map((week) => ["earlier weeks' picks", week] as const),
   ] as const) {
@@ -233,6 +240,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
 
   const days = (activity.data ?? []).map((row) => ({ day: row.day, activeUsers: row.active_users, visits: row.visits }));
   const joined = (users.data ?? []).map((row) => brisbaneDate(Date.parse(row.created_at)));
+  const gifDays = (gifDaily.data ?? []).map((row) => ({ day: row.day, gifComments: row.gif_comments }));
   const dailyPlays = (playbacks.data ?? []).map((row) => ({ day: row.day, plays: row.plays }));
   const rate = (result: typeof thisWeek) => pickPercent(result.data?.[0]?.picked ?? 0, result.data?.[0]?.eligible ?? 0);
 
@@ -267,8 +275,11 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       totalRequests: suggestionTotals.data?.[0]?.requests ?? 0,
       totalAccepted: suggestionTotals.data?.[0]?.accepted ?? 0,
     },
-    // Stub for /feature gif-comments: replaced by the implementation.
-    gifComments: { daily: [], lastWeek: 0, total: 0 },
+    gifComments: {
+      daily: gifDays,
+      lastWeek: gifDays.filter((row) => row.day >= daysBefore(today, 6)).reduce((sum, row) => sum + row.gifComments, 0),
+      total: gifTotal.data?.[0]?.gif_comments ?? 0,
+    },
   };
 }
 

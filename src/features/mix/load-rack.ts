@@ -6,7 +6,7 @@ import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
 import { createClient } from "@/lib/supabase/server";
 import { readClock } from "./home-cd";
 import type { RackAnswer } from "./rack";
-import type { CommentGif } from "@/lib/gifs";
+import { gifFromColumns, type CommentGif } from "@/lib/gifs";
 
 export type RackComment = {
   id: string;
@@ -17,7 +17,7 @@ export type RackComment = {
   body: string;
   postedAt: number; // milliseconds since 1970
   parentId: string | null; // the original comment it replies to (null for an original comment)
-  gif: CommentGif | null; // Stub for /feature gif-comments: replaced by the implementation.
+  gif: CommentGif | null; // its GIF, if it has one
 };
 
 // A like on an answer, as the heart and the "Likes" sheet show it. `name`
@@ -114,7 +114,7 @@ export async function loadRackAndDetails(
           body: comment.body,
           postedAt: Date.parse(comment.created_at),
           parentId: comment.parent_id,
-          gif: null, // Stub for /feature gif-comments: replaced by the implementation.
+          gif: gifFromColumns(comment),
         })),
         likes: likes
           .map((like) => ({

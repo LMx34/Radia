@@ -55,7 +55,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       </>
     );
   }
-  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks, spotifyOpens, suggestionFriends } = overview;
+  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks, spotifyOpens, suggestionFriends, gifComments } = overview;
 
   // Complete days only: yesterday against the same weekday a week earlier,
   // so a morning's partial count never shows as a drop.
@@ -92,6 +92,10 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
   const acceptedWeekBefore = sumWindow(acceptedFortnight, 8, 7);
   const requestsLastWeek = sumWindow(requestsFortnight, 1, 7) ?? 0;
   const acceptedTotal = accepted.reduce((sum, value) => sum + value, 0);
+  // GIF comments and replies (Lewis, 21 December 2026): the last 7 days
+  // include today, so the card says so.
+  const gifs = gifComments.daily.map((day) => day.gifComments);
+  const gifsOverRange = gifs.reduce((sum, value) => sum + value, 0);
 
   return (
     <>
@@ -186,6 +190,14 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
           detail={`${describeCount(requestsLastWeek)} requests sent in the same 7 days · ${describeCount(suggestionFriends.totalAccepted)} of ${describeCount(suggestionFriends.totalRequests)} accepted all time`}
           trend={{ values: accepted, label: `Friends added via suggestions per day over ${RANGE_WORDS[range]}` }}
         />
+
+        <KpiCard
+          label="GIF comments · last 7 days"
+          value={describeCount(gifComments.lastWeek)}
+          unit="to today"
+          detail={`${describeCount(gifComments.total)} all time · Feed and Midweek Mix, replies included`}
+          trend={{ values: gifs, label: `GIF comments per day over ${RANGE_WORDS[range]}` }}
+        />
       </div>
 
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
@@ -239,6 +251,17 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
               value: day.accepted,
               details: [{ name: "requests sent", value: day.requests }],
             }))}
+          />
+        </Panel>
+        <Panel
+          title="GIF comments per day"
+          subtitle={`GIF comments and replies, Feed and Midweek Mix · ${describeCount(gifsOverRange)} over ${RANGE_WORDS[range]}`}
+        >
+          <DailyLineChart
+            title="GIF comments per day"
+            valueName="GIF comments"
+            emptyText="No GIF comments yet"
+            days={gifComments.daily.map((day) => ({ day: day.day, value: day.gifComments }))}
           />
         </Panel>
       </div>

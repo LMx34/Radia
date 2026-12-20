@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useOptimistic, type FormEvent, type Ref } from "react";
+import { startTransition, useOptimistic, useState, type FormEvent, type Ref } from "react";
 import { Avatar } from "@/components/avatar";
 import { RepliesList, ReplyButton, ReplyingBar, ViewRepliesButton } from "@/components/comment-replies";
 import { REVEAL_SCHEDULE } from "@/config";
@@ -8,6 +8,10 @@ import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
 import { describeAgo } from "@/features/reveal/weekly-time";
 import { threadComments } from "@/lib/comment-threads";
 import { typedLimit } from "@/lib/text-length";
+import type { CommentGif } from "@/lib/gifs";
+import { AttachedGif, CommentGifImage, GifPill } from "@/features/gifs/comment-gif";
+import { GifPicker } from "@/features/gifs/picker";
+import { rememberGif } from "@/features/gifs/recent";
 import type { RackComment } from "./load-rack";
 import { postMixComment } from "./view-actions";
 
@@ -22,6 +26,9 @@ import { postMixComment } from "./view-actions";
 // comment puts the box into reply mode ("Replying to Sam ×"); replies are one
 // level deep, shown under their comment once "View N replies" is tapped,
 // indented with a step arrow. The person replied to is notified.
+//
+// GIFs (Lewis, 21 December 2026), as on Feed posts: the "GIF" pill in the
+// box opens the GIF picker, and a comment's GIF shows under its words.
 
 export type ShownComment = RackComment & { pending?: boolean };
 
@@ -33,7 +40,13 @@ export function useMixComments(comments: RackComment[], you: You) {
 
   // `replyTo` is the comment or reply tapped: the reply goes under the
   // thread's original comment.
-  function post(answerId: string, text: string, onFail: (error: string) => void, replyTo?: ShownComment | null) {
+  function post(
+    answerId: string,
+    text: string,
+    onFail: (error: string) => void,
+    replyTo?: ShownComment | null,
+    gif?: CommentGif | null,
+  ) {
     const pending: ShownComment = {
       id: `pending-${Date.now()}`,
       answerId,
@@ -43,14 +56,18 @@ export function useMixComments(comments: RackComment[], you: You) {
       body: text.trim(),
       postedAt: Date.now(),
       parentId: replyTo ? (replyTo.parentId ?? replyTo.id) : null,
-      gif: null, // Stub for /feature gif-comments: replaced by the implementation.
+      gif: gif ?? null,
       pending: true,
     };
     startTransition(async () => {
       add(pending);
       let error: string | undefined;
       try {
-        ({ error } = replyTo ? await postMixComment(answerId, text, replyTo.id) : await postMixComment(answerId, text));
+        ({ error } = gif
+          ? await postMixComment(answerId, text, replyTo?.id, gif)
+          : replyTo
+            ? await postMixComment(answerId, text, replyTo.id)
+            : await postMixComment(answerId, text));
       } catch {
         error = "We couldn’t post your comment. Please check your connection and try again.";
       }
@@ -121,6 +138,7 @@ function MixComment({ comment, now, onReply }: { comment: ShownComment; now: num
         <p className="text-sm leading-snug break-words whitespace-pre-line">
           <span className="font-semibold">{comment.name ?? "Someone"}</span> <span className="text-text-2">{comment.body}</span>
         </p>
+        {comment.gif && <CommentGifImage gif={comment.gif} />}
         <p className="mt-0.5 flex items-center gap-3 text-xs text-text-muted">
           <span>
             {comment.pending
@@ -136,8 +154,9 @@ function MixComment({ comment, now, onReply }: { comment: ShownComment; now: num
 
 // What's in an answer's comment box: your words so far, and why the last
 // comment couldn't be posted, if it couldn't.
-// `replyTo`: the comment or reply it's answering, in reply mode.
-export type CommentDraft = { text: string; error: string | null; replyTo?: ShownComment | null };
+// `replyTo`: the comment or reply it's answering, in reply mode; `gif`: the
+// GIF chosen for it.
+export type CommentDraft = { text: string; error: string | null; replyTo?: ShownComment | null; gif?: CommentGif | null };
 export const EMPTY_DRAFT: CommentDraft = { text: "", error: null };
 
 // The box for writing a comment, pinned at the bottom with a thin line above
@@ -149,53 +168,68 @@ export function MixCommentBox({
   onType,
   onPost,
   onStopReplying = () => {},
+  onChooseGif = () => {},
 }: {
   draft: CommentDraft;
   onType: (text: string) => void;
   onPost: (text: string) => void;
   onStopReplying?: () => void;
+  onChooseGif?: (gif: CommentGif | null) => void;
 }) {
   const { text, error } = draft;
-  const empty = text.trim() === "";
+  const gif = draft.gif ?? null;
+  const [picking, setPicking] = useState(false);
+  const empty = text.trim() === "" && !gif;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!empty) onPost(text);
+    if (empty) return;
+    if (gif) rememberGif(gif);
+    onPost(text);
   }
 
   return (
-    <form onSubmit={submit} data-comment-box className="shrink-0 border-t border-divider px-4 pt-2 pb-2">
-      {draft.replyTo && <ReplyingBar name={draft.replyTo.name ?? "Someone"} onCancel={onStopReplying} />}
-      <label htmlFor="mix-comment" className="sr-only">
-        Add a comment
-      </label>
-      <div className="flex items-end gap-2">
-        <textarea
-          id="mix-comment"
-          name="body"
-          rows={1}
-          value={text}
-          onChange={(event) => onType(event.target.value)}
-          maxLength={typedLimit(MAX_COMMENT_LENGTH)}
-          placeholder={draft.replyTo ? "Add a reply…" : "Add a comment…"}
-          className="max-h-32 min-h-10 flex-1 resize-none rounded-[20px] border border-line-strong bg-surface px-4 py-[7px] text-base text-text outline-none transition field-sizing-content placeholder:text-text-muted focus:border-focus"
-        />
-        <button
-          type="submit"
-          disabled={empty}
-          aria-label="Post comment"
-          className="relative grid size-10 shrink-0 place-items-center rounded-full bg-lilac text-on-lilac transition after:absolute after:-inset-0.5 after:content-[''] hover:bg-lilac-hover active:scale-95 disabled:opacity-40"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
-          </svg>
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="mt-1 px-2 text-sm text-rose-tint-text">
-          {error}
-        </p>
-      )}
-    </form>
+    <>
+      <form onSubmit={submit} data-comment-box className="shrink-0 border-t border-divider px-4 pt-2 pb-2">
+        {draft.replyTo && <ReplyingBar name={draft.replyTo.name ?? "Someone"} onCancel={onStopReplying} />}
+        <label htmlFor="mix-comment" className="sr-only">
+          Add a comment
+        </label>
+        {gif && <AttachedGif gif={gif} onRemove={() => onChooseGif(null)} />}
+        <div className="flex items-end gap-2">
+          <div className="flex min-h-10 min-w-0 flex-1 items-end rounded-[20px] border border-line-strong bg-surface pr-3 transition focus-within:border-focus">
+            <textarea
+              id="mix-comment"
+              name="body"
+              rows={1}
+              value={text}
+              onChange={(event) => onType(event.target.value)}
+              maxLength={typedLimit(MAX_COMMENT_LENGTH)}
+              placeholder={draft.replyTo ? "Add a reply…" : "Add a comment…"}
+              className="max-h-32 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-[7px] pl-4 text-base text-text outline-none field-sizing-content placeholder:text-text-muted"
+            />
+            <span className="flex h-10 items-center pl-2">
+              <GifPill onClick={() => setPicking(true)} />
+            </span>
+          </div>
+          <button
+            type="submit"
+            disabled={empty}
+            aria-label="Post comment"
+            className="relative grid size-10 shrink-0 place-items-center rounded-full bg-lilac text-on-lilac transition after:absolute after:-inset-0.5 after:content-[''] hover:bg-lilac-hover active:scale-95 disabled:opacity-40"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
+            </svg>
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="mt-1 px-2 text-sm text-rose-tint-text">
+            {error}
+          </p>
+        )}
+      </form>
+      {picking && <GifPicker onChoose={onChooseGif} onClose={() => setPicking(false)} />}
+    </>
   );
 }

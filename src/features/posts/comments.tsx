@@ -27,6 +27,9 @@ import { describeAgo } from "@/features/reveal/weekly-time";
 import { RepliesList, ReplyButton, ReplyingBar, ViewRepliesButton } from "@/components/comment-replies";
 import { threadComments } from "@/lib/comment-threads";
 import type { CommentGif } from "@/lib/gifs";
+import { AttachedGif, CommentGifImage, GifLabel, GifPill } from "@/features/gifs/comment-gif";
+import { GifPicker } from "@/features/gifs/picker";
+import { rememberGif } from "@/features/gifs/recent";
 
 // Comments on a post. On the Feed they open in a sheet that slides up over
 // it (the comment button, "View all N comments" and "Add a comment…" all
@@ -43,6 +46,10 @@ import type { CommentGif } from "@/lib/gifs";
 // under their comment once "View N replies" is tapped, indented with a step
 // arrow. Your new reply opens its thread. Deleting a comment deletes its
 // replies (the database does that), and the sheet asking first says so.
+//
+// GIFs (Lewis, 21 December 2026): the "GIF" pill in the box opens the GIF
+// picker; the GIF chosen goes with the words, or on its own, and shows under
+// them. The Feed's preview shows a "GIF" label rather than the picture.
 
 export type PostComment = {
   id: string;
@@ -52,7 +59,7 @@ export type PostComment = {
   body: string;
   postedAt: number;
   parentId: string | null; // the original comment it replies to (null for an original comment)
-  gif: CommentGif | null; // Stub for /feature gif-comments: replaced by the implementation.
+  gif: CommentGif | null; // its GIF, if it has one
   pending?: boolean; // still being saved
 };
 
@@ -75,7 +82,7 @@ type Comments = {
   toggleThread: (commentId: string) => void;
   open: (withKeyboard: boolean) => void;
   close: () => void;
-  post: (text: string, onFail: (error: string) => void) => void;
+  post: (text: string, gif: CommentGif | null, onFail: (error: string) => void) => void;
   remove: (comment: PostComment) => void;
 };
 
@@ -155,7 +162,7 @@ export function PostComments({
     }
   }
 
-  function post(text: string, onFail: (error: string) => void) {
+  function post(text: string, gif: CommentGif | null, onFail: (error: string) => void) {
     const target = replying;
     const parentId = target ? (target.parentId ?? target.id) : null;
     const pending: PostComment = {
@@ -166,7 +173,7 @@ export function PostComments({
       body: text.trim(),
       postedAt: Date.now(),
       parentId,
-      gif: null, // Stub for /feature gif-comments: replaced by the implementation.
+      gif,
       pending: true,
     };
     setNote(null);
@@ -176,7 +183,11 @@ export function PostComments({
       change({ add: pending });
       let error: string | undefined;
       try {
-        ({ error } = target ? await postComment(pickId, text, target.id) : await postComment(pickId, text));
+        ({ error } = gif
+          ? await postComment(pickId, text, target?.id, gif)
+          : target
+            ? await postComment(pickId, text, target.id)
+            : await postComment(pickId, text));
       } catch {
         error = "We couldn’t post your comment. Please check your connection and try again.";
       }
@@ -301,6 +312,7 @@ export function CommentsPreview() {
         <span key={comment.id} className="line-clamp-2 break-words text-text-muted">
           <span className="font-semibold text-lilac">{comment.name ?? "Someone"}</span>{" "}
           {comment.body.replace(/\s+/g, " ")}
+          {comment.gif && <GifLabel />}
         </span>
       ))}
       {all.length > latest.length && <span className="block text-text-muted">View all {all.length} comments</span>}
@@ -418,7 +430,8 @@ function CommentItem({ comment }: { comment: PostComment }) {
             )}
           </span>
         </p>
-        <p className="mt-0.5 break-words whitespace-pre-line text-text-2">{comment.body}</p>
+        {comment.body && <p className="mt-0.5 break-words whitespace-pre-line text-text-2">{comment.body}</p>}
+        {comment.gif && <CommentGifImage gif={comment.gif} />}
         {!comment.pending && comments.canComment && (
           <p className="mt-1">
             <ReplyButton onReply={() => comments.replyTo(comment)} />
@@ -456,66 +469,82 @@ function CommentBox() {
   const comments = useContext(CommentsContext);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [gif, setGif] = useState<CommentGif | null>(null);
+  const [picking, setPicking] = useState(false);
   if (!comments) return null;
-  const empty = text.trim() === "";
+  const empty = text.trim() === "" && !gif;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (empty || !comments) return;
     const body = text;
+    const sent = gif;
     setText("");
+    setGif(null);
     setError(null);
-    comments.post(body, (message) => {
+    if (sent) rememberGif(sent);
+    comments.post(body, sent, (message) => {
+      // Back in the box: your words and your GIF.
       setText((current) => current || body);
+      if (sent) setGif((current) => current ?? sent);
       setError(message);
     });
   }
 
   return (
-    <form onSubmit={submit} data-comment-box>
-      {comments.replying && (
-        <ReplyingBar name={comments.replying.name ?? "Someone"} onCancel={comments.stopReplying} />
-      )}
-      <label htmlFor={comments.boxId} className="sr-only">
-        Add a comment
-      </label>
-      <div className="flex items-end gap-2">
-        <textarea
-          id={comments.boxId}
-          name="body"
-          rows={1}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          maxLength={typedLimit(MAX_COMMENT_LENGTH)}
-          placeholder={comments.replying ? "Add a reply…" : "Add a comment…"}
-          className="max-h-32 min-h-11 flex-1 resize-none rounded-[22px] border border-line-strong bg-surface px-4 py-2.5 text-base text-text outline-none transition field-sizing-content placeholder:text-text-muted focus:border-focus"
-        />
-        <button
-          type="submit"
-          disabled={empty}
-          aria-label="Post comment"
-          className="grid size-11 shrink-0 place-items-center rounded-full bg-lilac text-on-lilac transition hover:bg-lilac-hover active:scale-95 disabled:opacity-40"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            className="size-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+    <>
+      <form onSubmit={submit} data-comment-box>
+        {comments.replying && (
+          <ReplyingBar name={comments.replying.name ?? "Someone"} onCancel={comments.stopReplying} />
+        )}
+        <label htmlFor={comments.boxId} className="sr-only">
+          Add a comment
+        </label>
+        {gif && <AttachedGif gif={gif} onRemove={() => setGif(null)} />}
+        <div className="flex items-end gap-2">
+          <div className="flex min-h-11 min-w-0 flex-1 items-end rounded-[22px] border border-line-strong bg-surface pr-3 transition focus-within:border-focus">
+            <textarea
+              id={comments.boxId}
+              name="body"
+              rows={1}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              maxLength={typedLimit(MAX_COMMENT_LENGTH)}
+              placeholder={comments.replying ? "Add a reply…" : "Add a comment…"}
+              className="max-h-32 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 text-base text-text outline-none field-sizing-content placeholder:text-text-muted"
+            />
+            <span className="flex h-11 items-center pl-2">
+              <GifPill onClick={() => setPicking(true)} />
+            </span>
+          </div>
+          <button
+            type="submit"
+            disabled={empty}
+            aria-label="Post comment"
+            className="grid size-11 shrink-0 place-items-center rounded-full bg-lilac text-on-lilac transition hover:bg-lilac-hover active:scale-95 disabled:opacity-40"
           >
-            <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
-          </svg>
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="mt-1 px-2 text-sm text-rose-tint-text">
-          {error}
-        </p>
-      )}
-    </form>
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
+            </svg>
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="mt-1 px-2 text-sm text-rose-tint-text">
+            {error}
+          </p>
+        )}
+      </form>
+      {picking && <GifPicker onChoose={setGif} onClose={() => setPicking(false)} />}
+    </>
   );
 }
 
