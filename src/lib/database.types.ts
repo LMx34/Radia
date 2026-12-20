@@ -848,6 +848,11 @@ isOneToOne: false
               "connected": boolean,"person_id": string,"person_name": string,"person_photo": string,"requested_at": string
             }[]
                            },
+"my_group_streaks":
+{ Args: { "latest": string,"step"?: string }; Returns: {
+              "group_id": string,"streak": number
+            }[]
+                           },
 "my_preferences":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
