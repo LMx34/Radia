@@ -65,49 +65,55 @@ export function MixLikes({ answer, likes, you }: { answer: RackAnswer; likes: Ra
   }
 
   return (
+    // It floats (Lewis, 20 December 2026): a zero-height anchor just above
+    // the title, with the heart and number sitting on top of whatever is
+    // behind them (the space under the cover, or on a short screen the
+    // cover's bottom edge), so the story's layout is exactly as it was.
     // -ml-2.5: the heart (24px in its 44px button) lines up with the title's
-    // first letter. -mt-2 tucks it into the space under the cover.
-    <div data-part="likes" className="-mt-2 -ml-2.5 flex min-h-11 shrink-0 items-center">
-      <button
-        type="button"
-        data-part="like"
-        aria-pressed={liked}
-        aria-label={`Like ${answer.name}’s answer`}
-        disabled={!canLike}
-        onClick={toggle}
-        className="grid size-11 place-items-center rounded-full transition enabled:active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac motion-reduce:transition-none"
-      >
-        <svg
-          key={liked ? `on-${pops}` : "off"}
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          className={`size-6 ${liked ? `text-rose ${pops > 0 ? "motion-safe:animate-heart-pop" : ""}` : canLike ? "text-text hover:text-lilac-hover" : "text-text-muted"}`}
-        >
-          <path
-            d={HEART}
-            fill={liked ? "currentColor" : "none"}
-            stroke="currentColor"
-            strokeWidth={liked ? 0 : 1.8}
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-      {shown.length > 0 && (
+    // first letter.
+    <div data-part="likes" className="relative z-10 h-0 shrink-0">
+      <div className="absolute bottom-0 left-0 -ml-2.5 flex items-center whitespace-nowrap">
         <button
           type="button"
-          data-part="like-count"
-          aria-label={`${shown.length} ${shown.length === 1 ? "like" : "likes"}: see who`}
-          onClick={() => setOpen(true)}
-          className="-ml-1.5 grid min-h-11 min-w-11 place-items-center rounded-full px-1.5 text-sm font-semibold text-text-2 tabular-nums transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
+          data-part="like"
+          aria-pressed={liked}
+          aria-label={canLike ? `Like ${answer.name}’s answer` : "Likes on your answer"}
+          disabled={!canLike}
+          onClick={toggle}
+          className="grid size-11 place-items-center rounded-full transition enabled:active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac motion-reduce:transition-none"
         >
-          {shown.length}
+          <svg
+            key={liked ? `on-${pops}` : "off"}
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            className={`size-6 drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)] ${liked ? `text-rose ${pops > 0 ? "motion-safe:animate-heart-pop" : ""}` : canLike ? "text-text hover:text-lilac-hover" : "text-text-muted"}`}
+          >
+            <path
+              d={HEART}
+              fill={liked ? "currentColor" : "none"}
+              stroke="currentColor"
+              strokeWidth={liked ? 0 : 1.8}
+              strokeLinejoin="round"
+            />
+          </svg>
         </button>
-      )}
-      {failed && (
-        <p role="status" className="ml-1 text-xs text-rose-tint-text">
-          Couldn’t save that. Please try again.
-        </p>
-      )}
+        {shown.length > 0 && (
+          <button
+            type="button"
+            data-part="like-count"
+            aria-label={`${shown.length} ${shown.length === 1 ? "like" : "likes"}: see who`}
+            onClick={() => setOpen(true)}
+            className="-ml-1.5 grid min-h-11 min-w-11 place-items-center rounded-full px-1.5 text-sm font-semibold text-text-2 tabular-nums [text-shadow:0_1px_3px_rgb(0_0_0/0.6)] transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
+          >
+            {shown.length}
+          </button>
+        )}
+        {failed && (
+          <p role="status" className="ml-1 text-xs text-rose-tint-text">
+            Couldn’t save that. Please try again.
+          </p>
+        )}
+      </div>
       {open && <LikesSheet likes={shown} you={you} onClose={() => setOpen(false)} />}
     </div>
   );
