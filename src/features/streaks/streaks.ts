@@ -47,3 +47,23 @@ export async function getGroupStreak(groupId: string): Promise<number> {
   }
   return data ?? 0;
 }
+
+// Every one of your groups' streaks, in one request (group id → streak), for
+// the group tags on the Feed and profiles and your groups on People. Counted
+// as getGroupStreak counts them. Empty if they couldn't be loaded, which
+// shows no group streaks.
+export async function getMyGroupStreaks(): Promise<Map<string, number>> {
+  const streaks = new Map<string, number>();
+  const { previous, testEveryMinutes } = await getRevealTimes();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_group_streaks", {
+    latest: new Date(previous).toISOString(),
+    step: testEveryMinutes ? `${testEveryMinutes} minutes` : "7 days",
+  });
+  if (error) {
+    console.error("Loading group streaks failed:", error.code, error.message);
+    return streaks;
+  }
+  for (const row of data ?? []) streaks.set(row.group_id, row.streak);
+  return streaks;
+}
