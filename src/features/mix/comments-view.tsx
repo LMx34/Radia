@@ -43,6 +43,7 @@ export function useMixComments(comments: RackComment[], you: You) {
       body: text.trim(),
       postedAt: Date.now(),
       parentId: replyTo ? (replyTo.parentId ?? replyTo.id) : null,
+      gif: null, // Stub for /feature gif-comments: replaced by the implementation.
       pending: true,
     };
     startTransition(async () => {

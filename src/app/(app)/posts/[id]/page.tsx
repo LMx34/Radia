@@ -89,6 +89,7 @@ async function Post({ id }: { id: string }) {
           body: comment.body,
           postedAt: Date.parse(comment.created_at),
           parentId: comment.parent_id,
+          gif: null, // Stub for /feature gif-comments: replaced by the implementation.
         }))}
         you={viewer}
         isYourPick={isYourPick}

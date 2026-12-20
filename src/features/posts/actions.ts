@@ -9,6 +9,7 @@ import { isUuid } from "@/lib/ids";
 import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
 import { createClient } from "@/lib/supabase/server";
 import { characterCount } from "@/lib/text-length";
+import type { CommentGif } from "@/lib/gifs";
 
 // Posts a comment on a pick, as you. The database only accepts it once the
 // pick has been revealed, and only on picks you can see. Says what went
@@ -22,7 +23,13 @@ import { characterCount } from "@/lib/text-length";
 // comment: …"), and the pick's owner still gets the comment notification,
 // unless they're the one replied to. Nobody gets two, and never about their
 // own reply. Everyone is looked up with your own login.
-export async function postComment(pickId: string, text: string, replyTo?: string): Promise<{ error?: string }> {
+export async function postComment(
+  pickId: string,
+  text: string,
+  replyTo?: string,
+  gif?: CommentGif, // Stub for /feature gif-comments: replaced by the implementation.
+): Promise<{ error?: string }> {
+  void gif;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 

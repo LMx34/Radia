@@ -10,6 +10,7 @@ import { addMixComment, DbError, recordMixView } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/server";
 import { characterCount } from "@/lib/text-length";
+import type { CommentGif } from "@/lib/gifs";
 
 // Notes that the player has shown you an answer, so its CD turns from
 // rainbow to silver. Already noted is fine. It never refreshes the page: the
@@ -38,7 +39,13 @@ export async function markMixViewed(answerId: string): Promise<{ ok: boolean }> 
 // one level deep. Only the person replied to is told ("Sam replied to your
 // comment: …"), never you about your own reply, and the notification opens
 // the stories at that answer. Everyone is looked up with your own login.
-export async function postMixComment(answerId: string, text: string, replyTo?: string): Promise<{ error?: string }> {
+export async function postMixComment(
+  answerId: string,
+  text: string,
+  replyTo?: string,
+  gif?: CommentGif, // Stub for /feature gif-comments: replaced by the implementation.
+): Promise<{ error?: string }> {
+  void gif;
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 

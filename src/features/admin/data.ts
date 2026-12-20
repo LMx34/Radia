@@ -151,6 +151,8 @@ export type Overview = {
   // "Add friend" on a friend suggestion: requests sent and friendships
   // accepted per Brisbane day over the chart's period, and all-time totals.
   suggestionFriends: { daily: DailySuggestionFriends[]; totalRequests: number; totalAccepted: number };
+  // Stub for /feature gif-comments: replaced by the implementation.
+  gifComments: { daily: { day: string; gifComments: number }[]; lastWeek: number; total: number };
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -265,6 +267,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       totalRequests: suggestionTotals.data?.[0]?.requests ?? 0,
       totalAccepted: suggestionTotals.data?.[0]?.accepted ?? 0,
     },
+    // Stub for /feature gif-comments: replaced by the implementation.
+    gifComments: { daily: [], lastWeek: 0, total: 0 },
   };
 }
 

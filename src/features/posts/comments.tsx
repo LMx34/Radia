@@ -26,6 +26,7 @@ import { typedLimit } from "@/lib/text-length";
 import { describeAgo } from "@/features/reveal/weekly-time";
 import { RepliesList, ReplyButton, ReplyingBar, ViewRepliesButton } from "@/components/comment-replies";
 import { threadComments } from "@/lib/comment-threads";
+import type { CommentGif } from "@/lib/gifs";
 
 // Comments on a post. On the Feed they open in a sheet that slides up over
 // it (the comment button, "View all N comments" and "Add a comment…" all
@@ -51,6 +52,7 @@ export type PostComment = {
   body: string;
   postedAt: number;
   parentId: string | null; // the original comment it replies to (null for an original comment)
+  gif: CommentGif | null; // Stub for /feature gif-comments: replaced by the implementation.
   pending?: boolean; // still being saved
 };
 
@@ -164,6 +166,7 @@ export function PostComments({
       body: text.trim(),
       postedAt: Date.now(),
       parentId,
+      gif: null, // Stub for /feature gif-comments: replaced by the implementation.
       pending: true,
     };
     setNote(null);

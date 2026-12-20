@@ -137,6 +137,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
         body: comment.body,
         postedAt: Date.parse(comment.created_at),
         parentId: comment.parent_id,
+        gif: null, // Stub for /feature gif-comments: replaced by the implementation.
       })),
       now,
     },
