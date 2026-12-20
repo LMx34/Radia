@@ -24,6 +24,8 @@ import { REVEAL_SCHEDULE } from "@/config";
 import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
 import { typedLimit } from "@/lib/text-length";
 import { describeAgo } from "@/features/reveal/weekly-time";
+import { RepliesList, ReplyButton, ReplyingBar, ViewRepliesButton } from "@/components/comment-replies";
+import { threadComments } from "@/lib/comment-threads";
 
 // Comments on a post. On the Feed they open in a sheet that slides up over
 // it (the comment button, "View all N comments" and "Add a comment…" all
@@ -34,6 +36,12 @@ import { describeAgo } from "@/features/reveal/weekly-time";
 // the post's latest comments and count update, while it saves in the
 // background. If it can't be saved, it disappears again and your words go
 // back in the box with a note. Deleting works the same way.
+//
+// Replies (Lewis, 20 December 2026): "Reply" under a comment puts the box
+// into reply mode ("Replying to Sam ×"). Replies are one level deep, shown
+// under their comment once "View N replies" is tapped, indented with a step
+// arrow. Your new reply opens its thread. Deleting a comment deletes its
+// replies (the database does that), and the sheet asking first says so.
 
 export type PostComment = {
   id: string;
@@ -42,7 +50,7 @@ export type PostComment = {
   photo: string | null;
   body: string;
   postedAt: number;
-  parentId: string | null; // Stub for /feature comment-replies: replaced by the implementation.
+  parentId: string | null; // the original comment it replies to (null for an original comment)
   pending?: boolean; // still being saved
 };
 
@@ -58,6 +66,11 @@ type Comments = {
   now: number;
   boxId: string;
   note: string | null; // e.g. a delete that didn't work
+  replying: PostComment | null; // the comment or reply the box is answering
+  replyTo: (comment: PostComment) => void;
+  stopReplying: () => void;
+  openThreads: ReadonlySet<string>; // original comments whose replies are showing
+  toggleThread: (commentId: string) => void;
   open: (withKeyboard: boolean) => void;
   close: () => void;
   post: (text: string, onFail: (error: string) => void) => void;
@@ -93,6 +106,8 @@ export function PostComments({
   const [sheet, setSheet] = useState<"read" | "write" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<PostComment | null>(null); // asking "Delete this comment?"
+  const [replying, setReplying] = useState<PostComment | null>(null);
+  const [openThreads, setOpenThreads] = useState<ReadonlySet<string>>(new Set());
   const boxId = useId();
 
   function open(withKeyboard: boolean) {
@@ -109,7 +124,31 @@ export function PostComments({
     flushSync(() => setSheet(withKeyboard && canComment ? "write" : "read"));
   }
 
+  function showThread(commentId: string) {
+    setOpenThreads((current) => (current.has(commentId) ? current : new Set([...current, commentId])));
+  }
+
+  function toggleThread(commentId: string) {
+    setOpenThreads((current) => {
+      const next = new Set(current);
+      if (!next.delete(commentId)) next.add(commentId);
+      return next;
+    });
+  }
+
+  // Reply mode, with the box ready to write in.
+  function replyTo(comment: PostComment) {
+    setReplying(comment);
+    if (inline || sheet) {
+      if (typeof document !== "undefined") document.getElementById(boxId)?.focus();
+    } else {
+      open(true);
+    }
+  }
+
   function post(text: string, onFail: (error: string) => void) {
+    const target = replying;
+    const parentId = target ? (target.parentId ?? target.id) : null;
     const pending: PostComment = {
       id: `pending-${Date.now()}`,
       authorId: you.id,
@@ -117,19 +156,25 @@ export function PostComments({
       photo: you.photo,
       body: text.trim(),
       postedAt: Date.now(),
-      parentId: null, // Stub for /feature comment-replies: replaced by the implementation.
+      parentId,
       pending: true,
     };
     setNote(null);
+    setReplying(null);
+    if (parentId) showThread(parentId);
     startTransition(async () => {
       change({ add: pending });
       let error: string | undefined;
       try {
-        ({ error } = await postComment(pickId, text));
+        ({ error } = target ? await postComment(pickId, text, target.id) : await postComment(pickId, text));
       } catch {
         error = "We couldn’t post your comment. Please check your connection and try again.";
       }
-      if (error) onFail(error);
+      if (error) {
+        // Back to replying, with your words (onFail) and the note.
+        if (target) setReplying(target);
+        onFail(error);
+      }
     });
   }
 
@@ -159,13 +204,19 @@ export function PostComments({
         now,
         boxId,
         note,
+        replying,
+        replyTo,
+        stopReplying: () => setReplying(null),
+        openThreads,
+        toggleThread,
         open,
         close: () => setSheet(null),
         post,
         remove: setDeleting, // asks first
       }}
     >
-      {children}
+      {/* The sheet is a modal dialog (drawn on top whatever its place), and
+          comes before the post's preview, so it's first in reading order. */}
       {sheet && (
         <BottomSheet
           title="Comments"
@@ -177,9 +228,11 @@ export function PostComments({
           <CommentList />
         </BottomSheet>
       )}
+      {children}
       {deleting && (
         <ConfirmSheet
           title="Delete this comment?"
+          message={repliesNote(deleting.parentId === null ? shown.filter((c) => c.parentId === deleting.id).length : 0)}
           confirmLabel="Delete"
           onConfirm={() => remove(deleting)}
           onClose={() => setDeleting(null)}
@@ -225,7 +278,8 @@ export function CommentsPreview() {
   const comments = useContext(CommentsContext);
   if (!comments || comments.inline) return null;
   const all = comments.comments;
-  const latest = all.slice(-2);
+  // Only original comments, never replies; "View all" counts both.
+  const latest = all.filter((comment) => comment.parentId === null).slice(-2);
   return (
     <button
       type="button"
@@ -293,9 +347,26 @@ function CommentList() {
         </p>
       ) : (
         <ul ref={listRef} data-comments className="flex flex-col gap-4 py-3">
-          {comments.comments.map((comment) => (
-            <CommentItem key={comment.id} comment={comment} />
-          ))}
+          {threadComments(comments.comments).map(({ comment, replies }) => {
+            const open = comments.openThreads.has(comment.id);
+            return (
+              <li key={comment.id} data-thread>
+                <CommentItem comment={comment} />
+                {replies.length > 0 && (
+                  <div className="pl-11">
+                    <ViewRepliesButton count={replies.length} open={open} onToggle={() => comments.toggleThread(comment.id)} />
+                    {open && (
+                      <RepliesList to={comment.name ?? "Someone"}>
+                        {replies.map((reply) => (
+                          <CommentItem key={reply.id} comment={reply} />
+                        ))}
+                      </RepliesList>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </>
@@ -309,7 +380,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
   const profile = comment.name === null ? null : `/people/${comment.authorId}`;
   const canDelete = !comment.pending && (comment.authorId === comments.you.id || comments.isYourPick);
   return (
-    <li data-comment className={`flex gap-3 ${comment.pending ? "opacity-60" : ""}`}>
+    <div data-comment className={`flex gap-3 ${comment.pending ? "opacity-60" : ""}`}>
       {profile ? (
         <Link href={profile} onClick={comments.close} tabIndex={-1} aria-hidden="true" className="shrink-0">
           <Avatar name={name} photo={comment.photo} size="sm" />
@@ -338,6 +409,11 @@ function CommentItem({ comment }: { comment: PostComment }) {
           </span>
         </p>
         <p className="mt-0.5 break-words whitespace-pre-line text-text-2">{comment.body}</p>
+        {!comment.pending && comments.canComment && (
+          <p className="mt-1">
+            <ReplyButton onReply={() => comments.replyTo(comment)} />
+          </p>
+        )}
       </div>
       {canDelete && (
         <button
@@ -360,7 +436,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
           </svg>
         </button>
       )}
-    </li>
+    </div>
   );
 }
 
@@ -387,6 +463,9 @@ function CommentBox() {
 
   return (
     <form onSubmit={submit} data-comment-box>
+      {comments.replying && (
+        <ReplyingBar name={comments.replying.name ?? "Someone"} onCancel={comments.stopReplying} />
+      )}
       <label htmlFor={comments.boxId} className="sr-only">
         Add a comment
       </label>
@@ -398,7 +477,7 @@ function CommentBox() {
           value={text}
           onChange={(event) => setText(event.target.value)}
           maxLength={typedLimit(MAX_COMMENT_LENGTH)}
-          placeholder="Add a comment…"
+          placeholder={comments.replying ? "Add a reply…" : "Add a comment…"}
           className="max-h-32 min-h-11 flex-1 resize-none rounded-[22px] border border-line-strong bg-surface px-4 py-2.5 text-base text-text outline-none transition field-sizing-content placeholder:text-text-muted focus:border-focus"
         />
         <button
@@ -428,4 +507,10 @@ function CommentBox() {
       )}
     </form>
   );
+}
+
+// What "Delete this comment?" adds for a comment with replies.
+function repliesNote(count: number): string | undefined {
+  if (count === 0) return undefined;
+  return count === 1 ? "Its reply will be deleted too." : `Its ${count} replies will be deleted too.`;
 }

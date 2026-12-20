@@ -61,11 +61,15 @@ export const MESSAGES = {
     url: `/posts/${pickId}`,
     tag: `comment-${commentId}`,
   }),
-  // Stub for /feature comment-replies: replaced by the implementation.
-  reply: (name: string, text: string, url: string, commentId: string): PushMessage => {
-    void [name, text, url, commentId];
-    return { title: "", body: "", url: "", tag: "" };
-  },
+  // A reply to your comment (Lewis, 20 December 2026), on a post or a Midweek
+  // Mix answer, so it's given the address to open. Under the comments
+  // switch. Each reply has its own tag, so several stack.
+  reply: (name: string, text: string, url: string, commentId: string): PushMessage => ({
+    title: "Radia",
+    body: `${name} replied to your comment: ${startOf(text)}`,
+    url,
+    tag: `reply-${commentId}`,
+  }),
 };
 
 // The one-off announcement (sendAnnouncement), in Lewis's words: an app

@@ -15,8 +15,14 @@ import { characterCount } from "@/lib/text-length";
 // wrong, if anything, so the comment box can show it (and keep your words).
 // The pick's owner is then sent a notification (never you, about your own
 // pick), once you've had your reply.
+//
+// With `replyTo` (the comment or reply tapped), it's a reply (Lewis, 20
+// December 2026): filed under the thread's original comment, as replies are
+// one level deep. The person replied to is told ("Sam replied to your
+// comment: …"), and the pick's owner still gets the comment notification,
+// unless they're the one replied to. Nobody gets two, and never about their
+// own reply. Everyone is looked up with your own login.
 export async function postComment(pickId: string, text: string, replyTo?: string): Promise<{ error?: string }> {
-  void replyTo; // Stub for /feature comment-replies: replaced by the implementation.
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
@@ -31,12 +37,38 @@ export async function postComment(pickId: string, text: string, replyTo?: string
   }
 
   const supabase = await createClient();
+
+  // A reply: the comment tapped (which you can see, or it's been deleted),
+  // and the original comment of its thread.
+  let replied: { parentId: string; to: string } | null = null;
+  if (replyTo !== undefined) {
+    if (!isUuid(replyTo)) return { error: COMMENT_GONE };
+    const { data: tapped, error: tappedError } = await supabase
+      .from("comments")
+      .select("id, user_id, parent_id")
+      .eq("id", replyTo)
+      .eq("pick_id", pickId)
+      .maybeSingle();
+    if (tappedError) {
+      console.error("Finding the comment replied to failed:", tappedError.code, tappedError.message);
+      return { error: "We couldn’t post your comment. Please try again." };
+    }
+    if (!tapped) return { error: COMMENT_GONE };
+    replied = { parentId: tapped.parent_id ?? tapped.id, to: tapped.user_id };
+  }
+
   const { data: comment, error } = await supabase
     .from("comments")
-    .insert({ pick_id: pickId, user_id: user.id, body })
+    .insert(
+      replied
+        ? { pick_id: pickId, user_id: user.id, body, parent_id: replied.parentId }
+        : { pick_id: pickId, user_id: user.id, body },
+    )
     .select("id")
     .single();
   if (error) {
+    // The comment replied to was deleted between finding it and saving.
+    if (replied && error.code === "23503") return { error: COMMENT_GONE };
     if (error.code === "42501") return { error: "Comments open once this pick is revealed." };
     console.error("Adding a comment failed:", error.code, error.message);
     return { error: "We couldn’t post your comment. Please try again." };
@@ -48,14 +80,23 @@ export async function postComment(pickId: string, text: string, replyTo?: string
   const { data: pick, error: pickError } = await supabase.from("picks").select("user_id").eq("id", pickId).single();
   if (pickError) console.error("Finding whose pick was commented on failed:", pickError.code, pickError.message);
   const owner = pick?.user_id;
-  if (owner && owner !== user.id && comment?.id) {
-    const message = MESSAGES.comment(user.displayName, body, pickId, comment.id);
-    after(() => sendNotifications([owner], "comment", message));
+  if (comment?.id) {
+    const repliedTo = replied && replied.to !== user.id ? replied.to : null;
+    if (repliedTo) {
+      const message = MESSAGES.reply(user.displayName, body, `/posts/${pickId}`, comment.id);
+      after(() => sendNotifications([repliedTo], "comment", message));
+    }
+    if (owner && owner !== user.id && owner !== repliedTo) {
+      const message = MESSAGES.comment(user.displayName, body, pickId, comment.id);
+      after(() => sendNotifications([owner], "comment", message));
+    }
   }
 
   refresh();
   return {};
 }
+
+const COMMENT_GONE = "That comment has been deleted.";
 
 // Deletes a comment: your own, or any comment on your own pick. The
 // database refuses anything else. Says whether it worked.

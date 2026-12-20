@@ -9,7 +9,14 @@ import { recordMixListen } from "@/features/analytics/mix-events";
 import { SpotifyPill } from "@/features/posts/spotify-pill";
 import { describeAgo } from "@/features/reveal/weekly-time";
 import type { Row } from "@/lib/db/types";
-import { EMPTY_DRAFT, MixCommentBox, MixCommentList, useMixComments, type CommentDraft } from "./comments-view";
+import {
+  EMPTY_DRAFT,
+  MixCommentBox,
+  MixCommentList,
+  useMixComments,
+  type CommentDraft,
+  type ShownComment,
+} from "./comments-view";
 import { RecordDisc } from "./disc";
 import type { AnswerDetails, RackComment, RackLike } from "./load-rack";
 import { MixLikes } from "./likes";
@@ -89,6 +96,8 @@ export function PlayerView({
   // Each answer's comment box keeps its own words, so a draft (or a comment
   // that couldn't be posted) stays with the answer it was written for.
   const [drafts, setDrafts] = useState<Record<string, CommentDraft>>({});
+  // The comments whose replies are showing ("View N replies").
+  const [openThreads, setOpenThreads] = useState<ReadonlySet<string>>(new Set());
   // Whether you were typing when the story was pressed (by the time the tap
   // arrives, the press has already taken the focus away).
   const typingAtPress = useRef(false);
@@ -193,8 +202,35 @@ export function PlayerView({
 
   function postComment(text: string) {
     const id = answer.id;
+    const replyTo = drafts[id]?.replyTo ?? null;
     changeDraft(id, () => EMPTY_DRAFT);
-    post(id, text, (error) => changeDraft(id, (draft) => ({ text: draft.text || text, error })));
+    // A reply opens its thread, so it shows straight away.
+    if (replyTo) showThread(replyTo.parentId ?? replyTo.id);
+    post(
+      id,
+      text,
+      // Back to replying, with your words and why.
+      (error) => changeDraft(id, (draft) => ({ text: draft.text || text, error, replyTo: draft.replyTo ?? replyTo })),
+      replyTo,
+    );
+  }
+
+  function showThread(commentId: string) {
+    setOpenThreads((current) => (current.has(commentId) ? current : new Set([...current, commentId])));
+  }
+
+  function toggleThread(commentId: string) {
+    setOpenThreads((current) => {
+      const next = new Set(current);
+      if (!next.delete(commentId)) next.add(commentId);
+      return next;
+    });
+  }
+
+  // Reply mode for this answer's box, ready to write in.
+  function replyTo(comment: ShownComment) {
+    changeDraft(answer.id, (draft) => ({ ...draft, replyTo: comment }));
+    if (typeof document !== "undefined") document.getElementById("mix-comment")?.focus();
   }
 
   // Taps on the story move between answers; taps on its buttons and links,
@@ -359,13 +395,21 @@ export function PlayerView({
           <div aria-hidden="true" className="mt-3.5 h-px shrink-0 bg-mix-rule" />
         </div>
 
-        <MixCommentList ref={commentsRef} comments={theirs} now={now} />
+        <MixCommentList
+          ref={commentsRef}
+          comments={theirs}
+          now={now}
+          openThreads={openThreads}
+          onToggleThread={toggleThread}
+          onReply={replyTo}
+        />
       </div>
 
       <MixCommentBox
         draft={drafts[answer.id] ?? EMPTY_DRAFT}
         onType={(text) => changeDraft(answer.id, (draft) => ({ ...draft, text }))}
         onPost={postComment}
+        onStopReplying={() => changeDraft(answer.id, (draft) => ({ ...draft, replyTo: null }))}
       />
     </div>
   );

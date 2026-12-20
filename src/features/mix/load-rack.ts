@@ -15,7 +15,7 @@ export type RackComment = {
   photo: string | null;
   body: string;
   postedAt: number; // milliseconds since 1970
-  parentId: string | null; // Stub for /feature comment-replies: replaced by the implementation.
+  parentId: string | null; // the original comment it replies to (null for an original comment)
 };
 
 // A like on an answer, as the heart and the "Likes" sheet show it. `name`
@@ -111,7 +111,7 @@ export async function loadRackAndDetails(
           photo: comment.author?.avatar_url ?? null,
           body: comment.body,
           postedAt: Date.parse(comment.created_at),
-          parentId: null, // Stub for /feature comment-replies: replaced by the implementation.
+          parentId: comment.parent_id,
         })),
         likes: likes
           .map((like) => ({

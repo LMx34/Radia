@@ -52,6 +52,7 @@ const comment = (id: string, answerId: string, name: string, body: string, minut
   photo: null,
   body,
   postedAt: at(minute),
+  parentId: null,
 });
 const ON_SAM = [
   comment("c1", SAM.id, "Riley", "no shot you picked this again", 5),
@@ -292,8 +293,11 @@ describe("the comments", () => {
     expect(list, "the comments").not.toBeNull();
     expect(list?.start).toBeGreaterThanOrEqual(player?.end ?? Infinity);
     const text = words(list?.whole ?? "");
-    // (Each photo is a letter here, as the test people have none.)
-    expect(text).toMatch(/^Comments R Riley no shot you picked this again \S+ C Casey the album art goes hard \S+ A Alex 🤷‍♂️🤷‍♂️🤷‍♂️ \S+$/);
+    // (Each photo is a letter here, as the test people have none; "Reply"
+    // follows each one's time.)
+    expect(text).toMatch(
+      /^Comments R Riley no shot you picked this again \S+ Reply C Casey the album art goes hard \S+ Reply A Alex 🤷‍♂️🤷‍♂️🤷‍♂️ \S+ Reply$/,
+    );
     // "Comments" is a heading for screen readers only.
     expect(list?.whole).toMatch(/<h3[^>]*class="sr-only"[^>]*>Comments<\/h3>/);
   });
