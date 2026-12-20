@@ -23,6 +23,7 @@ export function ReplyButton({ onReply }: { onReply: () => void }) {
 }
 
 // "— View 2 replies" / "— Hide replies", under a comment that has replies.
+// Positioned, so it sits above the tap area of the "Reply" just over it.
 export function ViewRepliesButton({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
   return (
     <button
@@ -30,7 +31,7 @@ export function ViewRepliesButton({ count, open, onToggle }: { count: number; op
       data-part="view-replies"
       aria-expanded={open}
       onClick={onToggle}
-      className="flex min-h-11 items-center gap-2 text-xs font-semibold text-text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
+      className="relative flex min-h-11 items-center gap-2 text-xs font-semibold text-text-muted transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
     >
       <span aria-hidden="true" className="h-px w-6 bg-line-strong" />
       {open ? "Hide replies" : `View ${count} ${count === 1 ? "reply" : "replies"}`}

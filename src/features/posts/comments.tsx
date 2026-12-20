@@ -124,6 +124,13 @@ export function PostComments({
     flushSync(() => setSheet(withKeyboard && canComment ? "write" : "read"));
   }
 
+  // Closing the sheet also leaves reply mode, so the next comment isn't a
+  // reply by accident.
+  function closeSheet() {
+    setSheet(null);
+    setReplying(null);
+  }
+
   function showThread(commentId: string) {
     setOpenThreads((current) => (current.has(commentId) ? current : new Set([...current, commentId])));
   }
@@ -210,7 +217,7 @@ export function PostComments({
         openThreads,
         toggleThread,
         open,
-        close: () => setSheet(null),
+        close: closeSheet,
         post,
         remove: setDeleting, // asks first
       }}
@@ -221,7 +228,7 @@ export function PostComments({
         <BottomSheet
           title="Comments"
           tall
-          onClose={() => setSheet(null)}
+          onClose={closeSheet}
           focusOnOpen={sheet === "write" ? "textarea" : undefined}
           footer={canComment ? <CommentBox /> : undefined}
         >
