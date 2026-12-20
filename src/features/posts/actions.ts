@@ -15,7 +15,8 @@ import { characterCount } from "@/lib/text-length";
 // wrong, if anything, so the comment box can show it (and keep your words).
 // The pick's owner is then sent a notification (never you, about your own
 // pick), once you've had your reply.
-export async function postComment(pickId: string, text: string): Promise<{ error?: string }> {
+export async function postComment(pickId: string, text: string, replyTo?: string): Promise<{ error?: string }> {
+  void replyTo; // Stub for /feature comment-replies: replaced by the implementation.
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 

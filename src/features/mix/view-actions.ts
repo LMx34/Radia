@@ -30,7 +30,8 @@ export async function markMixViewed(answerId: string): Promise<{ ok: boolean }> 
 // the mix has closed). The database only accepts it on answers you can read.
 // Says what went wrong, if anything, so the comment box can show it (and keep
 // your words). Unlike a pick's comment, it never sends a notification.
-export async function postMixComment(answerId: string, text: string): Promise<{ error?: string }> {
+export async function postMixComment(answerId: string, text: string, replyTo?: string): Promise<{ error?: string }> {
+  void replyTo; // Stub for /feature comment-replies: replaced by the implementation.
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 

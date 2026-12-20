@@ -61,6 +61,11 @@ export const MESSAGES = {
     url: `/posts/${pickId}`,
     tag: `comment-${commentId}`,
   }),
+  // Stub for /feature comment-replies: replaced by the implementation.
+  reply: (name: string, text: string, url: string, commentId: string): PushMessage => {
+    void [name, text, url, commentId];
+    return { title: "", body: "", url: "", tag: "" };
+  },
 };
 
 // The one-off announcement (sendAnnouncement), in Lewis's words: an app

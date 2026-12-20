@@ -136,6 +136,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
         photo: comment.author?.avatar_url ?? null,
         body: comment.body,
         postedAt: Date.parse(comment.created_at),
+        parentId: null, // Stub for /feature comment-replies: replaced by the implementation.
       })),
       now,
     },

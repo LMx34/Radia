@@ -42,6 +42,7 @@ export type PostComment = {
   photo: string | null;
   body: string;
   postedAt: number;
+  parentId: string | null; // Stub for /feature comment-replies: replaced by the implementation.
   pending?: boolean; // still being saved
 };
 
@@ -116,6 +117,7 @@ export function PostComments({
       photo: you.photo,
       body: text.trim(),
       postedAt: Date.now(),
+      parentId: null, // Stub for /feature comment-replies: replaced by the implementation.
       pending: true,
     };
     setNote(null);

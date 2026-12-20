@@ -88,6 +88,7 @@ async function Post({ id }: { id: string }) {
           photo: comment.author?.avatar_url ?? null,
           body: comment.body,
           postedAt: Date.parse(comment.created_at),
+          parentId: null, // Stub for /feature comment-replies: replaced by the implementation.
         }))}
         you={viewer}
         isYourPick={isYourPick}

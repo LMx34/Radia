@@ -33,6 +33,7 @@ export function useMixComments(comments: RackComment[], you: You) {
       photo: you.photo,
       body: text.trim(),
       postedAt: Date.now(),
+      parentId: null, // Stub for /feature comment-replies: replaced by the implementation.
       pending: true,
     };
     startTransition(async () => {
