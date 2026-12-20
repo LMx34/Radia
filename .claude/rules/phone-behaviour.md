@@ -64,6 +64,7 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
 
 - **Zooming.** A double tap doesn't zoom the page, but pinching still does.
   - **Pinching out springs back** on every page (Ben, 16 December 2026): the viewport has `minimum-scale=1` (`layout.tsx`), and `html` and `body` are `overflow-x: clip` (`globals.css`), as an iPhone lets you zoom out, and stay zoomed out, on a page wider than the screen. Zooming in still works.
+    - **A sideways-scrolling row must be `relative`** (Ben, 20 December 2026). Its scroll box clips only what it contains, and an absolutely positioned child (`sr-only` text included) belongs to the nearest positioned ancestor. Without `relative`, the Midweek Mix row's `sr-only` words made the Feed about 1,100px wide on a phone.
   - **No zoom when typing.** iPhones zoom in on any text box under 16px. On touch screens every text box is at least 16px (`globals.css`), and on iPhones and iPads only, `maximum-scale=1` is added to the viewport (`src/lib/no-focus-zoom.ts`). iOS ignores it for pinching, so pinch-zoom still works; Android never gets it, as there it would block pinching.
   - A zoomed-in page shrinks the visible part of the screen, which pushed the comments sheet's title under the status bar and left a gap above the keyboard (December 2026).
 - **The sheet and the keyboard.** While the keyboard slides in or out, the slide-up sheet refits every frame (`src/components/sliding-dialog.ts`), so it stays right on top of it, and its top never goes under the status bar (`bottom-sheet.tsx`).
