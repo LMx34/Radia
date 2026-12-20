@@ -933,6 +933,7 @@ async function run() {
     console.log("\nMidweek Mix: skipped on the live database (everyone signed in could read its test prompts).");
   } else {
     await midweekMix(seeing);
+    await mixLikes(seeing);
   }
   await preferences(seeing);
   await signUpCodes(a);
@@ -2400,6 +2401,402 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
         Boolean(await storedPrompt(main.id)) &&
         Boolean((await storedAnswer(samsMain.id)) && (await storedAnswer(friendsMain.id)) && (await storedAnswer(matesMain.id))),
       why(error),
+    );
+  }
+}
+
+// Midweek Mix likes (mix_likes: answer_id, user_id, created_at; one per
+// person per answer). You see a like only if you can see the answer (the
+// mix_answers rules: your own, or your people's once you've answered or the
+// prompt has closed), and either it's on your own answer (every like on it,
+// connected or not) or the liker is you or one of your people. You like only
+// as yourself, only an answer you can see, and never your own; you unlike
+// only your own likes, and likes can't be changed. An answer or account that
+// goes takes its likes with it.
+//
+// It reuses whoCanSeeWhat()'s Sam, Sam's friend, Sam's group-mate (not
+// connected to the friend) and a stranger to Sam, plus two new accounts: a
+// fan (Sam's friend, who likes Sam's answer, unfriends Sam and is then
+// deleted) and a friend of both Sam and Sam's friend who never answers. Its
+// prompts are filed under free Tuesdays from 1990 to 1995 (so they're never
+// anyone's current mix), and removed at the end (cleanUp).
+async function mixLikes(seeing) {
+  console.log("\nMidweek Mix likes");
+  try {
+    await mixLikesChecks(seeing);
+  } catch (error) {
+    check("The Midweek Mix likes checks ran to the end", false, error.message);
+  }
+}
+
+async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
+  const WEEK = 7 * DAY;
+  const MINUTE = 60 * 1000;
+  const iso = (time) => new Date(time).toISOString();
+  const text = (label) => `${TEST_PROMPT_PREFIX} ${runId} likes ${label}`;
+  const sameIds = (one, other) => JSON.stringify([...one].sort()) === JSON.stringify([...other].sort());
+  // Turned away by the rules, rather than because the table or column doesn't exist.
+  const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+  const refused = (error) => Boolean(error) && !NOT_THERE.includes(error.code);
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+
+  // Free Tuesdays from 1990 to 1995, in order, from a random one on.
+  const { data: usedDates } = await admin.from("mix_prompts").select("opens_on");
+  const used = new Set((usedDates ?? []).map((row) => row.opens_on));
+  const freeTuesdays = Array.from({ length: 300 }, (_, week) => iso(Date.UTC(1990, 0, 2) + week * WEEK).slice(0, 10)).filter(
+    (date) => !used.has(date),
+  );
+  freeTuesdays.splice(0, randomBytes(2).readUInt16BE() % (freeTuesdays.length - 20));
+  const nextTuesday = () => freeTuesdays.shift();
+
+  // An open prompt, opened on its own Tuesday long ago and closing tomorrow.
+  const addOpenPrompt = async (label) => {
+    const date = nextTuesday();
+    const { data, error } = await admin
+      .from("mix_prompts")
+      .insert({ opens_on: date, prompt: text(label), opens_at: iso(Date.parse(`${date}T00:00:00+10:00`)), closes_at: iso(serverNow() + DAY) })
+      .select("id")
+      .maybeSingle();
+    if (data) createdPromptIds.push(data.id);
+    if (error || !data) throw new Error(`Couldn't add a test prompt: ${why(error)}`);
+    return data.id;
+  };
+  const closePrompt = async (id) => {
+    const { error } = await admin.from("mix_prompts").update({ closes_at: iso(serverNow() - MINUTE) }).eq("id", id);
+    if (error) throw new Error(`Couldn't close a test prompt: ${why(error)}`);
+  };
+  const song = (trackId) => ({
+    spotify_track_id: trackId,
+    track_name: "Mix likes song",
+    artist_name: "Mix likes artist",
+    album_name: "Mix likes album",
+    album_art_url: "https://i.scdn.co/image/mixlikes",
+    spotify_url: `https://open.spotify.com/track/${trackId}`,
+    preview_url: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/mixlikes.m4a",
+    album_colour: "#3a86ff",
+    music: { v: 2, title: "Mix likes song", explicit: false },
+  });
+  const answer = async (person, promptId) => {
+    const { data, error } = await person.client
+      .from("mix_answers")
+      .insert({ prompt_id: promptId, ...song(`MixLikes${runId}${person.label}`) })
+      .select("id")
+      .maybeSingle();
+    if (error || !data) throw new Error(`${person.label} couldn't answer a test prompt: ${why(error)}`);
+    return data.id;
+  };
+
+  // Liking, as a person (never asking for the row back, as not being allowed
+  // to read it would look like a refusal).
+  const like = async (person, answerId, extra = {}) =>
+    (await person.client.from("mix_likes").insert({ answer_id: answerId, user_id: person.id, ...extra })).error;
+  // What's really stored, read as the server (null if it can't be read).
+  const storedLikes = async (filters) => {
+    let query = admin.from("mix_likes").select("answer_id, user_id, created_at");
+    for (const [column, value] of Object.entries(filters)) query = query.eq(column, value);
+    const { data, error } = await query;
+    return error ? null : data;
+  };
+  const likesBy = (person, answerId) => storedLikes({ answer_id: answerId, user_id: person.id });
+  const countIs = (rows, count) => Array.isArray(rows) && rows.length === count;
+  // Whose likes on an answer a person can read (null if the table can't be read).
+  const likersSeenBy = async (client, answerId) => {
+    const { data, error } = await client.from("mix_likes").select("user_id").eq("answer_id", answerId);
+    return error ? null : data.map((row) => row.user_id);
+  };
+  const seesExactly = async (person, answerId, likers) => {
+    const seen = await likersSeenBy(person.client, answerId);
+    return { ok: Array.isArray(seen) && sameIds(seen, likers.map((liker) => liker.id)), seen };
+  };
+
+  // --- Setting up ------------------------------------------------------------------------
+  const fan = await createTestPerson("MixLikeFan");
+  const both = await createTestPerson("MixLikeBoth");
+  await addFriend(fan, sam.code);
+  await addFriend(both, sam.code);
+  await addFriend(both, friend.code);
+  const open = await addOpenPrompt("open");
+  const samsAnswer = await answer(sam, open);
+
+  // --- Before you may read the answer (open, and you haven't answered) -----------------------
+  for (const [who, person] of [
+    ["A friend", friend],
+    ["A group-mate", mate],
+    ["A stranger", stranger],
+  ]) {
+    const error = await like(person, samsAnswer);
+    check(
+      `${who} who hasn't answered an open prompt can't like Sam's answer to it`,
+      refused(error) && countIs(await likesBy(person, samsAnswer), 0),
+      why(error),
+    );
+  }
+
+  // Everyone but the stranger's connection and "both" answers.
+  const friendsAnswer = await answer(friend, open);
+  const matesAnswer = await answer(mate, open);
+  const fansAnswer = await answer(fan, open);
+  const strangersAnswer = await answer(stranger, open);
+
+  // --- Liking ------------------------------------------------------------------------------
+  for (const [who, person] of [
+    ["A friend", friend],
+    ["A group-mate", mate],
+  ]) {
+    const error = await like(person, samsAnswer);
+    const rows = await likesBy(person, samsAnswer);
+    check(
+      `${who} who has answered can like Sam's answer, as themselves`,
+      !error && countIs(rows, 1) && rows[0].user_id === person.id && rows[0].answer_id === samsAnswer,
+      why(error),
+    );
+    check(
+      `...and the like gets its own time (${who.toLowerCase()})`,
+      countIs(rows, 1) && Math.abs(Date.parse(rows[0].created_at) - serverNow()) < 5 * MINUTE,
+      JSON.stringify(rows),
+    );
+  }
+  {
+    const error = await like(fan, samsAnswer);
+    check("Another friend (the fan) can like Sam's answer", !error && countIs(await likesBy(fan, samsAnswer), 1), why(error));
+  }
+  {
+    const error = await like(sam, friendsAnswer, { created_at: "2001-01-01T00:00:00Z" });
+    check(
+      "A like can't name its own time",
+      refused(error) && countIs(await likesBy(sam, friendsAnswer), 0),
+      why(error),
+    );
+  }
+  {
+    const errors = [await like(sam, friendsAnswer), await like(sam, matesAnswer), await like(sam, fansAnswer)];
+    check(
+      "Sam can like a friend's and a group-mate's answers",
+      errors.every((error) => !error) &&
+        countIs(await likesBy(sam, friendsAnswer), 1) &&
+        countIs(await likesBy(sam, matesAnswer), 1) &&
+        countIs(await likesBy(sam, fansAnswer), 1),
+      why(errors.find(Boolean)),
+    );
+  }
+  {
+    const error = await like(friend, samsAnswer);
+    check(
+      "Liking again never makes a second like",
+      countIs(await likesBy(friend, samsAnswer), 1),
+      `${why(error)}; ${(await likesBy(friend, samsAnswer))?.length} stored`,
+    );
+  }
+  {
+    const error = await like(sam, samsAnswer);
+    check("Nobody can like their own answer", refused(error) && countIs(await likesBy(sam, samsAnswer), 0), why(error));
+  }
+  {
+    const error = await like(stranger, samsAnswer);
+    check(
+      "A stranger who has answered still can't like Sam's answer",
+      refused(error) && countIs(await likesBy(stranger, samsAnswer), 0),
+      why(error),
+    );
+  }
+  {
+    const error = await like(sam, strangersAnswer);
+    check(
+      "Sam can't like a stranger's answer",
+      refused(error) && countIs(await likesBy(sam, strangersAnswer), 0),
+      why(error),
+    );
+  }
+  {
+    const error = await like(mate, friendsAnswer);
+    check(
+      "Sam's group-mate can't like the answer of Sam's friend (they aren't connected)",
+      refused(error) && countIs(await likesBy(mate, friendsAnswer), 0),
+      why(error),
+    );
+  }
+  {
+    const error = await like(both, samsAnswer);
+    check(
+      "A friend who hasn't answered can't like it either, even one connected to the likers",
+      refused(error) && countIs(await likesBy(both, samsAnswer), 0),
+      why(error),
+    );
+  }
+  {
+    const error = await like(friend, matesAnswer, { user_id: stranger.id });
+    const otherError = await like(mate, samsAnswer, { user_id: both.id });
+    check(
+      "Nobody can like as someone else",
+      refused(error) &&
+        refused(otherError) &&
+        countIs(await likesBy(stranger, matesAnswer), 0) &&
+        countIs(await likesBy(both, samsAnswer), 0),
+      `${why(error)}; ${why(otherError)}`,
+    );
+  }
+  {
+    const { error } = await loggedOut.from("mix_likes").insert({ answer_id: friendsAnswer, user_id: friend.id });
+    check("Logged-out visitors can't like anything", refused(error) && countIs(await likesBy(friend, friendsAnswer), 0), why(error));
+  }
+
+  // The fan unfriends Sam, after liking.
+  {
+    const { error } = await fan.client.rpc("remove_friend", { p_friend_id: sam.id });
+    check("(Set-up) The fan unfriends Sam", !error && !(await areFriends(sam.id, fan.id)), why(error));
+  }
+
+  // --- Seeing likes, while it's open ----------------------------------------------------------
+  {
+    const { ok, seen } = await seesExactly(sam, samsAnswer, [friend, mate, fan]);
+    check(
+      "Sam sees every like on their own answer, even from the fan who has since unfriended them",
+      ok,
+      JSON.stringify(seen),
+    );
+  }
+  {
+    const { ok, seen } = await seesExactly(friend, samsAnswer, [friend]);
+    check("Sam's friend sees only their own like on Sam's answer (the others aren't their people)", ok, JSON.stringify(seen));
+  }
+  {
+    const { ok, seen } = await seesExactly(mate, samsAnswer, [mate]);
+    check("Sam's group-mate sees only their own like on Sam's answer", ok, JSON.stringify(seen));
+  }
+  {
+    const { ok, seen } = await seesExactly(friend, friendsAnswer, [sam]);
+    const mates = await seesExactly(mate, matesAnswer, [sam]);
+    check(
+      "A friend and a group-mate see Sam's like on their own answers",
+      ok && mates.ok,
+      JSON.stringify({ friend: seen, mate: mates.seen }),
+    );
+  }
+  {
+    const { ok, seen } = await seesExactly(both, samsAnswer, []);
+    check(
+      "A friend of Sam and of the liker who hasn't answered the open prompt sees no likes on Sam's answer",
+      ok,
+      JSON.stringify(seen),
+    );
+  }
+  {
+    const { ok, seen } = await seesExactly(friend, matesAnswer, []);
+    check(
+      "Sam's friend doesn't see Sam's like on an answer they can't read (the group-mate's)",
+      ok,
+      JSON.stringify(seen),
+    );
+  }
+  {
+    const onSams = await seesExactly(stranger, samsAnswer, []);
+    const onFriends = await seesExactly(stranger, friendsAnswer, []);
+    check(
+      "A stranger, even one who answered, sees no likes on Sam's or the friend's answers",
+      onSams.ok && onFriends.ok,
+      JSON.stringify({ sams: onSams.seen, friends: onFriends.seen }),
+    );
+  }
+  {
+    const { data, error } = await loggedOut.from("mix_likes").select("user_id").eq("answer_id", samsAnswer);
+    const stored = await storedLikes({ answer_id: samsAnswer });
+    check(
+      "Logged-out visitors see no likes",
+      countIs(stored, 3) && (refused(error) || (!error && data.length === 0)),
+      error ? why(error) : `${data.length} seen`,
+    );
+  }
+
+  // --- Likes can't be changed ------------------------------------------------------------
+  {
+    const before = await likesBy(friend, samsAnswer);
+    for (const changes of [{ created_at: "2001-01-01T00:00:00Z" }, { user_id: mate.id }, { answer_id: matesAnswer }]) {
+      await friend.client.from("mix_likes").update(changes).eq("answer_id", samsAnswer).eq("user_id", friend.id);
+    }
+    const after = await likesBy(friend, samsAnswer);
+    check(
+      "Nobody can change a like, their own included",
+      countIs(before, 1) && JSON.stringify(after) === JSON.stringify(before) && countIs(await likesBy(friend, matesAnswer), 0),
+      JSON.stringify(after),
+    );
+  }
+
+  // --- Unliking ------------------------------------------------------------------------------
+  {
+    await mate.client.from("mix_likes").delete().eq("answer_id", samsAnswer).eq("user_id", friend.id);
+    await sam.client.from("mix_likes").delete().eq("answer_id", samsAnswer).eq("user_id", friend.id);
+    await stranger.client.from("mix_likes").delete().eq("answer_id", samsAnswer).eq("user_id", friend.id);
+    await loggedOut.from("mix_likes").delete().eq("answer_id", samsAnswer).eq("user_id", friend.id);
+    check(
+      "Nobody can take away someone else's like, not even the answer's owner",
+      countIs(await likesBy(friend, samsAnswer), 1),
+      JSON.stringify(await likesBy(friend, samsAnswer)),
+    );
+  }
+  {
+    const { error } = await friend.client.from("mix_likes").delete().eq("answer_id", samsAnswer).eq("user_id", friend.id);
+    check(
+      "People can take away their own like",
+      !error && countIs(await likesBy(friend, samsAnswer), 0) && countIs(await likesBy(mate, samsAnswer), 1),
+      why(error),
+    );
+    const again = await friend.client.from("mix_likes").delete().eq("answer_id", samsAnswer).eq("user_id", friend.id);
+    check("...and taking away a like that isn't there is harmless", !again.error, why(again.error));
+  }
+
+  // --- Once the prompt has closed ------------------------------------------------------------
+  await closePrompt(open);
+  {
+    const error = await like(friend, samsAnswer);
+    check(
+      "Likes are still possible on a closed prompt's answers",
+      !error && countIs(await likesBy(friend, samsAnswer), 1),
+      why(error),
+    );
+  }
+  {
+    const { ok, seen } = await seesExactly(both, samsAnswer, [friend]);
+    check(
+      "Once it's closed, a friend who never answered sees the likes from their own people on Sam's answer",
+      ok,
+      JSON.stringify(seen),
+    );
+  }
+  {
+    const error = await like(both, samsAnswer);
+    check(
+      "...and can like it now",
+      !error && countIs(await likesBy(both, samsAnswer), 1),
+      why(error),
+    );
+  }
+  {
+    const error = await like(stranger, samsAnswer);
+    const { ok, seen } = await seesExactly(stranger, samsAnswer, []);
+    check(
+      "A stranger still can't like or see likes on Sam's answer once it's closed",
+      refused(error) && countIs(await likesBy(stranger, samsAnswer), 0) && ok,
+      `${why(error)}; ${JSON.stringify(seen)}`,
+    );
+  }
+  {
+    const { ok, seen } = await seesExactly(mate, samsAnswer, [mate]);
+    check("Sam's group-mate still sees only their own like once it's closed", ok, JSON.stringify(seen));
+  }
+  {
+    const error = await like(sam, samsAnswer);
+    check("Nobody can like their own answer once it's closed either", refused(error), why(error));
+  }
+
+  // --- An account (and its answer) going takes its likes with it -------------------------------
+  {
+    const before = [await likesBy(fan, samsAnswer), await storedLikes({ answer_id: fansAnswer })];
+    await deletePerson(fan);
+    const after = [await storedLikes({ user_id: fan.id }), await storedLikes({ answer_id: fansAnswer })];
+    check(
+      "Deleting an account deletes its likes, and the likes on its answers",
+      countIs(before[0], 1) && countIs(before[1], 1) && countIs(after[0], 0) && countIs(after[1], 0),
+      JSON.stringify({ before: before.map((rows) => rows?.length), after: after.map((rows) => rows?.length) }),
     );
   }
 }
