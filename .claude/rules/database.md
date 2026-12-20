@@ -27,6 +27,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
     - The picks table's own rules stay as they are. Don't loosen them for this.
   - **Streaks** (`pick_streaks(people, latest, step)`) run with the caller's own rights (`security invoker`), so they count only picks the caller can see, and never a pick for a reveal still to come.
 - **`comments`.** You see comments from people you're connected to, on picks you can see.
+  - **Replies** (20 December 2026): `parent_id` is the original comment a reply answers (null for an original), on the same pick, one level deep, `on delete cascade`. You see or write a reply only if you can see its parent as an original comment, checked by `private.can_see_comment_thread(parent, pick)` (`security definer`, because a table's rules can't read the same table). `mix_comments` has the same, with `private.can_see_mix_comment_thread(parent, answer)` and an insert grant on `parent_id`.
 - **`likes`.**
   - There's one like per person per pick, and never on your own pick.
   - You see likes from your connections on picks you can see, and every like on your own picks.

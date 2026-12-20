@@ -23,14 +23,16 @@ Web Push, with the `web-push` library.
 | Friend request | When one is sent | "Sam sent you a friend request" | People |
 | Request accepted | When one is accepted | "Sam accepted your friend request" | The friend's profile |
 | Comment | When someone comments on your song, to its owner only (never about your own comments) | "Sam commented on your song: [the start of the comment]" | The post's page |
+| Reply (under the comments switch) | When someone replies to your comment, on a post or a Midweek Mix answer (never about your own replies) | "Sam replied to your comment: [the start of the reply]" | The post's page, or the answer's story (`/mix?person=…`) |
 
 ## Comments
 
 - **When.** As the comment is saved (`postComment`), not by the timer, and after the person commenting has their reply, so it never slows them down. If the pick's owner can't be looked up or the notification can't be sent, the comment still stands.
 - **The start of the comment** is on one line (spaces and line breaks become one space), whole up to 40 characters, or its first 40 and "…". An emoji, a flag or an accented letter counts as one character and is never cut.
-- **Stacking.** Each comment has its own tag (`comment-<comment id>`), so several stay on the phone rather than replacing each other.
+- **Stacking.** Each comment has its own tag (`comment-<comment id>`, or `reply-<comment id>` for a reply), so several stay on the phone rather than replacing each other.
+- **Replies** (20 December 2026, `MESSAGES.reply`). The person replied to (the writer of the comment or reply tapped) gets "replied to your comment". On a post, its owner still gets "commented on your song", unless the owner is the one replied to (then only the reply), and never yourself. Midweek Mix originals still notify nobody; only replies do.
 - **Privacy.** The pick's owner is looked up with the commenter's own login, so row-level security still applies. Comments are only possible after the reveal, so this never points at an unrevealed pick.
-- **The switch** is "Comments on your song" (Lewis's wording, 7 December 2026), `notification_settings.comment`.
+- **The switch** is "Comments on your song" (it covers replies too) (Lewis's wording, 7 December 2026), `notification_settings.comment`.
 
 ## Announcements
 

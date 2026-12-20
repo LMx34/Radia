@@ -2422,6 +2422,7 @@ CREATE TABLE IF NOT EXISTS "public"."comments" (
     "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
     "body" "text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "parent_id" "uuid",
     CONSTRAINT "comments_body_length" CHECK ((("char_length"("body") <= 500) AND ("body" ~ '\S'::"text")))
 );
 
@@ -2430,6 +2431,10 @@ ALTER TABLE "public"."comments" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."comments" IS 'Comments on revealed picks. Readable by everyone signed in once the pick is revealed.';
+
+
+
+COMMENT ON COLUMN "public"."comments"."parent_id" IS 'The original comment this one replies to (null for an original comment). Always an original comment on the same pick.';
 
 
 
@@ -2576,6 +2581,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_comments" (
     "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
     "body" "text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "parent_id" "uuid",
     CONSTRAINT "mix_comments_body_length" CHECK ((("char_length"("body") <= 500) AND ("body" ~ '\S'::"text")))
 );
 
@@ -2584,6 +2590,10 @@ ALTER TABLE "public"."mix_comments" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."mix_comments" IS 'Comments on Midweek Mix answers. Readable if you can read the answer and are connected to the commenter.';
+
+
+
+COMMENT ON COLUMN "public"."mix_comments"."parent_id" IS 'The original comment this one replies to (null for an original comment). Always an original comment on the same answer.';
 
 
 
@@ -3140,6 +3150,10 @@ CREATE INDEX "activity_days_day_idx" ON "public"."activity_days" USING "btree" (
 
 
 
+CREATE INDEX "comments_parent_id_idx" ON "public"."comments" USING "btree" ("parent_id");
+
+
+
 CREATE INDEX "comments_pick_id_created_at_idx" ON "public"."comments" USING "btree" ("pick_id", "created_at");
 
 
@@ -3177,6 +3191,10 @@ CREATE INDEX "mix_answers_user_id_idx" ON "public"."mix_answers" USING "btree" (
 
 
 CREATE INDEX "mix_comments_answer_id_created_at_idx" ON "public"."mix_comments" USING "btree" ("answer_id", "created_at");
+
+
+
+CREATE INDEX "mix_comments_parent_id_idx" ON "public"."mix_comments" USING "btree" ("parent_id");
 
 
 
@@ -3328,6 +3346,11 @@ ALTER TABLE ONLY "public"."app_settings"
 
 
 ALTER TABLE ONLY "public"."comments"
+    ADD CONSTRAINT "comments_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "public"."comments"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."comments"
     ADD CONSTRAINT "comments_pick_id_fkey" FOREIGN KEY ("pick_id") REFERENCES "public"."picks"("id") ON DELETE CASCADE;
 
 
@@ -3404,6 +3427,11 @@ ALTER TABLE ONLY "public"."mix_answers"
 
 ALTER TABLE ONLY "public"."mix_comments"
     ADD CONSTRAINT "mix_comments_answer_id_fkey" FOREIGN KEY ("answer_id") REFERENCES "public"."mix_answers"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_comments"
+    ADD CONSTRAINT "mix_comments_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "public"."mix_comments"("id") ON DELETE CASCADE;
 
 
 
@@ -3538,13 +3566,13 @@ CREATE POLICY "Change your own pick before the reveal" ON "public"."picks" FOR U
 
 CREATE POLICY "Comment as yourself, on answers you can see" ON "public"."mix_comments" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
    FROM "public"."mix_answers"
-  WHERE ("mix_answers"."id" = "mix_comments"."answer_id")))));
+  WHERE ("mix_answers"."id" = "mix_comments"."answer_id")))) AND (("parent_id" IS NULL) OR "private"."can_see_mix_comment_thread"("parent_id", "answer_id"))));
 
 
 
 CREATE POLICY "Comment as yourself, on revealed picks you can see" ON "public"."comments" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
    FROM "public"."picks"
-  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
+  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))) AND (("parent_id" IS NULL) OR "private"."can_see_comment_thread"("parent_id", "pick_id"))));
 
 
 
@@ -3632,13 +3660,13 @@ CREATE POLICY "See your own pick, and your people's once revealed" ON "public"."
 
 CREATE POLICY "See your people's comments on answers you can see" ON "public"."mix_comments" FOR SELECT TO "authenticated" USING ((("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND (EXISTS ( SELECT 1
    FROM "public"."mix_answers"
-  WHERE ("mix_answers"."id" = "mix_comments"."answer_id")))));
+  WHERE ("mix_answers"."id" = "mix_comments"."answer_id")))) AND (("parent_id" IS NULL) OR "private"."can_see_mix_comment_thread"("parent_id", "answer_id"))));
 
 
 
 CREATE POLICY "See your people's comments on picks you can see" ON "public"."comments" FOR SELECT TO "authenticated" USING ((("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND (EXISTS ( SELECT 1
    FROM "public"."picks"
-  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
+  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))) AND (("parent_id" IS NULL) OR "private"."can_see_comment_thread"("parent_id", "pick_id"))));
 
 
 
@@ -4213,6 +4241,10 @@ GRANT INSERT("user_id") ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 GRANT INSERT("body") ON TABLE "public"."mix_comments" TO "authenticated";
+
+
+
+GRANT INSERT("parent_id") ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 
