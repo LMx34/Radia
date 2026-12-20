@@ -73,7 +73,7 @@ function storyAt(
   { comments = [] as RackComment[], caption = "it's just what he does" as string | null, prompt = PROMPT.prompt, preview = true } = {},
 ) {
   const mix: LoadedMix = { status: "ready", prompt: { ...PROMPT, prompt }, answer: answerRow(), answerers: [], now: WEDNESDAY_NOON };
-  const rack: LoadedRack = { status: "ready", answers: [YOURS, SAM, ALEX], comments, you: YOU, now: WEDNESDAY_NOON };
+  const rack: LoadedRack = { status: "ready", answers: [YOURS, SAM, ALEX], comments, likes: [], you: YOU, now: WEDNESDAY_NOON };
   const markup = renderToStaticMarkup(createElement(MixPanel, { mix, rack, details: details(caption, preview), person }));
   expect(markup.indexOf('data-part="player"'), "the stories are showing").toBeGreaterThan(-1);
   return markup;

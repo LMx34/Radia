@@ -2587,6 +2587,20 @@ COMMENT ON TABLE "public"."mix_comments" IS 'Comments on Midweek Mix answers. Re
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."mix_likes" (
+    "answer_id" "uuid" NOT NULL,
+    "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."mix_likes" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."mix_likes" IS 'Likes on Midweek Mix answers: one per person per answer, never on your own. Readable if you can read the answer and are connected to the liker, or it''s your answer.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."mix_listens" (
     "user_id" "uuid" NOT NULL,
     "answer_id" "uuid" NOT NULL,
@@ -3017,6 +3031,11 @@ ALTER TABLE ONLY "public"."mix_comments"
 
 
 
+ALTER TABLE ONLY "public"."mix_likes"
+    ADD CONSTRAINT "mix_likes_pkey" PRIMARY KEY ("answer_id", "user_id");
+
+
+
 ALTER TABLE ONLY "public"."mix_listens"
     ADD CONSTRAINT "mix_listens_pkey" PRIMARY KEY ("user_id", "answer_id");
 
@@ -3162,6 +3181,10 @@ CREATE INDEX "mix_comments_answer_id_created_at_idx" ON "public"."mix_comments" 
 
 
 CREATE INDEX "mix_comments_user_id_idx" ON "public"."mix_comments" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "mix_likes_user_id_idx" ON "public"."mix_likes" USING "btree" ("user_id");
 
 
 
@@ -3386,6 +3409,16 @@ ALTER TABLE ONLY "public"."mix_comments"
 
 ALTER TABLE ONLY "public"."mix_comments"
     ADD CONSTRAINT "mix_comments_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_likes"
+    ADD CONSTRAINT "mix_likes_answer_id_fkey" FOREIGN KEY ("answer_id") REFERENCES "public"."mix_answers"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_likes"
+    ADD CONSTRAINT "mix_likes_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -3619,6 +3652,22 @@ CREATE POLICY "Unlike: remove your own likes" ON "public"."likes" FOR DELETE TO 
 
 
 
+CREATE POLICY "Unlike: remove your own likes" ON "public"."mix_likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "Like answers you can see, as yourself, except your own" ON "public"."mix_likes" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."mix_answers"
+  WHERE (("mix_answers"."id" = "mix_likes"."answer_id") AND ("mix_answers"."user_id" <> ( SELECT "auth"."uid"() AS "uid")))))));
+
+
+
+CREATE POLICY "See your people's likes on answers you can see, and every like on your own" ON "public"."mix_likes" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."mix_answers"
+  WHERE (("mix_answers"."id" = "mix_likes"."answer_id") AND (("mix_answers"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("mix_likes"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("mix_likes"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
+
+
+
 ALTER TABLE "public"."activity_days" ENABLE ROW LEVEL SECURITY;
 
 
@@ -3653,6 +3702,9 @@ ALTER TABLE "public"."mix_answers" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."mix_comments" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."mix_likes" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."mix_listens" ENABLE ROW LEVEL SECURITY;
@@ -4161,6 +4213,19 @@ GRANT INSERT("user_id") ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 GRANT INSERT("body") ON TABLE "public"."mix_comments" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."mix_likes" TO "service_role";
+GRANT SELECT,DELETE ON TABLE "public"."mix_likes" TO "authenticated";
+
+
+
+GRANT INSERT("answer_id") ON TABLE "public"."mix_likes" TO "authenticated";
+
+
+
+GRANT INSERT("user_id") ON TABLE "public"."mix_likes" TO "authenticated";
 
 
 

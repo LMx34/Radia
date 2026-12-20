@@ -17,7 +17,8 @@ export {
   listMixAnswerers,
   listMixAnswers,
   listMixComments,
+  listMixLikes,
   listMixViewedIds,
   recordMixView,
 } from "./mix";
-export type { MixAnswerer, MixAnswerRow, MixCommentRow } from "./mix";
+export type { MixAnswerer, MixAnswerRow, MixCommentRow, MixLikeRow } from "./mix";

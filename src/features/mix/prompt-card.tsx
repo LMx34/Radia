@@ -1,5 +1,5 @@
 import type { Row } from "@/lib/db/types";
-import { deadlineLabel } from "./closes";
+import { closedLabel, deadlineLabel } from "./closes";
 import { TORN_TAPE } from "./tape";
 
 // Small caps labels on the Midweek Mix's own screens: Radia's CAPS_LABEL
@@ -40,7 +40,7 @@ export function PromptCard({ prompt, now, inStory = false }: { prompt: Row<"mix_
       <p className={MIX_LABEL}>This week’s prompt</p>
       <p className="mt-1.5 text-[21px] leading-tight font-semibold text-balance break-words">{prompt.prompt}</p>
       {deadline === null ? (
-        <p className="mt-2 text-sm text-text-muted">Closed</p>
+        <p className="mt-2 text-sm text-text-muted">{closedLabel()}</p>
       ) : (
         // While it's open, the deadline stands out in the mix's accent, with
         // a clock (Lewis, 15 December 2026). It's the only place the

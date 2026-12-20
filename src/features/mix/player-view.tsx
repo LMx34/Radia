@@ -11,7 +11,8 @@ import { describeAgo } from "@/features/reveal/weekly-time";
 import type { Row } from "@/lib/db/types";
 import { EMPTY_DRAFT, MixCommentBox, MixCommentList, useMixComments, type CommentDraft } from "./comments-view";
 import { RecordDisc } from "./disc";
-import type { AnswerDetails, RackComment } from "./load-rack";
+import type { AnswerDetails, RackComment, RackLike } from "./load-rack";
+import { MixLikes } from "./likes";
 import { stepFrom, tapSide } from "./player";
 import { PromptCard } from "./prompt-card";
 import type { RackAnswer } from "./rack";
@@ -56,6 +57,7 @@ export function PlayerView({
   index,
   details,
   comments,
+  likes,
   you,
   prompt,
   now,
@@ -68,6 +70,7 @@ export function PlayerView({
   index: number;
   details: Record<string, AnswerDetails>;
   comments: RackComment[]; // every answer's, oldest first
+  likes: RackLike[]; // every answer's you may see, newest first
   you: { id: string; name: string; photo: string | null };
   prompt: Row<"mix_prompts">;
   now: number;
@@ -320,6 +323,9 @@ export function PlayerView({
             <StoryArrow side="next" last={index + 1 >= queue.length} onStep={() => arrow("next")} />
           </div>
           <Gap />
+
+          {/* The heart and the number of likes, just above the title. */}
+          <MixLikes key={answer.id} answer={answer} likes={likes} you={you} />
 
           {/* With comments, a little space under it for "N comments"'s tap area. */}
           <div data-part="song" className={`flex shrink-0 items-end gap-3 ${count > 0 ? "pb-3" : ""}`}>

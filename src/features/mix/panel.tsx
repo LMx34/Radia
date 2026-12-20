@@ -241,6 +241,7 @@ function ReadyPanel({
           index={stage.index}
           details={details}
           comments={ready.comments}
+          likes={ready.likes}
           you={ready.you}
           prompt={mix.prompt}
           now={now}

@@ -37,7 +37,7 @@ vi.mock("next/navigation", async (importOriginal) => {
 });
 
 const YOU = { id: testUser.id, name: "Test Person", photo: null };
-const rackOf = (answers: RackAnswer[]): LoadedRack => ({ status: "ready", answers, comments: [], you: YOU, now: WEDNESDAY_NOON });
+const rackOf = (answers: RackAnswer[]): LoadedRack => ({ status: "ready", answers, comments: [], likes: [], you: YOU, now: WEDNESDAY_NOON });
 const ERRORED: LoadedRack = { status: "error" };
 
 type Ready = Extract<LoadedMix, { status: "ready" }>;

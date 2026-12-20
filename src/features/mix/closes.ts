@@ -38,3 +38,12 @@ export function deadlineLabel(closesAt: string | null, now: number): string | nu
   const night = Number(HOUR.format(closes)) >= NIGHT_FROM ? " night" : "";
   return `Submissions close ${day}${night} ${time}`;
 }
+
+// What the pinned prompt card says once it has closed, in place of a bare
+// "Closed", so nobody wonders when they can answer again (Lewis, 20 December
+// 2026). The same whether you answered or not: if you missed it, the panel
+// already says "You missed this one." under the card. Prompts always open on
+// a Tuesday (the database insists), so "Tuesday" is always right.
+export function closedLabel(): string {
+  return "Closed. The next Midweek Mix opens Tuesday.";
+}

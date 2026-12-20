@@ -122,7 +122,7 @@ const ready = (changes: Partial<Ready> = {}): LoadedMix => ({
 });
 
 const YOU = { id: testUser.id, name: "Test Person", photo: null };
-const rackOf = (answers: RackAnswer[], now: number): LoadedRack => ({ status: "ready", answers, comments: [], you: YOU, now });
+const rackOf = (answers: RackAnswer[], now: number): LoadedRack => ({ status: "ready", answers, comments: [], likes: [], you: YOU, now });
 
 // Shows the pop-out's panel, as it appears when the pop-out opens.
 function open(mix: LoadedMix, rack?: LoadedRack) {
@@ -215,6 +215,7 @@ function showStory(index: number, status: StoryStatus) {
       index,
       details: DETAILS,
       comments: [],
+      likes: [],
       you: YOU,
       prompt: PROMPT,
       now: WEDNESDAY_NOON,

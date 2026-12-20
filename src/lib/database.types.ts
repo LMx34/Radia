@@ -299,6 +299,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"mix_likes": {
+                  Row: {
+                    "answer_id": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer_id": string,"created_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "answer_id"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mix_likes_answer_id_fkey"
+      columns: ["answer_id"]
+isOneToOne: false
+      referencedRelation: "mix_answers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mix_likes_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"mix_listens": {
                   Row: {
                     "answer_id": string,"listened_at": string,"user_id": string
