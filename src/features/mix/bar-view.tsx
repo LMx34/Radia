@@ -53,7 +53,12 @@ export function StoryBar({ bar, reveal }: { bar: ReadyBar; reveal: boolean }) {
           {bar.prompt.prompt}
         </span>
       </p>
-      <ul className="mt-3 flex gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* `relative` keeps the row a safe carousel: without it, each CD's
+          screen-reader words (sr-only, which is position: absolute) are
+          placed against the page, not the row, so its scroll box doesn't
+          clip them and the CDs off to the right made the whole Feed wider
+          than the screen (pinching on an iPhone could pull it sideways). */}
+      <ul className="relative mt-3 flex gap-1.5 overflow-x-auto overscroll-x-contain px-3 pt-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <li className="shrink-0">
           <YourMixCd mix={mine} href={yourMixHref(bar.you.id, mine)} you={bar.you} />
         </li>
