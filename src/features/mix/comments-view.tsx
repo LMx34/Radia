@@ -72,6 +72,8 @@ export function useMixComments(comments: RackComment[], you: You) {
         error = "We couldn’t post your comment. Please check your connection and try again.";
       }
       if (error) onFail(error);
+      // Recent is the GIFs you've posted, so only once it's saved.
+      else if (gif) rememberGif(gif);
     });
   }
 
@@ -184,7 +186,6 @@ export function MixCommentBox({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (empty) return;
-    if (gif) rememberGif(gif);
     onPost(text);
   }
 

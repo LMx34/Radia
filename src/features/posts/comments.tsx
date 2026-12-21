@@ -195,6 +195,9 @@ export function PostComments({
         // Back to replying, with your words (onFail) and the note.
         if (target) setReplying(target);
         onFail(error);
+      } else if (gif) {
+        // Recent is the GIFs you've posted, so only once it's saved.
+        rememberGif(gif);
       }
     });
   }
@@ -482,7 +485,6 @@ function CommentBox() {
     setText("");
     setGif(null);
     setError(null);
-    if (sent) rememberGif(sent);
     comments.post(body, sent, (message) => {
       // Back in the box: your words and your GIF.
       setText((current) => current || body);

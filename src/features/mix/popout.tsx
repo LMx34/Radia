@@ -86,6 +86,9 @@ export function MixPopout({ children, direct = false }: { children: ReactNode; d
       data-mix-popout
       {...dialogProps}
       onCancel={(event) => {
+        // A dialog inside the pop-out (the GIF picker or viewer) closes on
+        // its own; React only passes its "cancel" up to here.
+        if (event.target !== event.currentTarget) return;
         if (stepBackRef.current?.()) {
           event.preventDefault();
           return;

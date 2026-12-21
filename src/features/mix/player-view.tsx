@@ -279,12 +279,12 @@ export function PlayerView({
         {`${answer.mine ? "Your" : `${answer.name}’s`} answer, ${index + 1} of ${queue.length}`}
       </p>
       {/* Swiping down from its top closes the pop-out (popout.tsx), but not
-          while this answer's comment box has words in it, so an unposted
+          while this answer's comment box has words or a GIF in it, so an unposted
           comment isn't thrown away. */}
       <div
         ref={scroller}
         data-pull-scroll
-        data-keep-open={drafts[answer.id]?.text.trim() ? "" : undefined}
+        data-keep-open={drafts[answer.id]?.text.trim() || drafts[answer.id]?.gif ? "" : undefined}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
       >
         {/* The story, filling the screen down to the comment box. The cover
