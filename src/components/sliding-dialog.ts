@@ -199,6 +199,9 @@ export function useSlidingDialog({
     function onStart(event: TouchEvent) {
       stop();
       const target = event.target as Element | null;
+      // Not from a dialog opened inside this one (a GIF picker or viewer):
+      // its touches reach here too, but they're its own.
+      if (target?.closest("dialog") !== dialogRef.current) return;
       scroller = target?.closest<HTMLElement>("[data-pull-scroll]") ?? null;
       if (closing.current || event.touches.length !== 1 || !atTop()) return;
       if ((window.visualViewport?.scale ?? 1) > 1.01) return; // zoomed in
@@ -258,8 +261,12 @@ export function useSlidingDialog({
     offset: !shown ? "100%" : `${drag ?? 0}px`,
     close,
     dialogProps: {
-      // Esc, or Android's back button: slide away rather than vanish.
+      // Esc, or Android's back button: slide away rather than vanish. React
+      // passes a dialog's "cancel" up to the dialogs it sits inside (the
+      // browser doesn't), so only answer our own: Esc in a GIF picker or
+      // viewer opened from this sheet closes just that.
       onCancel: (event: SyntheticEvent<HTMLDialogElement>) => {
+        if (event.target !== event.currentTarget) return;
         event.preventDefault();
         close();
       },

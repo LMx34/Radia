@@ -73,14 +73,14 @@ isOneToOne: false
                   ]
                 },"comments": {
                   Row: {
-                    "body": string,"created_at": string,"id": string,"parent_id": string | null,"pick_id": string,"user_id": string
+                    "body": string,"created_at": string,"gif_height": number | null,"gif_id": string | null,"gif_title": string | null,"gif_width": number | null,"id": string,"parent_id": string | null,"pick_id": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"created_at"?: string,"id"?: string,"parent_id"?: string | null,"pick_id": string,"user_id"?: string
+                    "body": string,"created_at"?: string,"gif_height"?: number | null,"gif_id"?: string | null,"gif_title"?: string | null,"gif_width"?: number | null,"id"?: string,"parent_id"?: string | null,"pick_id": string,"user_id"?: string
                   }
                   Update: {
-                    "body"?: string,"created_at"?: string,"id"?: string,"parent_id"?: string | null,"pick_id"?: string,"user_id"?: string
+                    "body"?: string,"created_at"?: string,"gif_height"?: number | null,"gif_id"?: string | null,"gif_title"?: string | null,"gif_width"?: number | null,"id"?: string,"parent_id"?: string | null,"pick_id"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -281,14 +281,14 @@ isOneToOne: false
                   ]
                 },"mix_comments": {
                   Row: {
-                    "answer_id": string,"body": string,"created_at": string,"id": string,"parent_id": string | null,"user_id": string
+                    "answer_id": string,"body": string,"created_at": string,"gif_height": number | null,"gif_id": string | null,"gif_title": string | null,"gif_width": number | null,"id": string,"parent_id": string | null,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "answer_id": string,"body": string,"created_at"?: string,"id"?: string,"parent_id"?: string | null,"user_id"?: string
+                    "answer_id": string,"body": string,"created_at"?: string,"gif_height"?: number | null,"gif_id"?: string | null,"gif_title"?: string | null,"gif_width"?: number | null,"id"?: string,"parent_id"?: string | null,"user_id"?: string
                   }
                   Update: {
-                    "answer_id"?: string,"body"?: string,"created_at"?: string,"id"?: string,"parent_id"?: string | null,"user_id"?: string
+                    "answer_id"?: string,"body"?: string,"created_at"?: string,"gif_height"?: number | null,"gif_id"?: string | null,"gif_title"?: string | null,"gif_width"?: number | null,"id"?: string,"parent_id"?: string | null,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -721,6 +721,16 @@ isOneToOne: false
 "admin_daily_suggestion_friends":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "accepted": number,"day": string,"requests": number
+            }[]
+                           },
+"admin_gif_comment_counts":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "day": string,"gif_comments": number
+            }[]
+                           },
+"admin_gif_comment_total":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "gif_comments": number
             }[]
                            },
 "admin_mix_prompts":

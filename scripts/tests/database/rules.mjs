@@ -935,6 +935,7 @@ async function run() {
     await midweekMix(seeing);
     await mixLikes(seeing);
     await mixReplies(seeing);
+    await mixGifComments(seeing);
   }
   await preferences(seeing);
   await signUpCodes(a);
@@ -945,6 +946,7 @@ async function run() {
   await notifications();
   await commentNotificationSwitch(seeing);
   await commentReplies(seeing);
+  await gifComments(seeing);
   await streaks();
   await groupStreaks();
   await lockIns();
@@ -957,6 +959,7 @@ async function run() {
   await playbacks(seeing, figures);
   await spotifyOpens(seeing, figures);
   await suggestionFriends(seeing, figures);
+  await gifCommentCounts(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
   if (IS_LIVE) {
     console.log("\nMidweek Mix metrics: skipped on the live database (everyone signed in could read its test prompts).");
@@ -2804,6 +2807,627 @@ async function mixRepliesChecks({ sam, friend, groupMate: mate, stranger }) {
         (await stillThere(friendsReply.id)) &&
         (await stillThere(samsReply.id)),
     );
+  }
+}
+
+// GIF comments (21 December 2026): comments and mix_comments gain gif_id,
+// gif_title, gif_width and gif_height. Either all four are null (no GIF), or
+// gif_id, gif_width and gif_height are set (gif_title may be null). A GIF
+// comment is a comment: the same people see it, post it and delete it. The
+// database refuses (23514) a comment with neither words nor a GIF, a gif_id
+// that isn't ^[A-Za-z0-9]{1,64}$, a width or height outside 1–4000, a title
+// over 200 characters, or a partly filled GIF; words keep their 500-character
+// limit. Each GIF comment here is found by its own gif_id (letters and digits
+// made from the run's ID), as a GIF-only comment's words are empty. Uses
+// whoCanSeeWhat()'s Sam, friend, group-mate (connected to Sam, not to each
+// other) and stranger.
+const GIF_TITLE = "Dance Party GIF";
+const gifIdFor = (label) => `G${runId}${label}`;
+const gifColumns = (label, changes = {}) => ({
+  gif_id: gifIdFor(label),
+  gif_title: GIF_TITLE,
+  gif_width: 480,
+  gif_height: 270,
+  ...changes,
+});
+const gifRefused = (error) => error?.code === "23514";
+
+async function gifComments(seeing) {
+  console.log("\nGIF comments on picks");
+  try {
+    await gifCommentsChecks(seeing);
+  } catch (error) {
+    check("The GIF comments on picks checks ran to the end", false, error.message);
+  }
+}
+
+async function gifCommentsChecks({ sam, friend, groupMate: mate, stranger }) {
+  // A revealed pick of Sam's of its own, so nothing else's counts change.
+  const { data: picks, error: picksError } = await admin
+    .from("picks")
+    .insert({ ...testPick(new Date(serverNow() - 29 * DAY)), user_id: sam.id })
+    .select("id");
+  if (picksError || !picks?.[0]) throw new Error(`Couldn't add Sam's pick for the GIF comments: ${replyWhy(picksError)}`);
+  const pick = picks[0];
+
+  try {
+    // Writing as a person (never asking for the row back), and reading what's
+    // really stored with the secret key (null if it isn't there).
+    const say = async (client, row) => (await client.from("comments").insert({ pick_id: pick.id, ...row })).error;
+    const stored = async (label) =>
+      (
+        await admin
+          .from("comments")
+          .select("id, pick_id, user_id, parent_id, body, gif_id, gif_title, gif_width, gif_height")
+          .eq("gif_id", gifIdFor(label))
+          .maybeSingle()
+      ).data;
+    const stillThere = async (id) => Boolean(id) && Boolean((await admin.from("comments").select("id").eq("id", id).maybeSingle()).data);
+    const sees = async (client, id) => {
+      const { data, error } = await client.from("comments").select("id, gif_id, gif_title, gif_width, gif_height").eq("id", id);
+      return !error && data.length === 1 && data[0].gif_id !== null;
+    };
+
+    // --- Posting ---------------------------------------------------------------------------
+    {
+      const error = await say(friend.client, { body: "", ...gifColumns("FriendOnly") });
+      const row = await stored("FriendOnly");
+      check(
+        "A friend can post a GIF-only comment (empty words) on Sam's revealed pick, as themselves, with the GIF's ID, title, width and height",
+        !error && row?.user_id === friend.id && row?.body === "" && row?.gif_title === GIF_TITLE && row?.gif_width === 480 && row?.gif_height === 270,
+        replyWhy(error),
+      );
+    }
+    {
+      const error = await say(mate.client, { body: "This slaps", ...gifColumns("MateWords") });
+      const row = await stored("MateWords");
+      check(
+        "A group-mate can post a GIF comment with words on Sam's revealed pick",
+        !error && row?.user_id === mate.id && row?.body === "This slaps" && row?.gif_id === gifIdFor("MateWords"),
+        replyWhy(error),
+      );
+    }
+    {
+      const error = await say(friend.client, { body: "", ...gifColumns("NoTitle", { gif_title: null }) });
+      const row = await stored("NoTitle");
+      check("A GIF may have no title", !error && Boolean(row) && row.gif_title === null, replyWhy(error));
+    }
+    {
+      const error = await say(friend.client, { body: "", ...gifColumns("Edges", { gif_title: "t".repeat(200), gif_width: 4000, gif_height: 1 }) });
+      const row = await stored("Edges");
+      check(
+        "A GIF of 4000 by 1 pixels with a 200-character title is accepted",
+        !error && row?.gif_width === 4000 && row?.gif_height === 1 && row?.gif_title?.length === 200,
+        replyWhy(error),
+      );
+    }
+    {
+      const error = await say(stranger.client, { body: "", ...gifColumns("Stranger") });
+      check("A stranger can't post a GIF comment on Sam's pick", replyRefused(error) && (await stored("Stranger")) === null, replyWhy(error));
+    }
+    {
+      const error = await say(loggedOut, { body: "", ...gifColumns("LoggedOut") });
+      check("Logged-out visitors can't post a GIF comment", replyRefused(error) && (await stored("LoggedOut")) === null, replyWhy(error));
+    }
+    {
+      const error = await say(friend.client, { body: "", user_id: sam.id, ...gifColumns("AsSam") });
+      check("Nobody can post a GIF comment in someone else's name", replyRefused(error) && (await stored("AsSam")) === null, replyWhy(error));
+    }
+
+    // --- What the database refuses --------------------------------------------------------------
+    {
+      const blank = await say(friend.client, { body: "" });
+      const spaces = await say(friend.client, { body: "  \n\t " });
+      const { count } = await admin
+        .from("comments")
+        .select("id", { count: "exact", head: true })
+        .eq("pick_id", pick.id)
+        .eq("user_id", friend.id)
+        .is("gif_id", null);
+      check(
+        "A comment with neither words nor a GIF is refused (23514), words of only spaces included",
+        gifRefused(blank) && gifRefused(spaces) && count === 0,
+        `${replyWhy(blank)}; ${replyWhy(spaces)}; ${count} saved`,
+      );
+    }
+    {
+      const answered = [];
+      for (const bad of ["abc-def", "https://evil.example/cat.gif", "../secret", "abc_def", "has space", "", "A".repeat(65)]) {
+        const error = await say(friend.client, { body: "Bad ID", gif_id: bad, gif_title: GIF_TITLE, gif_width: 200, gif_height: 200 });
+        const { data } = await admin.from("comments").select("id").eq("pick_id", pick.id).eq("gif_id", bad);
+        if (!gifRefused(error) || (data ?? []).length > 0) answered.push(`${JSON.stringify(bad)}: ${replyWhy(error)}`);
+      }
+      check("A GIF ID that isn't only letters and digits (1 to 64 of them) is refused (23514)", answered.length === 0, answered.join("; "));
+    }
+    {
+      const answered = [];
+      for (const [label, size] of [
+        ["Width0", { gif_width: 0 }],
+        ["Width4001", { gif_width: 4001 }],
+        ["Height0", { gif_height: 0 }],
+        ["Height4001", { gif_height: 4001 }],
+        ["WidthMinus", { gif_width: -10 }],
+      ]) {
+        const error = await say(friend.client, { body: "", ...gifColumns(label, size) });
+        if (!gifRefused(error) || (await stored(label)) !== null) answered.push(`${label}: ${replyWhy(error)}`);
+      }
+      check("A GIF's width or height outside 1–4000 is refused (23514)", answered.length === 0, answered.join("; "));
+    }
+    {
+      const error = await say(friend.client, { body: "", ...gifColumns("LongTitle", { gif_title: "t".repeat(201) }) });
+      check("A GIF title over 200 characters is refused (23514)", gifRefused(error) && (await stored("LongTitle")) === null, replyWhy(error));
+    }
+    {
+      const answered = [];
+      const partly = [
+        ["only an ID", { body: "", gif_id: gifIdFor("OnlyId") }],
+        ["an ID and a width", { body: "Words", gif_id: gifIdFor("IdWidth"), gif_width: 200 }],
+        ["an ID and a height", { body: "Words", gif_id: gifIdFor("IdHeight"), gif_height: 200 }],
+        ["a size without an ID", { body: "Words", gif_width: 200, gif_height: 200 }],
+        ["only a title", { body: "Words", gif_title: GIF_TITLE }],
+      ];
+      for (const [what, row] of partly) {
+        const error = await say(friend.client, row);
+        if (!gifRefused(error)) answered.push(`${what}: ${replyWhy(error)}`);
+      }
+      const { count } = await admin
+        .from("comments")
+        .select("id", { count: "exact", head: true })
+        .eq("pick_id", pick.id)
+        .eq("body", "Words");
+      check("A partly filled GIF is refused (23514)", answered.length === 0 && count === 0, `${answered.join("; ")}; ${count} saved`);
+    }
+    {
+      const error = await say(friend.client, { body: "x".repeat(501), ...gifColumns("LongWords") });
+      check("Words over 500 characters are refused (23514), with a GIF too", gifRefused(error) && (await stored("LongWords")) === null, replyWhy(error));
+    }
+
+    // --- Who sees GIF comments -------------------------------------------------------------------
+    const friendsGif = await stored("FriendOnly");
+    const matesGif = await stored("MateWords");
+    const bothThere = Boolean(friendsGif && matesGif);
+    check(
+      "Sam sees both GIF comments on their pick, GIF and all",
+      bothThere && (await sees(sam.client, friendsGif.id)) && (await sees(sam.client, matesGif.id)),
+    );
+    check(
+      "Sam's friend sees their own GIF comment but not the group-mate's (they aren't connected)",
+      bothThere && (await sees(friend.client, friendsGif.id)) && !(await sees(friend.client, matesGif.id)),
+    );
+    check(
+      "The group-mate sees their own GIF comment but not the friend's",
+      bothThere && (await sees(mate.client, matesGif.id)) && !(await sees(mate.client, friendsGif.id)),
+    );
+    check(
+      "A stranger sees neither GIF comment",
+      bothThere && !(await sees(stranger.client, friendsGif.id)) && !(await sees(stranger.client, matesGif.id)),
+    );
+    {
+      const { data, error } = await loggedOut.from("comments").select("id").eq("pick_id", pick.id);
+      check("Logged-out visitors see no GIF comments", bothThere && (Boolean(error) || data.length === 0));
+    }
+
+    // --- GIF replies -------------------------------------------------------------------------------
+    {
+      const error = await say(sam.client, { body: "", parent_id: friendsGif?.id, ...gifColumns("SamReply") });
+      const row = await stored("SamReply");
+      check(
+        "Sam can reply to their friend's GIF comment with a GIF-only reply",
+        Boolean(friendsGif) && !error && row?.parent_id === friendsGif.id && row?.body === "" && row?.user_id === sam.id,
+        replyWhy(error),
+      );
+    }
+    {
+      const error = await say(stranger.client, { body: "", parent_id: friendsGif?.id, ...gifColumns("StrangerReply") });
+      check("A stranger can't reply with a GIF", replyRefused(error) && (await stored("StrangerReply")) === null, replyWhy(error));
+    }
+    {
+      const error = await say(mate.client, { body: "", parent_id: friendsGif?.id, ...gifColumns("MateReply") });
+      check(
+        "A group-mate can't reply with a GIF to a comment they can't see (Sam's friend's)",
+        replyRefused(error) && (await stored("MateReply")) === null,
+        replyWhy(error),
+      );
+    }
+    {
+      const reply = await stored("SamReply");
+      check(
+        "A GIF reply is seen by those who can see its comment (the friend), not by others (the group-mate)",
+        Boolean(reply) && (await sees(friend.client, reply.id)) && !(await sees(mate.client, reply.id)),
+      );
+    }
+
+    // --- Deleting ----------------------------------------------------------------------------------
+    {
+      await mate.client.from("comments").delete().eq("id", friendsGif?.id);
+      check("Nobody else can delete someone's GIF comment (the group-mate, the friend's)", bothThere && (await stillThere(friendsGif.id)));
+    }
+    {
+      const noTitle = await stored("NoTitle");
+      const { data, error } = await friend.client.from("comments").delete().eq("id", noTitle?.id).select("id");
+      check(
+        "People can delete their own GIF comments",
+        Boolean(noTitle) && !error && data?.length === 1 && !(await stillThere(noTitle?.id)),
+        replyWhy(error),
+      );
+    }
+    {
+      const { data, error } = await sam.client.from("comments").delete().eq("id", matesGif?.id).select("id");
+      check(
+        "The person whose pick it is can delete any GIF comment on it",
+        bothThere && !error && data?.length === 1 && !(await stillThere(matesGif.id)),
+        replyWhy(error),
+      );
+    }
+    {
+      const reply = await stored("SamReply");
+      const { error } = await friend.client.from("comments").delete().eq("id", friendsGif?.id);
+      check(
+        "Deleting a GIF comment deletes its GIF replies too",
+        Boolean(reply) && !error && !(await stillThere(friendsGif?.id)) && !(await stillThere(reply?.id)),
+        replyWhy(error),
+      );
+    }
+  } finally {
+    await admin.from("picks").delete().eq("id", pick.id);
+  }
+}
+
+async function mixGifComments(seeing) {
+  console.log("\nGIF comments in the Midweek Mix");
+  try {
+    await mixGifCommentsChecks(seeing);
+  } catch (error) {
+    check("The Midweek Mix GIF comments checks ran to the end", false, error.message);
+  }
+}
+
+// A test prompt, open now, filed under a free Tuesday from `fromYear` (for 6
+// years) so it's never anyone's current mix, and an answer function for it.
+async function gifTestPrompt(label, fromYear) {
+  const WEEK = 7 * DAY;
+  const iso = (time) => new Date(time).toISOString();
+  const { data: usedDates } = await admin.from("mix_prompts").select("opens_on");
+  const used = new Set((usedDates ?? []).map((row) => row.opens_on));
+  const first = Date.UTC(fromYear, 0, 1);
+  const firstTuesday = first + ((2 - new Date(first).getUTCDay() + 7) % 7) * DAY;
+  const freeTuesdays = Array.from({ length: 300 }, (_, week) => iso(firstTuesday + week * WEEK).slice(0, 10)).filter((date) => !used.has(date));
+  freeTuesdays.splice(0, randomBytes(2).readUInt16BE() % (freeTuesdays.length - 20));
+  const date = freeTuesdays.shift();
+  const { data: prompt, error: promptError } = await admin
+    .from("mix_prompts")
+    .insert({
+      opens_on: date,
+      prompt: `${TEST_PROMPT_PREFIX} ${runId} ${label}`,
+      opens_at: iso(Date.parse(`${date}T00:00:00+10:00`)),
+      closes_at: iso(serverNow() + DAY),
+    })
+    .select("id")
+    .maybeSingle();
+  if (prompt) createdPromptIds.push(prompt.id);
+  if (promptError || !prompt) throw new Error(`Couldn't add a test prompt: ${replyWhy(promptError)}`);
+
+  // As the person (client), or with the secret key in their name (no client).
+  const answer = async (person, { asServer = false } = {}) => {
+    const trackId = `${label}${runId}${person.label}`;
+    const row = {
+      prompt_id: prompt.id,
+      spotify_track_id: trackId,
+      track_name: "GIF comments song",
+      artist_name: "GIF comments artist",
+      album_name: "GIF comments album",
+      album_art_url: "https://i.scdn.co/image/gifcomments",
+      spotify_url: `https://open.spotify.com/track/${trackId}`,
+      preview_url: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/gifcomments.m4a",
+      album_colour: "#3a86ff",
+      music: { v: 2, title: "GIF comments song", explicit: false },
+    };
+    const { data, error } = asServer
+      ? await admin.from("mix_answers").insert({ ...row, user_id: person.id }).select("id").maybeSingle()
+      : await person.client.from("mix_answers").insert(row).select("id").maybeSingle();
+    if (error || !data) throw new Error(`${person.label} couldn't answer a test prompt: ${replyWhy(error)}`);
+    return data.id;
+  };
+  return { prompt, answer };
+}
+
+async function mixGifCommentsChecks({ sam, friend, groupMate: mate, stranger }) {
+  const { answer } = await gifTestPrompt("MixGif", 2002);
+  // Everyone answers, so the friend and group-mate may read Sam's answer,
+  // and the stranger is turned away only for not being connected.
+  const samsAnswer = await answer(sam);
+  await answer(friend);
+  await answer(mate);
+  await answer(stranger);
+
+  const say = async (client, row) => (await client.from("mix_comments").insert({ answer_id: samsAnswer, ...row })).error;
+  const stored = async (label) =>
+    (
+      await admin
+        .from("mix_comments")
+        .select("id, answer_id, user_id, parent_id, body, gif_id, gif_title, gif_width, gif_height")
+        .eq("gif_id", gifIdFor(label))
+        .maybeSingle()
+    ).data;
+  const stillThere = async (id) => Boolean(id) && Boolean((await admin.from("mix_comments").select("id").eq("id", id).maybeSingle()).data);
+  const sees = async (client, id) => {
+    const { data, error } = await client.from("mix_comments").select("id, gif_id, gif_title, gif_width, gif_height").eq("id", id);
+    return !error && data.length === 1 && data[0].gif_id !== null;
+  };
+
+  // --- Posting ---------------------------------------------------------------------------------
+  {
+    const error = await say(friend.client, { body: "", ...gifColumns("MixFriendOnly") });
+    const row = await stored("MixFriendOnly");
+    check(
+      "A friend who has answered can post a GIF-only comment on Sam's answer, as themselves, with the GIF's details",
+      !error && row?.user_id === friend.id && row?.body === "" && row?.gif_title === GIF_TITLE && row?.gif_width === 480 && row?.gif_height === 270,
+      replyWhy(error),
+    );
+  }
+  {
+    const error = await say(mate.client, { body: "iconic", ...gifColumns("MixMateWords", { gif_title: null }) });
+    const row = await stored("MixMateWords");
+    check(
+      "A group-mate who has answered can post a GIF comment with words (and no title) on Sam's answer",
+      !error && row?.user_id === mate.id && row?.body === "iconic" && row?.gif_title === null,
+      replyWhy(error),
+    );
+  }
+  {
+    const error = await say(stranger.client, { body: "", ...gifColumns("MixStranger") });
+    check(
+      "A stranger who has answered still can't post a GIF comment on Sam's answer",
+      replyRefused(error) && (await stored("MixStranger")) === null,
+      replyWhy(error),
+    );
+  }
+  {
+    const error = await say(loggedOut, { body: "", ...gifColumns("MixLoggedOut") });
+    check("Logged-out visitors can't post a GIF comment on an answer", replyRefused(error) && (await stored("MixLoggedOut")) === null, replyWhy(error));
+  }
+
+  // --- What the database refuses ----------------------------------------------------------------
+  {
+    const answered = [];
+    const blank = await say(friend.client, { body: "" });
+    if (!gifRefused(blank)) answered.push(`no words and no GIF: ${replyWhy(blank)}`);
+    const spaces = await say(friend.client, { body: "   " });
+    if (!gifRefused(spaces)) answered.push(`only spaces and no GIF: ${replyWhy(spaces)}`);
+    const badId = await say(friend.client, { body: "", gif_id: "https://evil.example/cat.gif", gif_width: 200, gif_height: 200 });
+    if (!gifRefused(badId)) answered.push(`an address as the ID: ${replyWhy(badId)}`);
+    for (const [label, changes] of [
+      ["MixWidth0", { gif_width: 0 }],
+      ["MixHeight4001", { gif_height: 4001 }],
+      ["MixLongTitle", { gif_title: "t".repeat(201) }],
+    ]) {
+      const error = await say(friend.client, { body: "", ...gifColumns(label, changes) });
+      if (!gifRefused(error) || (await stored(label)) !== null) answered.push(`${label}: ${replyWhy(error)}`);
+    }
+    const partly = await say(friend.client, { body: "", gif_id: gifIdFor("MixOnlyId") });
+    if (!gifRefused(partly) || (await stored("MixOnlyId")) !== null) answered.push(`a partly filled GIF: ${replyWhy(partly)}`);
+    const longWords = await say(friend.client, { body: "x".repeat(501), ...gifColumns("MixLongWords") });
+    if (!gifRefused(longWords)) answered.push(`501 characters with a GIF: ${replyWhy(longWords)}`);
+    check(
+      "Midweek Mix comments refuse (23514) neither words nor a GIF, a bad GIF ID, an out-of-range size, an over-long title, a partly filled GIF and over-long words",
+      answered.length === 0,
+      answered.join("; "),
+    );
+  }
+
+  // --- Who sees GIF comments ---------------------------------------------------------------------
+  const friendsGif = await stored("MixFriendOnly");
+  const matesGif = await stored("MixMateWords");
+  const bothThere = Boolean(friendsGif && matesGif);
+  check("Sam sees both GIF comments on their answer", bothThere && (await sees(sam.client, friendsGif.id)) && (await sees(sam.client, matesGif.id)));
+  check(
+    "Sam's friend sees their own GIF comment but not the group-mate's",
+    bothThere && (await sees(friend.client, friendsGif.id)) && !(await sees(friend.client, matesGif.id)),
+  );
+  check(
+    "The group-mate sees their own GIF comment but not the friend's",
+    bothThere && (await sees(mate.client, matesGif.id)) && !(await sees(mate.client, friendsGif.id)),
+  );
+  check("A stranger sees neither GIF comment", bothThere && !(await sees(stranger.client, friendsGif.id)) && !(await sees(stranger.client, matesGif.id)));
+  {
+    const { data, error } = await loggedOut.from("mix_comments").select("id").eq("answer_id", samsAnswer);
+    check("Logged-out visitors see no GIF comments on answers", bothThere && (Boolean(error) || data.length === 0));
+  }
+
+  // --- GIF replies ---------------------------------------------------------------------------------
+  {
+    const error = await say(sam.client, { body: "", parent_id: friendsGif?.id, ...gifColumns("MixSamReply") });
+    const row = await stored("MixSamReply");
+    check(
+      "Sam can reply to their friend's GIF comment with a GIF-only reply",
+      Boolean(friendsGif) && !error && row?.parent_id === friendsGif.id && row?.body === "",
+      replyWhy(error),
+    );
+  }
+  {
+    const error = await say(stranger.client, { body: "", parent_id: friendsGif?.id, ...gifColumns("MixStrangerReply") });
+    check("A stranger can't reply with a GIF on an answer", replyRefused(error) && (await stored("MixStrangerReply")) === null, replyWhy(error));
+  }
+
+  // --- Nothing can be deleted -------------------------------------------------------------------------
+  {
+    await friend.client.from("mix_comments").delete().eq("id", friendsGif?.id);
+    await sam.client.from("mix_comments").delete().eq("id", matesGif?.id);
+    check(
+      "Nobody can delete a Midweek Mix GIF comment: not the person who wrote it, nor the person whose answer it's on",
+      bothThere && (await stillThere(friendsGif.id)) && (await stillThere(matesGif.id)),
+    );
+  }
+}
+
+// The admin centre's GIF comments count: admin_gif_comment_counts(p_from,
+// p_to) gives one row per Brisbane day (day, gif_comments), Feed and Midweek
+// Mix GIF comments and replies together, p_from null meaning from the first
+// GIF comment; admin_gif_comment_total() gives the all-time count. Both refuse
+// (42501) anyone who isn't an admin, and give counts only. The figures are GIF
+// comments written with the secret key, dated in March of a year from 1900 to
+// 1949 picked from the run's ID (so nobody else's are on those days). The
+// Midweek Mix ones are left out on the live database.
+async function gifCommentCounts(seeing, figures) {
+  console.log("\nThe admin centre: GIF comments");
+  try {
+    await gifCommentCountsChecks(seeing, figures);
+  } catch (error) {
+    check("The GIF comments count checks ran to the end", false, error.message);
+  }
+}
+
+async function gifCommentCountsChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  const COUNTS = "admin_gif_comment_counts";
+  const TOTAL = "admin_gif_comment_total";
+  const Y = 1900 + (parseInt(runId, 16) % 50);
+  const day = (n) => `${Y}-03-0${n}`;
+
+  // --- Refused for everyone but admins ------------------------------------------------------
+  const refusedCallers = [
+    ["a stranger", stranger.client],
+    ["an admin's friend", friend.client],
+    ["an admin's group-mate", mate.client],
+    ["a logged-in non-admin", sam.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  for (const [name, args] of [
+    [COUNTS, { p_from: day(1), p_to: day(4) }],
+    [TOTAL, undefined],
+  ]) {
+    const answered = [];
+    for (const [who, client] of refusedCallers) {
+      const { data, error } = args === undefined ? await client.rpc(name) : await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(`${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+    const { error } = args === undefined ? await boss.client.rpc(name) : await boss.client.rpc(name, args);
+    check(`...and ${name}() answers for an admin`, !error, error ? `${error.code} ${error.message}` : undefined);
+  }
+
+  // --- Setting up the figures ---------------------------------------------------------------
+  // Brisbane is UTC+10 all year: 13:59 UTC is 23:59 there, and 14:00 UTC is midnight.
+  const gif = (label) => gifColumns(`Count${label}`);
+  const { data: picks, error: picksError } = await admin
+    .from("picks")
+    .insert({ ...testPick(new Date(Date.UTC(Y, 1, 24, 3))), user_id: sam.id })
+    .select("id");
+  if (picksError || !picks?.[0]) throw new Error(`Couldn't add Sam's pick for the GIF counts: ${replyWhy(picksError)}`);
+  const pickId = picks[0].id;
+  try {
+    const setUp = [];
+    const note = (label, { error }) => {
+      if (error) setUp.push(`${label}: ${error.message}`);
+    };
+    const { data: first, error: firstError } = await admin
+      .from("comments")
+      .insert({ pick_id: pickId, user_id: friend.id, body: "", ...gif("A"), created_at: `${day(1)}T00:00:00.000Z` })
+      .select("id")
+      .maybeSingle();
+    note("the first GIF comment", { error: firstError });
+    note(
+      "the other comments",
+      await admin.from("comments").insert([
+        // 23:59 on 2 March, with words.
+        { pick_id: pickId, user_id: mate.id, body: "So good", ...gif("B"), created_at: `${day(2)}T13:59:00.000Z` },
+        // Midnight, so 3 March.
+        { pick_id: pickId, user_id: friend.id, body: "", ...gif("C"), created_at: `${day(2)}T14:00:00.000Z` },
+        // Words only, on 2 March: not counted.
+        { pick_id: pickId, user_id: friend.id, body: "Just words", created_at: `${day(2)}T05:00:00.000Z` },
+      ]),
+    );
+    // A GIF reply on 3 March.
+    note(
+      "the GIF reply",
+      await admin
+        .from("comments")
+        .insert({ pick_id: pickId, user_id: sam.id, body: "", parent_id: first?.id, ...gif("D"), created_at: `${day(3)}T02:00:00.000Z` }),
+    );
+    if (!IS_LIVE) {
+      const { answer } = await gifTestPrompt("GifCount", 2008);
+      const samsAnswer = await answer(sam, { asServer: true });
+      const { data: mixFirst, error: mixError } = await admin
+        .from("mix_comments")
+        .insert({ answer_id: samsAnswer, user_id: friend.id, body: "", ...gif("E"), created_at: `${day(3)}T03:00:00.000Z` })
+        .select("id")
+        .maybeSingle();
+      note("the Midweek Mix GIF comment", { error: mixError });
+      note(
+        "the Midweek Mix reply and words-only comment",
+        await admin.from("mix_comments").insert([
+          // A GIF reply on 4 March.
+          { answer_id: samsAnswer, user_id: sam.id, body: "", parent_id: mixFirst?.id, ...gif("F"), created_at: `${day(4)}T01:00:00.000Z` },
+          // Words only: not counted.
+          { answer_id: samsAnswer, user_id: mate.id, body: "words", created_at: `${day(4)}T02:00:00.000Z` },
+        ]),
+      );
+    }
+    check("(Setting up the GIF comments with the secret key worked)", setUp.length === 0, setUp.join("; "));
+
+    const answer = async (name, args) => {
+      const { data, error } = args === undefined ? await boss.client.rpc(name) : await boss.client.rpc(name, args);
+      return error ? { error: error.code, message: error.message } : data;
+    };
+    const expected = IS_LIVE
+      ? [
+          { day: day(1), gif_comments: 1 },
+          { day: day(2), gif_comments: 1 },
+          { day: day(3), gif_comments: 2 },
+          { day: day(4), gif_comments: 0 },
+        ]
+      : [
+          { day: day(1), gif_comments: 1 },
+          { day: day(2), gif_comments: 1 },
+          { day: day(3), gif_comments: 3 },
+          { day: day(4), gif_comments: 1 },
+        ];
+
+    // --- admin_gif_comment_counts ----------------------------------------------------------------
+    {
+      const rows = await answer(COUNTS, { p_from: day(1), p_to: day(4) });
+      check(
+        `${COUNTS}() gives every Brisbane day in order with its GIF comments and replies, Feed and Midweek Mix together, zeros included, and words-only comments left out`,
+        isDeepStrictEqual(rows, expected),
+        JSON.stringify(rows),
+      );
+    }
+    {
+      const rows = await answer(COUNTS, { p_from: day(2), p_to: day(2) });
+      check(
+        "...counting 23:59 in Brisbane on that day (and midnight on the next), for a one-day range",
+        isDeepStrictEqual(rows, [{ day: day(2), gif_comments: 1 }]),
+        JSON.stringify(rows),
+      );
+    }
+    {
+      // Nobody else has GIF comments before this run's March.
+      const rows = await answer(COUNTS, { p_from: null, p_to: day(4) });
+      check("...with no start date, it starts from the first GIF comment's day", isDeepStrictEqual(rows, expected), JSON.stringify(rows));
+    }
+    {
+      const rows = await answer(COUNTS, { p_from: day(1), p_to: day(1) });
+      check(
+        "...and gives counts only, never which GIFs, what was said or by whom",
+        Array.isArray(rows) && rows.length === 1 && Object.keys(rows[0]).sort().join() === "day,gif_comments",
+        JSON.stringify(rows),
+      );
+    }
+
+    // --- admin_gif_comment_total -------------------------------------------------------------------
+    {
+      const data = await answer(TOTAL);
+      const row = Array.isArray(data) && data.length === 1 ? data[0] : null;
+      const feed = await admin.from("comments").select("id", { count: "exact", head: true }).not("gif_id", "is", null);
+      const mix = await admin.from("mix_comments").select("id", { count: "exact", head: true }).not("gif_id", "is", null);
+      const all = feed.error || mix.error ? null : feed.count + mix.count;
+      check(
+        `${TOTAL}() gives one row: every GIF comment and reply, Feed and Midweek Mix together, all time, as a count only`,
+        Boolean(row) && Object.keys(row).join() === "gif_comments" && all !== null && row.gif_comments === all && all >= (IS_LIVE ? 4 : 6),
+        JSON.stringify({ data, all }),
+      );
+    }
+  } finally {
+    await admin.from("picks").delete().eq("id", pickId);
   }
 }
 

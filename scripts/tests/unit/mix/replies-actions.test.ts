@@ -100,7 +100,7 @@ describe("saving a reply on an answer", () => {
   });
 
   it("keeps the comments' limits and messages: some words, and up to 500 characters", async () => {
-    expect(await postMixComment(ANSWER, " \n ", SAMS_COMMENT)).toEqual({ error: "Please write a comment first." });
+    expect(await postMixComment(ANSWER, " \n ", SAMS_COMMENT)).toEqual({ error: "Write something or choose a GIF." });
     expect(await postMixComment(ANSWER, "a".repeat(501), SAMS_COMMENT)).toEqual({
       error: "Please keep comments to 500 characters or fewer.",
     });

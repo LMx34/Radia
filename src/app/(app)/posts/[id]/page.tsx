@@ -13,6 +13,7 @@ import { getListenCounts } from "@/features/posts/load-listen-counts";
 import { withLatestWeek } from "@/features/posts/song-counts";
 import { createClient } from "@/lib/supabase/server";
 import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
+import { gifFromColumns } from "@/lib/gifs";
 
 export const metadata: Metadata = { title: "Post" };
 
@@ -51,7 +52,7 @@ async function Post({ id }: { id: string }) {
       .maybeSingle(),
     supabase
       .from("comments")
-      .select("id, user_id, parent_id, body, created_at, author:profiles(display_name, avatar_url)")
+      .select("id, user_id, parent_id, body, gif_id, gif_title, gif_width, gif_height, created_at, author:profiles(display_name, avatar_url)")
       .eq("pick_id", id)
       .order("created_at", { ascending: true }),
     getSharedGroupsByPerson(),
@@ -89,6 +90,7 @@ async function Post({ id }: { id: string }) {
           body: comment.body,
           postedAt: Date.parse(comment.created_at),
           parentId: comment.parent_id,
+          gif: gifFromColumns(comment),
         }))}
         you={viewer}
         isYourPick={isYourPick}

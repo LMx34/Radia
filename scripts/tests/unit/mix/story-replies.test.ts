@@ -43,6 +43,7 @@ const comment = (id: string, answerId: string, name: string, body: string, hour:
   body,
   postedAt: at(hour),
   parentId,
+  gif: null,
 });
 
 // On Sam's answer: Riley's comment with two replies, and Casey's with one.

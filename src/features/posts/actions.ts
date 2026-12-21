@@ -9,6 +9,7 @@ import { isUuid } from "@/lib/ids";
 import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
 import { createClient } from "@/lib/supabase/server";
 import { characterCount } from "@/lib/text-length";
+import { GIF_NOT_VALID, NOTHING_TO_POST, gifColumns, type CommentGif } from "@/lib/gifs";
 
 // Posts a comment on a pick, as you. The database only accepts it once the
 // pick has been revealed, and only on picks you can see. Says what went
@@ -22,7 +23,12 @@ import { characterCount } from "@/lib/text-length";
 // comment: …"), and the pick's owner still gets the comment notification,
 // unless they're the one replied to. Nobody gets two, and never about their
 // own reply. Everyone is looked up with your own login.
-export async function postComment(pickId: string, text: string, replyTo?: string): Promise<{ error?: string }> {
+export async function postComment(
+  pickId: string,
+  text: string,
+  replyTo?: string,
+  gif?: CommentGif,
+): Promise<{ error?: string }> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
@@ -31,7 +37,10 @@ export async function postComment(pickId: string, text: string, replyTo?: string
     .trim()
     .replace(/\n{3,}/g, "\n\n");
   if (!isUuid(pickId)) return { error: "Something went wrong. Please refresh the page." };
-  if (!body) return { error: "Please write a comment first." };
+  // A GIF (Lewis, 21 December 2026), with words or on its own.
+  const gifFields = gif ? gifColumns(gif) : null;
+  if (gif && !gifFields) return { error: GIF_NOT_VALID };
+  if (!body && !gifFields) return { error: NOTHING_TO_POST };
   if (characterCount(body) > MAX_COMMENT_LENGTH) {
     return { error: `Please keep comments to ${MAX_COMMENT_LENGTH} characters or fewer.` };
   }
@@ -59,11 +68,13 @@ export async function postComment(pickId: string, text: string, replyTo?: string
 
   const { data: comment, error } = await supabase
     .from("comments")
-    .insert(
-      replied
-        ? { pick_id: pickId, user_id: user.id, body, parent_id: replied.parentId }
-        : { pick_id: pickId, user_id: user.id, body },
-    )
+    .insert({
+      pick_id: pickId,
+      user_id: user.id,
+      body,
+      ...(replied ? { parent_id: replied.parentId } : {}),
+      ...(gifFields ?? {}),
+    })
     .select("id")
     .single();
   if (error) {
@@ -81,13 +92,15 @@ export async function postComment(pickId: string, text: string, replyTo?: string
   if (pickError) console.error("Finding whose pick was commented on failed:", pickError.code, pickError.message);
   const owner = pick?.user_id;
   if (comment?.id) {
+    // A GIF on its own is told as "GIF".
+    const said = body || "GIF";
     const repliedTo = replied && replied.to !== user.id ? replied.to : null;
     if (repliedTo) {
-      const message = MESSAGES.reply(user.displayName, body, `/posts/${pickId}`, comment.id);
+      const message = MESSAGES.reply(user.displayName, said, `/posts/${pickId}`, comment.id);
       after(() => sendNotifications([repliedTo], "comment", message));
     }
     if (owner && owner !== user.id && owner !== repliedTo) {
-      const message = MESSAGES.comment(user.displayName, body, pickId, comment.id);
+      const message = MESSAGES.comment(user.displayName, said, pickId, comment.id);
       after(() => sendNotifications([owner], "comment", message));
     }
   }

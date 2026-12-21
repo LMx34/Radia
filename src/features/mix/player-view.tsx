@@ -203,15 +203,23 @@ export function PlayerView({
   function postComment(text: string) {
     const id = answer.id;
     const replyTo = drafts[id]?.replyTo ?? null;
+    const gif = drafts[id]?.gif ?? null;
     changeDraft(id, () => EMPTY_DRAFT);
     // A reply opens its thread, so it shows straight away.
     if (replyTo) showThread(replyTo.parentId ?? replyTo.id);
     post(
       id,
       text,
-      // Back to replying, with your words and why.
-      (error) => changeDraft(id, (draft) => ({ text: draft.text || text, error, replyTo: draft.replyTo ?? replyTo })),
+      // Back to replying, with your words, your GIF and why.
+      (error) =>
+        changeDraft(id, (draft) => ({
+          text: draft.text || text,
+          error,
+          replyTo: draft.replyTo ?? replyTo,
+          gif: draft.gif ?? gif,
+        })),
       replyTo,
+      gif,
     );
   }
 
@@ -271,12 +279,12 @@ export function PlayerView({
         {`${answer.mine ? "Your" : `${answer.name}’s`} answer, ${index + 1} of ${queue.length}`}
       </p>
       {/* Swiping down from its top closes the pop-out (popout.tsx), but not
-          while this answer's comment box has words in it, so an unposted
+          while this answer's comment box has words or a GIF in it, so an unposted
           comment isn't thrown away. */}
       <div
         ref={scroller}
         data-pull-scroll
-        data-keep-open={drafts[answer.id]?.text.trim() ? "" : undefined}
+        data-keep-open={drafts[answer.id]?.text.trim() || drafts[answer.id]?.gif ? "" : undefined}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
       >
         {/* The story, filling the screen down to the comment box. The cover
@@ -410,6 +418,7 @@ export function PlayerView({
         onType={(text) => changeDraft(answer.id, (draft) => ({ ...draft, text }))}
         onPost={postComment}
         onStopReplying={() => changeDraft(answer.id, (draft) => ({ ...draft, replyTo: null }))}
+        onChooseGif={(gif) => changeDraft(answer.id, (draft) => ({ ...draft, gif }))}
       />
     </div>
   );
