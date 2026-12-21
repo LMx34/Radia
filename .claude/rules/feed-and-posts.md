@@ -59,6 +59,13 @@ paths:
   - One level deep: replying to a reply joins the same thread, under the original comment (`parent_id` is always an original comment).
   - Replies are collapsed under their comment as "View N replies" (counting only the ones you can see), which shows them oldest first, indented with a ↳ (hidden from screen readers, which hear "Reply to Sam"), and becomes "Hide replies". Your new reply opens its thread; if it can't be saved, the words and reply mode come back with the note. Replying to a comment that's gone says "That comment has been deleted.".
   - You only see a reply if you can see the comment it answers (enforced in the database).
+- **GIFs** (Lewis, 21 December 2026; `src/features/gifs/`, helpers in `src/lib/gifs.ts`), the same on posts, in replies and in the Midweek Mix:
+  - A "GIF" pill inside the comment box opens a slide-up picker: a search (GIPHY, after a short pause), Trending | Recent tabs (always opening on Trending; Recent is the last 24 GIFs posted from this device, localStorage `radia:recent-gifs`), a two-column grid and "Powered by GIPHY". PG-13 at most.
+  - Tapping a GIF attaches it to the box with × ("Remove GIF"); one GIF per comment, with or without words. It goes into Recent once the comment saves. If saving fails, the words and the GIF go back.
+  - A GIF comment shows its words, then the GIF (at most 200px wide, its own shape, rounded), playing, or a still frame with "reduce motion". Tapping it opens a bigger viewer. Its GIPHY title is the alt text. A GIF GIPHY has removed shows "GIF unavailable". The Feed's inline preview shows the words and a "GIF" label, never the picture.
+  - GIPHY is asked only from the server (`findGifs`, logged in only), with `GIPHY_API_KEY`, which never reaches the browser. Its answers are kept in the shared server cache (`"use cache: remote"`, `giphy.ts`) because the free key has a small hourly limit. With no key, or when GIPHY fails, the picker says "GIFs aren't loading right now. Try again in a bit." and text comments carry on.
+  - Images load straight from GIPHY with no referrer. Radia stores only the ID, title and size.
+  - A dialog opened inside a sheet or the pop-out (the picker, the viewer) closes on its own with Esc or back: `useSlidingDialog` ignores "cancel" events and swipes that come from a dialog inside it.
 - **Notifying.** A saved comment sends the post's owner a notification (`postComment` in `src/features/posts/actions.ts`; see the notifications rules), never you about your own post. A reply notifies the person replied to instead of the owner when they're the same person, so nobody gets two.
 - **Length.** Comments are up to 500 characters.
 - **Loading.** The Feed loads each post's comments with it (a week's worth only), so the sheet opens instantly.

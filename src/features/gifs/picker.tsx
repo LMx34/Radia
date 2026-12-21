@@ -23,6 +23,7 @@ export function GifPicker({ onChoose, onClose }: { onChoose: (gif: CommentGif) =
   const [results, setResults] = useState<Results>({ status: "loading" });
   const [recent] = useState<CommentGif[]>(() => readRecentGifs());
   const cache = useRef(new Map<string, CommentGif[]>());
+  const inFlight = useRef(new Map<string, ReturnType<typeof findGifs>>());
   const latest = useRef("");
   const searchId = useId();
 
@@ -42,18 +43,22 @@ export function GifPicker({ onChoose, onClose }: { onChoose: (gif: CommentGif) =
     setResults({ status: "loading" });
     const timer = setTimeout(
       async () => {
-        let found: Awaited<ReturnType<typeof findGifs>>;
-        try {
-          found = await findGifs(search);
-        } catch {
-          found = { error: "GIFs aren't loading right now. Try again in a bit." };
+        // The same search already on its way is waited for, not sent again.
+        let asking = inFlight.current.get(search);
+        if (!asking) {
+          asking = findGifs(search).catch(() => ({ error: "GIFs aren't loading right now. Try again in a bit." }));
+          inFlight.current.set(search, asking);
         }
+        const found = await asking;
+        inFlight.current.delete(search);
+        // Kept even if a newer search has started, so going back to it
+        // doesn't ask again. Failures aren't kept, so they can be retried.
+        if (!("error" in found)) cache.current.set(search, found.gifs);
         // A newer search has started since: this one's results are old.
         if (latest.current !== search) return;
         if ("error" in found) {
           setResults({ status: "error", message: found.error });
         } else {
-          cache.current.set(search, found.gifs);
           setResults({ status: "ready", gifs: found.gifs });
         }
       },

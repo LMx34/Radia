@@ -31,6 +31,7 @@ Web Push, with the `web-push` library.
 - **The start of the comment** is on one line (spaces and line breaks become one space), whole up to 40 characters, or its first 40 and "…". An emoji, a flag or an accented letter counts as one character and is never cut.
 - **Stacking.** Each comment has its own tag (`comment-<comment id>`, or `reply-<comment id>` for a reply), so several stay on the phone rather than replacing each other.
 - **Replies** (20 December 2026, `MESSAGES.reply`). The person replied to (the writer of the comment or reply tapped) gets "replied to your comment". On a post, its owner still gets "commented on your song", unless the owner is the one replied to (then only the reply), and never yourself. Midweek Mix originals still notify nobody; only replies do.
+- **GIF comments** (21 December 2026). A comment or reply with only a GIF reads "…: GIF" ("Sam commented on your song: GIF"); with words, the words show as usual.
 - **Privacy.** The pick's owner is looked up with the commenter's own login, so row-level security still applies. Comments are only possible after the reveal, so this never points at an unrevealed pick.
 - **The switch** is "Comments on your song" (it covers replies too) (Lewis's wording, 7 December 2026), `notification_settings.comment`.
 
