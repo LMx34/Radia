@@ -316,7 +316,9 @@ describe("a posted GIF", () => {
   });
 
   it("a comment without a GIF shows no picture, beside one with a GIF", () => {
-    const markup = postPage({ comments: [PLAIN, WITH_WORDS] }).markup();
+    // Oldest first: the plain comment is written before Sam's.
+    const plain = { ...PLAIN, postedAt: minutes(0) };
+    const markup = postPage({ comments: [plain, WITH_WORDS] }).markup();
     const gifs = postedGifs(markup);
     expect(gifs).toHaveLength(1);
     expect(markup.match(/<picture\b/g) ?? []).toHaveLength(1);
