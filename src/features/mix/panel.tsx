@@ -448,7 +448,7 @@ function Answering({
             onBlur={stopTyping}
           />
         </div>
-        <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} />
+        <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} previews />
       </div>
 
       <form

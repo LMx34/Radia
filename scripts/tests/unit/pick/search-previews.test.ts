@@ -1,7 +1,7 @@
 // Listening before you pick: the song picker's search results each have a
 // preview button beside them (SongResults with `previews`), looked up through
 // /api/previews/song/[id] (Apple's, then Deezer's). The Midweek Mix's results
-// (no `previews`) stay as they were.
+// (selectable, with `selectedId`) have them too.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -48,9 +48,25 @@ describe("the song picker's search results", () => {
     expect(results({ previews: true })).not.toMatch(/<audio[^>]*\bsrc=/);
   });
 
-  it("have no preview buttons without `previews` (the Midweek Mix)", () => {
+  it("have no preview buttons without `previews`", () => {
     expect(results({})).not.toContain("preview");
     expect(results({ selectedId: "Track1" })).not.toContain("preview");
+  });
+});
+
+describe("the Midweek Mix's search results", () => {
+  it("have a preview button beside each song, and the selected one keeps its tick and its button", () => {
+    const markup = results({ previews: true, selectedId: "Track1" });
+    const rows = markup.split("<li").slice(1);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      const choose = row.indexOf("</button>");
+      expect(row.indexOf("Play a 30-second preview")).toBeGreaterThan(choose);
+    }
+    expect(rows[0]).toContain('aria-pressed="true"');
+    expect(rows[0]).toContain('aria-label="Play a 30-second preview of Song 1 by Artist"');
+    expect(rows[1]).toContain('aria-pressed="false"');
+    expect(rows[1]).toContain('aria-label="Play a 30-second preview of Song 2 by Artist"');
   });
 });
 
