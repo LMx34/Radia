@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireAdmin } from "@/features/admin/access";
-import { DailyLineChart } from "@/features/admin/charts";
-import { loadOverview, parseActivityRange, type ActivityRange, type Overview } from "@/features/admin/data";
-import { describeCount } from "@/features/admin/format";
+import { REVEAL_SCHEDULE } from "@/config";
+import { ColumnChart, DailyLineChart } from "@/features/admin/charts";
+import { CHART_WEEKS, loadOverview, parseActivityRange, type ActivityRange, type Overview } from "@/features/admin/data";
+import { describeCount, SERIES } from "@/features/admin/format";
 import { describeChange, pickPercent, sumWindow, type ChangeTone } from "@/features/admin/overview";
 import { PERFORMANCE_AREAS } from "@/features/admin/performance";
 import { PeriodLinks } from "@/features/admin/period-links";
@@ -35,6 +36,9 @@ const RANGE_WORDS: Record<ActivityRange, string> = {
   all: "all time",
 };
 
+// A reveal as "13 Dec", in the reveal's time zone.
+const REVEAL_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: REVEAL_SCHEDULE.timeZone });
+
 async function OverviewContent({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   await requireAdmin();
   const range = parseActivityRange((await searchParams).range);
@@ -55,7 +59,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       </>
     );
   }
-  const { totals, activity, thisWeek, lastWeek, pickHistory, latency, playbacks, spotifyOpens, suggestionFriends, gifComments } = overview;
+  const { totals, activity, thisWeek, lastWeek, pickHistory, weeklyPicks, latency, playbacks, spotifyOpens, suggestionFriends, gifComments } = overview;
 
   // Complete days only: yesterday against the same weekday a week earlier,
   // so a morning's partial count never shows as a drop.
@@ -214,6 +218,23 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
               value: day.activeUsers,
               details: [{ name: "visits", value: day.visits }],
             }))}
+          />
+        </Panel>
+        <Panel
+          title="Submission rate per week"
+          subtitle={`Share of accounts that picked a song, out of those that existed at each Sunday reveal · revealed weeks over ${RANGE_WORDS[range]}${range === "all" ? `, the last ${CHART_WEEKS} at most` : ""}`}
+        >
+          <ColumnChart
+            title="Submission rate per week"
+            categories={weeklyPicks.map((week) => ({
+              key: String(week.revealAt),
+              label: REVEAL_DAY.format(week.revealAt),
+              notes: [{ name: "picked", value: `${describeCount(week.picked)} of ${describeCount(week.eligible)}` }],
+            }))}
+            series={[{ key: "rate", label: "Submission rate", color: SERIES.blue }]}
+            values={Object.fromEntries(weeklyPicks.map((week) => [String(week.revealAt), { rate: pickPercent(week.picked, week.eligible) }]))}
+            unit="%"
+            emptyText="No reveals in this period yet"
           />
         </Panel>
         <Panel

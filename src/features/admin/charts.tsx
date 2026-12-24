@@ -500,7 +500,13 @@ export function HorizontalBarChart({
 
 // --- Columns (the Midweek Mix page: per prompt, per day) ------------------------
 
-export type ColumnCategory = { key: string; label: string; highlighted?: boolean; dimmed?: boolean };
+export type ColumnCategory = {
+  key: string;
+  label: string;
+  highlighted?: boolean;
+  dimmed?: boolean;
+  notes?: { name: string; value: string }[]; // extra lines in the tooltip
+};
 
 // One column per category, with one bar per series side by side (or stacked,
 // with the total above each stack), each value at its column's tip. Dimmed
@@ -525,7 +531,7 @@ export function ColumnChart({
   height?: number;
 }) {
   const format = (value: number | null) => (value === null ? "–" : `${describeCount(value)}${unit}`);
-  const data = categories.map((category) => ({ name: category.label, key: category.key, ...values[category.key] }));
+  const data = categories.map((category) => ({ name: category.label, key: category.key, notes: category.notes, ...values[category.key] }));
   const total = (key: string) => series.reduce((sum, one) => sum + (values[key]?.[one.key] ?? 0), 0);
   const highest = Math.max(
     0,
@@ -579,7 +585,7 @@ export function ColumnChart({
             cursor={{ fill: "var(--color-admin-raised)" }}
             isAnimationActive={false}
             content={({ active, payload }) => {
-              const row = payload?.[0]?.payload as ({ name: string; key: string } & Record<string, unknown>) | undefined;
+              const row = payload?.[0]?.payload as ({ name: string; key: string; notes?: ColumnCategory["notes"] } & Record<string, unknown>) | undefined;
               if (!active || !row) return null;
               return (
                 <TooltipBox
@@ -587,6 +593,7 @@ export function ColumnChart({
                   rows={[
                     ...series.map((one) => ({ name: one.label, value: format(numeric(row[one.key])), color: one.color })),
                     ...(stacked ? [{ name: "in all", value: format(total(row.key)) }] : []),
+                    ...(row.notes ?? []),
                   ]}
                 />
               );

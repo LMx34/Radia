@@ -23,6 +23,7 @@ vi.mock("@/features/admin/access", () => ({
   requireAdmin: async () => ({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }),
 }));
 vi.mock("@/features/admin/charts", () => ({
+  ColumnChart: ({ title }: { title: string }) => createElement("div", { "data-test-chart": title }),
   DailyLineChart: ({ title, emptyText, days }: { title: string; emptyText: string; days: { day: string; value: number }[] }) =>
     createElement("div", {
       "data-test-chart": title,
@@ -55,6 +56,7 @@ function overview(spotifyOpens: Overview["spotifyOpens"]): Overview {
     thisWeek: { eligible: 4, picked: 1, revealAt: Date.parse("2027-01-17T03:00:00.000Z") },
     lastWeek: { eligible: 4, picked: 2, revealAt: Date.parse("2027-01-10T03:00:00.000Z") },
     pickHistory: [{ revealAt: Date.parse("2027-01-10T03:00:00.000Z"), percent: 50 }],
+    weeklyPicks: [{ revealAt: Date.parse("2027-01-10T03:00:00.000Z"), eligible: 8, picked: 4 }],
     latency: { overall: "no-data", actions: [] },
     gifComments: { daily: [], lastWeek: 0, total: 0 },
     playbacks: { daily: plays, thisMonth: 1, lastMonth: 1 },
