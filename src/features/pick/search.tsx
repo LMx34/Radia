@@ -201,8 +201,8 @@ export function SongSearchBox({
 // The results. With `selectedId` (the Midweek Mix), tapping one selects it:
 // it's highlighted with a lilac border and tick, and screen readers hear it
 // as pressed. Without it (the picker), tapping one chooses it straight away.
-// With `previews` (the picker), each has a play button beside it for its
-// 30-second preview, so you can listen before choosing.
+// With `previews` (the picker and the Midweek Mix), each has a play button
+// beside it for its 30-second preview, so you can listen before choosing.
 export function SongResults({
   search,
   onChoose,
