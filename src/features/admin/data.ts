@@ -142,6 +142,11 @@ export type Overview = {
   // The final share who picked for each of the last PICK_HISTORY_WEEKS
   // reveals, oldest first (null when nobody was eligible).
   pickHistory: { revealAt: number; percent: number | null }[];
+  // Every revealed week in the chart's period, oldest first: how many
+  // picked out of the accounts that existed at its reveal. Weeks nobody was
+  // eligible for are left out. The upcoming reveal isn't here (it hasn't
+  // closed yet).
+  weeklyPicks: { revealAt: number; eligible: number; picked: number }[];
   latency: { overall: LatencyRating; actions: KeyActionLatency[] };
   // Preview plays: per Brisbane day over the chart's period, this calendar
   // month so far and the whole of last month.
@@ -244,6 +249,34 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const dailyPlays = (playbacks.data ?? []).map((row) => ({ day: row.day, plays: row.plays }));
   const rate = (result: typeof thisWeek) => pickPercent(result.data?.[0]?.picked ?? 0, result.data?.[0]?.eligible ?? 0);
 
+  // The revealed weeks for the submission-rate chart: back to the start of
+  // the chart's period (with "All", to the first account). The latest
+  // PICK_HISTORY_WEEKS are already loaded; only older ones are fetched.
+  const firstAccount = Math.min(now, ...(users.data ?? []).map((row) => Date.parse(row.created_at)));
+  const periodStart = from === null ? firstAccount : Date.parse(`${from}T00:00:00+10:00`);
+  const loaded = [
+    { revealAt: previous, result: lastWeek },
+    ...earlierWeeks.map((result, index) => ({ revealAt: earlierReveals[index], result })),
+  ];
+  const olderReveals: number[] = [];
+  for (let revealAt = previous - PICK_HISTORY_WEEKS * WEEK_MS; revealAt >= periodStart; revealAt -= WEEK_MS) {
+    olderReveals.push(revealAt);
+  }
+  const olderWeeks = await Promise.all(
+    olderReveals.map((revealAt) => supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(revealAt).toISOString() })),
+  );
+  for (const result of olderWeeks) {
+    if (result.error) {
+      console.error("Loading earlier weeks' picks for the admin overview failed:", result.error.code, result.error.message);
+      throw new AdminDataError("earlier weeks' picks", result.error);
+    }
+  }
+  const weeklyPicks = [...loaded, ...olderWeeks.map((result, index) => ({ revealAt: olderReveals[index], result }))]
+    .filter((week) => week.revealAt >= periodStart)
+    .map((week) => ({ revealAt: week.revealAt, eligible: week.result.data?.[0]?.eligible ?? 0, picked: week.result.data?.[0]?.picked ?? 0 }))
+    .filter((week) => week.eligible > 0)
+    .reverse();
+
   return {
     totals: {
       totalUsers: total?.total_users ?? 0,
@@ -259,6 +292,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       ...earlierWeeks.map((week, index) => ({ revealAt: earlierReveals[index], percent: rate(week) })).reverse(),
       { revealAt: previous, percent: rate(lastWeek) },
     ],
+    weeklyPicks,
     latency: { overall: overallRating(actions.map((action) => action.rating)), actions },
     playbacks: {
       daily: dailyPlays,
