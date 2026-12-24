@@ -172,6 +172,8 @@ function daysBefore(date: string, days: number): string {
 }
 
 const PICK_HISTORY_WEEKS = 8;
+// The most revealed weeks the submission-rate chart shows.
+export const CHART_WEEKS = 26;
 const WEEK_MS = 7 * DAY_MS; // exact: Brisbane has no daylight saving
 
 export async function loadOverview(range: ActivityRange): Promise<Overview> {
@@ -250,10 +252,14 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const rate = (result: typeof thisWeek) => pickPercent(result.data?.[0]?.picked ?? 0, result.data?.[0]?.eligible ?? 0);
 
   // The revealed weeks for the submission-rate chart: back to the start of
-  // the chart's period (with "All", to the first account). The latest
+  // the chart's period (with "All", to the first account), and never more
+  // than CHART_WEEKS, as each older week is its own call. The latest
   // PICK_HISTORY_WEEKS are already loaded; only older ones are fetched.
   const firstAccount = Math.min(now, ...(users.data ?? []).map((row) => Date.parse(row.created_at)));
-  const periodStart = from === null ? firstAccount : Date.parse(`${from}T00:00:00+10:00`);
+  const periodStart = Math.max(
+    from === null ? firstAccount : Date.parse(`${from}T00:00:00+10:00`),
+    previous - (CHART_WEEKS - 1) * WEEK_MS,
+  );
   const loaded = [
     { revealAt: previous, result: lastWeek },
     ...earlierWeeks.map((result, index) => ({ revealAt: earlierReveals[index], result })),

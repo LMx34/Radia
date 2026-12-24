@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/features/admin/access";
 import { REVEAL_SCHEDULE } from "@/config";
 import { ColumnChart, DailyLineChart } from "@/features/admin/charts";
-import { loadOverview, parseActivityRange, type ActivityRange, type Overview } from "@/features/admin/data";
+import { CHART_WEEKS, loadOverview, parseActivityRange, type ActivityRange, type Overview } from "@/features/admin/data";
 import { describeCount, SERIES } from "@/features/admin/format";
 import { describeChange, pickPercent, sumWindow, type ChangeTone } from "@/features/admin/overview";
 import { PERFORMANCE_AREAS } from "@/features/admin/performance";
@@ -222,7 +222,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
         </Panel>
         <Panel
           title="Submission rate per week"
-          subtitle={`Share of accounts that picked a song, out of those that existed at each Sunday reveal · revealed weeks over ${RANGE_WORDS[range]}`}
+          subtitle={`Share of accounts that picked a song, out of those that existed at each Sunday reveal · revealed weeks over ${RANGE_WORDS[range]}${range === "all" ? `, the last ${CHART_WEEKS} at most` : ""}`}
         >
           <ColumnChart
             title="Submission rate per week"

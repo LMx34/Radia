@@ -83,6 +83,17 @@ describe("loadOverview's weekly picks", () => {
     );
   });
 
+  it("shows the last 26 revealed weeks at most, however far back All goes", async () => {
+    fake().answer("rpc:admin_users", {
+      data: [{ user_id: "a", display_name: "A", sign_up_method: "email", created_at: "2024-01-01T00:00:00.000Z" }],
+    });
+    fake().answer("rpc:admin_pick_rate", rate(5, 1));
+    const overview = await loadOverview("all");
+    expect(overview.weeklyPicks).toHaveLength(26);
+    expect(overview.weeklyPicks.at(-1)?.revealAt).toBe(reveal("2026-12-20"));
+    expect(pickRateArgs()).toHaveLength(26 + 1);
+  });
+
   it("throws (so the page says it couldn't load the overview) when an older week fails", async () => {
     fake().answer("rpc:admin_pick_rate", ...Array.from({ length: 9 }, () => rate(5, 1)), { data: null, error: { message: "down" } });
     await expect(loadOverview("90")).rejects.toThrow(/earlier weeks' picks/);
