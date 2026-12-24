@@ -32,3 +32,12 @@ export const LATENCY_TARGETS_MS = {
 // Fewer timings than this in the period and an action shows "Not enough data
 // yet" rather than a rating.
 export const MIN_LATENCY_SAMPLES = 20;
+
+// The Christmas look (fairy lights, snow and a Santa on the like button) shows
+// from `from` to `to` each year, both days included, in this time zone. Dates
+// are "MM-DD"; a window that crosses New Year (12-01 to 01-06) works.
+export const CHRISTMAS_SEASON = {
+  from: "12-01",
+  to: "01-06",
+  timeZone: "Australia/Brisbane",
+} as const;

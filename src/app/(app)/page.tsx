@@ -6,6 +6,8 @@ import { CAPS_LABEL, PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/butto
 import { Card } from "@/components/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { Countdown, CountdownFace } from "@/features/stereo/countdown";
+import { Decorated } from "@/features/festive/decorated";
+import { Snowfall } from "@/features/festive/snow";
 import { FirstFriends } from "@/features/first-friends/card";
 import { FirstRunSetup } from "@/features/first-run/setup";
 import { FriendsLockedIn } from "@/features/lock-ins/friends-line";
@@ -36,6 +38,8 @@ export default function HomePage() {
     <div className="flex flex-col gap-4">
       <HomeHeader />
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 bg-sky" />
+      {/* Snow falling behind everything, in the Christmas season only. */}
+      <Snowfall />
       <PullToRefresh />
       <FirstRunSetup />
       <div className="relative">
@@ -145,50 +149,54 @@ async function YourPick() {
 
   if (!pick) {
     return (
-      <Card>
-        <p className={CAPS_LABEL}>{LABEL}</p>
-        <p className="mt-2 text-[17px] font-semibold">No song picked yet</p>
-        <p className="mt-1 text-sm text-text-muted">
-          Choose one before the reveal. You can change it as often as you like until then.
-        </p>
-        <Link href="/pick" className={`mt-4 ${PRIMARY_BUTTON}`}>
-          Pick a song
-        </Link>
-      </Card>
+      <Decorated snow={1}>
+        <Card>
+          <p className={CAPS_LABEL}>{LABEL}</p>
+          <p className="mt-2 text-[17px] font-semibold">No song picked yet</p>
+          <p className="mt-1 text-sm text-text-muted">
+            Choose one before the reveal. You can change it as often as you like until then.
+          </p>
+          <Link href="/pick" className={`mt-4 ${PRIMARY_BUTTON}`}>
+            Pick a song
+          </Link>
+        </Card>
+      </Decorated>
     );
   }
 
   const previewSources = previewSourcesForPick(pick);
   return (
     <div className="flex flex-col gap-3">
-      <Card>
-        <div className="flex items-center gap-3.5">
-          {pick.album_art_url ? (
-            <Image
-              src={pick.album_art_url}
-              alt=""
-              width={64}
-              height={64}
-              className="size-16 shrink-0 rounded-[10px] bg-surface-raised"
-            />
-          ) : (
-            <div className="size-16 shrink-0 rounded-[10px] bg-surface-raised" />
-          )}
-          <div className="min-w-0 flex-1">
-            <p className={CAPS_LABEL}>{LABEL}</p>
-            <p className="mt-1 truncate text-base font-semibold">{pick.track_name}</p>
-            <p className="truncate text-sm text-text-muted">{pick.artist_name}</p>
+      <Decorated snow={1}>
+        <Card>
+          <div className="flex items-center gap-3.5">
+            {pick.album_art_url ? (
+              <Image
+                src={pick.album_art_url}
+                alt=""
+                width={64}
+                height={64}
+                className="size-16 shrink-0 rounded-[10px] bg-surface-raised"
+              />
+            ) : (
+              <div className="size-16 shrink-0 rounded-[10px] bg-surface-raised" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className={CAPS_LABEL}>{LABEL}</p>
+              <p className="mt-1 truncate text-base font-semibold">{pick.track_name}</p>
+              <p className="truncate text-sm text-text-muted">{pick.artist_name}</p>
+            </div>
+            {previewSources.length > 0 && (
+              <PreviewButton
+                sources={previewSources}
+                song={`${pick.track_name} by ${pick.artist_name}`}
+                size="sm"
+              />
+            )}
           </div>
-          {previewSources.length > 0 && (
-            <PreviewButton
-              sources={previewSources}
-              song={`${pick.track_name} by ${pick.artist_name}`}
-              size="sm"
-            />
-          )}
-        </div>
-        {pick.caption && <p className="mt-3 text-sm text-text-2">“{pick.caption}”</p>}
-      </Card>
+          {pick.caption && <p className="mt-3 text-sm text-text-2">“{pick.caption}”</p>}
+        </Card>
+      </Decorated>
       <Link href="/pick" className={SECONDARY_BUTTON}>
         Change song
       </Link>

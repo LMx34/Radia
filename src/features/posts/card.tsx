@@ -9,6 +9,8 @@ import {
   PostComments,
   type PostComment,
 } from "@/features/posts/comments";
+import { FairyLights } from "@/features/festive/lights";
+import { SnowDrift } from "@/features/festive/snow";
 import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/features/posts/likes";
 import { PreviewButton } from "@/features/pick/preview-button";
 import { StreakFlame } from "@/features/streaks/flame";
@@ -66,8 +68,10 @@ export type Post = {
 // divider. Like Spotify, each is tinted with a dark, gentle version of the
 // cover's main colour, fading into the background (or just the background,
 // if the colour is unknown, grey, or would make the text hard to read).
-export function PostCard({ post, first = false }: { post: Post; first?: boolean }) {
-  let content = <PostBody post={post} first={first} />;
+// At Christmas, with `lights`, the cover has fairy lights round it and snow
+// on top (the Feed gives every other post them).
+export function PostCard({ post, first = false, lights = false }: { post: Post; first?: boolean; lights?: boolean }) {
+  let content = <PostBody post={post} first={first} lights={lights} />;
   if (post.viewer && post.likes) {
     content = (
       <PostLikes
@@ -113,7 +117,7 @@ export function PostCard({ post, first = false }: { post: Post; first?: boolean 
   );
 }
 
-function PostBody({ post, first }: { post: Post; first: boolean }) {
+function PostBody({ post, first, lights }: { post: Post; first: boolean; lights: boolean }) {
   const groups = post.isYou ? [] : (post.groups ?? []);
   return (
     <>
@@ -139,7 +143,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
       </header>
 
       <LikeableCover>
-        <Cover post={post} first={first} />
+        <Cover post={post} first={first} lights={lights} />
       </LikeableCover>
 
       <div className="px-3.5 pt-2.5 pb-3.5">
@@ -176,7 +180,7 @@ function PostBody({ post, first }: { post: Post; first: boolean }) {
 
 // The album cover, smaller than the card and centred, with its colours
 // glowing softly behind it, and the preview's play button in its corner.
-function Cover({ post, first }: { post: Post; first: boolean }) {
+function Cover({ post, first, lights }: { post: Post; first: boolean; lights: boolean }) {
   const sizes = "(max-width: 448px) calc(68vw - 1.5rem), 280px";
   return (
     <div className="relative mx-auto w-[68%]">
@@ -223,6 +227,14 @@ function Cover({ post, first }: { post: Post; first: boolean }) {
           pickId={post.id}
           className="absolute right-2.5 bottom-2.5"
         />
+      )}
+      {/* Christmas only (src/features/festive): they ignore taps, so a
+          double tap still likes the post. */}
+      {lights && (
+        <>
+          <FairyLights across={5} down={5} radius={20} />
+          <SnowDrift variant={post.id.charCodeAt(0) % 3} className="-top-[14px] inset-x-3 h-[18px]" />
+        </>
       )}
     </div>
   );

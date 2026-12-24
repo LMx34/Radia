@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode, SVGProps } from "react";
+import { StereoDecorations } from "@/features/festive/stereo";
 import { StereoMotion } from "@/features/stereo/motion";
 import { LILAC, METAL, PRINTING, ROSE, StereoParts } from "@/features/stereo/parts";
 import {
@@ -58,6 +59,8 @@ export function Stereo({
       >
         {children}
       </Link>
+      {/* Christmas lights and snow, in the season only (src/features/festive). */}
+      <StereoDecorations />
     </>
   );
 
