@@ -93,6 +93,56 @@
   --font-admin: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* The Christmas look (src/features/festive/), only between the dates in
+   CHRISTMAS_SEASON (src/config.ts). Fairy-light bulbs, snow and the Santa on
+   the like button. Decoration only: these never mean "do something",
+   "people" or "locked in", so the green bulb is a pine green, well away
+   from jade. */
+@theme {
+  --color-bulb-red: #ff5d6c;
+  --color-bulb-gold: #ffd36e;
+  --color-bulb-pine: #3fae62;
+  --color-bulb-blue: #7cc4ff;
+  --color-bulb-pink: #ff9fd2;
+  --color-bulb-wire: #1d3a26;
+  --color-snow: #f6f3fa;
+  --color-snow-shade: #d9d2e6;
+  --color-santa-red: #e23a4e;
+  --color-santa-skin: #f6c9a9;
+
+  --animate-twinkle: twinkle 1.9s ease-in-out infinite;
+  --animate-snowfall: snowfall linear infinite;
+
+  /* A fairy-light bulb flickering softly (each one has its own delay). */
+  @keyframes twinkle {
+    0%,
+    100% {
+      opacity: 1;
+      filter: brightness(1.1);
+    }
+    50% {
+      opacity: 0.45;
+      filter: brightness(0.7);
+    }
+  }
+  /* A snowflake drifting down the screen, swaying a little. */
+  @keyframes snowfall {
+    from {
+      transform: translate3d(0, -10vh, 0);
+    }
+    50% {
+      transform: translate3d(var(--sway, 12px), 50vh, 0);
+    }
+    to {
+      transform: translate3d(0, 110vh, 0);
+    }
+  }
+}
+
+/* `festive:` shows a decoration only while the root layout's script has
+   marked the page (data-festive on <html>), e.g. "hidden festive:block". */
+@custom-variant festive (&:where([data-festive] *));
+
 /* The "dusk sky" behind Home and profiles, and the soft lilac glow behind
    the stereo. */
 @utility bg-sky {

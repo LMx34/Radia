@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CAPS_LABEL, PRIMARY_BUTTON } from "@/components/buttons";
 import { Card } from "@/components/card";
+import { Snowfall } from "@/features/festive/snow";
 import { FirstFriends } from "@/features/first-friends/card";
 import { FeedMixBar } from "@/features/mix/feed-bar";
 import { PostCard, type Post } from "@/features/posts/card";
@@ -44,6 +45,8 @@ export default function FeedPage({ searchParams }: PageProps<"/feed">) {
   return (
     <>
       <PullToRefresh />
+      {/* Snow falling behind everything, in the Christmas season only. */}
+      <Snowfall />
       <Suspense fallback={<FeedSkeleton />}>
         <FeedMixBar reveal={play} />
         {/* For someone new, with no connections yet: "Add your first friends". */}
@@ -177,7 +180,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
           (Radia keeps one Feed page for both). */}
       <RevealSequence key={String(await play)} revealAt={previous} play={await play}>
         {posts.map((post, index) => (
-          <PostCard key={post.id} post={post} first={index === 0} />
+          <PostCard key={post.id} post={post} first={index === 0} lights={index % 2 === 0} />
         ))}
       </RevealSequence>
       <p className="mt-8 text-center text-sm text-balance text-text-muted">

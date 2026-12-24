@@ -7,6 +7,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useOptimistic,
   useRef,
   useState,
@@ -17,6 +18,7 @@ import {
 import { setLike } from "@/features/posts/actions";
 import { Avatar } from "@/components/avatar";
 import { BottomSheet } from "@/components/bottom-sheet";
+import { SantaHeart } from "@/features/festive/santa";
 
 // Likes on a post: double-tap the cover or tap the heart, then "Liked by Sam
 // and 3 others" (tap it for the full list). You can't like your own post.
@@ -156,6 +158,7 @@ const SPARKS = [0, 1, 2, 3, 4, 5].map((index) => {
 });
 
 function HeartBurst({ burstKey, onDone }: { burstKey: number; onDone: (key: number) => void }) {
+  const santaClip = useId();
   useEffect(() => {
     const timer = setTimeout(() => onDone(burstKey), 1100);
     return () => clearTimeout(timer);
@@ -167,7 +170,9 @@ function HeartBurst({ burstKey, onDone }: { burstKey: number; onDone: (key: numb
         viewBox="0 0 24 24"
         className="size-24 text-text drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)] motion-safe:animate-heart-burst motion-reduce:animate-heart-fade"
       >
-        <path d={HEART} fill="currentColor" />
+        <path d={HEART} fill="currentColor" className="festive:hidden" />
+        {/* At Christmas, a Santa bursts out instead (src/features/festive). */}
+        <SantaHeart heart={HEART} clipId={santaClip} className="hidden festive:inline" />
       </svg>
       {SPARKS.map((spark, index) => (
         <svg
@@ -187,6 +192,7 @@ function HeartBurst({ burstKey, onDone }: { burstKey: number; onDone: (key: numb
 // shown on your own post.
 export function LikeButton() {
   const likes = useContext(LikesContext);
+  const santaClip = useId();
   if (!likes?.canLike) return null;
   const { liked, pops, setLiked, author } = likes;
   return (
@@ -210,7 +216,10 @@ export function LikeButton() {
           stroke="currentColor"
           strokeWidth={liked ? 0 : 1.8}
           strokeLinejoin="round"
+          className={liked ? "festive:hidden" : undefined}
         />
+        {/* At Christmas, a liked heart is filled with a red Santa. */}
+        {liked && <SantaHeart heart={HEART} clipId={santaClip} className="hidden festive:inline" />}
       </svg>
     </button>
   );

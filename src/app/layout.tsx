@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Damion, Outfit, Permanent_Marker, Share_Tech_Mono } from "next/font/google";
 import Script from "next/script";
+import { CHRISTMAS_SEASON } from "@/config";
 import { SHARE_DESCRIPTION } from "@/features/codes/invite-preview";
+import { festiveScript } from "@/features/festive/season";
 import { INSTALL_OFFER_SCRIPT } from "@/features/first-run/memory";
 import { NO_FOCUS_ZOOM_SCRIPT } from "@/lib/no-focus-zoom";
 import "./globals.css";
@@ -65,8 +67,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
+    // suppressHydrationWarning: the festive script may add data-festive to
+    // <html> before React takes over (this element only, not its children).
     <html
       lang="en-GB"
+      suppressHydrationWarning
       className={`${outfit.variable} ${damion.variable} ${shareTechMono.variable} ${barlowCondensed.variable} ${permanentMarker.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
@@ -79,6 +84,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             still zooms). See src/lib/no-focus-zoom.ts. */}
         <Script id="radia-no-focus-zoom" strategy="beforeInteractive">
           {NO_FOCUS_ZOOM_SCRIPT}
+        </Script>
+        {/* The Christmas look: marks <html> during CHRISTMAS_SEASON, before
+            the page paints (src/features/festive/season.ts). */}
+        <Script id="radia-festive" strategy="beforeInteractive">
+          {festiveScript(CHRISTMAS_SEASON)}
         </Script>
         {children}
       </body>
