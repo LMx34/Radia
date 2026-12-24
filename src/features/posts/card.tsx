@@ -68,8 +68,8 @@ export type Post = {
 // divider. Like Spotify, each is tinted with a dark, gentle version of the
 // cover's main colour, fading into the background (or just the background,
 // if the colour is unknown, grey, or would make the text hard to read).
-// At Christmas, the cover has snow on top, and with `lights`, fairy lights
-// round it too (the Feed gives every other post lights).
+// At Christmas, with `lights`, the cover has fairy lights round it and snow
+// on top (the Feed gives every other post them).
 export function PostCard({ post, first = false, lights = false }: { post: Post; first?: boolean; lights?: boolean }) {
   let content = <PostBody post={post} first={first} lights={lights} />;
   if (post.viewer && post.likes) {
@@ -230,8 +230,12 @@ function Cover({ post, first, lights }: { post: Post; first: boolean; lights: bo
       )}
       {/* Christmas only (src/features/festive): they ignore taps, so a
           double tap still likes the post. */}
-      {lights && <FairyLights across={5} down={5} radius={20} />}
-      <SnowDrift variant={post.id.charCodeAt(0) % 3} className="-top-[14px] inset-x-3 h-[18px]" />
+      {lights && (
+        <>
+          <FairyLights across={5} down={5} radius={20} />
+          <SnowDrift variant={post.id.charCodeAt(0) % 3} className="-top-[14px] inset-x-3 h-[18px]" />
+        </>
+      )}
     </div>
   );
 }

@@ -2,8 +2,11 @@
 //
 // The decorations are always in the page but hidden by CSS unless <html> has
 // data-festive="christmas" (the `festive:` variant in globals.css). A small
-// script in the root layout sets it before the page first paints, so nothing
-// flashes in after loading, and pages stay cacheable (no clock on the server).
+// script in the root layout sets it in the browser, so pages stay cacheable
+// (no clock on the server). Next runs it as soon as its own code has loaded,
+// just before the page becomes interactive, so on a slow connection the
+// decorations can appear a moment after the page; nothing moves when they
+// do, as they take no room.
 //
 // `inSeason` is turned into that script's source with toString(), so it must
 // stay self-contained: no imports, no outside names, plain JavaScript only.

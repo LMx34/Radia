@@ -86,7 +86,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {NO_FOCUS_ZOOM_SCRIPT}
         </Script>
         {/* The Christmas look: marks <html> during CHRISTMAS_SEASON, before
-            the page paints (src/features/festive/season.ts). */}
+            the page becomes interactive (src/features/festive/season.ts). */}
         <Script id="radia-festive" strategy="beforeInteractive">
           {festiveScript(CHRISTMAS_SEASON)}
         </Script>
