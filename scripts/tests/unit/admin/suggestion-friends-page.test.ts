@@ -82,6 +82,7 @@ function overview(suggestionFriends: SuggestionFriends): Overview {
     playbacks: { daily: plays, thisMonth: 1, lastMonth: 1 },
     spotifyOpens: { daily: plays.map(({ day }) => ({ day, opens: 1 })), thisMonth: 1, lastMonth: 1 },
     suggestionFriends,
+    churn: { revealAt: 0, everPicked: 0, active: 0, atRisk: 0, churned: 0, cameBack: 0, watchers: 0, churnedWeekAgo: 0 },
   };
 }
 
