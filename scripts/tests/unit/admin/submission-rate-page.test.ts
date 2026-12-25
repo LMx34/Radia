@@ -67,6 +67,7 @@ function overview(weeklyPicks: Overview["weeklyPicks"]): Overview {
     playbacks: { daily: days.map(({ day }) => ({ day, plays: 1 })), thisMonth: 1, lastMonth: 1 },
     spotifyOpens: { daily: [], thisMonth: 0, lastMonth: 0 },
     suggestionFriends: { daily: [], totalRequests: 0, totalAccepted: 0 },
+    churn: { revealAt: 0, everPicked: 0, active: 0, atRisk: 0, churned: 0, cameBack: 0, watchers: 0, churnedWeekAgo: 0 },
   };
 }
 

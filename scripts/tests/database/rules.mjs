@@ -960,6 +960,7 @@ async function run() {
   await spotifyOpens(seeing, figures);
   await suggestionFriends(seeing, figures);
   await gifCommentCounts(seeing, figures);
+  await adminChurn(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
   if (IS_LIVE) {
     console.log("\nMidweek Mix metrics: skipped on the live database (everyone signed in could read its test prompts).");
@@ -3428,6 +3429,208 @@ async function gifCommentCountsChecks({ sam, friend, groupMate: mate, stranger }
     }
   } finally {
     await admin.from("picks").delete().eq("id", pickId);
+  }
+}
+
+// The admin centre's churn card: admin_churn(p_reveal_at) gives one row of
+// counts as of a revealed week R0 (R1, R2 and R3 being the reveals 7, 14 and
+// 21 days earlier), counting only people with a pick at or before R0:
+// active (picked at R0 or R1), at risk (missed R0 and R1, picked at R2),
+// churned (missed R0, R1 and R2), came back (picked at R0, missed R1 to R3,
+// with a pick before R3) and watchers (churned, with an activity_days row on
+// one of the 21 Brisbane days ending on R0's date). Picks after R0 never
+// count, an upcoming reveal is refused, and so is anyone who isn't an admin
+// (42501). The accounts are made with the secret key and never log in; their
+// picks and visits are filled in with the secret key in July of a year chosen
+// from this run's id (1990 to 2019, when Brisbane was on UTC+10). The counts
+// cover everyone, so each is checked as the change from what the function
+// gave before this run's picks were added.
+async function adminChurn(seeing, figures) {
+  console.log("\nThe admin centre: churn");
+  try {
+    await adminChurnChecks(seeing, figures);
+  } catch (error) {
+    check("The churn checks ran to the end", false, error.message);
+  }
+}
+
+async function adminChurnChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  const NAME = "admin_churn";
+  const WEEK = 7 * DAY;
+  const COLUMNS = ["active", "at_risk", "came_back", "churned", "ever_picked", "watchers"];
+  const iso = (time) => new Date(time).toISOString();
+  // A Brisbane calendar date (UTC+10), e.g. "2001-07-15".
+  const brisbaneDay = (time) => new Date(time + 10 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const Y = 1990 + (parseInt(runId, 16) % 30);
+  // R0: the first Sunday from 15 July, at 1pm in Brisbane (03:00 UTC).
+  let r0 = Date.UTC(Y, 6, 15, 3);
+  while (new Date(r0).getUTCDay() !== 0) r0 += DAY;
+  const R = (weeksBefore) => r0 - weeksBefore * WEEK;
+  // Turned away because the function doesn't exist, rather than by it.
+  const NOT_THERE = ["PGRST202", "42883"];
+
+  // --- Refused for everyone but admins ------------------------------------------------------
+  {
+    const answered = [];
+    for (const [who, client] of [
+      ["a stranger", stranger.client],
+      ["an admin's friend", friend.client],
+      ["an admin's group-mate", mate.client],
+      ["a logged-in non-admin", sam.client],
+      ["a logged-out visitor", loggedOut],
+    ]) {
+      const { data, error } = await client.rpc(NAME, { p_reveal_at: iso(r0) });
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(
+      `${NAME}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`,
+      answered.length === 0,
+      answered.join("; "),
+    );
+    const { error } = await boss.client.rpc(NAME, { p_reveal_at: iso(r0) });
+    check(`...and ${NAME}() answers for an admin`, !error, error ? `${error.code} ${error.message}` : undefined);
+  }
+
+  // --- An upcoming reveal is refused --------------------------------------------------------
+  {
+    const { next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+    const refusedFor = [];
+    for (const [what, time] of [
+      ["the upcoming reveal", next],
+      ["a minute from now", serverNow() + 60_000],
+    ]) {
+      const { data, error } = await boss.client.rpc(NAME, { p_reveal_at: iso(time) });
+      const nothing = data === null || data === undefined || (Array.isArray(data) && data.length === 0);
+      // Refused by the function itself: not because it doesn't exist, and not the non-admin refusal.
+      const refused = Boolean(error) && !NOT_THERE.includes(error.code) && error.code !== "42501";
+      if (!(refused && nothing)) refusedFor.push(`${what}: ${error ? `${error.code} ${error.message}, with ${JSON.stringify(data)}` : `answered ${JSON.stringify(data)}`}`);
+    }
+    check(`${NAME}() refuses a reveal that hasn't happened yet (an error, and no counts), even for an admin`, refusedFor.length === 0, refusedFor.join("; "));
+  }
+
+  // --- No picks yet --------------------------------------------------------------------------
+  {
+    // Nobody has a pick this far back.
+    const { data, error } = await boss.client.rpc(NAME, { p_reveal_at: "1001-07-07T03:00:00.000Z" });
+    check(
+      `${NAME}() gives one row of zeros as of a week before anyone picked`,
+      !error &&
+        isDeepStrictEqual(data, [{ ever_picked: 0, active: 0, at_risk: 0, churned: 0, came_back: 0, watchers: 0 }]),
+      error ? `${error.code} ${error.message}` : JSON.stringify(data),
+    );
+  }
+
+  // --- Setting up the figures ---------------------------------------------------------------
+  const counts = async (revealAt) => {
+    const { data, error } = await boss.client.rpc(NAME, { p_reveal_at: iso(revealAt) });
+    if (error) return { error: `${error.code} ${error.message}` };
+    return data;
+  };
+  const before = { r0: await counts(R(0)), r1: await counts(R(1)) };
+  const onlyRow = (data) => (Array.isArray(data) && data.length === 1 ? data[0] : null);
+  const change = (after, earlier) => {
+    const [now, then] = [onlyRow(after), onlyRow(earlier)];
+    if (!now || !then) return { after, before: earlier };
+    return Object.fromEntries(COLUMNS.map((column) => [column, now[column] - then[column]]));
+  };
+
+  const people = {};
+  for (const label of ["Ada", "Bo", "Cy", "Di", "Ed", "Fi", "Gus", "Hal", "Ivy", "Jo", "Ken"]) {
+    people[label] = await createTestPerson(`Churn${label}`, { logIn: false });
+  }
+  const ids = Object.values(people).map((person) => person.id);
+  const after = R(-1); // the reveal a week after R0
+  const picks = [
+    // Active: first pick at R0 (and not "came back", with nothing before R3).
+    ["Ada", R(0)],
+    // Active: picked at R1 (and came back as of R1, with a pick at R5).
+    ["Bo", R(1)],
+    ["Bo", R(5)],
+    // At risk: first pick at R2.
+    ["Cy", R(2)],
+    // Churned: last picked at R3, and a pick after R0 that doesn't count.
+    ["Di", R(3)],
+    ["Di", after],
+    // Churned: last picked at R4.
+    ["Ed", R(4)],
+    ["Fi", R(4)],
+    // Came back: picked at R0 after missing R1, R2 and R3, with a pick at R5.
+    ["Gus", R(0)],
+    ["Gus", R(5)],
+    // Active but not "came back": picked at R0 after missing only R1 and R2.
+    ["Hal", R(0)],
+    ["Hal", R(3)],
+    // At risk.
+    ["Ivy", R(2)],
+    // Only picks after R0 (a week after, and an hour after): never counted.
+    ["Jo", after],
+    ["Jo", r0 + 60 * 60 * 1000],
+  ].map(([label, revealAt]) => ({ ...testPick(new Date(revealAt)), user_id: people[label].id }));
+  const visit = (label, day) => ({ user_id: people[label].id, day, visits: 1, last_seen_at: `${day}T02:00:00.000Z` });
+  const visits = [
+    // Churned, visiting on R0's Brisbane date: a watcher.
+    visit("Di", brisbaneDay(R(0))),
+    // Churned, visiting on the first day of the window (the day after R3's date): a watcher.
+    visit("Ed", brisbaneDay(R(3) + DAY)),
+    // Churned, visiting on R3's date and the day after R0's: both outside the window.
+    visit("Fi", brisbaneDay(R(3))),
+    visit("Fi", brisbaneDay(R(0) + DAY)),
+    // Active and at risk people visiting: never watchers.
+    visit("Ada", brisbaneDay(R(0))),
+    visit("Ivy", brisbaneDay(R(1))),
+    // Never picked, visiting: in none of the counts.
+    visit("Ken", brisbaneDay(R(1))),
+  ];
+  try {
+    const { error: picksError } = await admin.from("picks").insert(picks);
+    const { error: visitsError } = await admin.from("activity_days").insert(visits);
+    check(
+      "(Setting up the churn picks and visits with the secret key worked)",
+      !picksError && !visitsError,
+      [picksError?.message, visitsError?.message].filter(Boolean).join("; "),
+    );
+
+    {
+      const data = await counts(R(0));
+      check(
+        `${NAME}() gives exactly one row, with counts only (never names, IDs or songs)`,
+        Array.isArray(data) && data.length === 1 && isDeepStrictEqual(Object.keys(data[0]).sort(), COLUMNS),
+        JSON.stringify(data),
+      );
+      const found = change(data, before.r0);
+      check(
+        `${NAME}() as of a revealed week counts who has ever picked, and who is active, at risk, churned, came back and still visits`,
+        isDeepStrictEqual(found, { ever_picked: 9, active: 4, at_risk: 2, churned: 3, came_back: 1, watchers: 2 }),
+        JSON.stringify(found),
+      );
+      check(
+        "...leaving out people whose only picks are after that reveal, and people who never picked",
+        onlyRow(data) !== null && found.ever_picked === 9,
+        JSON.stringify(found),
+      );
+      check(
+        "...a first pick 2 reveals back is at risk, not churned; a first pick at the reveal is active, not came back",
+        found.at_risk === 2 && found.churned === 3 && found.came_back === 1,
+        JSON.stringify(found),
+      );
+      check(
+        "...and a churned person counts as still visiting only for a visit on one of the 21 Brisbane days ending on the reveal's date",
+        found.watchers === 2,
+        JSON.stringify(found),
+      );
+    }
+    {
+      // As of R1: Ada's, Gus's and Hal's picks at R0 are after it, so don't count.
+      const found = change(await counts(R(1)), before.r1);
+      check(
+        `${NAME}() as of the reveal a week earlier counts as of that reveal, ignoring later picks`,
+        isDeepStrictEqual(found, { ever_picked: 8, active: 3, at_risk: 2, churned: 3, came_back: 1, watchers: 2 }),
+        JSON.stringify(found),
+      );
+    }
+  } finally {
+    await admin.from("picks").delete().in("user_id", ids);
+    await admin.from("activity_days").delete().in("user_id", ids);
   }
 }
 

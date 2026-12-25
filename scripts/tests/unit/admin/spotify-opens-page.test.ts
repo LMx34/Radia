@@ -62,6 +62,7 @@ function overview(spotifyOpens: Overview["spotifyOpens"]): Overview {
     playbacks: { daily: plays, thisMonth: 1, lastMonth: 1 },
     spotifyOpens,
     suggestionFriends: { daily: plays.map(({ day }) => ({ day, requests: 0, accepted: 0 })), totalRequests: 0, totalAccepted: 0 },
+    churn: { revealAt: 0, everPicked: 0, active: 0, atRisk: 0, churned: 0, cameBack: 0, watchers: 0, churnedWeekAgo: 0 },
   };
 }
 

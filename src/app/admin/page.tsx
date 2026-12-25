@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/features/admin/access";
 import { REVEAL_SCHEDULE } from "@/config";
 import { ColumnChart, DailyLineChart } from "@/features/admin/charts";
+import { describeChurnChange } from "@/features/admin/churn";
 import { CHART_WEEKS, loadOverview, parseActivityRange, type ActivityRange, type Overview } from "@/features/admin/data";
 import { describeCount, SERIES } from "@/features/admin/format";
 import { describeChange, pickPercent, sumWindow, type ChangeTone } from "@/features/admin/overview";
@@ -59,7 +60,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       </>
     );
   }
-  const { totals, activity, thisWeek, lastWeek, pickHistory, weeklyPicks, latency, playbacks, spotifyOpens, suggestionFriends, gifComments } = overview;
+  const { totals, activity, thisWeek, lastWeek, pickHistory, weeklyPicks, latency, playbacks, spotifyOpens, suggestionFriends, gifComments, churn } = overview;
 
   // Complete days only: yesterday against the same weekday a week earlier,
   // so a morning's partial count never shows as a drop.
@@ -142,6 +143,18 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
         >
           <Meter percent={thisPercent ?? 0} label="Share of users who have picked this week" />
         </KpiCard>
+
+        <KpiCard
+          label="Churned"
+          value={churn.everPicked === 0 ? "–" : describeCount(churn.churned)}
+          unit={`of ${describeCount(churn.everPicked)}`}
+          change={
+            churn.everPicked === 0
+              ? undefined
+              : { ...describeChurnChange(churn.churned, churn.churnedWeekAgo), against: `vs a week ago (${describeCount(churn.churnedWeekAgo)})` }
+          }
+          detail={`${describeCount(churn.atRisk)} at risk · ${describeCount(churn.active)} active · ${describeCount(churn.cameBack)} came back · ${describeCount(churn.watchers)} still visiting`}
+        />
 
         <KpiCard
           label="Daily active users"

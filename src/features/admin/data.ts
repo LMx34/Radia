@@ -160,6 +160,20 @@ export type Overview = {
   // day over the chart's period, the last 7 days (today included), and all
   // time. Counts only.
   gifComments: { daily: { day: string; gifComments: number }[]; lastWeek: number; total: number };
+  // Churn as of the latest revealed week (revealAt): people who have ever
+  // picked, split into active, at risk (missed 2 reveals) and churned (missed
+  // 3), those who came back, churned people still opening Radia, and the
+  // churned count a week earlier. Counts only (admin_churn).
+  churn: {
+    revealAt: number;
+    everPicked: number;
+    active: number;
+    atRisk: number;
+    churned: number;
+    cameBack: number;
+    watchers: number;
+    churnedWeekAgo: number;
+  };
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -183,7 +197,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const from = range === "all" ? null : daysBefore(today, Number(range) - 1);
   const earlierReveals = Array.from({ length: PICK_HISTORY_WEEKS - 1 }, (_, index) => previous - (index + 1) * WEEK_MS);
 
-  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, spotifyOpens, spotifyMonths, suggestionDaily, suggestionTotals, gifDaily, gifTotal, users, ...earlierWeeks] = await Promise.all([
+  const [totals, activity, thisWeek, lastWeek, timings, playbacks, months, spotifyOpens, spotifyMonths, suggestionDaily, suggestionTotals, gifDaily, gifTotal, users, churnNow, churnWeekAgo, ...earlierWeeks] = await Promise.all([
     supabase.rpc("admin_user_totals"),
     // The "all" range is limited only by the Data API's 1 000-row answers
     // (about 2.7 years of days).
@@ -206,6 +220,9 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     supabase.rpc("admin_gif_comment_total"),
     // Everyone's join date, for new accounts by day.
     supabase.rpc("admin_users"),
+    // Churn as of the latest revealed week, and the week before it.
+    supabase.rpc("admin_churn", { p_reveal_at: new Date(previous).toISOString() }),
+    supabase.rpc("admin_churn", { p_reveal_at: new Date(previous - WEEK_MS).toISOString() }),
     ...earlierReveals.map((revealAt) => supabase.rpc("admin_pick_rate", { p_reveal_at: new Date(revealAt).toISOString() })),
   ]);
   for (const [what, result] of [
@@ -223,6 +240,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
     ["daily GIF comments", gifDaily],
     ["the GIF comments total", gifTotal],
     ["the users list", users],
+    ["churn", churnNow],
+    ["last week's churn", churnWeekAgo],
     ...earlierWeeks.map((week) => ["earlier weeks' picks", week] as const),
   ] as const) {
     if (result.error) {
@@ -232,6 +251,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   }
 
   const total = totals.data?.[0];
+  const churnRow = churnNow.data?.[0];
   const summaries = new Map((timings.data ?? []).map((row) => [row.kind, row]));
   const actions = (Object.keys(LATENCY_TARGETS_MS) as (keyof typeof LATENCY_TARGETS_MS)[]).map((kind) => {
     const row = summaries.get(kind);
@@ -319,6 +339,16 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       daily: gifDays,
       lastWeek: gifDays.filter((row) => row.day >= daysBefore(today, 6)).reduce((sum, row) => sum + row.gifComments, 0),
       total: gifTotal.data?.[0]?.gif_comments ?? 0,
+    },
+    churn: {
+      revealAt: previous,
+      everPicked: churnRow?.ever_picked ?? 0,
+      active: churnRow?.active ?? 0,
+      atRisk: churnRow?.at_risk ?? 0,
+      churned: churnRow?.churned ?? 0,
+      cameBack: churnRow?.came_back ?? 0,
+      watchers: churnRow?.watchers ?? 0,
+      churnedWeekAgo: churnWeekAgo.data?.[0]?.churned ?? 0,
     },
   };
 }

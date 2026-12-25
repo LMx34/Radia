@@ -88,6 +88,58 @@ $$;
 ALTER FUNCTION "public"."add_friend"("p_code" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) RETURNS TABLE("ever_picked" integer, "active" integer, "at_risk" integer, "churned" integer, "came_back" integer, "watchers" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  reveal_1 timestamptz := p_reveal_at - interval '7 days';
+  reveal_2 timestamptz := p_reveal_at - interval '14 days';
+  reveal_3 timestamptz := p_reveal_at - interval '21 days';
+  first_day date := (p_reveal_at - interval '21 days') at time zone 'Australia/Brisbane';
+  last_day date := p_reveal_at at time zone 'Australia/Brisbane';
+begin
+  perform private.require_admin();
+  if p_reveal_at is null or p_reveal_at > now() then
+    raise exception 'Churn is only worked out for a reveal that has happened'
+      using errcode = '22023';
+  end if;
+  return query
+    with people as (
+      select pick.user_id as person,
+             bool_or(pick.reveal_at = p_reveal_at) as at_0,
+             bool_or(pick.reveal_at = reveal_1) as at_1,
+             bool_or(pick.reveal_at = reveal_2) as at_2,
+             bool_or(pick.reveal_at = reveal_3) as at_3,
+             bool_or(pick.reveal_at < reveal_3) as before_3
+        from public.picks as pick
+        where pick.reveal_at <= p_reveal_at
+        group by pick.user_id
+    )
+    select count(*)::integer,
+           (count(*) filter (where at_0 or at_1))::integer,
+           (count(*) filter (where not at_0 and not at_1 and at_2))::integer,
+           (count(*) filter (where not (at_0 or at_1 or at_2)))::integer,
+           (count(*) filter (where at_0 and not (at_1 or at_2 or at_3) and before_3))::integer,
+           (count(*) filter (where not (at_0 or at_1 or at_2) and exists (
+             select 1 from public.activity_days as visit
+              where visit.user_id = people.person
+                and visit.day > first_day
+                and visit.day <= last_day
+           )))::integer
+      from people;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) IS 'Admins only: active, at-risk, churned, came-back and still-visiting counts as of a revealed week. Counts only, never who or what.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "active_users" integer, "visits" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -262,6 +314,84 @@ ALTER FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to"
 
 
 COMMENT ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") IS 'Admins only: requests sent from friend suggestions and suggestion friendships accepted, per Brisbane date, zeros for empty days. Counts only.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "gif_comments" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  first_day date := p_from;
+begin
+  perform private.require_admin();
+  if p_to is null then
+    raise exception 'An end date is needed' using errcode = '22023';
+  end if;
+  if first_day is null then
+    select greatest(coalesce(least(min(gifs.created_at at time zone 'Australia/Brisbane')::date, p_to), p_to), p_to - 999)
+      into first_day
+      from (
+        select comments.created_at from public.comments where comments.gif_id is not null
+        union all
+        select mix_comments.created_at from public.mix_comments where mix_comments.gif_id is not null
+      ) as gifs;
+  end if;
+  if p_to < first_day or p_to - first_day > 3660 then
+    raise exception 'The range must run forwards, over at most 3660 days' using errcode = '22023';
+  end if;
+
+  return query
+    with
+      gifs as (
+        select comments.created_at from public.comments
+          where comments.gif_id is not null
+            and comments.created_at >= (first_day::timestamp at time zone 'Australia/Brisbane')
+            and comments.created_at < ((p_to + 1)::timestamp at time zone 'Australia/Brisbane')
+        union all
+        select mix_comments.created_at from public.mix_comments
+          where mix_comments.gif_id is not null
+            and mix_comments.created_at >= (first_day::timestamp at time zone 'Australia/Brisbane')
+            and mix_comments.created_at < ((p_to + 1)::timestamp at time zone 'Australia/Brisbane')
+      ),
+      per_day as (
+        select (gifs.created_at at time zone 'Australia/Brisbane')::date as day, count(*)::integer as n
+          from gifs
+          group by 1
+      )
+    select dates.day::date, coalesce(per_day.n, 0)
+      from generate_series(first_day, p_to, interval '1 day') as dates (day)
+      left join per_day on per_day.day = dates.day::date
+      order by dates.day;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to" "date") IS 'Admins only: GIF comments and replies per Brisbane day (Feed and Midweek Mix together), counts only.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_gif_comment_total"() RETURNS TABLE("gif_comments" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin();
+  return query
+    select ((select count(*) from public.comments where comments.gif_id is not null)
+          + (select count(*) from public.mix_comments where mix_comments.gif_id is not null))::integer;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_gif_comment_total"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_gif_comment_total"() IS 'Admins only: every GIF comment and reply, Feed and Midweek Mix together, all time, as a count.';
 
 
 
@@ -1340,6 +1470,23 @@ $$;
 
 
 ALTER FUNCTION "public"."my_friend_requests"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval DEFAULT '7 days'::interval) RETURNS TABLE("group_id" "uuid", "streak" integer)
+    LANGUAGE "sql" STABLE
+    SET "search_path" TO ''
+    AS $$
+  select group_members.group_id, public.group_streak(group_members.group_id, latest, step)
+  from public.group_members
+  where group_members.user_id = (select auth.uid());
+$$;
+
+
+ALTER FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) IS 'Every group streak of the caller''s own groups, one row per group, counted as group_streak counts it. Nothing about groups the caller isn''t in.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."my_preferences"() RETURNS "jsonb"
@@ -2423,7 +2570,12 @@ CREATE TABLE IF NOT EXISTS "public"."comments" (
     "body" "text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "parent_id" "uuid",
-    CONSTRAINT "comments_body_length" CHECK ((("char_length"("body") <= 500) AND ("body" ~ '\S'::"text")))
+    "gif_id" "text",
+    "gif_title" "text",
+    "gif_width" integer,
+    "gif_height" integer,
+    CONSTRAINT "comments_body_length" CHECK ((("char_length"("body") <= 500) AND (("body" ~ '\S'::"text") OR ("gif_id" IS NOT NULL)))),
+    CONSTRAINT "comments_gif_valid" CHECK (((("gif_id" IS NULL) AND ("gif_title" IS NULL) AND ("gif_width" IS NULL) AND ("gif_height" IS NULL)) OR (("gif_id" IS NOT NULL) AND ("gif_width" IS NOT NULL) AND ("gif_height" IS NOT NULL) AND ("gif_id" ~ '^[A-Za-z0-9]{1,64}$'::"text") AND (("gif_width" >= 1) AND ("gif_width" <= 4000)) AND (("gif_height" >= 1) AND ("gif_height" <= 4000)) AND (("gif_title" IS NULL) OR ("char_length"("gif_title") <= 200)))))
 );
 
 
@@ -2435,6 +2587,22 @@ COMMENT ON TABLE "public"."comments" IS 'Comments on revealed picks. Readable by
 
 
 COMMENT ON COLUMN "public"."comments"."parent_id" IS 'The original comment this one replies to (null for an original comment). Always an original comment on the same pick.';
+
+
+
+COMMENT ON COLUMN "public"."comments"."gif_id" IS 'The GIPHY ID of the comment''s GIF (letters and digits only), or null. Radia keeps no copy: the GIF loads from GIPHY.';
+
+
+
+COMMENT ON COLUMN "public"."comments"."gif_title" IS 'The GIF''s GIPHY title (its description for screen readers), at most 200 characters, or null.';
+
+
+
+COMMENT ON COLUMN "public"."comments"."gif_width" IS 'The GIF''s width in pixels (1-4000), so it takes its space before it loads. Null without a GIF.';
+
+
+
+COMMENT ON COLUMN "public"."comments"."gif_height" IS 'The GIF''s height in pixels (1-4000). Null without a GIF.';
 
 
 
@@ -2582,7 +2750,12 @@ CREATE TABLE IF NOT EXISTS "public"."mix_comments" (
     "body" "text" NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "parent_id" "uuid",
-    CONSTRAINT "mix_comments_body_length" CHECK ((("char_length"("body") <= 500) AND ("body" ~ '\S'::"text")))
+    "gif_id" "text",
+    "gif_title" "text",
+    "gif_width" integer,
+    "gif_height" integer,
+    CONSTRAINT "mix_comments_body_length" CHECK ((("char_length"("body") <= 500) AND (("body" ~ '\S'::"text") OR ("gif_id" IS NOT NULL)))),
+    CONSTRAINT "mix_comments_gif_valid" CHECK (((("gif_id" IS NULL) AND ("gif_title" IS NULL) AND ("gif_width" IS NULL) AND ("gif_height" IS NULL)) OR (("gif_id" IS NOT NULL) AND ("gif_width" IS NOT NULL) AND ("gif_height" IS NOT NULL) AND ("gif_id" ~ '^[A-Za-z0-9]{1,64}$'::"text") AND (("gif_width" >= 1) AND ("gif_width" <= 4000)) AND (("gif_height" >= 1) AND ("gif_height" <= 4000)) AND (("gif_title" IS NULL) OR ("char_length"("gif_title") <= 200)))))
 );
 
 
@@ -2594,6 +2767,22 @@ COMMENT ON TABLE "public"."mix_comments" IS 'Comments on Midweek Mix answers. Re
 
 
 COMMENT ON COLUMN "public"."mix_comments"."parent_id" IS 'The original comment this one replies to (null for an original comment). Always an original comment on the same answer.';
+
+
+
+COMMENT ON COLUMN "public"."mix_comments"."gif_id" IS 'The GIPHY ID of the comment''s GIF (letters and digits only), or null. Radia keeps no copy: the GIF loads from GIPHY.';
+
+
+
+COMMENT ON COLUMN "public"."mix_comments"."gif_title" IS 'The GIF''s GIPHY title (its description for screen readers), at most 200 characters, or null.';
+
+
+
+COMMENT ON COLUMN "public"."mix_comments"."gif_width" IS 'The GIF''s width in pixels (1-4000). Null without a GIF.';
+
+
+
+COMMENT ON COLUMN "public"."mix_comments"."gif_height" IS 'The GIF''s height in pixels (1-4000). Null without a GIF.';
 
 
 
@@ -3566,13 +3755,13 @@ CREATE POLICY "Change your own pick before the reveal" ON "public"."picks" FOR U
 
 CREATE POLICY "Comment as yourself, on answers you can see" ON "public"."mix_comments" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
    FROM "public"."mix_answers"
-  WHERE ("mix_answers"."id" = "mix_comments"."answer_id")))) AND (("parent_id" IS NULL) OR "private"."can_see_mix_comment_thread"("parent_id", "answer_id"))));
+  WHERE ("mix_answers"."id" = "mix_comments"."answer_id"))) AND (("parent_id" IS NULL) OR "private"."can_see_mix_comment_thread"("parent_id", "answer_id"))));
 
 
 
 CREATE POLICY "Comment as yourself, on revealed picks you can see" ON "public"."comments" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
    FROM "public"."picks"
-  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))) AND (("parent_id" IS NULL) OR "private"."can_see_comment_thread"("parent_id", "pick_id"))));
+  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people"))))) AND (("parent_id" IS NULL) OR "private"."can_see_comment_thread"("parent_id", "pick_id"))));
 
 
 
@@ -3583,6 +3772,12 @@ CREATE POLICY "Delete your own comments, or any on your own pick" ON "public"."c
 
 
 CREATE POLICY "Edit the caption of your own answer" ON "public"."mix_answers" FOR UPDATE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid"))) WITH CHECK (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "Like answers you can see, as yourself, except your own" ON "public"."mix_likes" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."mix_answers"
+  WHERE (("mix_answers"."id" = "mix_likes"."answer_id") AND ("mix_answers"."user_id" <> ( SELECT "auth"."uid"() AS "uid")))))));
 
 
 
@@ -3660,13 +3855,19 @@ CREATE POLICY "See your own pick, and your people's once revealed" ON "public"."
 
 CREATE POLICY "See your people's comments on answers you can see" ON "public"."mix_comments" FOR SELECT TO "authenticated" USING ((("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND (EXISTS ( SELECT 1
    FROM "public"."mix_answers"
-  WHERE ("mix_answers"."id" = "mix_comments"."answer_id")))) AND (("parent_id" IS NULL) OR "private"."can_see_mix_comment_thread"("parent_id", "answer_id"))));
+  WHERE ("mix_answers"."id" = "mix_comments"."answer_id"))) AND (("parent_id" IS NULL) OR "private"."can_see_mix_comment_thread"("parent_id", "answer_id"))));
 
 
 
 CREATE POLICY "See your people's comments on picks you can see" ON "public"."comments" FOR SELECT TO "authenticated" USING ((("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND (EXISTS ( SELECT 1
    FROM "public"."picks"
-  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))) AND (("parent_id" IS NULL) OR "private"."can_see_comment_thread"("parent_id", "pick_id"))));
+  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people"))))) AND (("parent_id" IS NULL) OR "private"."can_see_comment_thread"("parent_id", "pick_id"))));
+
+
+
+CREATE POLICY "See your people's likes on answers you can see, and every like " ON "public"."mix_likes" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."mix_answers"
+  WHERE (("mix_answers"."id" = "mix_likes"."answer_id") AND (("mix_answers"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("mix_likes"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("mix_likes"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
 
 
 
@@ -3681,18 +3882,6 @@ CREATE POLICY "Unlike: remove your own likes" ON "public"."likes" FOR DELETE TO 
 
 
 CREATE POLICY "Unlike: remove your own likes" ON "public"."mix_likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
-
-
-
-CREATE POLICY "Like answers you can see, as yourself, except your own" ON "public"."mix_likes" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
-   FROM "public"."mix_answers"
-  WHERE (("mix_answers"."id" = "mix_likes"."answer_id") AND ("mix_answers"."user_id" <> ( SELECT "auth"."uid"() AS "uid")))))));
-
-
-
-CREATE POLICY "See your people's likes on answers you can see, and every like on your own" ON "public"."mix_likes" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
-   FROM "public"."mix_answers"
-  WHERE (("mix_answers"."id" = "mix_likes"."answer_id") AND (("mix_answers"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("mix_likes"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("mix_likes"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
 
 
 
@@ -3804,6 +3993,11 @@ GRANT ALL ON FUNCTION "public"."add_friend"("p_code" "text") TO "authenticated";
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") TO "authenticated";
 
@@ -3821,6 +4015,16 @@ GRANT ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_t
 
 REVOKE ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_gif_comment_total"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_gif_comment_total"() TO "authenticated";
 
 
 
@@ -3974,6 +4178,11 @@ GRANT ALL ON FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") TO "authent
 
 REVOKE ALL ON FUNCTION "public"."my_friend_requests"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."my_friend_requests"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) TO "authenticated";
 
 
 
@@ -4245,6 +4454,22 @@ GRANT INSERT("body") ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 GRANT INSERT("parent_id") ON TABLE "public"."mix_comments" TO "authenticated";
+
+
+
+GRANT INSERT("gif_id") ON TABLE "public"."mix_comments" TO "authenticated";
+
+
+
+GRANT INSERT("gif_title") ON TABLE "public"."mix_comments" TO "authenticated";
+
+
+
+GRANT INSERT("gif_width") ON TABLE "public"."mix_comments" TO "authenticated";
+
+
+
+GRANT INSERT("gif_height") ON TABLE "public"."mix_comments" TO "authenticated";
 
 
 
