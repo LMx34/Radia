@@ -703,6 +703,11 @@ isOneToOne: false
               "status": string,"target_id": string,"target_name": string
             }[]
                            },
+"admin_churn":
+{ Args: { "p_reveal_at": string }; Returns: {
+              "active": number,"at_risk": number,"came_back": number,"churned": number,"ever_picked": number,"watchers": number
+            }[]
+                           },
 "admin_daily_activity":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "active_users": number,"day": string,"visits": number

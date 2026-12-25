@@ -1,8 +1,8 @@
-import type { ChangeTone } from "./overview";
+import { describeChange, type ChangeTone } from "./overview";
 
-// Stub for /feature admin-churn: replaced by the implementation.
+// The churn card's change against a week ago. Fewer churned is better, so
+// "▲ 2" (more churned) is worse and "▼ 2" is better.
 export function describeChurnChange(churned: number, churnedWeekAgo: number): { text: string; tone: ChangeTone } {
-  void churned;
-  void churnedWeekAgo;
-  return { text: "", tone: "neutral" };
+  const { text, tone } = describeChange(churned - churnedWeekAgo);
+  return { text, tone: tone === "better" ? "worse" : tone === "worse" ? "better" : "neutral" };
 }
