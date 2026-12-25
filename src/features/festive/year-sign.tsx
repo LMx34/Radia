@@ -4,7 +4,7 @@ import { useSyncExternalStore, type CSSProperties } from "react";
 import { FESTIVE_TIME_ZONE } from "@/config";
 
 // A little sign with the new year on it (such as "2027"), hanging from the
-// stereo's handle on two strings, for the New Year look only. The year comes
+// stereo's handle on two strings, for the New Year look only. The date comes
 // from the browser's clock in Brisbane time, as pages are cached without a
 // clock: the server draws an empty sign, and the year appears once loaded.
 // It's read again whenever Radia comes back on screen, as a phone can resume
@@ -13,10 +13,21 @@ const onReturn = (changed: () => void) => {
   document.addEventListener("visibilitychange", changed);
   return () => document.removeEventListener("visibilitychange", changed);
 };
-const thisYear = () => new Intl.DateTimeFormat("en-GB", { timeZone: FESTIVE_TIME_ZONE, year: "numeric" }).format(Date.now());
+// The year being welcomed: next year from December on (so a preview on New
+// Year's Eve already says 2027), otherwise this year (1 to 3 January).
+const newYear = () => {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone: FESTIVE_TIME_ZONE, year: "numeric", month: "numeric" }).formatToParts(Date.now());
+  let year = 0;
+  let month = 0;
+  for (const part of parts) {
+    if (part.type === "year") year = Number(part.value);
+    if (part.type === "month") month = Number(part.value);
+  }
+  return String(month === 12 ? year + 1 : year);
+};
 
 export function YearSign({ style }: { style?: CSSProperties }) {
-  const year = useSyncExternalStore(onReturn, thisYear, () => "");
+  const year = useSyncExternalStore(onReturn, newYear, () => "");
   return (
     <span
       aria-hidden="true"
