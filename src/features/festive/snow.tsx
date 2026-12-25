@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-// Snow for the Christmas season (shown only with the `festive:` variant).
+// Snow for the Christmas season (shown only with the `christmas:` variant).
 // Both pieces ignore taps and take no room, so pages don't move or grow.
 
 // Three different lumpy drift outlines, in a 100×26 box: y = 20 is the card's
@@ -30,7 +30,7 @@ export function SnowDrift({
       aria-hidden="true"
       data-festive-snow
       style={style}
-      className={`pointer-events-none absolute z-20 hidden drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)] festive:block ${className}`}
+      className={`pointer-events-none absolute z-20 hidden drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)] christmas:block ${className}`}
     >
       <svg focusable="false" viewBox="0 0 100 26" preserveAspectRatio="none" className="block size-full">
         <path d={DRIFTS[variant % DRIFTS.length]} fill="var(--color-snow)" />
@@ -62,7 +62,7 @@ export function Snowfall() {
     <div
       aria-hidden="true"
       data-festive-snowfall
-      className="pointer-events-none fixed inset-0 -z-10 hidden overflow-hidden festive:motion-safe:block"
+      className="pointer-events-none fixed inset-0 -z-10 hidden overflow-hidden christmas:motion-safe:block"
     >
       {FLAKES.map((flake, index) => (
         <span

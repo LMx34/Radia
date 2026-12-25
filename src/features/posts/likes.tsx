@@ -52,6 +52,9 @@ const DOUBLE_TAP_MS = 320;
 export const HEART =
   "M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z";
 
+// A small sparkle in the dip at the top of the heart (New Year only).
+const SPARKLE = "M12 0.4L12.7 2.6L14.9 3.3L12.7 4L12 6.2L11.3 4L9.1 3.3L11.3 2.6Z";
+
 export function PostLikes({
   pickId,
   author,
@@ -168,11 +171,12 @@ function HeartBurst({ burstKey, onDone }: { burstKey: number; onDone: (key: numb
     <span aria-hidden="true" data-heart-burst className="pointer-events-none absolute inset-0 grid place-items-center">
       <svg
         viewBox="0 0 24 24"
-        className="size-24 text-text drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)] motion-safe:animate-heart-burst motion-reduce:animate-heart-fade"
+        className="size-24 text-text new-year:text-champagne drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)] motion-safe:animate-heart-burst motion-reduce:animate-heart-fade"
       >
-        <path d={HEART} fill="currentColor" className="festive:hidden" />
-        {/* At Christmas, a Santa bursts out instead (src/features/festive). */}
-        <SantaHeart heart={HEART} clipId={santaClip} className="hidden festive:inline" />
+        <path d={HEART} fill="currentColor" className="christmas:hidden" />
+        {/* At Christmas, a Santa bursts out instead, and at New Year the heart
+            is champagne gold (src/features/festive). */}
+        <SantaHeart heart={HEART} clipId={santaClip} className="hidden christmas:inline" />
       </svg>
       {SPARKS.map((spark, index) => (
         <svg
@@ -208,7 +212,7 @@ export function LikeButton() {
         key={liked ? `on-${pops}` : "off"}
         viewBox="0 0 24 24"
         aria-hidden="true"
-        className={`size-6 ${liked ? `text-rose ${pops > 0 ? "motion-safe:animate-heart-pop" : ""}` : "text-text hover:text-lilac-hover"}`}
+        className={`size-6 ${liked ? `text-rose new-year:text-champagne ${pops > 0 ? "motion-safe:animate-heart-pop" : ""}` : "text-text hover:text-lilac-hover"}`}
       >
         <path
           d={HEART}
@@ -216,10 +220,18 @@ export function LikeButton() {
           stroke="currentColor"
           strokeWidth={liked ? 0 : 1.8}
           strokeLinejoin="round"
-          className={liked ? "festive:hidden" : undefined}
+          className={liked ? "christmas:hidden" : undefined}
         />
-        {/* At Christmas, a liked heart is filled with a red Santa. */}
-        {liked && <SantaHeart heart={HEART} clipId={santaClip} className="hidden festive:inline" />}
+        {/* At Christmas, a liked heart is filled with a red Santa. At New
+            Year it's champagne gold, with a sparkle twinkling above it. */}
+        {liked && <SantaHeart heart={HEART} clipId={santaClip} className="hidden christmas:inline" />}
+        {liked && (
+          <path
+            d={SPARKLE}
+            fill="currentColor"
+            className="hidden origin-center motion-safe:animate-twinkle new-year:inline"
+          />
+        )}
       </svg>
     </button>
   );

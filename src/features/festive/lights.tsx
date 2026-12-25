@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 // green wire hugging the edge just outside it, with little glowing bulbs
 // along all four sides, each tilted a little as on a real string. Put it
 // inside an element that is `relative`; it ignores taps and takes no room.
-// Only shown during the Christmas season (the `festive:` variant), and the
+// Only shown during the Christmas season (the `christmas:` variant), and the
 // bulbs twinkle unless the device asks for reduced motion.
 
 const COLOURS = ["text-bulb-red", "text-bulb-gold", "text-bulb-pine", "text-bulb-blue", "text-bulb-pink"];
@@ -74,7 +74,7 @@ export function FairyLights({
     <span
       aria-hidden="true"
       data-festive-lights
-      className={`pointer-events-none absolute z-10 hidden border-[1.5px] border-bulb-wire festive:block ${className}`}
+      className={`pointer-events-none absolute z-10 hidden border-[1.5px] border-bulb-wire christmas:block ${className}`}
       style={{ borderRadius: radius, ...style }}
     >
       {bulbs(across, down).map((bulb, index) => (

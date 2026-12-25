@@ -1,39 +1,54 @@
-// The Christmas season window (src/features/festive/season.ts): which days it
-// covers in Brisbane time, and that the script the root layout runs marks
-// <html> only during it.
+// The festive looks' dates (src/features/festive/season.ts): which theme is
+// on for each day in Brisbane time, and that the script the root layout runs
+// marks <html> with it, or leaves it alone.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHRISTMAS_SEASON } from "@/config";
-import { festiveScript, inSeason } from "@/features/festive/season";
+import { FESTIVE_SEASONS, FESTIVE_TIME_ZONE } from "@/config";
+import { festiveScript, festiveTheme } from "@/features/festive/season";
 
 // A moment in Brisbane (UTC+10, no daylight saving).
 const brisbane = (iso: string) => Date.parse(`${iso}+10:00`);
+const themeAt = (iso: string) => festiveTheme(brisbane(iso), FESTIVE_SEASONS, FESTIVE_TIME_ZONE);
 
-describe("inSeason", () => {
-  it("covers 1 December to 6 January, both days included", () => {
-    expect(inSeason(brisbane("2026-12-01T00:00:00"), CHRISTMAS_SEASON)).toBe(true);
-    expect(inSeason(brisbane("2026-12-25T12:00:00"), CHRISTMAS_SEASON)).toBe(true);
-    expect(inSeason(brisbane("2027-01-01T00:00:00"), CHRISTMAS_SEASON)).toBe(true);
-    expect(inSeason(brisbane("2027-01-06T23:59:59"), CHRISTMAS_SEASON)).toBe(true);
+describe("festiveTheme", () => {
+  it("is Christmas from 1 to 29 December, both days included", () => {
+    expect(themeAt("2026-12-01T00:00:00")).toBe("christmas");
+    expect(themeAt("2026-12-25T12:00:00")).toBe("christmas");
+    expect(themeAt("2026-12-29T23:59:59")).toBe("christmas");
   });
 
-  it("is off either side of it", () => {
-    expect(inSeason(brisbane("2026-11-30T23:59:59"), CHRISTMAS_SEASON)).toBe(false);
-    expect(inSeason(brisbane("2027-01-07T00:00:00"), CHRISTMAS_SEASON)).toBe(false);
-    expect(inSeason(brisbane("2027-06-15T12:00:00"), CHRISTMAS_SEASON)).toBe(false);
+  it("is nothing on 30 and 31 December", () => {
+    expect(themeAt("2026-12-30T00:00:00")).toBeNull();
+    expect(themeAt("2026-12-31T23:59:59")).toBeNull();
+  });
+
+  it("is New Year from 1 to 3 January, both days included", () => {
+    expect(themeAt("2027-01-01T00:00:00")).toBe("new-year");
+    expect(themeAt("2027-01-02T12:00:00")).toBe("new-year");
+    expect(themeAt("2027-01-03T23:59:59")).toBe("new-year");
+  });
+
+  it("is nothing the rest of the year", () => {
+    expect(themeAt("2026-11-30T23:59:59")).toBeNull();
+    expect(themeAt("2027-01-04T00:00:00")).toBeNull();
+    expect(themeAt("2027-06-15T12:00:00")).toBeNull();
   });
 
   it("goes by Brisbane's date, not UTC's", () => {
-    // 30 November 15:00 UTC is already 1 December 01:00 in Brisbane.
-    expect(inSeason(Date.parse("2026-11-30T15:00:00Z"), CHRISTMAS_SEASON)).toBe(true);
-    // 6 January 14:00 UTC is 7 January 00:00 in Brisbane.
-    expect(inSeason(Date.parse("2027-01-06T14:00:00Z"), CHRISTMAS_SEASON)).toBe(false);
+    // 31 December 14:00 UTC is already 1 January 00:00 in Brisbane.
+    expect(festiveTheme(Date.parse("2026-12-31T14:00:00Z"), FESTIVE_SEASONS, FESTIVE_TIME_ZONE)).toBe("new-year");
+    // 29 December 14:00 UTC is 30 December 00:00 in Brisbane.
+    expect(festiveTheme(Date.parse("2026-12-29T14:00:00Z"), FESTIVE_SEASONS, FESTIVE_TIME_ZONE)).toBeNull();
   });
 
-  it("handles a window inside one year", () => {
-    const season = { from: "12-15", to: "12-31", timeZone: "Australia/Brisbane" };
-    expect(inSeason(brisbane("2026-12-20T12:00:00"), season)).toBe(true);
-    expect(inSeason(brisbane("2026-12-10T12:00:00"), season)).toBe(false);
-    expect(inSeason(brisbane("2027-01-02T12:00:00"), season)).toBe(false);
+  it("handles a window across New Year, and the first match wins", () => {
+    const seasons = [
+      { theme: "a", from: "12-20", to: "01-02" },
+      { theme: "b", from: "01-01", to: "01-05" },
+    ];
+    expect(festiveTheme(brisbane("2026-12-25T12:00:00"), seasons, FESTIVE_TIME_ZONE)).toBe("a");
+    expect(festiveTheme(brisbane("2027-01-01T12:00:00"), seasons, FESTIVE_TIME_ZONE)).toBe("a");
+    expect(festiveTheme(brisbane("2027-01-04T12:00:00"), seasons, FESTIVE_TIME_ZONE)).toBe("b");
+    expect(festiveTheme(brisbane("2027-01-06T12:00:00"), seasons, FESTIVE_TIME_ZONE)).toBeNull();
   });
 });
 
@@ -41,19 +56,21 @@ describe("festiveScript", () => {
   afterEach(() => vi.useRealTimers());
 
   // Runs the script against a pretend <html> at the given moment.
-  function run(now: number): string | undefined {
-    vi.useFakeTimers({ now });
+  function run(iso: string): string | undefined {
+    vi.useFakeTimers({ now: brisbane(iso) });
     const attributes: Record<string, string> = {};
     const document = { documentElement: { setAttribute: (name: string, value: string) => (attributes[name] = value) } };
-    new Function("document", festiveScript(CHRISTMAS_SEASON))(document);
+    new Function("document", festiveScript(FESTIVE_SEASONS, FESTIVE_TIME_ZONE))(document);
     return attributes["data-festive"];
   }
 
-  it("marks the page during the season", () => {
-    expect(run(brisbane("2026-12-25T09:00:00"))).toBe("christmas");
+  it("marks the page with today's theme", () => {
+    expect(run("2026-12-25T09:00:00")).toBe("christmas");
+    expect(run("2027-01-01T09:00:00")).toBe("new-year");
   });
 
   it("leaves it alone out of season", () => {
-    expect(run(brisbane("2027-03-01T09:00:00"))).toBeUndefined();
+    expect(run("2026-12-31T09:00:00")).toBeUndefined();
+    expect(run("2027-03-01T09:00:00")).toBeUndefined();
   });
 });

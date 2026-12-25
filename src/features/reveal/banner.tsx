@@ -15,7 +15,7 @@ export function RevealBanner({ revealAt, count, when }: { revealAt: number; coun
 
   return (
     // The lights and snow (at Christmas) rise in with it.
-    <Decorated snow={2} className="motion-safe:animate-rise-in">
+    <Decorated variant={2} className="motion-safe:animate-rise-in">
       <section
         aria-labelledby="picks-are-in"
         className="relative overflow-hidden rounded-[18px] border border-rose-tint-line bg-gradient-to-br from-avatar to-surface p-5 text-center"

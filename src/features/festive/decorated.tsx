@@ -1,17 +1,20 @@
 import type { ReactNode } from "react";
 import { FairyLights } from "@/features/festive/lights";
+import { Streamers, Tinsel } from "@/features/festive/new-year";
 import { SnowDrift } from "@/features/festive/snow";
 
-// Wraps a card (rounded 18px, as Radia's cards are) in fairy lights with a
-// drift of snow on top, in the Christmas season only. Out of season it's just
-// a plain box around the card. `snow` picks one of the drift outlines.
+// Wraps a card (rounded 18px, as Radia's cards are) in the festive look of
+// the day: fairy lights with a drift of snow on top at Christmas, gold tinsel
+// with streamers and confetti at New Year. Out of season it's just a plain
+// box around the card. `variant` picks the drift's outline and which way
+// things lean, so neighbouring cards differ.
 export function Decorated({
   children,
-  snow = 0,
+  variant = 0,
   className = "",
 }: {
   children: ReactNode;
-  snow?: number;
+  variant?: number;
   className?: string; // for the box around it all, such as an entrance animation
 }) {
   return (
@@ -19,7 +22,9 @@ export function Decorated({
       {children}
       <FairyLights />
       {/* Over just over half the top, so some bulbs still show. */}
-      <SnowDrift variant={snow} className={`-top-5 h-[26px] w-[58%] ${snow % 2 ? "right-3" : "left-3"}`} />
+      <SnowDrift variant={variant} className={`-top-5 h-[26px] w-[58%] ${variant % 2 ? "right-3" : "left-3"}`} />
+      <Tinsel />
+      <Streamers flip={variant % 2 === 1} />
     </div>
   );
 }

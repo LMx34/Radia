@@ -7,7 +7,7 @@ import { Card } from "@/components/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { Countdown, CountdownFace } from "@/features/stereo/countdown";
 import { Decorated } from "@/features/festive/decorated";
-import { Snowfall } from "@/features/festive/snow";
+import { FestiveBackdrop } from "@/features/festive/backdrop";
 import { FirstFriends } from "@/features/first-friends/card";
 import { FirstRunSetup } from "@/features/first-run/setup";
 import { FriendsLockedIn } from "@/features/lock-ins/friends-line";
@@ -38,8 +38,8 @@ export default function HomePage() {
     <div className="flex flex-col gap-4">
       <HomeHeader />
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 bg-sky" />
-      {/* Snow falling behind everything, in the Christmas season only. */}
-      <Snowfall />
+      {/* Snow at Christmas, fireworks at New Year, behind everything. */}
+      <FestiveBackdrop />
       <PullToRefresh />
       <FirstRunSetup />
       <div className="relative">
@@ -149,7 +149,7 @@ async function YourPick() {
 
   if (!pick) {
     return (
-      <Decorated snow={1}>
+      <Decorated variant={1}>
         <Card>
           <p className={CAPS_LABEL}>{LABEL}</p>
           <p className="mt-2 text-[17px] font-semibold">No song picked yet</p>
@@ -167,7 +167,7 @@ async function YourPick() {
   const previewSources = previewSourcesForPick(pick);
   return (
     <div className="flex flex-col gap-3">
-      <Decorated snow={1}>
+      <Decorated variant={1}>
         <Card>
           <div className="flex items-center gap-3.5">
             {pick.album_art_url ? (
