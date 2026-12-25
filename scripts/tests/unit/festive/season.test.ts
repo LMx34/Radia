@@ -55,14 +55,33 @@ describe("festiveTheme", () => {
 describe("festiveScript", () => {
   afterEach(() => vi.useRealTimers());
 
-  // Runs the script against a pretend <html> at the given moment.
-  function run(iso: string): string | undefined {
+  // A pretend page: <html>'s attributes, and Radia going off and back on
+  // screen at a later moment.
+  function page(iso: string) {
     vi.useFakeTimers({ now: brisbane(iso) });
     const attributes: Record<string, string> = {};
-    const document = { documentElement: { setAttribute: (name: string, value: string) => (attributes[name] = value) } };
+    const listeners: (() => void)[] = [];
+    const document = {
+      visibilityState: "visible",
+      documentElement: {
+        setAttribute: (name: string, value: string) => (attributes[name] = value),
+        removeAttribute: (name: string) => delete attributes[name],
+      },
+      addEventListener: (type: string, listener: () => void) => {
+        if (type === "visibilitychange") listeners.push(listener);
+      },
+    };
     new Function("document", festiveScript(FESTIVE_SEASONS, FESTIVE_TIME_ZONE))(document);
-    return attributes["data-festive"];
+    return {
+      theme: () => attributes["data-festive"],
+      comeBackAt(later: string) {
+        vi.setSystemTime(brisbane(later));
+        document.visibilityState = "visible";
+        for (const listener of listeners) listener();
+      },
+    };
   }
+  const run = (iso: string) => page(iso).theme();
 
   it("marks the page with today's theme", () => {
     expect(run("2026-12-25T09:00:00")).toBe("christmas");
@@ -72,5 +91,19 @@ describe("festiveScript", () => {
   it("leaves it alone out of season", () => {
     expect(run("2026-12-31T09:00:00")).toBeUndefined();
     expect(run("2027-03-01T09:00:00")).toBeUndefined();
+  });
+
+  it("checks again when Radia comes back on screen, across midnight", () => {
+    const resumed = page("2026-12-31T22:00:00");
+    expect(resumed.theme()).toBeUndefined();
+    resumed.comeBackAt("2027-01-01T08:00:00");
+    expect(resumed.theme()).toBe("new-year");
+    resumed.comeBackAt("2027-01-04T08:00:00");
+    expect(resumed.theme()).toBeUndefined();
+
+    const christmas = page("2026-12-29T23:00:00");
+    expect(christmas.theme()).toBe("christmas");
+    christmas.comeBackAt("2026-12-30T09:00:00");
+    expect(christmas.theme()).toBeUndefined();
   });
 });

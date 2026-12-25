@@ -7,11 +7,16 @@ import { FESTIVE_TIME_ZONE } from "@/config";
 // stereo's handle on two strings, for the New Year look only. The year comes
 // from the browser's clock in Brisbane time, as pages are cached without a
 // clock: the server draws an empty sign, and the year appears once loaded.
-const noChanges = () => () => {};
+// It's read again whenever Radia comes back on screen, as a phone can resume
+// the app across midnight without reloading it.
+const onReturn = (changed: () => void) => {
+  document.addEventListener("visibilitychange", changed);
+  return () => document.removeEventListener("visibilitychange", changed);
+};
 const thisYear = () => new Intl.DateTimeFormat("en-GB", { timeZone: FESTIVE_TIME_ZONE, year: "numeric" }).format(Date.now());
 
 export function YearSign({ style }: { style?: CSSProperties }) {
-  const year = useSyncExternalStore(noChanges, thisYear, () => "");
+  const year = useSyncExternalStore(onReturn, thisYear, () => "");
   return (
     <span
       aria-hidden="true"

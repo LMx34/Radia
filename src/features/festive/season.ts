@@ -37,13 +37,23 @@ export function festiveTheme(now: number, seasons: readonly FestiveSeason[], tim
   return null;
 }
 
-// The script for the root layout: marks <html> with today's theme. If
-// anything goes wrong, the page just stays undecorated.
+// The script for the root layout: marks <html> with today's theme, and
+// checks again whenever Radia comes back on screen, as a phone can resume
+// the app days later without reloading it (say, from New Year's Eve into
+// New Year). If anything goes wrong, the page just stays undecorated.
 export function festiveScript(seasons: readonly FestiveSeason[], timeZone: string): string {
   return `(function () {
-  try {
-    var theme = (${festiveTheme.toString()})(Date.now(), ${JSON.stringify(seasons)}, ${JSON.stringify(timeZone)});
-    if (theme) document.documentElement.setAttribute("data-festive", theme);
-  } catch (error) {}
+  var themeOf = ${festiveTheme.toString()};
+  function mark() {
+    try {
+      var theme = themeOf(Date.now(), ${JSON.stringify(seasons)}, ${JSON.stringify(timeZone)});
+      if (theme) document.documentElement.setAttribute("data-festive", theme);
+      else document.documentElement.removeAttribute("data-festive");
+    } catch (error) {}
+  }
+  mark();
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") mark();
+  });
 })();`;
 }
