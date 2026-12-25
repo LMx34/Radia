@@ -4,7 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CAPS_LABEL, PRIMARY_BUTTON } from "@/components/buttons";
 import { Card } from "@/components/card";
-import { Snowfall } from "@/features/festive/snow";
+import { FestiveBackdrop } from "@/features/festive/backdrop";
 import { FirstFriends } from "@/features/first-friends/card";
 import { FeedMixBar } from "@/features/mix/feed-bar";
 import { PostCard, type Post } from "@/features/posts/card";
@@ -45,8 +45,8 @@ export default function FeedPage({ searchParams }: PageProps<"/feed">) {
   return (
     <>
       <PullToRefresh />
-      {/* Snow falling behind everything, in the Christmas season only. */}
-      <Snowfall />
+      {/* Snow at Christmas, fireworks at New Year, behind everything. */}
+      <FestiveBackdrop />
       <Suspense fallback={<FeedSkeleton />}>
         <FeedMixBar reveal={play} />
         {/* For someone new, with no connections yet: "Add your first friends". */}

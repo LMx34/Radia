@@ -10,6 +10,7 @@ import {
   type PostComment,
 } from "@/features/posts/comments";
 import { FairyLights } from "@/features/festive/lights";
+import { Streamers, Tinsel } from "@/features/festive/new-year";
 import { SnowDrift } from "@/features/festive/snow";
 import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/features/posts/likes";
 import { PreviewButton } from "@/features/pick/preview-button";
@@ -68,8 +69,9 @@ export type Post = {
 // divider. Like Spotify, each is tinted with a dark, gentle version of the
 // cover's main colour, fading into the background (or just the background,
 // if the colour is unknown, grey, or would make the text hard to read).
-// At Christmas, with `lights`, the cover has fairy lights round it and snow
-// on top (the Feed gives every other post them).
+// With `lights`, the cover gets the festive look of the day: fairy lights and
+// snow at Christmas, gold tinsel and streamers at New Year (the Feed gives
+// every other post them).
 export function PostCard({ post, first = false, lights = false }: { post: Post; first?: boolean; lights?: boolean }) {
   let content = <PostBody post={post} first={first} lights={lights} />;
   if (post.viewer && post.likes) {
@@ -228,12 +230,14 @@ function Cover({ post, first, lights }: { post: Post; first: boolean; lights: bo
           className="absolute right-2.5 bottom-2.5"
         />
       )}
-      {/* Christmas only (src/features/festive): they ignore taps, so a
+      {/* In their seasons only (src/features/festive): they ignore taps, so a
           double tap still likes the post. */}
       {lights && (
         <>
           <FairyLights across={5} down={5} radius={20} />
           <SnowDrift variant={post.id.charCodeAt(0) % 3} className="-top-[14px] inset-x-3 h-[18px]" />
+          <Tinsel radius={20} />
+          <Streamers flip={post.id.charCodeAt(0) % 2 === 1} />
         </>
       )}
     </div>

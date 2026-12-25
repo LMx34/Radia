@@ -59,7 +59,8 @@ export function Stereo({
       >
         {children}
       </Link>
-      {/* Christmas lights and snow, in the season only (src/features/festive). */}
+      {/* Festive decorations (Christmas, New Year), each in its own season
+          only (src/features/festive). */}
       <StereoDecorations />
     </>
   );

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Damion, Outfit, Permanent_Marker, Share_Tech_Mono } from "next/font/google";
 import Script from "next/script";
-import { CHRISTMAS_SEASON } from "@/config";
+import { FESTIVE_SEASONS, FESTIVE_TIME_ZONE } from "@/config";
 import { SHARE_DESCRIPTION } from "@/features/codes/invite-preview";
 import { festiveScript } from "@/features/festive/season";
 import { INSTALL_OFFER_SCRIPT } from "@/features/first-run/memory";
@@ -85,10 +85,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Script id="radia-no-focus-zoom" strategy="beforeInteractive">
           {NO_FOCUS_ZOOM_SCRIPT}
         </Script>
-        {/* The Christmas look: marks <html> during CHRISTMAS_SEASON, before
-            the page becomes interactive (src/features/festive/season.ts). */}
+        {/* The festive looks (Christmas, New Year): marks <html> with today's
+            theme from FESTIVE_SEASONS, before the page becomes interactive
+            (src/features/festive/season.ts). */}
         <Script id="radia-festive" strategy="beforeInteractive">
-          {festiveScript(CHRISTMAS_SEASON)}
+          {festiveScript(FESTIVE_SEASONS, FESTIVE_TIME_ZONE)}
         </Script>
         {children}
       </body>

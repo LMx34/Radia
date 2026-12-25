@@ -33,11 +33,16 @@ export const LATENCY_TARGETS_MS = {
 // yet" rather than a rating.
 export const MIN_LATENCY_SAMPLES = 20;
 
-// The Christmas look (fairy lights, snow and a Santa on the like button) shows
-// from `from` to `to` each year, both days included, in this time zone. Dates
-// are "MM-DD"; a window that crosses New Year (12-01 to 01-06) works.
-export const CHRISTMAS_SEASON = {
-  from: "12-01",
-  to: "01-06",
-  timeZone: "Australia/Brisbane",
-} as const;
+// Festive looks, each shown from `from` to `to` every year, both days
+// included, in FESTIVE_TIME_ZONE. Dates are "MM-DD" (a window may cross New
+// Year, such as 12-20 to 01-02). The first that matches today wins; outside
+// them all, Radia looks as usual (src/features/festive/).
+// - christmas: fairy lights, snow and a Santa on the like button.
+// - new-year: gold tinsel, streamers, fireworks, a party hat on the stereo
+//   and a champagne-gold like button.
+export const FESTIVE_SEASONS = [
+  { theme: "christmas", from: "12-01", to: "12-29" },
+  { theme: "new-year", from: "01-01", to: "01-03" },
+] as const;
+
+export const FESTIVE_TIME_ZONE = "Australia/Brisbane";
