@@ -160,6 +160,17 @@ export type Overview = {
   // day over the chart's period, the last 7 days (today included), and all
   // time. Counts only.
   gifComments: { daily: { day: string; gifComments: number }[]; lastWeek: number; total: number };
+  // Stub for /feature admin-churn: replaced by the implementation.
+  churn: {
+    revealAt: number;
+    everPicked: number;
+    active: number;
+    atRisk: number;
+    churned: number;
+    cameBack: number;
+    watchers: number;
+    churnedWeekAgo: number;
+  };
 };
 
 // Today's date in Brisbane, e.g. "2026-12-06".
@@ -320,6 +331,8 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       lastWeek: gifDays.filter((row) => row.day >= daysBefore(today, 6)).reduce((sum, row) => sum + row.gifComments, 0),
       total: gifTotal.data?.[0]?.gif_comments ?? 0,
     },
+    // Stub for /feature admin-churn: replaced by the implementation.
+    churn: { revealAt: 0, everPicked: 0, active: 0, atRisk: 0, churned: 0, cameBack: 0, watchers: 0, churnedWeekAgo: 0 },
   };
 }
 
