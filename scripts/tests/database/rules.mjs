@@ -945,6 +945,7 @@ async function run() {
   await uniqueDisplayNames();
   await notifications();
   await commentNotificationSwitch(seeing);
+  await mixNotificationSwitch(seeing);
   await commentReplies(seeing);
   await gifComments(seeing);
   await streaks();
@@ -9049,6 +9050,136 @@ async function commentNotificationSwitch({ sam, friend, groupMate: mate, strange
   {
     const { error } = await loggedOut.rpc("set_notification_setting", { p_kind: "comment", p_on: false });
     check("Logged-out visitors can't switch comment notifications", Boolean(error));
+  }
+}
+
+// The Midweek Mix switch (more-notifications): notification_settings.mix, on
+// by default (no row, or a row made before it existed), changed only through
+// set_notification_setting('mix', …) and only for your own row. Friends,
+// group-mates and strangers can't see or change it, and can't read or write
+// the record of weekly notifications already sent. It borrows the people from
+// "Who can see what", like commentNotificationSwitch, and leaves everyone's
+// switches back on.
+async function mixNotificationSwitch({ sam, friend, groupMate: mate, stranger }) {
+  console.log("\nThe switch for Midweek Mix notifications");
+  const otherKinds = ["reminder", "reveal", "friend_request", "request_accepted", "comment"];
+  const setSwitch = (person, kind, on) => person.client.rpc("set_notification_setting", { p_kind: kind, p_on: on });
+  const stored = async (person) => {
+    const { data, error } = await admin.from("notification_settings").select("*").eq("user_id", person.id).maybeSingle();
+    return error ? { unreadable: error.message } : data;
+  };
+  // What the app's server asks before sending a Midweek Mix notification.
+  const leftOut = async (person) => {
+    const { data, error } = await admin
+      .from("notification_settings")
+      .select("user_id")
+      .eq("mix", false)
+      .eq("user_id", person.id);
+    return error ? `unreadable: ${error.message}` : data.length > 0;
+  };
+  const otherKindsOn = (row) => otherKinds.every((kind) => row?.[kind] === true);
+
+  {
+    const { count, error } = await admin
+      .from("notification_settings")
+      .select("user_id", { count: "exact", head: true })
+      .is("mix", null);
+    check("Every settings row, old or new, has a Midweek Mix switch", !error && count === 0, error?.message ?? `${count} without`);
+  }
+  {
+    // Sam has a settings row already (from the comment switch's checks).
+    const row = await stored(sam);
+    const out = await leftOut(sam);
+    check(
+      "Someone with a settings row from before gets Midweek Mix notifications",
+      row !== null && row?.mix === true && out === false,
+      JSON.stringify({ row, out }),
+    );
+  }
+  {
+    const { error } = await setSwitch(sam, "mix", false);
+    const row = await stored(sam);
+    const out = await leftOut(sam);
+    check(
+      "People can switch Midweek Mix notifications off, leaving the other five on",
+      !error && row?.mix === false && otherKindsOn(row) && out === true,
+      error?.message ?? JSON.stringify({ row, out }),
+    );
+  }
+  {
+    const { data, error } = await sam.client.from("notification_settings").select("mix").eq("user_id", sam.id);
+    check(
+      "People can see their own Midweek Mix switch",
+      !error && data.length === 1 && data[0].mix === false,
+      error?.message ?? JSON.stringify(data),
+    );
+  }
+  {
+    const direct = await sam.client.from("notification_settings").update({ mix: true }).eq("user_id", sam.id);
+    check(
+      "The Midweek Mix switch can't be changed directly, not even your own (only through the switch function)",
+      (Boolean(direct.error) || (direct.data ?? []).length === 0) && (await stored(sam))?.mix === false,
+      direct.error?.message ?? JSON.stringify(await stored(sam)),
+    );
+  }
+  for (const [who, person] of [
+    ["a friend", friend],
+    ["a group-mate", mate],
+    ["a stranger", stranger],
+  ]) {
+    const Who = `${who[0].toUpperCase()}${who.slice(1)}`;
+    {
+      const { data, error } = await person.client.from("notification_settings").select("user_id, mix").eq("user_id", sam.id);
+      check(`${Who} can't see someone's Midweek Mix switch`, Boolean(error) || data.length === 0, JSON.stringify(data));
+    }
+    {
+      await person.client.from("notification_settings").update({ mix: true }).eq("user_id", sam.id);
+      check(`...or change it directly (${who})`, (await stored(sam))?.mix === false, JSON.stringify(await stored(sam)));
+    }
+    {
+      const own = await setSwitch(person, "mix", false);
+      const theirs = await stored(person);
+      const sams = await stored(sam);
+      await setSwitch(person, "mix", true);
+      check(
+        `...and switching the Midweek Mix off as ${who} changes only their own switch`,
+        !own.error && theirs?.mix === false && sams?.mix === false && (await stored(sam))?.mix === false,
+        own.error?.message ?? JSON.stringify({ theirs, sams }),
+      );
+    }
+    {
+      const read = await person.client.from("sent_notifications").select("kind");
+      const add = await person.client
+        .from("sent_notifications")
+        .insert({ kind: "reminder", reveal_at: new Date(Date.UTC(2099, 0, 4, 3)).toISOString() });
+      check(
+        `${Who} can't read or add to the record of notifications already sent`,
+        (Boolean(read.error) || read.data.length === 0) && Boolean(add.error),
+        JSON.stringify({ read: read.error?.code ?? read.data?.length, add: add.error?.code ?? "added" }),
+      );
+    }
+  }
+  {
+    const read = await loggedOut.from("sent_notifications").select("kind");
+    const settings = await loggedOut.from("notification_settings").select("user_id, mix").eq("user_id", sam.id);
+    const { error } = await loggedOut.rpc("set_notification_setting", { p_kind: "mix", p_on: true });
+    check(
+      "Logged-out visitors can't read the switches or the record, or switch Midweek Mix notifications",
+      (Boolean(read.error) || read.data.length === 0) &&
+        (Boolean(settings.error) || settings.data.length === 0) &&
+        Boolean(error) &&
+        (await stored(sam))?.mix === false,
+    );
+  }
+  {
+    const { error } = await setSwitch(sam, "mix", true);
+    const row = await stored(sam);
+    const out = await leftOut(sam);
+    check(
+      "...and back on, still leaving the other five on",
+      !error && row?.mix === true && otherKindsOn(row) && out === false,
+      error?.message ?? JSON.stringify({ row, out }),
+    );
   }
 }
 
