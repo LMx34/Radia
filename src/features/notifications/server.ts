@@ -70,6 +70,18 @@ export const MESSAGES = {
     url,
     tag: `reply-${commentId}`,
   }),
+  // Stub for /feature more-notifications: replaced by the implementation.
+  lastCall: (): PushMessage => ({ title: "", body: "", url: "", tag: "" }),
+  // Stub for /feature more-notifications: replaced by the implementation.
+  mixOpen: (prompt: string): PushMessage => {
+    void prompt;
+    return { title: "", body: "", url: "", tag: "" };
+  },
+  // Stub for /feature more-notifications: replaced by the implementation.
+  mixClosed: (prompt: string): PushMessage => {
+    void prompt;
+    return { title: "", body: "", url: "", tag: "" };
+  },
 };
 
 // The one-off announcement (sendAnnouncement), in Lewis's words: an app
@@ -253,7 +265,37 @@ const WINDOW_MS = HOUR;
 export type ScheduledResult = {
   reveal?: number | "already sent";
   reminder?: number | "already sent";
+  // Stub for /feature more-notifications: replaced by the implementation.
+  lastCall?: number | "already sent";
+  mixOpen?: number | "already sent";
+  mixClosed?: number | "already sent";
 };
+
+// Stub for /feature more-notifications: replaced by the implementation.
+export function lastCallDue(now: number, next: number): number | undefined {
+  void now;
+  void next;
+  return undefined;
+}
+
+// Stub for /feature more-notifications: replaced by the implementation.
+export function morningAfter(time: number): number {
+  void time;
+  return 0;
+}
+
+// Stub for /feature more-notifications: replaced by the implementation.
+export type MixPromptTimes = { id: string; prompt: string; opens_at: string | null; closes_at: string | null };
+
+// Stub for /feature more-notifications: replaced by the implementation.
+export function mixNotificationsDue(
+  prompt: MixPromptTimes | null,
+  now: number,
+): { open?: MixPromptTimes; closed?: MixPromptTimes } {
+  void prompt;
+  void now;
+  return {};
+}
 
 // Which weekly notifications are due at `now`, and for which reveal:
 //   - the reveal, in the hour after it (`previous`);
