@@ -8,14 +8,19 @@ import { findDeviceState, turnOffThisDevice, turnOnThisDevice, type DeviceState 
 export type NotificationSwitches = Record<NotificationKind, boolean>;
 
 const SWITCHES: { kind: NotificationKind; label: string; hint: (times: Times) => string }[] = [
-  { kind: "reminder", label: "Sunday reminder", hint: (times) => `${times.reminder}, if you haven’t picked a song yet` },
+  {
+    kind: "reminder",
+    label: "Pick reminders",
+    hint: (times) => `${times.lastCall} and ${times.reminder}, if you haven’t picked a song yet`,
+  },
   { kind: "reveal", label: "The reveal", hint: (times) => `${times.reveal}, when everyone’s songs are out` },
   { kind: "friend_request", label: "Friend requests", hint: () => "When someone sends you a friend request" },
   { kind: "request_accepted", label: "Accepted requests", hint: () => "When someone accepts your friend request" },
   { kind: "comment", label: "Comments on your song", hint: () => "When someone comments on your song" },
+  { kind: "mix", label: "Midweek Mix", hint: () => "When the Midweek Mix opens and closes" },
 ];
 
-type Times = { reminder: string; reveal: string }; // e.g. "Sunday 10am", "Sunday 1pm"
+type Times = { lastCall: string; reminder: string; reveal: string }; // e.g. "Saturday 1pm", "Sunday 10am", "Sunday 1pm"
 
 // Settings, Notifications: turn them on for this device (the phone asks
 // first), send a test, and choose which kinds you get (on all your devices).

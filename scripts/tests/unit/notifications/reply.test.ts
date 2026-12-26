@@ -22,8 +22,8 @@ describe("the reply notification", () => {
       url: `/posts/${PICK}`,
       tag: `reply-${REPLY}`,
     });
-    // No switch of its own: it goes under "comment", still the fifth and last kind.
-    expect(NOTIFICATION_KINDS).toEqual(["reminder", "reveal", "friend_request", "request_accepted", "comment"]);
+    // No switch of its own: it goes under "comment", still the fifth kind.
+    expect(NOTIFICATION_KINDS).toEqual(["reminder", "reveal", "friend_request", "request_accepted", "comment", "mix"]);
   });
 
   it("can open the Midweek Mix stories at an answer", () => {
