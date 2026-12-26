@@ -46,3 +46,22 @@ export async function loadPreferences(): Promise<Preferences> {
     return {};
   }
 }
+
+// Confirms the Feed's notifications pill for the account, so it never shows
+// again on any device. Confirming twice is harmless.
+export async function confirmNotificationsPill(): Promise<{ saved: boolean }> {
+  try {
+    const user = await getCurrentUser();
+    if (!user) return { saved: false };
+    const supabase = await createClient();
+    const { error } = await supabase.rpc("set_my_preference", { key: "notificationsPill", value: "confirmed" });
+    if (error) {
+      console.error("Confirming the notifications pill failed:", error.code, error.message);
+      return { saved: false };
+    }
+    return { saved: true };
+  } catch (error) {
+    console.error("Confirming the notifications pill failed:", error);
+    return { saved: false };
+  }
+}

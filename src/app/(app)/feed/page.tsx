@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -13,6 +13,10 @@ import { RefreshAt } from "@/features/reveal/refresh-at";
 import { NothingToReveal, RevealSequence } from "@/features/reveal/sequence";
 import { FeedPlaceKeeper } from "@/features/navigation/feed-place-keeper";
 import { FeedSuggestions } from "@/features/suggestions/section";
+import { FeedNotificationsPill } from "@/features/first-run/feed-pill-slot";
+import { notificationsPillPlaces } from "@/features/first-run/feed-pill-places";
+import { loadPreferences } from "@/features/first-run/actions";
+import { shouldShowNotificationsPill } from "@/features/first-run/preferences";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { describeShortTime } from "@/features/reveal/weekly-time";
@@ -100,10 +104,13 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   // Everyone's streak (weeks in a row they've picked), for the flames, and
   // how many on Radia picked each song, for the line under the artist, and
   // how many have played each post's preview, for the "4 listens" pill.
-  const [streaks, songCounts, listenCounts] = await Promise.all([
+  // And whether to show the notifications pill: until the account confirms
+  // (preferences that can't be loaded come back as {}, so it shows).
+  const [streaks, songCounts, listenCounts, preferences] = await Promise.all([
     getStreaks((data ?? []).map((row) => row.user_id)),
     getSongCounts((data ?? []).map((row) => row.id)),
     getListenCounts((data ?? []).map((row) => row.id)),
+    loadPreferences(),
   ]);
   const posts: Post[] = (data ?? []).map((row) => ({
     id: row.id,
@@ -163,6 +170,16 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     );
   }
 
+  // The notifications pill after every 5th post (or after the last, on a
+  // shorter Feed), by post index.
+  const reveal = await play;
+  const pills: Record<number, ReactNode> = {};
+  if (shouldShowNotificationsPill(preferences)) {
+    for (const place of notificationsPillPlaces(posts.length)) {
+      pills[place - 1] = <FeedNotificationsPill reveal={reveal} userId={user.id} />;
+    }
+  }
+
   return (
     <>
       <RefreshAt time={next} />
@@ -175,10 +192,10 @@ async function Feed({ play }: { play: Promise<boolean> }) {
         <h1 className="mt-1 text-2xl font-semibold tracking-[-0.3px]">This week’s picks</h1>
         <p className="mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
       </header>
-      <FeedPlaceKeeper revealAt={previous} fromRevealLink={await play} />
+      <FeedPlaceKeeper revealAt={previous} fromRevealLink={reveal} />
       {/* A fresh start when switching between /feed and /feed?reveal=1
           (Radia keeps one Feed page for both). */}
-      <RevealSequence key={String(await play)} revealAt={previous} play={await play}>
+      <RevealSequence key={String(reveal)} revealAt={previous} play={reveal} after={pills}>
         {posts.map((post, index) => (
           <PostCard key={post.id} post={post} first={index === 0} lights={index % 2 === 0} />
         ))}

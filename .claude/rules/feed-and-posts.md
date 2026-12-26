@@ -30,6 +30,11 @@ paths:
   8. then "View all N comments" (N counts replies too), or a quiet "Add a comment…" when there are none.
 - **Captions and comments must be easy to tell apart.** 
 - **Before the very first reveal,** the Feed shows a friendly empty state.
+- **The notifications pill** (Ben, 26 December 2026): after every 5th post (or after the last one, on a Feed of 1 to 4 posts), a pill as wide as a post and about as tall as its header row: a bell, "Never miss the reveal", "Turn on notifications" (muted) and "Already done".
+  - It shows until the account confirms, whatever its `notificationsSetup` answer: "Already done", or turning notifications on (or "I’ve already done this") in the setup. That saves `notificationsPill: "confirmed"` in `profiles.preferences`, and every pill on the page goes at once (`src/features/first-run/pill-confirmed.ts`). "Don’t ask me again" doesn't hide it.
+  - Tapping it opens the first-run setup over the Feed, as "Show the setup again" would, and closing it keeps your place.
+  - It's never a post: it goes in `RevealSequence`'s `after` slot, isn't counted, and hides while the reveal is unveiling posts.
+  - Code: `src/features/first-run/feed-pill.tsx` (the look), `feed-pill-slot.tsx` (when it shows), `feed-pill-places.ts` (where).
 - **The Midweek Mix story bar** sits above everything (`src/features/mix/feed-bar.tsx`, `bar-view.tsx`, `bar.ts`; the full rules are in `docs/specs/midweek-mix.md`, "Feed story bar").
   - It loads in the same `<Suspense>` as the posts, so neither pushes the other down.
   - It hides while the reveal is unveiling posts, and comes back once you're at the top of the page afterwards (`src/features/reveal/playing.ts`, set by `RevealSequence`, or by `NothingToReveal` when there are no posts or they couldn't load). It also hides when no prompt has opened.

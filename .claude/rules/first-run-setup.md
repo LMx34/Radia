@@ -17,6 +17,7 @@ A device only ever needs one step at a time.
 - **Step 1** shows in a phone's browser. It appears straight after sign-up, and each time Radia is opened there, until it's done.
 - **Step 2** shows inside the Home Screen app, or on a computer, while the device has no notifications.
 - **Seeing it again.** Settings → "Show the setup again" opens `/?setup=1`, even on a device that has finished.
+- **From the Feed.** The Feed's notifications pill opens it over the Feed in the same way (`<FirstRunSetup force onClose>`), loading its screens only when tapped. See `feed-and-posts.md`.
 
 ## Never in the way
 
@@ -48,7 +49,7 @@ A device only ever needs one step at a time.
 - **If they're refused or blocked,** it shows how to allow them (iPhone: Settings → Notifications → Radia), with "Done, check again".
 - **The end.** "You’re all set" → Home.
 
-- **The answer is kept on the account.** Turning notifications on, or "I’ve already done this", saves `notificationsSetup: "done"` in `profiles.preferences`; "Don’t ask me again" saves `"declined"`. Either stops step 2 on every device (Settings → "Show the setup again" still opens it). "Maybe later" (the step's "Not now") saves nothing. Missing or unreadable preferences mean it asks as usual.
+- **The answer is kept on the account.** Turning notifications on, or "I’ve already done this", saves `notificationsSetup: "done"` in `profiles.preferences`; "Don’t ask me again" saves `"declined"`. Either stops step 2 on every device (Settings → "Show the setup again" still opens it). "done" also confirms the Feed's notifications pill (`notificationsPill: "confirmed"`); "declined" doesn't. "Maybe later" (the step's "Not now") saves nothing. Missing or unreadable preferences mean it asks as usual.
 
 ## Progress
 

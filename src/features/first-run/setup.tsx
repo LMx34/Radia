@@ -36,39 +36,61 @@ type Step =
 
 const HOUR = 60 * 60 * 1000;
 
-export function FirstRunSetup() {
+// `force` opens it whatever this device or account has done before, as
+// "Show the setup again" does (the Feed's notifications pill uses it), and
+// `onClose` hears when it has closed, or if there turned out to be nothing
+// to show.
+export function FirstRunSetup({ force = false, onClose }: { force?: boolean; onClose?: () => void } = {}) {
   return (
-    <SkipIfBroken>
-      <Setup />
+    <SkipIfBroken onSkip={onClose}>
+      <Setup force={force} onClose={onClose} />
     </SkipIfBroken>
   );
 }
 
-function Setup() {
+function Setup({ force, onClose }: { force: boolean; onClose?: () => void }) {
   const [step, setStep] = useState<Step | null>(null);
+  // The latest onClose, without choosing the step again when it changes.
+  const closed = useRef(onClose);
+  useEffect(() => {
+    closed.current = onClose;
+  });
 
   useEffect(() => {
     let cancelled = false;
-    chooseStep()
+    chooseStep(force)
       .then(
         (chosen) => {
-          if (!cancelled) setStep(chosen);
+          if (cancelled) return;
+          setStep(chosen);
+          if (!chosen) closed.current?.();
         },
-        (error: unknown) => console.info("The first-run setup was skipped:", error),
+        (error: unknown) => {
+          console.info("The first-run setup was skipped:", error);
+          if (!cancelled) closed.current?.();
+        },
       )
       .finally(forgetShowAgain);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [force]);
 
   if (!step) return null;
-  return <SetupWindow step={step} onClose={() => setStep(null)} />;
+  return (
+    <SetupWindow
+      step={step}
+      onClose={() => {
+        setStep(null);
+        closed.current?.();
+      }}
+    />
+  );
 }
 
 // Which step this device needs now, if any.
-async function chooseStep(): Promise<Step | null> {
-  const showAgain = showAgainRequested(); // "Show the setup again", from Settings
+async function chooseStep(force: boolean): Promise<Step | null> {
+  const showAgain = force || showAgainRequested(); // "Show the setup again", from Settings
   const now = Date.now();
   if (!showAgain && snoozedNow(now)) return null;
 
@@ -196,7 +218,7 @@ function SetupWindow({ step, onClose }: { step: Step; onClose: () => void }) {
 
 // If the setup ever breaks while showing, it disappears and the app carries
 // on as normal.
-class SkipIfBroken extends Component<{ children: ReactNode }, { broken: boolean }> {
+class SkipIfBroken extends Component<{ children: ReactNode; onSkip?: () => void }, { broken: boolean }> {
   state = { broken: false };
 
   static getDerivedStateFromError() {
@@ -205,6 +227,7 @@ class SkipIfBroken extends Component<{ children: ReactNode }, { broken: boolean 
 
   componentDidCatch(error: unknown) {
     console.info("The first-run setup was skipped:", error);
+    this.props.onSkip?.();
   }
 
   render() {

@@ -7,7 +7,11 @@
 
 export type NotificationsSetupChoice = "done" | "declined";
 
-export type Preferences = { notificationsSetup?: NotificationsSetupChoice; [key: string]: unknown };
+export type Preferences = {
+  notificationsSetup?: NotificationsSetupChoice;
+  notificationsPill?: "confirmed";
+  [key: string]: unknown;
+};
 
 export function isNotificationsSetupChoice(value: unknown): value is NotificationsSetupChoice {
   return value === "done" || value === "declined";
@@ -20,6 +24,7 @@ export function readPreferences(raw: unknown): Preferences {
     const preferences: Preferences = {};
     for (const [key, value] of Object.entries(raw)) {
       if (key === "notificationsSetup" && !isNotificationsSetupChoice(value)) continue;
+      if (key === "notificationsPill" && value !== "confirmed") continue;
       // defineProperty, so a "__proto__" key is kept as a key, never as the prototype.
       Object.defineProperty(preferences, key, { value, enumerable: true, writable: true, configurable: true });
     }
@@ -32,4 +37,11 @@ export function readPreferences(raw: unknown): Preferences {
 // The notifications step asks until the account has said "done" or "declined".
 export function shouldAskForNotifications(prefs: Preferences): boolean {
   return !(prefs != null && Object.hasOwn(prefs, "notificationsSetup") && isNotificationsSetupChoice(prefs.notificationsSetup));
+}
+
+// The Feed's notifications pill shows until the account has confirmed it
+// ("Already done", or notifications turned on in the setup). It ignores the
+// setup's own answer: everyone confirms once.
+export function shouldShowNotificationsPill(prefs: Preferences): boolean {
+  return !(prefs != null && Object.hasOwn(prefs, "notificationsPill") && prefs.notificationsPill === "confirmed");
 }
