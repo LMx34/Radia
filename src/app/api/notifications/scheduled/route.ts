@@ -3,7 +3,8 @@ import { isUuid } from "@/lib/ids";
 import { samePassword } from "@/features/notifications/secret";
 import { getNotificationKeys, sendScheduledNotifications } from "@/features/notifications/server";
 
-// The weekly notifications (the Sunday reminder and the reveal). The live
+// The scheduled notifications (the Saturday last call, the Sunday reminder,
+// the reveal, and the Midweek Mix opening and closing). The live
 // database's timer (Supabase Cron, see the notifications migration) calls
 // this every 15 minutes with its password; it sends whatever is due, once.
 // Nobody else can call it, so it doesn't need a login (src/lib/supabase/proxy.ts).
