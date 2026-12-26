@@ -123,6 +123,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - At the top, the Midweek Mix story bar: "Midweek Mix" with the prompt underneath, "Your mix" (pulsing while the mix is open and you haven't answered), then a CD for each of your people who has answered (rainbow until you've viewed it, then silver). It scrolls away with the Feed, and hides during the reveal animation and before the first prompt.
    - The latest revealed week, as compact, Instagram-style posts.
    - "People you might know" at the bottom (hidden while the reveal animation plays).
+   - A notifications pill after every 5th post ("Never miss the reveal"), which opens the setup, until the account taps "Already done" or turns notifications on.
    - Likes, and comments in a slide-up sheet.
    - A reveal animation on the first visit after a reveal.
    - Coming back from a post, a profile or Home returns to the same post.
