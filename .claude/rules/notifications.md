@@ -14,15 +14,18 @@ paths:
 
 Web Push, with the `web-push` library.
 
-## The five kinds
+## The kinds
 
 | Kind | When, and to whom | Text | Tapping it opens |
 |---|---|---|---|
+| Last call (under the reminder switch) | From 24 hours before the reveal (Saturday 1pm Brisbane) until the Sunday reminder is due, once per reveal, only to people who haven't picked | "There are less than 24 hours left until the final reveal. Get your picks in now." | The song picker |
 | Sunday reminder | 3 hours before the reveal (10am Brisbane), only to people who haven't picked | "Don’t forget to submit your song of the week before 1pm today :)" | The song picker |
 | The reveal | At the reveal, to everyone | "They’re out! Come and see what songs your friends have been loving this week" | The Feed's reveal |
 | Friend request | When one is sent | "Sam sent you a friend request" | People |
 | Request accepted | When one is accepted | "Sam accepted your friend request" | The friend's profile |
 | Comment | When someone comments on your song, to its owner only (never about your own comments) | "Sam commented on your song: [the start of the comment]" | The post's page |
+| Midweek Mix out | From 8am Brisbane the morning after the prompt opens (Tuesday 8am) until it closes, once per prompt, to everyone | "Midweek Mix is out! Submit your answer to the prompt: “[the prompt]”" | `/mix` |
+| Midweek Mix closed | For 12 hours from 8am Brisbane the morning after it closes (Friday 8am to 8pm), once per prompt, to everyone | "Midweek Mix has closed. See your friends’ answers to the prompt: “[the prompt]”" | `/mix` |
 | Reply (under the comments switch) | When someone replies to your comment, on a post or a Midweek Mix answer (never about your own replies) | "Sam replied to your comment: [the start of the reply]" | The post's page, or the answer's story (`/mix?person=…`) |
 
 ## Comments
@@ -37,7 +40,7 @@ Web Push, with the `web-push` library.
 
 ## Announcements
 
-One-off app updates, sent once to every device with notifications on, whatever its switches say (Lewis, 14 December 2026). They aren't one of the five kinds and have no switch.
+One-off app updates, sent once to every device with notifications on, whatever its switches say (Lewis, 14 December 2026). They aren't one of the kinds above and have no switch.
 
 - **The first** was the Midweek Mix's launch: "A new way to share music, check out the first Midweek Mix!", opening `/mix`, at 8:30am Brisbane on Tuesday 15 December 2026 (22:30 UTC on the 14th).
 - **The text** is `ANNOUNCEMENT` in `src/features/notifications/server.ts`, and `sendAnnouncement` sends it. A new announcement needs a new `name`, because the name is its row in `sent_announcements`.
@@ -54,10 +57,13 @@ One-off app updates, sent once to every device with notifications on, whatever i
 
 ## Timing
 
-- **Where it comes from.** The weekly notifications are timed from `REVEAL_SCHEDULE` in `src/config.ts`, so they move with it. The reminder's 3 hours is `REMINDER_HOURS_BEFORE_REVEAL`.
+- **Where it comes from.** The weekly notifications are timed from `REVEAL_SCHEDULE` in `src/config.ts`, so they move with it. The reminder's 3 hours is `REMINDER_HOURS_BEFORE_REVEAL`, and the last call's 24 hours is `LAST_CALL_HOURS_BEFORE_REVEAL`.
+- **The last call isn't held to an hour** (Ben, 26 December 2026): a late check, or the first check after a release on a Saturday afternoon, still sends it, until the Sunday reminder takes over.
+- **The Midweek Mix ones** follow the current prompt's own `opens_at` and `closes_at` (`mixNotificationsDue`), at 8am Brisbane the morning after (`morningAfter`), so nobody is woken at midnight. A test prompt that opens and closes in one afternoon gets no "out". The 12-hour limit on "closed" means a late release never sends a stale one. If the prompt can't be looked up, the weekly ones still go and nothing about the mix is recorded.
+- **The Midweek Mix switch** is "Midweek Mix" (`notification_settings.mix`), covering both. The reminder switch is "Pick reminders", covering the last call and the Sunday reminder.
 - **The timer.** Supabase Cron asks the app (`/api/notifications/scheduled`) every 15 minutes whether anything is due.
   - Vercel's free timers can run up to an hour late, so they aren't used.
-- **Only once.** Each weekly notification is recorded in `sent_notifications` when it's sent, so it goes out only once.
+- **Only once.** Each scheduled notification is recorded in `sent_notifications` before it's sent, so it goes out only once (kinds `reveal`, `reminder` and `last_call` keyed by the reveal; `mix_open` and `mix_closed` keyed by the prompt's `opens_at`).
 
 ## Keys
 

@@ -2383,7 +2383,7 @@ begin
   if me is null then
     raise exception 'Please log in first.' using errcode = '42501';
   end if;
-  if p_kind is null or p_kind not in ('reminder', 'reveal', 'friend_request', 'request_accepted', 'comment')
+  if p_kind is null or p_kind not in ('reminder', 'reveal', 'friend_request', 'request_accepted', 'comment', 'mix')
     or p_on is null then
     raise exception 'There''s no such notification switch.' using errcode = '22023';
   end if;
@@ -2394,7 +2394,8 @@ begin
       reveal = case when p_kind = 'reveal' then p_on else reveal end,
       friend_request = case when p_kind = 'friend_request' then p_on else friend_request end,
       request_accepted = case when p_kind = 'request_accepted' then p_on else request_accepted end,
-      comment = case when p_kind = 'comment' then p_on else comment end
+      comment = case when p_kind = 'comment' then p_on else comment end,
+      mix = case when p_kind = 'mix' then p_on else mix end
   where notification_settings.user_id = me;
 end;
 $$;
@@ -2897,7 +2898,8 @@ CREATE TABLE IF NOT EXISTS "public"."notification_settings" (
     "friend_request" boolean DEFAULT true NOT NULL,
     "request_accepted" boolean DEFAULT true NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "comment" boolean DEFAULT true NOT NULL
+    "comment" boolean DEFAULT true NOT NULL,
+    "mix" boolean DEFAULT true NOT NULL
 );
 
 
@@ -3085,14 +3087,14 @@ CREATE TABLE IF NOT EXISTS "public"."sent_notifications" (
     "kind" "text" NOT NULL,
     "reveal_at" timestamp with time zone NOT NULL,
     "sent_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "sent_notifications_kind" CHECK (("kind" = ANY (ARRAY['reminder'::"text", 'reveal'::"text"])))
+    CONSTRAINT "sent_notifications_kind" CHECK (("kind" = ANY (ARRAY['reminder'::"text", 'reveal'::"text", 'last_call'::"text", 'mix_open'::"text", 'mix_closed'::"text"])))
 );
 
 
 ALTER TABLE "public"."sent_notifications" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."sent_notifications" IS 'The weekly notifications (Sunday reminder, reveal) already sent.';
+COMMENT ON TABLE "public"."sent_notifications" IS 'The scheduled notifications already sent: the reminder, reveal and last call (reveal_at is the reveal), and the Midweek Mix out and closed (reveal_at is the prompt''s opens_at).';
 
 
 
