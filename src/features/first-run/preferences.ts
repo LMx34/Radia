@@ -24,6 +24,7 @@ export function readPreferences(raw: unknown): Preferences {
     const preferences: Preferences = {};
     for (const [key, value] of Object.entries(raw)) {
       if (key === "notificationsSetup" && !isNotificationsSetupChoice(value)) continue;
+      if (key === "notificationsPill" && value !== "confirmed") continue;
       // defineProperty, so a "__proto__" key is kept as a key, never as the prototype.
       Object.defineProperty(preferences, key, { value, enumerable: true, writable: true, configurable: true });
     }
@@ -38,8 +39,9 @@ export function shouldAskForNotifications(prefs: Preferences): boolean {
   return !(prefs != null && Object.hasOwn(prefs, "notificationsSetup") && isNotificationsSetupChoice(prefs.notificationsSetup));
 }
 
-// Stub for /feature feed-notifications-pill: replaced by the implementation.
+// The Feed's notifications pill shows until the account has confirmed it
+// ("Already done", or notifications turned on in the setup). It ignores the
+// setup's own answer: everyone confirms once.
 export function shouldShowNotificationsPill(prefs: Preferences): boolean {
-  void prefs;
-  return undefined as unknown as boolean;
+  return !(prefs != null && Object.hasOwn(prefs, "notificationsPill") && prefs.notificationsPill === "confirmed");
 }

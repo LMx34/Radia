@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Burst } from "@/features/reveal/burst";
 import { markRevealSeen, usePrefersReducedMotion } from "@/features/reveal/clock";
 import { setNothingToReveal, setRevealPlaying } from "@/features/reveal/playing";
@@ -21,10 +21,15 @@ export function RevealSequence({
   revealAt,
   play,
   children,
+  after,
 }: {
   revealAt: number;
   play: boolean;
   children: ReactNode;
+  // Something to show after a post (by its index, from 0) that isn't a post
+  // itself: it's never sealed, unveiled or counted (the Feed's notifications
+  // pill, which hides itself while the reveal plays).
+  after?: Readonly<Record<number, ReactNode>>;
 }) {
   const posts = Children.toArray(children);
   const reduced = usePrefersReducedMotion();
@@ -98,8 +103,8 @@ export function RevealSequence({
           // switch straight to unveiled rather than unveiling again.
           const restored = index < already && index >= unveiled;
           return (
+            <Fragment key={index}>
             <div
-              key={index}
               ref={(card) => {
                 cards.current[index] = card;
               }}
@@ -117,6 +122,8 @@ export function RevealSequence({
               </div>
               {animating && <SealedCover instant={restored} />}
             </div>
+            {after?.[index]}
+            </Fragment>
           );
         })}
       </div>

@@ -26,6 +26,7 @@ import {
 import type { Platform } from "@/features/first-run/device";
 import { turnOnThisDevice } from "@/features/notifications/push-device";
 import { saveNotificationsSetup } from "@/features/first-run/actions";
+import { confirmPill } from "@/features/first-run/pill-confirmed";
 import type { NotificationsSetupChoice } from "@/features/first-run/preferences";
 
 // Bebas Neue, for this step's headline only (Lewis, 14 December 2026). It's
@@ -58,8 +59,11 @@ export function NotificationsStep({
   onNotNow: () => void;
 }) {
   // Saving never gets in the way: if it fails, they're simply asked again.
+  // "done" (turned on, or "I’ve already done this") also confirms the Feed's
+  // notifications pill; "declined" doesn't.
   function remember(choice: NotificationsSetupChoice) {
     void saveNotificationsSetup(choice).catch(() => {});
+    if (choice === "done") confirmPill();
   }
 
   function answer(choice: NotificationsSetupChoice) {
