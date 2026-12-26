@@ -1,6 +1,11 @@
 import "server-only";
 import webpush from "web-push";
-import { NOTIFICATIONS_CONTACT, REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
+import {
+  LAST_CALL_HOURS_BEFORE_REVEAL,
+  NOTIFICATIONS_CONTACT,
+  REMINDER_HOURS_BEFORE_REVEAL,
+  REVEAL_SCHEDULE,
+} from "@/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
 
@@ -11,7 +16,7 @@ import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time"
 
 // The kinds people can switch on and off (Settings). "test" is the button
 // in Settings, which ignores the switches.
-export const NOTIFICATION_KINDS = ["reminder", "reveal", "friend_request", "request_accepted", "comment"] as const;
+export const NOTIFICATION_KINDS = ["reminder", "reveal", "friend_request", "request_accepted", "comment", "mix"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export type PushMessage = {
@@ -70,6 +75,28 @@ export const MESSAGES = {
     url,
     tag: `reply-${commentId}`,
   }),
+  // The last call (Ben, 26 December 2026): 24 hours before the reveal, to
+  // people who haven't picked. Under the reminder switch.
+  lastCall: (): PushMessage => ({
+    title: "Radia",
+    body: "There are less than 24 hours left until the final reveal. Get your picks in now.",
+    url: "/pick",
+    tag: "last-call",
+  }),
+  // The Midweek Mix opening and closing (Ben, 26 December 2026), quoting the
+  // prompt on one line. Under the Midweek Mix switch.
+  mixOpen: (prompt: string): PushMessage => ({
+    title: "Radia",
+    body: `Midweek Mix is out! Submit your answer to the prompt: “${oneLine(prompt)}”`,
+    url: "/mix",
+    tag: "mix-open",
+  }),
+  mixClosed: (prompt: string): PushMessage => ({
+    title: "Radia",
+    body: `Midweek Mix has closed. See your friends’ answers to the prompt: “${oneLine(prompt)}”`,
+    url: "/mix",
+    tag: "mix-closed",
+  }),
 };
 
 // The one-off announcement (sendAnnouncement), in Lewis's words: an app
@@ -91,8 +118,13 @@ export const ANNOUNCEMENT = {
 const COMMENT_START = 40;
 const characters = new Intl.Segmenter("en", { granularity: "grapheme" });
 
+// Text on one line: runs of spaces and line breaks become one space.
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
+}
+
 function startOf(text: string): string {
-  const tidied = text.replace(/\s+/g, " ").trim();
+  const tidied = oneLine(text);
   const shown = Array.from(characters.segment(tidied), ({ segment }) => segment);
   if (shown.length <= COMMENT_START) return tidied;
   return `${shown.slice(0, COMMENT_START).join("").trimEnd()}…`;
@@ -241,19 +273,82 @@ async function deliver(
   }
 }
 
-// The weekly notifications, called by the database's timer every 15 minutes
-// (see src/app/api/notifications/scheduled). Each is sent once:
+// The scheduled notifications, called by the database's timer every 15
+// minutes (see src/app/api/notifications/scheduled). Each is sent once:
 //   - the reveal, in the hour after each reveal;
 //   - the reminder, in the hour after it's due (3 hours before the reveal),
-//     to people who haven't picked a song for that reveal yet.
+//     to people who haven't picked a song for that reveal yet;
+//   - the last call, from 24 hours before the reveal until the reminder takes
+//     over, to the same people (lastCallDue);
+//   - the Midweek Mix's "out" and "closed", the morning after it opens and
+//     closes (mixNotificationsDue), to everyone.
 // The hour leaves room for a missed check or two. `onlyFor` is for tests.
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const WINDOW_MS = HOUR;
 
 export type ScheduledResult = {
   reveal?: number | "already sent";
   reminder?: number | "already sent";
+  lastCall?: number | "already sent";
+  mixOpen?: number | "already sent";
+  mixClosed?: number | "already sent";
 };
+
+// The last call (`next`, the reveal it's about) is due from 24 hours before
+// the reveal until the Sunday reminder is due. It isn't held to an hour, so a
+// late check, or the first check after a release on a Saturday afternoon,
+// still sends it.
+
+export function lastCallDue(now: number, next: number): number | undefined {
+  const from = next - LAST_CALL_HOURS_BEFORE_REVEAL * HOUR;
+  const until = next - REMINDER_HOURS_BEFORE_REVEAL * HOUR;
+  return now >= from && now < until ? next : undefined;
+}
+
+// The Midweek Mix notifications go out at 8am Brisbane time, the morning
+// after the mix opens (Tuesday 00:00) and closes (Thursday 23:59:59), so
+// nobody is woken at midnight.
+const MIX_MORNING_HOUR = 8;
+const MIX_TIME_ZONE = "Australia/Brisbane";
+const MIX_CLOSED_WINDOW_MS = 12 * HOUR;
+const CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: MIX_TIME_ZONE,
+  hour: "numeric",
+  minute: "numeric",
+  second: "numeric",
+  hourCycle: "h23",
+});
+
+// The first 8am Brisbane time at or after `time`. (Brisbane has no daylight
+// saving, so a day is always 24 hours there.)
+export function morningAfter(time: number): number {
+  const parts = CLOCK.formatToParts(time);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((piece) => piece.type === type)?.value ?? 0);
+  const sinceMidnight = ((part("hour") * 60 + part("minute")) * 60 + part("second")) * 1000 + (time % 1000 + 1000) % 1000;
+  const morning = time - sinceMidnight + MIX_MORNING_HOUR * HOUR;
+  return morning >= time ? morning : morning + DAY;
+}
+
+export type MixPromptTimes = { id: string; prompt: string; opens_at: string | null; closes_at: string | null };
+
+// Which Midweek Mix notifications are due for the current prompt:
+//   - "out" from the morning after it opens until it closes;
+//   - "closed" for 12 hours from the morning after it closes, so a late
+//     release never sends a stale one.
+export function mixNotificationsDue(
+  prompt: MixPromptTimes | null,
+  now: number,
+): { open?: MixPromptTimes; closed?: MixPromptTimes } {
+  const opens = prompt?.opens_at ? Date.parse(prompt.opens_at) : Number.NaN;
+  const closes = prompt?.closes_at ? Date.parse(prompt.closes_at) : Number.NaN;
+  if (!prompt || Number.isNaN(opens) || Number.isNaN(closes)) return {};
+  const due: { open?: MixPromptTimes; closed?: MixPromptTimes } = {};
+  if (now >= morningAfter(opens) && now < closes) due.open = prompt;
+  const closedAt = morningAfter(closes);
+  if (now >= closedAt && now < closedAt + MIX_CLOSED_WINDOW_MS) due.closed = prompt;
+  return due;
+}
 
 // Which weekly notifications are due at `now`, and for which reveal:
 //   - the reveal, in the hour after it (`previous`);
@@ -292,14 +387,62 @@ export async function sendScheduledNotifications(now: number, onlyFor?: string[]
       }),
     );
   }
+
+  const lastCall = lastCallDue(now, next);
+  if (lastCall !== undefined) {
+    result.lastCall = await sendOnce("last_call", lastCall, async () =>
+      sendOrThrow(await peopleWithoutAPick(lastCall, onlyFor), "reminder", MESSAGES.lastCall(), {
+        timeToLiveSeconds: (lastCall - now) / 1000,
+      }),
+    );
+  }
+
+  // The Midweek Mix. If the prompt can't be looked up, the weekly ones above
+  // have still gone, and nothing about the mix is recorded, so the next
+  // check tries again.
+  const prompt = await currentMixPrompt(now);
+  const mix = mixNotificationsDue(prompt, now);
+  if (mix.open) {
+    const { prompt: text, opens_at, closes_at } = mix.open;
+    result.mixOpen = await sendOnce("mix_open", Date.parse(opens_at!), () =>
+      sendOrThrow(onlyFor ?? "everyone", "mix", MESSAGES.mixOpen(text), {
+        timeToLiveSeconds: (Date.parse(closes_at!) - now) / 1000,
+      }),
+    );
+  }
+  if (mix.closed) {
+    const { prompt: text, opens_at } = mix.closed;
+    result.mixClosed = await sendOnce("mix_closed", Date.parse(opens_at!), () =>
+      sendOrThrow(onlyFor ?? "everyone", "mix", MESSAGES.mixClosed(text)),
+    );
+  }
   return result;
+}
+
+// The current Midweek Mix prompt: the opened one with the latest opens_at
+// (the secret key sees prompts that haven't opened yet, so they're left out
+// here), or null if there's none or it couldn't be looked up (logged).
+async function currentMixPrompt(now: number): Promise<MixPromptTimes | null> {
+  const { data, error } = await createAdminClient()
+    .from("mix_prompts")
+    .select("id, prompt, opens_at, closes_at")
+    .lte("opens_at", new Date(now).toISOString())
+    .order("opens_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error("Loading the current Midweek Mix for notifications failed:", error.code, error.message);
+    return null;
+  }
+  return data ?? null;
 }
 
 // Records the notification as sent first, so two checks at once can't both
 // send it. If sending fails, the record is removed so the next check tries
 // again.
 async function sendOnce(
-  kind: "reveal" | "reminder",
+  kind: "reveal" | "reminder" | "last_call" | "mix_open" | "mix_closed",
+  // The reveal it's about, or for the Midweek Mix the prompt's opens_at.
   revealAt: number,
   send: () => Promise<number>,
 ): Promise<number | "already sent"> {

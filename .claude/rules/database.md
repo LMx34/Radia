@@ -67,7 +67,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 - **`app_settings`.** One row: `owner_id` and the `auto_friend_owner` switch. Account owners edit it in Supabase's Table Editor.
 - **`push_subscriptions`.** One row per device. Only the real notification services (Apple's, Google's, Mozilla's and Microsoft's) are accepted.
 - **`notification_settings`.** One row per user. No row means everything is on.
-- **`sent_notifications`.** The weekly notifications already sent (`kind`, `reveal_at`), so each goes out once.
+- **`sent_notifications`.** The scheduled notifications already sent (`kind`, `reveal_at`), so each goes out once. For `mix_open` and `mix_closed`, `reveal_at` holds the prompt's `opens_at`.
 - **`sent_announcements`.** One-off announcements already sent or being sent (`announcement`, `sent_at`, `devices`), written before sending so each goes out at most once. No rules at all: only the secret key reads or writes it (see "Announcements" in `.claude/rules/notifications.md`).
 - **`admins`.** The accounts that may open the admin centre. Managed only with the secret key (the Table Editor), like `app_settings`. `is_admin()` answers for the caller (false when logged out).
 - **`activity_days`.** One row per person per Brisbane date: `visits` and `last_seen_at`. Written only by `record_visit()` (from `POST /api/activity`): less than 30 minutes since last seen continues a visit, otherwise it's a new one, and activity past midnight makes the new day's row with 0 visits. The admin centre's pages never send it, so time spent only there isn't a visit. Kept for good.

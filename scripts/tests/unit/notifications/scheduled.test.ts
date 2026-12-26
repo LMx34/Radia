@@ -144,9 +144,12 @@ describe("the reminder", () => {
 });
 
 describe("the rest of the week", () => {
+  // (With no Midweek Mix prompt due: the fake gives no prompt.)
   it("sends nothing", async () => {
     const { server, fake } = await ready();
+    const push = fakePushServices();
     expect(await server.sendScheduledNotifications(REVEAL - 2 * 24 * HOUR)).toEqual({});
-    expect(fake.calls).toEqual([]);
+    expect(fake.wasCalled("table:sent_notifications")).toBe(false);
+    expect(push.fetchMock).not.toHaveBeenCalled();
   });
 });

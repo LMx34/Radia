@@ -457,14 +457,14 @@ isOneToOne: false
                   ]
                 },"notification_settings": {
                   Row: {
-                    "comment": boolean,"friend_request": boolean,"reminder": boolean,"request_accepted": boolean,"reveal": boolean,"updated_at": string,"user_id": string
+                    "comment": boolean,"friend_request": boolean,"mix": boolean,"reminder": boolean,"request_accepted": boolean,"reveal": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "comment"?: boolean,"friend_request"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id": string
+                    "comment"?: boolean,"friend_request"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "comment"?: boolean,"friend_request"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "comment"?: boolean,"friend_request"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {

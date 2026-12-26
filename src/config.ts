@@ -14,6 +14,11 @@ export const REVEAL_SCHEDULE = {
 // (so 10am, for a 1pm reveal), to anyone who hasn't picked a song yet.
 export const REMINDER_HOURS_BEFORE_REVEAL = 3;
 
+// The last call goes from this many hours before the reveal (Saturday 1pm,
+// for a Sunday 1pm reveal) until the reminder takes over, to anyone who
+// hasn't picked yet.
+export const LAST_CALL_HOURS_BEFORE_REVEAL = 24;
+
 // Notification services (Apple's, Google's…) are told this address belongs
 // to whoever sends Radia's notifications.
 export const NOTIFICATIONS_CONTACT = "https://radia-omega.vercel.app";
