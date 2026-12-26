@@ -7,7 +7,11 @@
 
 export type NotificationsSetupChoice = "done" | "declined";
 
-export type Preferences = { notificationsSetup?: NotificationsSetupChoice; [key: string]: unknown };
+export type Preferences = {
+  notificationsSetup?: NotificationsSetupChoice;
+  notificationsPill?: "confirmed";
+  [key: string]: unknown;
+};
 
 export function isNotificationsSetupChoice(value: unknown): value is NotificationsSetupChoice {
   return value === "done" || value === "declined";
@@ -32,4 +36,10 @@ export function readPreferences(raw: unknown): Preferences {
 // The notifications step asks until the account has said "done" or "declined".
 export function shouldAskForNotifications(prefs: Preferences): boolean {
   return !(prefs != null && Object.hasOwn(prefs, "notificationsSetup") && isNotificationsSetupChoice(prefs.notificationsSetup));
+}
+
+// Stub for /feature feed-notifications-pill: replaced by the implementation.
+export function shouldShowNotificationsPill(prefs: Preferences): boolean {
+  void prefs;
+  return undefined as unknown as boolean;
 }

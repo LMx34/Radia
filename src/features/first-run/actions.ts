@@ -46,3 +46,8 @@ export async function loadPreferences(): Promise<Preferences> {
     return {};
   }
 }
+
+// Stub for /feature feed-notifications-pill: replaced by the implementation.
+export async function confirmNotificationsPill(): Promise<{ saved: boolean }> {
+  return undefined as unknown as { saved: boolean };
+}
