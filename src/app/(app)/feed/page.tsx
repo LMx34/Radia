@@ -176,7 +176,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   const pills: Record<number, ReactNode> = {};
   if (shouldShowNotificationsPill(preferences)) {
     for (const place of notificationsPillPlaces(posts.length)) {
-      pills[place - 1] = <FeedNotificationsPill reveal={reveal} />;
+      pills[place - 1] = <FeedNotificationsPill reveal={reveal} userId={user.id} />;
     }
   }
 

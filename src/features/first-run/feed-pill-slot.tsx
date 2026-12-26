@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { NotificationsPill } from "@/features/first-run/feed-pill";
-import { confirmPill, usePillConfirmed } from "@/features/first-run/pill-confirmed";
+import { confirmPill, setPillAccount, usePillConfirmed } from "@/features/first-run/pill-confirmed";
 import { useRevealPlaying } from "@/features/reveal/playing";
 import { usePrefersReducedMotion } from "@/features/reveal/clock";
 
@@ -31,8 +31,9 @@ function CouldNotLoad({ onClose }: SetupProps) {
 // once. Hidden while the reveal's posts are still unveiling: before the Feed
 // has said, only the address (`reveal`, /feed?reveal=1) can tell whether the
 // reveal will play.
-export function FeedNotificationsPill({ reveal }: { reveal: boolean }) {
-  const confirmed = usePillConfirmed();
+export function FeedNotificationsPill({ reveal, userId }: { reveal: boolean; userId: string }) {
+  const confirmed = usePillConfirmed(userId);
+  useEffect(() => setPillAccount(userId), [userId]);
   const playing = useRevealPlaying();
   const reduced = usePrefersReducedMotion();
   const [open, setOpen] = useState(false);
@@ -41,7 +42,7 @@ export function FeedNotificationsPill({ reveal }: { reveal: boolean }) {
 
   return (
     <>
-      {!hidden && <NotificationsPill onOpen={() => setOpen(true)} onConfirm={confirmPill} />}
+      {!hidden && <NotificationsPill onOpen={() => setOpen(true)} onConfirm={() => confirmPill(userId)} />}
       {/* Stays open after confirming, so "You’re all set" still shows. */}
       {open && (
         <Suspense fallback={null}>
