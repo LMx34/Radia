@@ -11,6 +11,8 @@ import {
   LabelList,
   Line,
   LineChart,
+  Pie,
+  PieChart as PieFrame,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -396,6 +398,12 @@ export type BarRow = {
   notes?: { name: string; value: string }[]; // extra lines in the tooltip
 };
 
+// A count on a bar or an axis. Ticks between whole numbers stay blank.
+function wholeCount(value: number | null): string {
+  if (value === null) return "–";
+  return Number.isInteger(value) ? describeCount(value) : "";
+}
+
 // One row per category, with one bar per series (grouped when there are
 // two), each bar's value at its tip, and an optional target line. Times in
 // milliseconds by default.
@@ -404,7 +412,7 @@ export function HorizontalBarChart({
   rows,
   series,
   targetMs,
-  format = describeMs,
+  format: chosenFormat = describeMs,
   labelWidth = 140,
   categoryName = "Measure",
 }: {
@@ -413,9 +421,11 @@ export function HorizontalBarChart({
   rows: BarRow[];
   series: BarSeries[];
   targetMs?: number;
-  format?: (value: number | null) => string;
+  // "count" is for whole numbers (server pages can't pass a function).
+  format?: ((value: number | null) => string) | "count";
   labelWidth?: number;
 }) {
+  const format = chosenFormat === "count" ? wholeCount : chosenFormat;
   const data = rows.map((row) => ({ name: row.name, notes: row.notes, ...row.values }));
   const highest = Math.max(
     targetMs ?? 0,
@@ -634,10 +644,52 @@ export function ColumnChart({
   );
 }
 
-// Stub for /feature notification-reconfirm: replaced by the implementation.
-export function PieChart(props: { title: string; slices: { label: string; count: number; percent: number }[] }) {
-  void props;
-  return null;
+// --- Pie (the Notifications page: where everyone stands) --------------------------
+
+// The slices' colours, in their fixed order. The last is a neutral grey, for
+// the people who haven't said.
+const SLICE_COLOURS = [SERIES.blue, SERIES.orange, SERIES.aqua, TEXT_2];
+
+// Up to four parts of a whole. Every slice's count and percentage is written
+// beside it, the empty ones included, so nothing depends on colour or hover.
+export function PieChart({ title, slices }: { title: string; slices: { label: string; count: number; percent: number }[] }) {
+  const data = slices.map((slice, index) => ({ ...slice, color: SLICE_COLOURS[index % SLICE_COLOURS.length] }));
+  const empty = data.every((slice) => slice.count === 0);
+
+  return (
+    <figure className="flex flex-wrap items-center gap-x-8 gap-y-4">
+      <figcaption className="sr-only">{title}</figcaption>
+      <div className="min-w-56 flex-1" aria-hidden={!empty}>
+        <ChartFrame height={240} empty={empty} emptyText="No accounts yet">
+          <PieFrame accessibilityLayer={false}>
+            <Tooltip
+              isAnimationActive={false}
+              content={({ active, payload }) => {
+                const slice = payload?.[0]?.payload as (typeof data)[number] | undefined;
+                if (!active || !slice) return null;
+                return <TooltipBox title={slice.label} rows={[{ name: `of everyone (${slice.percent}%)`, value: describeCount(slice.count), color: slice.color }]} />;
+              }}
+            />
+            <Pie data={data} dataKey="count" nameKey="label" outerRadius="95%" startAngle={90} endAngle={-270} stroke={CARD} strokeWidth={2} isAnimationActive={false}>
+              {data.map((slice) => (
+                <Cell key={slice.label} fill={slice.color} />
+              ))}
+            </Pie>
+          </PieFrame>
+        </ChartFrame>
+      </div>
+      <ul className="grid min-w-56 flex-1 gap-2 text-sm">
+        {data.map((slice) => (
+          <li key={slice.label} className="flex items-center gap-2">
+            <span aria-hidden="true" className="size-2.5 shrink-0 rounded-[2px]" style={{ background: slice.color }} />
+            <span className="flex-1 text-admin-text-2">{slice.label}</span>
+            <span className="font-semibold tabular-nums">{describeCount(slice.count)}</span>
+            <span className="w-11 text-right text-admin-text-2 tabular-nums">{`${slice.percent}%`}</span>
+          </li>
+        ))}
+      </ul>
+    </figure>
+  );
 }
 
 // --- Opened vs answered, hour by hour (one Midweek Mix prompt) --------------------

@@ -107,17 +107,32 @@ export async function loadMixTimeline(promptId: string): Promise<{ hour: string;
 
 // --- Notifications -----------------------------------------------------------------
 
-// Stub for /feature notification-reconfirm: replaced by the implementation.
+// How many people have notifications on, what the rest answered, their
+// devices, and the kinds they've switched off. Totals only.
 export async function loadNotificationStats(): Promise<NotificationStats> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_notification_stats");
+  if (error) {
+    console.error("Loading the notification figures failed:", error.code, error.message);
+    throw new AdminDataError("the notification figures", error);
+  }
+  const row = data[0];
   return {
-    people: 0,
-    confirmed: 0,
-    later: 0,
-    declined: 0,
-    noAnswer: 0,
-    lost: 0,
-    devices: { apple: 0, google: 0, other: 0 },
-    switchedOff: { reminder: 0, reveal: 0, friend_request: 0, request_accepted: 0, comment: 0, mix: 0 },
+    people: row.people,
+    confirmed: row.confirmed,
+    later: row.later,
+    declined: row.declined,
+    noAnswer: row.no_answer,
+    lost: row.lost,
+    devices: { apple: row.devices_apple, google: row.devices_google, other: row.devices_other },
+    switchedOff: {
+      reminder: row.off_reminder,
+      reveal: row.off_reveal,
+      friend_request: row.off_friend_request,
+      request_accepted: row.off_request_accepted,
+      comment: row.off_comment,
+      mix: row.off_mix,
+    },
   };
 }
 

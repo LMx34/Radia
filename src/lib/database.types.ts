@@ -292,16 +292,16 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
-      foreignKeyName: "mix_comments_parent_id_fkey"
-      columns: ["parent_id"]
-isOneToOne: false
-      referencedRelation: "mix_comments"
-      referencedColumns: ["id"]
-    },{
       foreignKeyName: "mix_comments_answer_id_fkey"
       columns: ["answer_id"]
 isOneToOne: false
       referencedRelation: "mix_answers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "mix_comments_parent_id_fkey"
+      columns: ["parent_id"]
+isOneToOne: false
+      referencedRelation: "mix_comments"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "mix_comments_user_id_fkey"
@@ -746,6 +746,11 @@ isOneToOne: false
 "admin_mix_timeline":
 { Args: { "p_prompt_id": string }; Returns: {
               "answers": number,"hour": string,"opens": number
+            }[]
+                           },
+"admin_notification_stats":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "confirmed": number,"declined": number,"devices_apple": number,"devices_google": number,"devices_other": number,"later": number,"lost": number,"no_answer": number,"off_comment": number,"off_friend_request": number,"off_mix": number,"off_reminder": number,"off_request_accepted": number,"off_reveal": number,"people": number
             }[]
                            },
 "admin_pick_rate":
