@@ -50,7 +50,7 @@ One-off app updates, sent once to every device with notifications on, whatever i
 
 ## Switches
 
-- **Turning them on.** Each person turns notifications on per device, in the first-run setup or in Settings. Both use `src/features/notifications/push-device.ts`.
+- **Turning them on.** Each person turns notifications on per device, in the first-run setup or in Settings. Both use `src/features/notifications/push-device.ts`, and both save the account's answer (see "Step 2" in `first-run-setup.md`). They can't be on by default: the phone always asks first.
 - **Kinds.** Each kind has its own switch, and all are on by default.
 - **Settings** has the device button, the switches, a test button and the iPhone hint.
 - **On iPhone,** notifications only work once Radia has been added to the Home Screen and opened from there (iOS 16.4 or later).

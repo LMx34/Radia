@@ -15,13 +15,13 @@ A full-screen window on Home, one screen per step, that gets each device to (1) 
 A device only ever needs one step at a time.
 
 - **Step 1** shows in a phone's browser. It appears straight after sign-up, and each time Radia is opened there, until it's done.
-- **Step 2** shows inside the Home Screen app, or on a computer, while the device has no notifications.
+- **Step 2** shows inside the Home Screen app, or on a computer, while the device has no notifications (off or blocked), unless the account has said "Don’t ask me again".
 - **Seeing it again.** Settings → "Show the setup again" opens `/?setup=1`, even on a device that has finished.
 - **From the Feed.** The Feed's notifications pill opens it over the Feed in the same way (`<FirstRunSetup force onClose>`), loading its screens only when tapped. See `feed-and-posts.md`.
 
 ## Never in the way
 
-- **Not now.** Every screen has a small "Not now". Esc or the back gesture does the same. It lasts until Radia is next opened, at most 12 hours.
+- **Not now.** Every screen has a small "Not now" ("Maybe later" on the notifications step). Esc or the back gesture does the same. It lasts until Radia is next opened, at most 12 hours for the Home Screen step and 1 hour for the notifications step (Ben, 29 December 2026).
 - **Failures.** If anything goes wrong, the setup quietly stays away.
 - **Motion.** It respects "reduce motion".
 
@@ -49,7 +49,12 @@ A device only ever needs one step at a time.
 - **If they're refused or blocked,** it shows how to allow them (iPhone: Settings → Notifications → Radia), with "Done, check again".
 - **The end.** "You’re all set" → Home.
 
-- **The answer is kept on the account.** Turning notifications on, or "I’ve already done this", saves `notificationsSetup: "done"` in `profiles.preferences`; "Don’t ask me again" saves `"declined"`. Either stops step 2 on every device (Settings → "Show the setup again" still opens it). "done" also confirms the Feed's notifications pill (`notificationsPill: "confirmed"`); "declined" doesn't. "Maybe later" (the step's "Not now") saves nothing. Missing or unreadable preferences mean it asks as usual.
+- **The answer is kept on the account,** as `notificationsAnswer` in `profiles.preferences`:
+  - `"on"`: turned on, here or in Settings. It doesn't stop step 2 on a device without them: having them on a computer doesn't mean the phone has them.
+  - `"later"`: "Maybe later" (or Esc). It never replaces `"declined"`.
+  - `"declined"`: "Don’t ask me again", or turning them off for a device in Settings. Stops step 2 and the Feed's pill on every device (Settings → "Show the setup again" still opens it).
+- **"I’ve already done this" checks the device.** On saves `"on"` and finishes; otherwise it says "They’re not on for this device yet" and saves nothing.
+- **Everyone was asked again** (Ben, 29 December 2026). The older keys, `notificationsSetup` and `notificationsPill`, are still in the database but no longer count. To ask everyone again another time, use a new key in the same way (`admin_notification_stats()` reads it too). Missing or unreadable preferences mean it asks as usual.
 
 ## Progress
 

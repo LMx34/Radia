@@ -50,6 +50,10 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
 - **Admin-only database function** for timings per day per kind (p50/p90/p95/p99 and count), and a breakdown by detail (page, preview provider, ok/failed).
 - **Performance page:** for song search, previews, friend search and initial loads: the current p50/p90/p95/p99 against the target, the rating, a trend chart over 7 / 30 / 90 days, the failure rate, and the client vs server split where both are measured. Page loads broken down by page.
 
+## Later: Notifications (`notification-reconfirm`, 29 December 2026)
+
+- **Notifications page** (`/admin/notifications`): a pie chart of where everyone stands (Confirmed, Maybe later, Don’t ask again, No answer yet), people with notifications on, people who've lost them, registered devices by service, and the kinds switched off. Totals only, from `admin_notification_stats()`.
+
 ## Privacy
 
 - Admins see names, counts and timings. Never email addresses, songs, captions, comments' text or anyone's upcoming pick.
