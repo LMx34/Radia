@@ -415,7 +415,9 @@ function tabs(path: string) {
 
 describe("the admin nav", () => {
   it("has a fourth tab, \"Midweek Mix\", at /admin/mix", () => {
-    expect(tabs("/admin").map(({ href, label }) => [href, label])).toEqual([
+    // (The Notifications tab is checked in notifications-data.test.ts.)
+    const others = tabs("/admin").filter(({ href }) => href !== "/admin/notifications");
+    expect(others.map(({ href, label }) => [href, label])).toEqual([
       ["/admin", "Overview"],
       ["/admin/users", "Users"],
       ["/admin/performance", "Performance"],

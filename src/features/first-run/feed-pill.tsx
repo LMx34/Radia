@@ -2,10 +2,11 @@
 
 // The Feed's pill encouraging notifications: as wide as a post and about as
 // tall as a post's header row. Tapping it opens the setup (onOpen), and
-// "Already done" confirms it for good (onConfirm). Two sibling buttons, so
-// neither tap ever counts as the other. Just the look: FeedNotificationsPill
-// (feed-pill-slot.tsx) decides when it shows and what the taps do.
-export function NotificationsPill({ onOpen, onConfirm }: { onOpen: () => void; onConfirm: () => void }) {
+// "Already done" checks this device (onConfirm); `notOn` says it isn't on.
+// Two sibling buttons, so neither tap ever counts as the other. Just the
+// look: FeedNotificationsPill (feed-pill-slot.tsx) decides when it shows and
+// what the taps do.
+export function NotificationsPill({ onOpen, onConfirm, notOn }: { onOpen: () => void; onConfirm: () => void; notOn?: boolean }) {
   return (
     <div
       data-part="notifications-pill"
@@ -24,7 +25,9 @@ export function NotificationsPill({ onOpen, onConfirm }: { onOpen: () => void; o
         </span>
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-[0.9375rem] leading-snug font-semibold">Never miss the reveal</span>
-          <span className="truncate text-xs leading-snug text-text-muted">Turn on notifications</span>
+          <span aria-live="polite" className="text-xs leading-snug text-text-muted">
+            {notOn ? "They’re not on for this device yet" : "Turn on notifications"}
+          </span>
         </span>
       </button>
       <button

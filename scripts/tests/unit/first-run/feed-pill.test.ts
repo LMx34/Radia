@@ -2,7 +2,9 @@
 // src/features/first-run/feed-pill.tsx), rendered to markup: a bell, "Never
 // miss the reveal", "Turn on notifications" in smaller muted text and an
 // "Already done" button. Tapping "Already done" confirms only; tapping the
-// rest of the pill opens the setup.
+// rest of the pill opens the setup. With `notOn` (after "Already done" on a
+// device whose notifications are off), "They’re not on for this device yet"
+// takes the place of "Turn on notifications".
 // There's no browser here: ../posts/hooks-kit.ts stands in for React's hooks,
 // and a tap is passed up from the element tapped through its parents (as a
 // browser does) until something stops it.
@@ -19,10 +21,10 @@ vi.mock("react", async (importOriginal) => {
 
 type Element = { type: unknown; props: Record<string, unknown> & { children?: ReactNode } };
 
-function pill() {
+function pill(changes: { notOn?: boolean } = {}) {
   const onOpen = vi.fn();
   const onConfirm = vi.fn();
-  const view = render(createElement(NotificationsPill, { onOpen, onConfirm }), renderToStaticMarkup);
+  const view = render(createElement(NotificationsPill, { onOpen, onConfirm, ...changes }), renderToStaticMarkup);
   return { view, onOpen, onConfirm };
 }
 
@@ -143,6 +145,32 @@ describe("tapping the pill", () => {
     expect(words(view.markup())).toContain("Never miss the reveal");
     expect(onOpen).not.toHaveBeenCalled();
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe("the pill after Already done on a device whose notifications are off", () => {
+  const NOT_ON = "They’re not on for this device yet";
+
+  it("says They’re not on for this device yet in place of Turn on notifications", () => {
+    const text = words(pill({ notOn: true }).view.markup());
+    expect(text).toContain(NOT_ON);
+    expect(text).not.toContain("Turn on notifications");
+    expect(text).toContain("Never miss the reveal");
+    // And only then.
+    for (const before of [pill(), pill({ notOn: false })]) {
+      expect(words(before.view.markup())).toContain("Turn on notifications");
+      expect(words(before.view.markup())).not.toContain(NOT_ON);
+    }
+  });
+
+  it("still opens the setup when the message is tapped, and still has Already done", () => {
+    const { view, onOpen, onConfirm } = pill({ notOn: true });
+    expect(tapOn(view.tree(), hasText(NOT_ON)), "the message is showing").toBe(true);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(tapOn(view.tree(), (element) => element.type === "button" && textOf(element) === "Already done")).toBe(true);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 });
 

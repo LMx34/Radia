@@ -8,6 +8,7 @@ import { PERFORMANCE_AREAS, type PerformanceArea, type PerformancePeriod } from 
 import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
 import type { MixPromptFigures } from "./mix";
+import type { NotificationStats } from "./notifications";
 
 // The admin centre's data. Every call goes through the logged-in person's
 // own client (never the secret key), so the database's admin_* functions
@@ -102,6 +103,37 @@ export async function loadMixTimeline(promptId: string): Promise<{ hour: string;
     throw new AdminDataError("the Midweek Mix timeline", error);
   }
   return (data ?? []).map((row) => ({ hour: row.hour, opens: row.opens, answers: row.answers }));
+}
+
+// --- Notifications -----------------------------------------------------------------
+
+// How many people have notifications on, what the rest answered, their
+// devices, and the kinds they've switched off. Totals only.
+export async function loadNotificationStats(): Promise<NotificationStats> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_notification_stats");
+  if (error) {
+    console.error("Loading the notification figures failed:", error.code, error.message);
+    throw new AdminDataError("the notification figures", error);
+  }
+  const row = data[0];
+  return {
+    people: row.people,
+    confirmed: row.confirmed,
+    later: row.later,
+    declined: row.declined,
+    noAnswer: row.no_answer,
+    lost: row.lost,
+    devices: { apple: row.devices_apple, google: row.devices_google, other: row.devices_other },
+    switchedOff: {
+      reminder: row.off_reminder,
+      reveal: row.off_reveal,
+      friend_request: row.off_friend_request,
+      request_accepted: row.off_request_accepted,
+      comment: row.off_comment,
+      mix: row.off_mix,
+    },
+  };
 }
 
 // --- Overview ----------------------------------------------------------------------

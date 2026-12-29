@@ -16,7 +16,6 @@ import { FeedSuggestions } from "@/features/suggestions/section";
 import { FeedNotificationsPill } from "@/features/first-run/feed-pill-slot";
 import { notificationsPillPlaces } from "@/features/first-run/feed-pill-places";
 import { loadPreferences } from "@/features/first-run/actions";
-import { shouldShowNotificationsPill } from "@/features/first-run/preferences";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { describeShortTime } from "@/features/reveal/weekly-time";
@@ -104,8 +103,8 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   // Everyone's streak (weeks in a row they've picked), for the flames, and
   // how many on Radia picked each song, for the line under the artist, and
   // how many have played each post's preview, for the "4 listens" pill.
-  // And whether to show the notifications pill: until the account confirms
-  // (preferences that can't be loaded come back as {}, so it shows).
+  // And the account's answer about notifications, for the pills (preferences
+  // that can't be loaded come back as {}, which counts as no answer).
   const [streaks, songCounts, listenCounts, preferences] = await Promise.all([
     getStreaks((data ?? []).map((row) => row.user_id)),
     getSongCounts((data ?? []).map((row) => row.id)),
@@ -171,13 +170,12 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   }
 
   // The notifications pill after every 5th post (or after the last, on a
-  // shorter Feed), by post index.
+  // shorter Feed), by post index. Each decides for itself whether to show,
+  // as only the browser knows if this device has notifications on.
   const reveal = await play;
   const pills: Record<number, ReactNode> = {};
-  if (shouldShowNotificationsPill(preferences)) {
-    for (const place of notificationsPillPlaces(posts.length)) {
-      pills[place - 1] = <FeedNotificationsPill reveal={reveal} userId={user.id} />;
-    }
+  for (const place of notificationsPillPlaces(posts.length)) {
+    pills[place - 1] = <FeedNotificationsPill reveal={reveal} userId={user.id} answer={preferences.notificationsAnswer} />;
   }
 
   return (

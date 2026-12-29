@@ -962,6 +962,7 @@ async function run() {
   await suggestionFriends(seeing, figures);
   await gifCommentCounts(seeing, figures);
   await adminChurn(seeing, figures);
+  await adminNotificationStats(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
   if (IS_LIVE) {
     console.log("\nMidweek Mix metrics: skipped on the live database (everyone signed in could read its test prompts).");
@@ -3633,6 +3634,211 @@ async function adminChurnChecks({ sam, friend, groupMate: mate, stranger }, { bo
     await admin.from("picks").delete().in("user_id", ids);
     await admin.from("activity_days").delete().in("user_id", ids);
   }
+}
+
+// The admin centre's Notifications page: admin_notification_stats() gives one
+// row of totals about accounts with a confirmed name. Each is counted once:
+// confirmed (at least one registered device, whatever the saved answer), else
+// by profiles.preferences' notificationsAnswer: later, declined, or no_answer
+// (anything else, the answers from before the reset included). lost is the
+// people who answered "on" with no device left (part of no_answer too). The
+// device counts are per device, and the off_ counts are confirmed people with
+// that switch off. Anyone who isn't an admin is refused (42501). The counts
+// cover everyone, so each is checked as the change from what the function
+// gave just before. The accounts are made with the secret key and never log
+// in; Sam then does the same things himself, as the app does.
+async function adminNotificationStats(seeing, figures) {
+  console.log("\nThe admin centre: notifications");
+  try {
+    await adminNotificationStatsChecks(seeing, figures);
+  } catch (error) {
+    check("The admin notifications checks ran to the end", false, error.message);
+  }
+}
+
+async function adminNotificationStatsChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  const NAME = "admin_notification_stats";
+  const SWITCHES = ["reminder", "reveal", "friend_request", "request_accepted", "comment", "mix"];
+  const COLUMNS = [
+    "people", "confirmed", "later", "declined", "no_answer", "lost",
+    "devices_apple", "devices_google", "devices_other",
+    ...SWITCHES.map((kind) => `off_${kind}`),
+  ];
+
+  // --- Refused for everyone but admins ------------------------------------------------------
+  {
+    const answered = [];
+    for (const [who, client] of [
+      ["a stranger", stranger.client],
+      ["an admin's friend", friend.client],
+      ["an admin's group-mate", mate.client],
+      ["a logged-in non-admin", sam.client],
+      ["a logged-out visitor", loggedOut],
+    ]) {
+      const { data, error } = await client.rpc(NAME);
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : `answered ${JSON.stringify(data)?.length ?? 0} characters`}`);
+    }
+    check(
+      `${NAME}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`,
+      answered.length === 0,
+      answered.join("; "),
+    );
+  }
+  {
+    const { data, error } = await boss.client.rpc(NAME);
+    const row = Array.isArray(data) && data.length === 1 ? data[0] : {};
+    check(
+      `...and gives an admin one row of whole numbers: totals only, never names, IDs, device addresses or answers`,
+      !error &&
+        isDeepStrictEqual(Object.keys(row).sort(), [...COLUMNS].sort()) &&
+        Object.values(row).every((value) => Number.isInteger(value) && value >= 0),
+      error ? `${error.code} ${error.message}` : Object.keys(row).join(", "),
+    );
+    check(
+      "...in which everyone is confirmed, later, declined or no_answer, and exactly one of them",
+      !error && row.people > 0 && row.confirmed + row.later + row.declined + row.no_answer === row.people && row.lost <= row.no_answer,
+      error ? `${error.code} ${error.message}` : JSON.stringify(row),
+    );
+  }
+
+  // --- Counting --------------------------------------------------------------------------------
+  const totals = async () => {
+    const { data, error } = await boss.client.rpc(NAME);
+    return error || data?.length !== 1 ? { error: error ? `${error.code} ${error.message}` : JSON.stringify(data) } : data[0];
+  };
+  // The totals that changed, and by how much, e.g. { later: 1, no_answer: -1 }.
+  const change = (after, before) => {
+    if (after.error || before.error) return { error: after.error ?? before.error };
+    return Object.fromEntries(COLUMNS.map((column) => [column, after[column] - before[column]]).filter(([, by]) => by !== 0));
+  };
+  const changedBy = (description, found, expected) => check(description, isDeepStrictEqual(found, expected), JSON.stringify(found));
+
+  const address = {
+    apple: (label) => `https://web.push.apple.com/radia-db-test-${runId}-${label}`,
+    appleRegion: (label) => `https://api.push.apple.com/radia-db-test-${runId}-${label}`,
+    google: (label) => `https://fcm.googleapis.com/fcm/send/radia-db-test-${runId}-${label}`,
+    // Mozilla's, with the others' names only in its path.
+    mozilla: (label) => `https://updates.push.services.mozilla.com/wpush/web.push.apple.com/fcm.googleapis.com/radia-db-test-${runId}-${label}`,
+    windows: (label) => `https://wns2.notify.windows.com/w/radia-db-test-${runId}-${label}`,
+  };
+  const allOff = Object.fromEntries(SWITCHES.map((kind) => [kind, false]));
+  // Each account: its saved preferences, devices and switches (those off).
+  const accounts = {
+    // Confirmed, never answered.
+    Ann: { devices: [address.apple("ann")], off: { reveal: false, comment: false } },
+    // Confirmed whatever the answer, and once however many devices.
+    Bea: {
+      preferences: { notificationsAnswer: "declined" },
+      devices: [address.appleRegion("bea"), address.google("bea"), address.mozilla("bea")],
+      off: allOff,
+    },
+    Jon: { preferences: { notificationsAnswer: "on" }, devices: [address.windows("jon")], off: { reminder: false, mix: false } },
+    // No device: by the answer.
+    Cal: { preferences: { notificationsAnswer: "later" } },
+    // Switches off, but not Confirmed, so in none of the off_ counts.
+    Kim: { preferences: { notificationsAnswer: "later" }, off: allOff },
+    Dee: { preferences: { notificationsAnswer: "declined" } },
+    // No answer: none, "on" with no device (lost), an unexpected one, one that isn't words, and only old ones.
+    Eve: {},
+    Fay: { preferences: { notificationsAnswer: "on" } },
+    Gil: { preferences: { notificationsAnswer: "Declined" } },
+    Ida: { preferences: { notificationsAnswer: ["later"] } },
+    Hue: { preferences: { notificationsSetup: "declined", notificationsPill: "confirmed" } },
+  };
+  const setUp = async (person, { preferences = {}, devices = [], off } = {}) => {
+    const results = [await admin.from("profiles").update({ preferences }).eq("id", person.id)];
+    if (devices.length > 0) {
+      const rows = devices.map((endpoint) => ({ endpoint, user_id: person.id, p256dh: "p".repeat(87), auth: "a".repeat(22) }));
+      results.push(await admin.from("push_subscriptions").insert(rows));
+    }
+    if (off) results.push(await admin.from("notification_settings").upsert({ user_id: person.id, ...off }));
+    return results.flatMap(({ error }) => (error ? [`${person.label}: ${error.message}`] : []));
+  };
+
+  {
+    const before = await totals();
+    const problems = [];
+    for (const [label, account] of Object.entries(accounts)) {
+      problems.push(...(await setUp(await createTestPerson(`Notif${label}`, { logIn: false }), account)));
+    }
+    check("(Setting up the notifications accounts with the secret key worked)", problems.length === 0, problems.join("; "));
+    const found = change(await totals(), before);
+    const part = (columns) => (found.error ? found : Object.fromEntries(columns.map((column) => [column, found[column] ?? 0])));
+    changedBy(
+      `${NAME}() counts each account once: confirmed with any device whatever the answer, else by the answer, and lost for "on" without one`,
+      part(COLUMNS.slice(0, 6)),
+      { people: 11, confirmed: 3, later: 2, declined: 1, no_answer: 5, lost: 1 },
+    );
+    changedBy("...every device, by whose service it's at (Apple, Google or other, from the address's host)", part(COLUMNS.slice(6, 9)), {
+      devices_apple: 2,
+      devices_google: 1,
+      devices_other: 2,
+    });
+    changedBy("...and switches off only for confirmed people", part(COLUMNS.slice(9)), {
+      off_reminder: 2,
+      off_reveal: 2,
+      off_friend_request: 1,
+      off_request_accepted: 1,
+      off_comment: 2,
+      off_mix: 2,
+    });
+  }
+  {
+    // A Google account that hasn't confirmed its name isn't counted at all.
+    const before = await totals();
+    const unconfirmed = await createGooglePerson("NotifGoogle", `Test NotifGoogle ${runId}`, { logIn: false });
+    const problems = await setUp(unconfirmed, {
+      preferences: { notificationsAnswer: "on" },
+      devices: [address.google("unconfirmed")],
+      off: allOff,
+    });
+    const found = change(await totals(), before);
+    changedBy(
+      "An account that hasn't confirmed its name is in none of the totals, nor are its devices and switches",
+      problems.length > 0 ? { problems } : found,
+      {},
+    );
+  }
+
+  // --- The same as the app does it: Sam's own answers, device and switches -----------------------
+  await admin.from("push_subscriptions").delete().eq("user_id", sam.id);
+  await admin.from("notification_settings").delete().eq("user_id", sam.id);
+  await admin.from("profiles").update({ preferences: {} }).eq("id", sam.id);
+  let last = await totals();
+  // What one of Sam's own calls changed.
+  const after = async ({ error }) => {
+    const now = await totals();
+    const found = error ? { error: `${error.code} ${error.message}` } : change(now, last);
+    last = now;
+    return found;
+  };
+  const answer = (value) => sam.client.rpc("set_my_preference", { key: "notificationsAnswer", value });
+  const phone = {
+    p_endpoint: address.google("sam"),
+    p_p256dh: createECDH("prime256v1").generateKeys().toString("base64url"),
+    p_auth: randomBytes(16).toString("base64url"),
+  };
+
+  changedBy("Answering later moves someone from no_answer to later", await after(await answer("later")), { later: 1, no_answer: -1 });
+  changedBy("...answering declined moves them to declined", await after(await answer("declined")), { later: -1, declined: 1 });
+  changedBy(
+    "...registering a device makes them confirmed, declined or not",
+    await after(await sam.client.rpc("save_push_subscription", phone)),
+    { confirmed: 1, declined: -1, devices_google: 1 },
+  );
+  const wrong = [];
+  for (const kind of SWITCHES) {
+    const off = await after(await sam.client.rpc("set_notification_setting", { p_kind: kind, p_on: false }));
+    const on = await after(await sam.client.rpc("set_notification_setting", { p_kind: kind, p_on: true }));
+    if (!isDeepStrictEqual([off, on], [{ [`off_${kind}`]: 1 }, { [`off_${kind}`]: -1 }])) wrong.push(`${kind}: ${JSON.stringify([off, on])}`);
+  }
+  check("...each switch they turn off, and on again, changes only its own count", wrong.length === 0, wrong.join("; "));
+  changedBy("...answering on changes nothing while they have a device", await after(await answer("on")), {});
+  changedBy(
+    "...and without the device they're lost, and in no_answer",
+    await after(await sam.client.rpc("remove_push_subscription", { p_endpoint: phone.p_endpoint })),
+    { confirmed: -1, no_answer: 1, lost: 1, devices_google: -1 },
+  );
 }
 
 async function mixLikes(seeing) {

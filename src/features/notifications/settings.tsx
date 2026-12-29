@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { saveNotificationsAnswer } from "@/features/first-run/actions";
+import { pillDeclined } from "@/features/first-run/pill-device";
 import { sendTestNotification, setNotificationSwitch } from "@/features/notifications/actions";
 import type { NotificationKind } from "@/features/notifications/server";
 import { findDeviceState, turnOffThisDevice, turnOnThisDevice, type DeviceState } from "@/features/notifications/push-device";
@@ -55,6 +57,7 @@ export function NotificationSettings({
     const result = await turnOnThisDevice(publicKey ?? "");
     if (result === "on") {
       setDevice("on");
+      void saveNotificationsAnswer("on").catch(() => {});
       setNote("Done! Tap “Send a test” to try one.");
     } else if (result === "failed") {
       setNote("Couldn’t turn on notifications. Please try again.");
@@ -67,8 +70,12 @@ export function NotificationSettings({
   async function turnOff() {
     setBusy(true);
     setNote("");
-    if (await turnOffThisDevice()) setDevice("off");
-    else setNote("Couldn’t turn off notifications. Please try again.");
+    if (await turnOffThisDevice()) {
+      setDevice("off");
+      // Turned off on purpose, so the setup and the Feed don't ask again.
+      void saveNotificationsAnswer("declined").catch(() => {});
+      pillDeclined(); // a Feed already loaded in this tab
+    } else setNote("Couldn’t turn off notifications. Please try again.");
     setBusy(false);
   }
 

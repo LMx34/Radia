@@ -31,7 +31,8 @@ paths:
 - **Captions and comments must be easy to tell apart.** 
 - **Before the very first reveal,** the Feed shows a friendly empty state.
 - **The notifications pill** (Ben, 26 December 2026): after every 5th post (or after the last one, on a Feed of 1 to 4 posts), a pill as wide as a post and about as tall as its header row: a bell, "Never miss the reveal", "Turn on notifications" (muted) and "Already done".
-  - It shows until the account confirms, whatever its `notificationsSetup` answer: "Already done", or turning notifications on (or "I’ve already done this") in the setup. That saves `notificationsPill: "confirmed"` in `profiles.preferences`, and every pill on the page goes at once (`src/features/first-run/pill-confirmed.ts`). "Don’t ask me again" doesn't hide it.
+  - Everyone was asked again (Ben, 29 December 2026). It shows where this device's notifications are off or blocked, or on an iPhone browser that needs the Home Screen app first, unless the account's `notificationsAnswer` is `"declined"` ("Don’t ask me again", or turned off in Settings). The device's state is only known in the browser, so nothing shows while it's being checked.
+  - "Already done" checks the device. If notifications are on, it saves `"on"` and every pill goes at once; if not, the pill says "They’re not on for this device yet" and stays. Turning them on in the setup hides every pill too (`src/features/first-run/pill-device.ts`, shared by all the pills in the tab).
   - Tapping it opens the first-run setup over the Feed, as "Show the setup again" would, and closing it keeps your place.
   - It's never a post: it goes in `RevealSequence`'s `after` slot, isn't counted, and hides while the reveal is unveiling posts.
   - Code: `src/features/first-run/feed-pill.tsx` (the look), `feed-pill-slot.tsx` (when it shows), `feed-pill-places.ts` (where).

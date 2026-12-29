@@ -2,7 +2,7 @@
 
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { getPushPublicKey } from "@/features/notifications/actions";
-import { loadPreferences } from "@/features/first-run/actions";
+import { loadPreferences, saveNotificationsAnswer } from "@/features/first-run/actions";
 import { shouldAskForNotifications } from "@/features/first-run/preferences";
 import { HomeScreenStep, type HomeScreenStepDetails } from "@/features/first-run/home-screen-step";
 import { NotificationsStep, type NotificationsStepDetails } from "@/features/first-run/notifications-step";
@@ -92,7 +92,6 @@ function Setup({ force, onClose }: { force: boolean; onClose?: () => void }) {
 async function chooseStep(force: boolean): Promise<Step | null> {
   const showAgain = force || showAgainRequested(); // "Show the setup again", from Settings
   const now = Date.now();
-  if (!showAgain && snoozedNow(now)) return null;
 
   const userAgent = navigator.userAgent;
   const touch = navigator.maxTouchPoints ?? 0;
@@ -102,7 +101,7 @@ async function chooseStep(force: boolean): Promise<Step | null> {
 
   // Step 1: in a phone's browser.
   if (!app && platform !== "desktop") {
-    if (!showAgain && homeScreenAdded()) return null;
+    if (!showAgain && (homeScreenAdded() || snoozedNow(now, "home-screen"))) return null;
     return {
       kind: "home-screen",
       details: {
@@ -117,10 +116,11 @@ async function chooseStep(force: boolean): Promise<Step | null> {
 
   // Step 2: in the Home Screen app, or on a computer.
   if (!app && inAppBrowserOf(userAgent, touch)) return null;
+  if (!showAgain && snoozedNow(now, "notifications")) return null;
   const state = await findDeviceState();
   if (state !== "off" && state !== "blocked" && !(showAgain && state === "on")) return null;
-  // The account may already have answered ("done" or "declined", on any
-  // device). Preferences that can't be loaded come back as {}: ask as usual.
+  // The account may have said "Don’t ask me again", on any device.
+  // Preferences that can't be loaded come back as {}: ask as usual.
   if (!showAgain && !shouldAskForNotifications(await loadPreferences())) return null;
   const publicKey = await getPushPublicKey();
   if (!publicKey) return null;
@@ -147,6 +147,7 @@ async function chooseStep(force: boolean): Promise<Step | null> {
 
 function SetupWindow({ step, onClose }: { step: Step; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const turnedOn = useRef(false);
 
   // A "modal" window: the page behind can't be used or scrolled until it's
   // closed. (Esc, or the phone's back gesture, counts as "Not now".)
@@ -171,8 +172,11 @@ function SetupWindow({ step, onClose }: { step: Step; onClose: () => void }) {
     };
   }, []);
 
+  // "Maybe later" on the notifications step is also an answer, kept on the
+  // account. Closing "You’re all set" isn't: they've just turned them on.
   function notNow() {
     snooze();
+    if (step.kind === "notifications" && !turnedOn.current) void saveNotificationsAnswer("later").catch(() => {});
     onClose();
   }
 
@@ -209,7 +213,14 @@ function SetupWindow({ step, onClose }: { step: Step; onClose: () => void }) {
         {step.kind === "home-screen" ? (
           <HomeScreenStep details={step.details} onAdded={added} onNotNow={notNow} />
         ) : (
-          <NotificationsStep details={step.details} onFinish={onClose} onNotNow={notNow} />
+          <NotificationsStep
+            details={step.details}
+            onTurnedOn={() => {
+              turnedOn.current = true;
+            }}
+            onFinish={onClose}
+            onNotNow={notNow}
+          />
         )}
       </div>
     </dialog>
