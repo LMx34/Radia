@@ -1,84 +1,49 @@
-// The account's answer to the Feed's notifications pill, in its preferences
-// (src/features/first-run/preferences.ts): notificationsPill is kept only
-// when it's exactly "confirmed", and the pill shows until it is, whatever
-// the first-run setup's own answer (notificationsSetup) says.
-import { describe, expect, expectTypeOf, it } from "vitest";
-import {
-  readPreferences,
-  shouldShowNotificationsPill,
-  type Preferences,
-} from "@/features/first-run/preferences";
+// Whether the Feed's notifications pill shows (shouldShowNotificationsPill in
+// src/features/first-run/preferences.ts): only where this device's
+// notifications are off or blocked, or it's an iPhone browser that needs the
+// Home Screen app first, and never once the account's answer is "declined".
+// Answers from before everyone was asked again don't count.
+import { describe, expect, it } from "vitest";
+import { readPreferences, shouldShowNotificationsPill, type Preferences } from "@/features/first-run/preferences";
+import type { DeviceState } from "@/features/notifications/push-device";
 
-describe("readPreferences with notificationsPill", () => {
-  it("keeps notificationsPill only when it's exactly confirmed", () => {
-    expectTypeOf<Preferences["notificationsPill"]>().toEqualTypeOf<"confirmed" | undefined>();
-    expect(readPreferences({ notificationsPill: "confirmed" })).toEqual({ notificationsPill: "confirmed" });
-    for (const odd of ["Confirmed", "CONFIRMED", " confirmed", "", "done", "declined", "yes", true, 1, null, ["confirmed"], { confirmed: true }]) {
-      const result = readPreferences({ notificationsPill: odd });
-      expect(result, JSON.stringify(odd)).toEqual({});
-      expect(Object.keys(result)).not.toContain("notificationsPill");
-    }
-  });
+const SHOWN: DeviceState[] = ["off", "blocked", "needs-home-screen"];
+const HIDDEN: DeviceState[] = ["on", "checking", "unsupported", "needs-update"];
 
-  it("drops a bad notificationsPill and keeps every other preference", () => {
-    const result = readPreferences({ notificationsPill: "maybe", notificationsSetup: "done", theme: "dark" });
-    expect(result).toEqual({ notificationsSetup: "done", theme: "dark" });
-    expect(Object.keys(result)).not.toContain("notificationsPill");
-  });
-
-  it("keeps a confirmed pill alongside the setup's answer and unknown keys", () => {
-    expect(readPreferences({ notificationsPill: "confirmed", notificationsSetup: "declined", theme: "dark" })).toEqual({
-      notificationsPill: "confirmed",
-      notificationsSetup: "declined",
-      theme: "dark",
-    });
-    // Still drops a bad one, so this test is about the new key.
-    expect(readPreferences({ notificationsPill: false, theme: "dark" })).toEqual({ theme: "dark" });
-  });
-});
+const shownFor = (prefs: Preferences) =>
+  [...SHOWN, ...HIDDEN].filter((device) => shouldShowNotificationsPill(prefs, device));
 
 describe("shouldShowNotificationsPill", () => {
-  it("shows the pill when nothing has been saved", () => {
-    expect(shouldShowNotificationsPill({})).toBe(true);
-    expect(shouldShowNotificationsPill({ theme: "dark" })).toBe(true);
+  it("shows the pill only on a device that's off, blocked or needs the Home Screen app", () => {
+    expect(shownFor({})).toEqual(SHOWN);
+    expect(shownFor({ theme: "dark" })).toEqual(SHOWN);
   });
 
-  it("shows the pill whatever the setup's answer is", () => {
-    expect(shouldShowNotificationsPill({ notificationsSetup: "done" })).toBe(true);
-    expect(shouldShowNotificationsPill({ notificationsSetup: "declined" })).toBe(true);
+  it("hides the pill for a device state it doesn't know", () => {
+    for (const odd of ["", "OFF", "granted", "default"]) expect(shouldShowNotificationsPill({}, odd), odd).toBe(false);
   });
 
-  it("hides the pill once the account has confirmed", () => {
-    expect(shouldShowNotificationsPill({ notificationsPill: "confirmed" })).toBe(false);
-    expect(shouldShowNotificationsPill({ notificationsPill: "confirmed", theme: "dark" })).toBe(false);
+  it("still shows the pill on those devices after on or later", () => {
+    expect(shownFor({ notificationsAnswer: "on" })).toEqual(SHOWN);
+    expect(shownFor({ notificationsAnswer: "later" })).toEqual(SHOWN);
   });
 
-  it("hides the pill once confirmed, whatever the setup's answer is", () => {
-    expect(shouldShowNotificationsPill({ notificationsPill: "confirmed", notificationsSetup: "done" })).toBe(false);
-    expect(shouldShowNotificationsPill({ notificationsPill: "confirmed", notificationsSetup: "declined" })).toBe(false);
+  it("hides the pill on every device once the answer is declined", () => {
+    expect(shownFor({ notificationsAnswer: "declined" })).toEqual([]);
+    expect(shownFor(readPreferences({ notificationsAnswer: "declined", theme: "dark" }))).toEqual([]);
   });
 
-  it("shows the pill when the saved value is anything other than confirmed", () => {
-    for (const odd of ["Confirmed", "done", "declined", "", null, true, 1, ["confirmed"]]) {
-      expect(shouldShowNotificationsPill({ notificationsPill: odd } as unknown as Preferences), JSON.stringify(odd)).toBe(true);
+  it("ignores every answer from before the reset", () => {
+    expect(shownFor({ notificationsPill: "confirmed" })).toEqual(SHOWN);
+    expect(shownFor({ notificationsPill: "confirmed", notificationsSetup: "declined" })).toEqual(SHOWN);
+    expect(shownFor(readPreferences({ notificationsPill: "confirmed", notificationsSetup: "done" }))).toEqual(SHOWN);
+  });
+
+  it("counts a missing, unreadable or unexpected answer as no answer", () => {
+    expect(shownFor(readPreferences(null))).toEqual(SHOWN);
+    expect(shownFor(readPreferences("garbage"))).toEqual(SHOWN);
+    for (const odd of ["Declined", "maybe", "", null, true, ["declined"]]) {
+      expect(shownFor(readPreferences({ notificationsAnswer: odd })), JSON.stringify(odd)).toEqual(SHOWN);
     }
-  });
-
-  it("shows the pill when confirmed is only inherited, not the account's own", () => {
-    const inherited = Object.create({ notificationsPill: "confirmed" }) as Preferences;
-    expect(shouldShowNotificationsPill(inherited)).toBe(true);
-  });
-
-  it("shows the pill when the preferences were missing or unreadable", () => {
-    expect(shouldShowNotificationsPill(readPreferences(null))).toBe(true);
-    expect(shouldShowNotificationsPill(readPreferences(undefined))).toBe(true);
-    expect(shouldShowNotificationsPill(readPreferences("garbage"))).toBe(true);
-    expect(shouldShowNotificationsPill(readPreferences([{ notificationsPill: "confirmed" }]))).toBe(true);
-    expect(shouldShowNotificationsPill(readPreferences({ notificationsPill: "yes" }))).toBe(true);
-  });
-
-  it("hides the pill after reading a saved confirmation", () => {
-    expect(shouldShowNotificationsPill(readPreferences({ notificationsPill: "confirmed" }))).toBe(false);
-    expect(shouldShowNotificationsPill(readPreferences({ notificationsPill: "confirmed", notificationsSetup: "declined" }))).toBe(false);
   });
 });
