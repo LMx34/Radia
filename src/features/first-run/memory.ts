@@ -44,7 +44,9 @@ export function markHomeScreenAdded() {
   }
 }
 
-export function snoozedNow(now: number): boolean {
+// Stub for /feature notification-reconfirm: replaced by the implementation. (It ignores `step` for now.)
+export function snoozedNow(now: number, step?: "home-screen" | "notifications"): boolean {
+  void step;
   try {
     const at = Number(sessionStorage.getItem(SNOOZE_KEY));
     return at > 0 && now - at < SNOOZE_MS;

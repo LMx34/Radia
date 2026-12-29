@@ -634,6 +634,12 @@ export function ColumnChart({
   );
 }
 
+// Stub for /feature notification-reconfirm: replaced by the implementation.
+export function PieChart(props: { title: string; slices: { label: string; count: number; percent: number }[] }) {
+  void props;
+  return null;
+}
+
 // --- Opened vs answered, hour by hour (one Midweek Mix prompt) --------------------
 
 export type MixTimelinePoint = { hour: string; opened: number; answered: number; openedNotAnswered: number };

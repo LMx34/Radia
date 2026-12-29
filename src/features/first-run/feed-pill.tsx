@@ -5,7 +5,9 @@
 // "Already done" confirms it for good (onConfirm). Two sibling buttons, so
 // neither tap ever counts as the other. Just the look: FeedNotificationsPill
 // (feed-pill-slot.tsx) decides when it shows and what the taps do.
-export function NotificationsPill({ onOpen, onConfirm }: { onOpen: () => void; onConfirm: () => void }) {
+// Stub for /feature notification-reconfirm: replaced by the implementation. (`notOn` does nothing for now.)
+export function NotificationsPill({ onOpen, onConfirm, notOn }: { onOpen: () => void; onConfirm: () => void; notOn?: boolean }) {
+  void notOn;
   return (
     <div
       data-part="notifications-pill"

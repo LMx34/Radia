@@ -28,6 +28,12 @@ export async function saveNotificationsSetup(choice: unknown): Promise<{ saved: 
   }
 }
 
+// Stub for /feature notification-reconfirm: replaced by the implementation.
+export async function saveNotificationsAnswer(answer: unknown): Promise<{ saved: boolean }> {
+  void answer;
+  return { saved: false };
+}
+
 // The signed-in person's preferences, or {} (logged out, or on any error),
 // which means the setup asks as usual.
 export async function loadPreferences(): Promise<Preferences> {

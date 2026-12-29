@@ -7,7 +7,17 @@
 
 export type NotificationsSetupChoice = "done" | "declined";
 
+// Stub for /feature notification-reconfirm: replaced by the implementation.
+export type NotificationsAnswer = "on" | "later" | "declined";
+
+// Stub for /feature notification-reconfirm: replaced by the implementation.
+export function isNotificationsAnswer(value: unknown): value is NotificationsAnswer {
+  void value;
+  return false;
+}
+
 export type Preferences = {
+  notificationsAnswer?: NotificationsAnswer;
   notificationsSetup?: NotificationsSetupChoice;
   notificationsPill?: "confirmed";
   [key: string]: unknown;
@@ -42,6 +52,8 @@ export function shouldAskForNotifications(prefs: Preferences): boolean {
 // The Feed's notifications pill shows until the account has confirmed it
 // ("Already done", or notifications turned on in the setup). It ignores the
 // setup's own answer: everyone confirms once.
-export function shouldShowNotificationsPill(prefs: Preferences): boolean {
+// Stub for /feature notification-reconfirm: replaced by the implementation. (It ignores `device` for now.)
+export function shouldShowNotificationsPill(prefs: Preferences, device?: string): boolean {
+  void device;
   return !(prefs != null && Object.hasOwn(prefs, "notificationsPill") && prefs.notificationsPill === "confirmed");
 }

@@ -8,6 +8,7 @@ import { PERFORMANCE_AREAS, type PerformanceArea, type PerformancePeriod } from 
 import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
 import type { MixPromptFigures } from "./mix";
+import type { NotificationStats } from "./notifications";
 
 // The admin centre's data. Every call goes through the logged-in person's
 // own client (never the secret key), so the database's admin_* functions
@@ -102,6 +103,22 @@ export async function loadMixTimeline(promptId: string): Promise<{ hour: string;
     throw new AdminDataError("the Midweek Mix timeline", error);
   }
   return (data ?? []).map((row) => ({ hour: row.hour, opens: row.opens, answers: row.answers }));
+}
+
+// --- Notifications -----------------------------------------------------------------
+
+// Stub for /feature notification-reconfirm: replaced by the implementation.
+export async function loadNotificationStats(): Promise<NotificationStats> {
+  return {
+    people: 0,
+    confirmed: 0,
+    later: 0,
+    declined: 0,
+    noAnswer: 0,
+    lost: 0,
+    devices: { apple: 0, google: 0, other: 0 },
+    switchedOff: { reminder: 0, reveal: 0, friend_request: 0, request_accepted: 0, comment: 0, mix: 0 },
+  };
 }
 
 // --- Overview ----------------------------------------------------------------------
