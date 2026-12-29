@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { saveNotificationsAnswer } from "@/features/first-run/actions";
+import { pillDeclined } from "@/features/first-run/pill-device";
 import { sendTestNotification, setNotificationSwitch } from "@/features/notifications/actions";
 import type { NotificationKind } from "@/features/notifications/server";
 import { findDeviceState, turnOffThisDevice, turnOnThisDevice, type DeviceState } from "@/features/notifications/push-device";
@@ -73,6 +74,7 @@ export function NotificationSettings({
       setDevice("off");
       // Turned off on purpose, so the setup and the Feed don't ask again.
       void saveNotificationsAnswer("declined").catch(() => {});
+      pillDeclined(); // a Feed already loaded in this tab
     } else setNote("Couldn’t turn off notifications. Please try again.");
     setBusy(false);
   }

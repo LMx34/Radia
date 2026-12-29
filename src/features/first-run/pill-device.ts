@@ -4,7 +4,8 @@ import { findDeviceState, type DeviceState } from "@/features/notifications/push
 // What every notifications pill on the Feed needs to know, shared in this tab
 // so they all appear and disappear together, without a reload:
 //   - how notifications stand on this device;
-//   - who has just tapped "Don’t ask me again" (the account's own record,
+//   - who has just said "Don’t ask me again", or turned notifications off in
+//     Settings (the account's own record,
 //     profiles.preferences, keeps their pills away on later visits). It's
 //     kept per account, so someone else logging in here still sees theirs.
 
