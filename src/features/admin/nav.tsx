@@ -15,7 +15,8 @@ const PAGES = [
 // The admin centre's pages as tabs, the current one underlined in the
 // accent colour (like a Power BI report's page tabs). On a phone, where they
 // don't fit, they're a drop-down instead: a button naming the current page,
-// which opens the same links as a list.
+// which opens the same links as a list. The list hangs from the whole header
+// (the nearest positioned box), so it's on screen wherever the button wraps to.
 export function AdminNav() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
@@ -42,7 +43,7 @@ export function AdminNav() {
   }, [open]);
 
   return (
-    <nav ref={nav} aria-label="Admin centre" className="relative flex items-center self-stretch">
+    <nav ref={nav} aria-label="Admin centre" className="flex items-center self-stretch">
       <button
         ref={button}
         type="button"
@@ -58,7 +59,7 @@ export function AdminNav() {
       </button>
       <div
         id="admin-pages"
-        className={`${open ? "flex" : "hidden"} absolute top-full right-0 z-40 min-w-48 flex-col overflow-hidden rounded-md border border-admin-border bg-admin-raised shadow-lg sm:static sm:flex sm:min-w-0 sm:flex-row sm:self-stretch sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent sm:shadow-none`}
+        className={`${open ? "flex" : "hidden"} absolute inset-x-4 top-full z-40 mt-1 flex-col overflow-hidden rounded-md border border-admin-border bg-admin-raised shadow-lg sm:static sm:mt-0 sm:flex sm:flex-row sm:self-stretch sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent sm:shadow-none`}
       >
         {PAGES.map(({ href, label }) => {
           const current = path === href;

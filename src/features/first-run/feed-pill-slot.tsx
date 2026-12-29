@@ -31,9 +31,9 @@ function CouldNotLoad({ onClose }: SetupProps) {
 // whatever this device or account has done before, and closing it leaves you
 // where you were. "Already done" checks the device: if notifications are on,
 // every pill on the page goes at once, and if not, the pill says so. Turning
-// them on in the setup hides every pill too. Hidden while the reveal's posts are still unveiling: before the Feed
-// has said, only the address (`reveal`, /feed?reveal=1) can tell whether the
-// reveal will play.
+// them on in the setup hides every pill too. Hidden while the reveal's posts
+// are still unveiling: before the Feed has said, only the address (`reveal`,
+// /feed?reveal=1) can tell whether the reveal will play.
 export function FeedNotificationsPill({
   reveal,
   userId,
