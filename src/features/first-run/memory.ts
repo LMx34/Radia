@@ -2,7 +2,8 @@
 // database, so each phone or computer is set up on its own):
 //   - whether Radia has been added to this device's Home Screen, for
 //     browsers that can't tell by themselves (Safari can't);
-//   - "Not now", which hides the setup until Radia is next opened.
+//   - "Not now" (or "Maybe later"), which hides the setup until Radia is
+//     next opened.
 // Browsers can refuse storage (private windows), so every read and write is
 // wrapped: the worst that can happen is seeing the setup again.
 //
@@ -11,9 +12,11 @@
 
 const ADDED_KEY = "radia:setup:home-screen";
 export const SNOOZE_KEY = "radia:setup:snoozed";
-// "Not now" lasts until Radia is next opened (the browser's session ends),
-// or at most this long, for tabs that stay open for days.
-const SNOOZE_MS = 12 * 60 * 60 * 1000;
+// "Not now" lasts until Radia is next opened (the browser's session ends), or
+// at most this long, for phones and tabs that keep it open. The notifications
+// step's "Maybe later" is shorter: about once a visit.
+const HOUR_MS = 60 * 60 * 1000;
+const SNOOZE_MS = { "home-screen": 12 * HOUR_MS, notifications: HOUR_MS } as const;
 
 // Whether Radia is running as an app from the Home Screen (or an installed
 // app on a computer), rather than in a browser tab.
@@ -44,12 +47,12 @@ export function markHomeScreenAdded() {
   }
 }
 
-// Stub for /feature notification-reconfirm: replaced by the implementation. (It ignores `step` for now.)
-export function snoozedNow(now: number, step?: "home-screen" | "notifications"): boolean {
-  void step;
+// Whether `step` was put off recently. A device only ever needs one of the
+// steps, so they share the one time.
+export function snoozedNow(now: number, step: keyof typeof SNOOZE_MS): boolean {
   try {
     const at = Number(sessionStorage.getItem(SNOOZE_KEY));
-    return at > 0 && now - at < SNOOZE_MS;
+    return at > 0 && now - at < SNOOZE_MS[step];
   } catch {
     return false;
   }

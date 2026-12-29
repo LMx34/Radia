@@ -2,7 +2,9 @@
 
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { NotificationsPill } from "@/features/first-run/feed-pill";
-import { confirmPill, setPillAccount, usePillConfirmed } from "@/features/first-run/pill-confirmed";
+import { saveNotificationsAnswer } from "@/features/first-run/actions";
+import { checkPillDevice, setPillAccount, usePillDeclined, usePillDevice } from "@/features/first-run/pill-device";
+import { shouldShowNotificationsPill, type NotificationsAnswer } from "@/features/first-run/preferences";
 import { useRevealPlaying } from "@/features/reveal/playing";
 import { usePrefersReducedMotion } from "@/features/reveal/clock";
 
@@ -23,27 +25,47 @@ function CouldNotLoad({ onClose }: SetupProps) {
   return null;
 }
 
-// One of the Feed's notifications pills, between the posts (the Feed only
-// places them for an account that hasn't confirmed yet). Tapping it opens
-// the first-run setup over the Feed, whatever this device or account has
-// done before, and closing it leaves you where you were. "Already done", or
-// turning notifications on in the setup, hides every pill on the page at
-// once. Hidden while the reveal's posts are still unveiling: before the Feed
+// One of the Feed's notifications pills, between the posts. It shows once
+// this device is known to have notifications off, unless the account's
+// `answer` is "declined". Tapping it opens the first-run setup over the Feed,
+// whatever this device or account has done before, and closing it leaves you
+// where you were. "Already done" checks the device: if notifications are on,
+// every pill on the page goes at once, and if not, the pill says so. Turning
+// them on in the setup hides every pill too. Hidden while the reveal's posts are still unveiling: before the Feed
 // has said, only the address (`reveal`, /feed?reveal=1) can tell whether the
 // reveal will play.
-export function FeedNotificationsPill({ reveal, userId }: { reveal: boolean; userId: string }) {
-  const confirmed = usePillConfirmed(userId);
+export function FeedNotificationsPill({
+  reveal,
+  userId,
+  answer,
+}: {
+  reveal: boolean;
+  userId: string;
+  answer?: NotificationsAnswer;
+}) {
+  const device = usePillDevice();
+  const declined = usePillDeclined(userId);
+  useEffect(() => void checkPillDevice(), []);
   useEffect(() => setPillAccount(userId), [userId]);
   const playing = useRevealPlaying();
   const reduced = usePrefersReducedMotion();
   const [open, setOpen] = useState(false);
+  const [notOn, setNotOn] = useState(false);
 
-  const hidden = confirmed || (playing === null ? reveal && !reduced : playing === "playing");
+  const wanted = shouldShowNotificationsPill({ notificationsAnswer: declined ? "declined" : answer }, device);
+  const hidden = !wanted || (playing === null ? reveal && !reduced : playing === "playing");
+
+  // Saving never gets in the way: if it fails, nothing is said.
+  async function alreadyDone() {
+    const on = await checkPillDevice();
+    setNotOn(!on);
+    if (on) void saveNotificationsAnswer("on").catch(() => {});
+  }
 
   return (
     <>
-      {!hidden && <NotificationsPill onOpen={() => setOpen(true)} onConfirm={() => confirmPill(userId)} />}
-      {/* Stays open after confirming, so "You’re all set" still shows. */}
+      {!hidden && <NotificationsPill onOpen={() => setOpen(true)} onConfirm={() => void alreadyDone()} notOn={notOn} />}
+      {/* Stays open after turning them on, so "You’re all set" still shows. */}
       {open && (
         <Suspense fallback={null}>
           <FirstRunSetup force onClose={() => setOpen(false)} />

@@ -25,9 +25,8 @@ import {
 } from "@/features/first-run/parts";
 import type { Platform } from "@/features/first-run/device";
 import { turnOnThisDevice } from "@/features/notifications/push-device";
-import { saveNotificationsSetup } from "@/features/first-run/actions";
-import { confirmPill } from "@/features/first-run/pill-confirmed";
-import type { NotificationsSetupChoice } from "@/features/first-run/preferences";
+import { saveNotificationsAnswer } from "@/features/first-run/actions";
+import { checkPillDevice, pillDeclined, pillDeviceIsOn } from "@/features/first-run/pill-device";
 
 // Bebas Neue, for this step's headline only (Lewis, 14 December 2026). It's
 // loaded here rather than in the root layout, so only Home, where the setup
@@ -46,29 +45,39 @@ export type NotificationsStepDetails = {
 // Step 2 of the first-run setup: turn on notifications. Shown in the Home
 // Screen app (or on a computer) when this device doesn't have them yet. The
 // button does exactly what Settings' "Turn on notifications" does.
-// The answer is kept on the account, so no device asks again: turning them on
-// (or "I’ve already done this") saves "done", and "Don’t ask me again" saves
-// "declined". "Maybe later" saves nothing.
+// The answer is kept on the account: turning them on saves "on", "Don’t ask me
+// again" saves "declined" (no device asks again), and "Maybe later" saves
+// "later" (in setup.tsx, as Esc does the same). "I’ve already done this"
+// checks this device: on saves "on" and finishes, and otherwise it says so.
 export function NotificationsStep({
   details,
+  onTurnedOn,
   onFinish,
   onNotNow,
 }: {
   details: NotificationsStepDetails;
+  onTurnedOn?: () => void; // before "You’re all set" shows
   onFinish: () => void;
   onNotNow: () => void;
 }) {
   // Saving never gets in the way: if it fails, they're simply asked again.
-  // "done" (turned on, or "I’ve already done this") also confirms the Feed's
-  // notifications pill; "declined" doesn't.
-  function remember(choice: NotificationsSetupChoice) {
-    void saveNotificationsSetup(choice).catch(() => {});
-    if (choice === "done") confirmPill();
+  function remember(answer: "on" | "declined") {
+    void saveNotificationsAnswer(answer).catch(() => {});
   }
 
-  function answer(choice: NotificationsSetupChoice) {
-    remember(choice);
+  function neverAsk() {
+    remember("declined");
+    pillDeclined();
     onFinish();
+  }
+
+  async function alreadyDone() {
+    if (await checkPillDevice()) {
+      remember("on");
+      onFinish();
+      return;
+    }
+    setNote("They’re not on for this device yet.");
   }
 
   const [phase, setPhase] = useState<"ask" | "working" | "blocked" | "done">(details.blocked ? "blocked" : "ask");
@@ -81,7 +90,9 @@ export function NotificationsStep({
     setNote("");
     const result = await turnOnThisDevice(details.publicKey);
     if (result === "on") {
-      remember("done");
+      remember("on");
+      pillDeviceIsOn();
+      onTurnedOn?.();
       const { sent } = await sendTestNotification().catch(() => ({ sent: 0 }));
       setTestSent(sent > 0);
       setPhase("done");
@@ -146,10 +157,10 @@ export function NotificationsStep({
         <StepTitle>Notifications are blocked</StepTitle>
         <StepLead>You can still turn them on. It takes a few taps:</StepLead>
         <BlockedSteps platform={details.platform} device={details.device} />
-        <Actions onNotNow={onNotNow} notNowLabel="Maybe later" onNeverAsk={() => answer("declined")}>
+        <Actions onNotNow={onNotNow} notNowLabel="Maybe later" onNeverAsk={neverAsk}>
           <StatusNote>{note}</StatusNote>
           <PrimaryButton onClick={() => void checkAgain()}>Done, check again</PrimaryButton>
-          <SecondaryButton onClick={() => answer("done")}>I’ve already done this</SecondaryButton>
+          <SecondaryButton onClick={() => void alreadyDone()}>I’ve already done this</SecondaryButton>
         </Actions>
       </>
     );
@@ -184,13 +195,13 @@ export function NotificationsStep({
           Your {details.device} only asks once, so tap <strong>Allow</strong> when it does.
         </Callout>
       )}
-      <Actions onNotNow={onNotNow} notNowLabel="Maybe later" onNeverAsk={() => answer("declined")} space="none">
+      <Actions onNotNow={onNotNow} notNowLabel="Maybe later" onNeverAsk={neverAsk} space="none">
         <StatusNote>{note}</StatusNote>
         <PrimaryButton onClick={() => void turnOn()} disabled={phase === "working"}>
           <BellIcon />
           {phase === "working" ? "One moment…" : "Turn on notifications"}
         </PrimaryButton>
-        <SecondaryButton onClick={() => answer("done")}>I’ve already done this</SecondaryButton>
+        <SecondaryButton onClick={() => void alreadyDone()}>I’ve already done this</SecondaryButton>
       </Actions>
     </>
   );
