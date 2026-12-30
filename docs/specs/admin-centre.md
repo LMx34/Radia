@@ -54,6 +54,13 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
 
 - **Notifications page** (`/admin/notifications`): a pie chart of where everyone stands (Confirmed, Maybe later, Don’t ask again, No answer yet), people with notifications on, people who've lost them, registered devices by service, and the kinds switched off. Totals only, from `admin_notification_stats()`.
 
+## Later: retention on the Overview (`admin-retention-charts`, 31 December 2026)
+
+- **Weekly charts** with people as columns and a percentage as a line on a second axis: the submission rate, last week's pickers who picked again, new accounts that picked in their first reveal, and the reveal open rate (pickers who opened the Feed within 24 hours of the reveal). They follow the period, up to 26 weeks.
+- **Reveal opens** are recorded from the day the migration went live (`reveal_opens`), so the open rate starts with the first reveal after that. A reveal appears once it's 24 hours old.
+- **Picks by join week:** a cohort table with a row per join week and the share who picked in weeks 1, 2, 3… Week 1 is their first reveal. Always the latest 26 join weeks at most.
+- Counts and dates only, from `admin_retention_weeks()` and `admin_cohorts()`. They're loaded apart from the rest, so if they fail, the Overview still shows.
+
 ## Privacy
 
 - Admins see names, counts and timings. Never email addresses, songs, captions, comments' text or anyone's upcoming pick.

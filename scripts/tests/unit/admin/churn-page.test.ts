@@ -23,6 +23,7 @@ vi.mock("@/features/admin/access", () => ({
 }));
 vi.mock("@/features/admin/charts", () => ({
   ColumnChart: ({ title }: { title: string }) => createElement("div", { "data-test-chart": title }),
+  WeeklyRateChart: ({ title }: { title: string }) => createElement("div", { "data-test-chart": title }),
   DailyLineChart: ({ title }: { title: string }) => createElement("div", { "data-test-chart": title }),
 }));
 vi.mock("next/link", () => ({

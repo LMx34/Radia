@@ -8,6 +8,7 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  ComposedChart,
   LabelList,
   Line,
   LineChart,
@@ -23,7 +24,8 @@ import {
 import { describeCount, describeDay, describeMs, niceTicks, niceTop, SERIES } from "./format";
 
 // The admin centre's charts (Recharts), drawn to the dataviz skill's specs:
-// thin marks with rounded data ends, hairline gridlines, one y-axis, a
+// thin marks with rounded data ends, hairline gridlines, one y-axis (two only
+// in WeeklyRateChart, which pairs a count with its percentage), a
 // legend whenever there are two series, labels on the values that matter
 // (the latest, the highest, every bar's tip), and a tooltip on hover and
 // keyboard focus that lists every series. Each chart also has a table of
@@ -783,6 +785,128 @@ export function MixTimelineChart({
         caption={`${title}, hour by hour`}
         columns={["Hour", "Opened so far", "Answered so far", "Opened but not answered"]}
         rows={points.map((point) => [label(point.hour), point.opened, point.answered, point.openedNotAnswered])}
+      />
+    </figure>
+  );
+}
+
+// --- Weekly rate (the Overview: people as columns, a percentage as a line) --------
+
+export type WeeklyRatePoint = { key: string; label: string; count: number; outOf: number; percent: number | null };
+
+// One column per revealed week for how many people, against the left-hand
+// axis, and a line for the percentage they make up, against the right-hand
+// one (always 0 to 100%). A week with nobody to measure is a gap in the line.
+// The latest percentage is written beside its point.
+export function WeeklyRateChart({
+  title,
+  countLabel,
+  rateLabel,
+  weeks,
+  emptyText,
+}: {
+  title: string;
+  countLabel: string;
+  rateLabel: string;
+  weeks: WeeklyRatePoint[];
+  emptyText: string;
+}) {
+  const percent = (value: number | null) => (value === null ? "–" : `${value}%`);
+  const share = (week: WeeklyRatePoint) => `${describeCount(week.count)} of ${describeCount(week.outOf)}`;
+  const highest = Math.max(0, ...weeks.map((week) => week.count));
+  const last = weeks.length - 1;
+
+  function LatestRate(props: LabelProps) {
+    const { index, x, y, value } = props;
+    const number = numeric(value);
+    if (number === null || index !== last) return null;
+    // Outlined in the card's colour, so it reads over a column too.
+    return (
+      <text x={Number(x)} y={Number(y) - 10} textAnchor="middle" fill={TEXT} stroke={CARD} strokeWidth={4} paintOrder="stroke" {...LABEL_FONT}>
+        {percent(number)}
+      </text>
+    );
+  }
+
+  return (
+    <figure>
+      <Legend
+        items={[
+          { label: countLabel, color: SERIES.blue, shape: "box" },
+          { label: rateLabel, color: SERIES.orange, shape: "line" },
+        ]}
+      />
+      <ChartFrame height={280} empty={weeks.length === 0} emptyText={emptyText}>
+        <ComposedChart data={weeks} margin={{ top: 24, right: 0, bottom: 0, left: -8 }} barCategoryGap="24%">
+          <CartesianGrid vertical={false} stroke={GRID} />
+          <XAxis
+            dataKey="label"
+            tick={TICK}
+            axisLine={{ stroke: AXIS }}
+            tickLine={false}
+            minTickGap={12}
+            interval="preserveStartEnd"
+          />
+          <YAxis
+            allowDecimals={false}
+            domain={[0, niceTop(highest * 1.1)]}
+            tickCount={5}
+            tick={TICK}
+            axisLine={false}
+            tickLine={false}
+            width={44}
+            tickFormatter={describeCount}
+          />
+          <YAxis
+            yAxisId="rate"
+            orientation="right"
+            domain={[0, 100]}
+            tickCount={5}
+            tick={TICK}
+            axisLine={false}
+            tickLine={false}
+            width={44}
+            tickFormatter={percent}
+          />
+          <Tooltip
+            cursor={{ fill: "var(--color-admin-raised)" }}
+            isAnimationActive={false}
+            content={({ active, payload }) => {
+              const week = payload?.[0]?.payload as WeeklyRatePoint | undefined;
+              if (!active || !week) return null;
+              return (
+                <TooltipBox
+                  title={week.label}
+                  rows={[
+                    { name: countLabel, value: describeCount(week.count), color: SERIES.blue },
+                    { name: rateLabel, value: percent(week.percent), color: SERIES.orange },
+                    { name: "people", value: share(week) },
+                  ]}
+                />
+              );
+            }}
+          />
+          <Bar dataKey="count" name={countLabel} fill={SERIES.blue} maxBarSize={48} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+          <Line
+            yAxisId="rate"
+            type="linear"
+            dataKey="percent"
+            name={rateLabel}
+            stroke={SERIES.orange}
+            strokeWidth={2}
+            connectNulls={false}
+            dot={{ r: 4, stroke: CARD, strokeWidth: 2, fill: SERIES.orange }}
+            activeDot={{ r: 5, stroke: CARD, strokeWidth: 2, fill: SERIES.orange }}
+            isAnimationActive={false}
+          >
+            <LabelList dataKey="percent" content={LatestRate} />
+          </Line>
+        </ComposedChart>
+      </ChartFrame>
+      <ScreenReaderTable
+        caption={title}
+        columns={["Week", countLabel, rateLabel, "Out of"]}
+        rows={weeks.map((week) => [week.label, describeCount(week.count), percent(week.percent), share(week)])}
       />
     </figure>
   );

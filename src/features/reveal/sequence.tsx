@@ -1,6 +1,7 @@
 "use client";
 
 import { Children, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { recordRevealOpenWhenSeen } from "@/features/analytics/reveal-opens";
 import { Burst } from "@/features/reveal/burst";
 import { markRevealSeen, usePrefersReducedMotion } from "@/features/reveal/clock";
 import { setNothingToReveal, setRevealPlaying } from "@/features/reveal/playing";
@@ -42,6 +43,8 @@ export function RevealSequence({
   const cards = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => markRevealSeen(revealAt), [revealAt]);
+  // And tells the server, for the admin centre's reveal open rate.
+  useEffect(() => recordRevealOpenWhenSeen(revealAt), [revealAt]);
 
   // Unveil the next post once it's on screen (or has been scrolled past).
   useEffect(() => {

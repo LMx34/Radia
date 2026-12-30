@@ -53,14 +53,14 @@ isOneToOne: true
                   ]
                 },"app_settings": {
                   Row: {
-                    "auto_friend_owner": boolean,"id": boolean,"mix_tracking_started_at": string | null,"owner_id": string | null,"updated_at": string
+                    "auto_friend_owner": boolean,"id": boolean,"mix_tracking_started_at": string | null,"owner_id": string | null,"reveal_tracking_started_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "auto_friend_owner"?: boolean,"id"?: boolean,"mix_tracking_started_at"?: string | null,"owner_id"?: string | null,"updated_at"?: string
+                    "auto_friend_owner"?: boolean,"id"?: boolean,"mix_tracking_started_at"?: string | null,"owner_id"?: string | null,"reveal_tracking_started_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "auto_friend_owner"?: boolean,"id"?: boolean,"mix_tracking_started_at"?: string | null,"owner_id"?: string | null,"updated_at"?: string
+                    "auto_friend_owner"?: boolean,"id"?: boolean,"mix_tracking_started_at"?: string | null,"owner_id"?: string | null,"reveal_tracking_started_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -595,6 +595,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"reveal_opens": {
+                  Row: {
+                    "opened_at": string,"reveal_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "opened_at"?: string,"reveal_at": string,"user_id": string
+                  }
+                  Update: {
+                    "opened_at"?: string,"reveal_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reveal_opens_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sent_announcements": {
                   Row: {
                     "announcement": string,"devices": number | null,"sent_at": string
@@ -708,6 +728,11 @@ isOneToOne: false
               "active": number,"at_risk": number,"came_back": number,"churned": number,"ever_picked": number,"watchers": number
             }[]
                            },
+"admin_cohorts":
+{ Args: { "p_latest": string,"p_weeks": number }; Returns: {
+              "accounts": number,"first_reveal_at": string,"picked": number,"week": number
+            }[]
+                           },
 "admin_daily_activity":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "active_users": number,"day": string,"visits": number
@@ -761,6 +786,11 @@ isOneToOne: false
 "admin_playback_months":
 { Args: { "p_today": string }; Returns: {
               "last_month": number,"this_month": number
+            }[]
+                           },
+"admin_retention_weeks":
+{ Args: { "p_latest": string,"p_weeks": number }; Returns: {
+              "new_accounts": number,"new_picked": number,"opened": number,"picked": number,"picked_again": number,"previous_picked": number,"reveal_at": string,"tracked_since": string
             }[]
                            },
 "admin_spotify_open_months":
@@ -925,6 +955,9 @@ isOneToOne: false
                            },
 "record_post_listen":
 { Args: { "pick_id": string }; Returns: undefined
+                           },
+"record_reveal_open":
+{ Args: { "p_reveal_at": string }; Returns: undefined
                            },
 "record_spotify_open":
 { Args: Record<PropertyKey, never>; Returns: undefined

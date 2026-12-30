@@ -140,6 +140,46 @@ COMMENT ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zon
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) RETURNS TABLE("first_reveal_at" timestamp with time zone, "week" integer, "accounts" integer, "picked" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_revealed_weeks(p_latest, p_weeks);
+  return query
+    with reveals as (
+      select back, p_latest - back * interval '7 days' as happened_at
+        from generate_series(0, p_weeks - 1) as back
+    ),
+    members as (
+      select reveals.back, reveals.happened_at as first_reveal, person.id as person
+        from reveals
+        join public.profiles as person
+          on person.created_at > reveals.happened_at - interval '7 days'
+         and person.created_at <= reveals.happened_at
+    )
+    select members.first_reveal,
+           members.back - reveals.back + 1,
+           count(*)::integer,
+           count(pick.id)::integer
+      from members
+      join reveals on reveals.back <= members.back
+      left join public.picks as pick
+        on pick.user_id = members.person and pick.reveal_at = reveals.happened_at
+      group by members.first_reveal, members.back, reveals.back
+      order by members.first_reveal, reveals.back desc;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) IS 'Admins only: per join week and revealed week since, the accounts that joined and how many picked. Counts only, never who or what.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "active_users" integer, "visits" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -666,6 +706,71 @@ ALTER FUNCTION "public"."admin_playback_months"("p_today" "date") OWNER TO "post
 
 
 COMMENT ON FUNCTION "public"."admin_playback_months"("p_today" "date") IS 'Admins only: everyone''s preview plays this calendar month so far (up to p_today) and in the whole of last month.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) RETURNS TABLE("reveal_at" timestamp with time zone, "picked" integer, "previous_picked" integer, "picked_again" integer, "new_accounts" integer, "new_picked" integer, "opened" integer, "tracked_since" timestamp with time zone)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  started timestamptz;
+begin
+  perform private.require_revealed_weeks(p_latest, p_weeks);
+  select settings.reveal_tracking_started_at into started from public.app_settings as settings limit 1;
+
+  return query
+    with weeks as (
+      select p_latest - back * interval '7 days' as this_reveal,
+             p_latest - (back + 1) * interval '7 days' as last_reveal
+        from generate_series(0, p_weeks - 1) as back
+    )
+    select weeks.this_reveal,
+           pickers.picked,
+           (select count(*) from public.picks as pick where pick.reveal_at = weeks.last_reveal)::integer,
+           pickers.picked_again,
+           joiners.accounts,
+           joiners.picked,
+           case
+             when started is null or weeks.this_reveal < started or now() < weeks.this_reveal + interval '24 hours' then null
+             else pickers.opened
+           end,
+           started
+      from weeks
+      cross join lateral (
+        select count(*)::integer as picked,
+               (count(*) filter (where exists (
+                 select 1 from public.picks as earlier
+                  where earlier.user_id = pick.user_id and earlier.reveal_at = weeks.last_reveal
+               )))::integer as picked_again,
+               (count(*) filter (where exists (
+                 select 1 from public.reveal_opens as seen
+                  where seen.user_id = pick.user_id
+                    and seen.reveal_at = weeks.this_reveal
+                    and seen.opened_at <= weeks.this_reveal + interval '24 hours'
+               )))::integer as opened
+          from public.picks as pick
+          where pick.reveal_at = weeks.this_reveal
+      ) as pickers
+      cross join lateral (
+        select count(*)::integer as accounts,
+               count(pick.id)::integer as picked
+          from public.profiles as person
+          left join public.picks as pick
+            on pick.user_id = person.id and pick.reveal_at = weeks.this_reveal
+          where person.created_at > weeks.last_reveal
+            and person.created_at <= weeks.this_reveal
+      ) as joiners
+      order by weeks.this_reveal;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) IS 'Admins only: per revealed week, who picked, picked again, joined, picked first time and opened the reveal within 24 hours. Counts only, never who or what.';
 
 
 
@@ -1953,6 +2058,35 @@ COMMENT ON FUNCTION "public"."record_post_listen"("pick_id" "uuid") IS 'Records 
 
 
 
+CREATE OR REPLACE FUNCTION "public"."record_reveal_open"("p_reveal_at" timestamp with time zone) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+
+  insert into public.reveal_opens (user_id, reveal_at)
+    select pick.user_id, pick.reveal_at
+      from public.picks as pick
+      where pick.user_id = me
+        and pick.reveal_at = p_reveal_at
+        and pick.reveal_at <= now()
+    on conflict (user_id, reveal_at) do nothing;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."record_reveal_open"("p_reveal_at" timestamp with time zone) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."record_reveal_open"("p_reveal_at" timestamp with time zone) IS 'Records the caller''s first open of a reveal that has happened and that they picked for. Ignores any other.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."record_spotify_open"() RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -2600,6 +2734,7 @@ CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "auto_friend_owner" boolean DEFAULT true NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "mix_tracking_started_at" timestamp with time zone DEFAULT "now"(),
+    "reveal_tracking_started_at" timestamp with time zone DEFAULT "now"(),
     CONSTRAINT "app_settings_one_row" CHECK ("id")
 );
 
@@ -2620,6 +2755,10 @@ COMMENT ON COLUMN "public"."app_settings"."auto_friend_owner" IS 'true: everyone
 
 
 COMMENT ON COLUMN "public"."app_settings"."mix_tracking_started_at" IS 'When Midweek Mix opens, listens and Spotify taps began to be recorded. Prompts that closed before it show "–" for them in the admin centre.';
+
+
+
+COMMENT ON COLUMN "public"."app_settings"."reveal_tracking_started_at" IS 'When opening the reveal began to be recorded. Earlier reveals are left out of the admin centre''s reveal open rate.';
 
 
 
@@ -3122,6 +3261,20 @@ COMMENT ON TABLE "public"."push_subscriptions" IS 'Devices with notifications tu
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."reveal_opens" (
+    "user_id" "uuid" NOT NULL,
+    "reveal_at" timestamp with time zone NOT NULL,
+    "opened_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."reveal_opens" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."reveal_opens" IS 'When each picker''s Feed first showed a reveal''s picks. Only for reveals they picked for. Written only by record_reveal_open().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."sent_announcements" (
     "announcement" "text" NOT NULL,
     "sent_at" timestamp with time zone DEFAULT "now"() NOT NULL,
@@ -3371,6 +3524,11 @@ ALTER TABLE ONLY "public"."push_subscriptions"
 
 
 
+ALTER TABLE ONLY "public"."reveal_opens"
+    ADD CONSTRAINT "reveal_opens_pkey" PRIMARY KEY ("user_id", "reveal_at");
+
+
+
 ALTER TABLE ONLY "public"."sent_announcements"
     ADD CONSTRAINT "sent_announcements_pkey" PRIMARY KEY ("announcement");
 
@@ -3497,6 +3655,10 @@ CREATE UNIQUE INDEX "profiles_display_name_unique" ON "public"."profiles" USING 
 
 
 CREATE INDEX "push_subscriptions_user_id_idx" ON "public"."push_subscriptions" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "reveal_opens_reveal_at_idx" ON "public"."reveal_opens" USING "btree" ("reveal_at");
 
 
 
@@ -3780,6 +3942,11 @@ ALTER TABLE ONLY "public"."push_subscriptions"
 
 
 
+ALTER TABLE ONLY "public"."reveal_opens"
+    ADD CONSTRAINT "reveal_opens_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."spotify_open_days"
     ADD CONSTRAINT "spotify_open_days_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
@@ -4021,6 +4188,9 @@ ALTER TABLE "public"."profiles" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."push_subscriptions" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."reveal_opens" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."sent_announcements" ENABLE ROW LEVEL SECURITY;
 
 
@@ -4056,6 +4226,11 @@ GRANT ALL ON FUNCTION "public"."add_friend"("p_code" "text") TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) TO "authenticated";
 
 
 
@@ -4111,6 +4286,11 @@ GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with ti
 
 REVOKE ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) TO "authenticated";
 
 
 
@@ -4324,6 +4504,11 @@ GRANT ALL ON FUNCTION "public"."record_playback"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."record_post_listen"("pick_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."record_post_listen"("pick_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."record_reveal_open"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."record_reveal_open"("p_reveal_at" timestamp with time zone) TO "authenticated";
 
 
 
@@ -4631,6 +4816,10 @@ GRANT SELECT("name_confirmed") ON TABLE "public"."profiles" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."push_subscriptions" TO "service_role";
 GRANT SELECT ON TABLE "public"."push_subscriptions" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."reveal_opens" TO "service_role";
 
 
 

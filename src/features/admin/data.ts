@@ -9,6 +9,7 @@ import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
 import type { MixPromptFigures } from "./mix";
 import type { NotificationStats } from "./notifications";
+import { groupCohorts, trimLeadingEmpty, type CohortRow, type WeekShare } from "./retention";
 
 // The admin centre's data. Every call goes through the logged-in person's
 // own client (never the secret key), so the database's admin_* functions
@@ -218,7 +219,8 @@ function daysBefore(date: string, days: number): string {
 }
 
 const PICK_HISTORY_WEEKS = 8;
-// The most revealed weeks the submission-rate chart shows.
+// The most revealed weeks the weekly charts show, and the most join weeks in
+// the cohort table.
 export const CHART_WEEKS = 26;
 const WEEK_MS = 7 * DAY_MS; // exact: Brisbane has no daylight saving
 
@@ -382,6 +384,73 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       watchers: churnRow?.watchers ?? 0,
       churnedWeekAgo: churnWeekAgo.data?.[0]?.churned ?? 0,
     },
+  };
+}
+
+// --- Retention ---------------------------------------------------------------------
+
+// The revealed weeks in the chart's period, oldest first (never starting with
+// weeks that had nobody to measure), and the latest join weeks.
+export type Retention = {
+  // Of the people who picked the week before, those who picked again.
+  pickedAgain: WeekShare[];
+  // Of the accounts whose first reveal it was, those who picked.
+  firstPicks: WeekShare[];
+  // Of the people who picked, those who opened the reveal within 24 hours.
+  // Only reveals since tracking began that are at least 24 hours old.
+  revealOpens: WeekShare[];
+  opensTrackedSince: number | null;
+  // The latest CHART_WEEKS join weeks, newest first, whatever the period.
+  cohorts: CohortRow[];
+};
+
+// Loaded apart from loadOverview, so if these can't be loaded the rest of the
+// Overview still shows.
+export async function loadRetention(range: ActivityRange): Promise<Retention> {
+  const supabase = await createClient();
+  const { now, previous } = await getRevealTimes();
+  let count = CHART_WEEKS;
+  if (range !== "all") {
+    const from = Date.parse(`${daysBefore(brisbaneDate(now), Number(range) - 1)}T00:00:00+10:00`);
+    count = Math.min(CHART_WEEKS, Math.floor((previous - from) / WEEK_MS) + 1);
+  }
+  const latest = new Date(previous).toISOString();
+  const [weeks, cohorts] = await Promise.all([
+    supabase.rpc("admin_retention_weeks", { p_latest: latest, p_weeks: count }),
+    supabase.rpc("admin_cohorts", { p_latest: latest, p_weeks: CHART_WEEKS }),
+  ]);
+  for (const [what, { error }] of [
+    ["the retention figures", weeks],
+    ["the join weeks", cohorts],
+  ] as const) {
+    if (error) {
+      console.error(`Loading ${what} for the admin overview failed:`, error.code, error.message);
+      throw new AdminDataError(what, error);
+    }
+  }
+
+  const rows = (weeks.data ?? []).map((row) => ({
+    ...row,
+    revealAt: Date.parse(row.reveal_at),
+    // Null when there's no final figure, whatever the generated types say.
+    opened: row.opened as number | null,
+  }));
+  const trackedSince = (weeks.data?.[0]?.tracked_since as string | null | undefined) ?? null;
+  return {
+    pickedAgain: trimLeadingEmpty(rows.map((row) => ({ revealAt: row.revealAt, count: row.picked_again, outOf: row.previous_picked }))),
+    firstPicks: trimLeadingEmpty(rows.map((row) => ({ revealAt: row.revealAt, count: row.new_picked, outOf: row.new_accounts }))),
+    revealOpens: trimLeadingEmpty(
+      rows.flatMap((row) => (row.opened === null ? [] : [{ revealAt: row.revealAt, count: row.opened, outOf: row.picked }])),
+    ),
+    opensTrackedSince: trackedSince === null ? null : Date.parse(trackedSince),
+    cohorts: groupCohorts(
+      (cohorts.data ?? []).map((row) => ({
+        firstRevealAt: Date.parse(row.first_reveal_at),
+        week: row.week,
+        accounts: row.accounts,
+        picked: row.picked,
+      })),
+    ),
   };
 }
 

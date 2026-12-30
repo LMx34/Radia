@@ -1,3 +1,5 @@
+import { REVEAL_SCHEDULE } from "@/config";
+
 // How the admin centre writes times, days and counts. Pure, so both the
 // server pages and the charts in the browser use them.
 
@@ -17,6 +19,12 @@ export function describeDay(day: string, withWeekday = false): string {
     month: "short",
     timeZone: "UTC",
   }).format(Date.parse(`${day}T00:00:00Z`));
+}
+
+// A reveal (or any moment) as its day, "13 Dec", in the reveal's time zone.
+const REVEAL_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: REVEAL_SCHEDULE.timeZone });
+export function describeRevealDay(instant: number): string {
+  return REVEAL_DAY.format(instant);
 }
 
 // A count, compact once it's large: 940, 1,284, 12.9K, 3.4M. Built by hand
