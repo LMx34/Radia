@@ -784,3 +784,13 @@ export function MixTimelineChart({
     </figure>
   );
 }
+
+// --- Weekly rate (the Overview: people as columns, a percentage as a line) --------
+
+export type WeeklyRatePoint = { key: string; label: string; count: number; outOf: number; percent: number | null };
+
+// Stub for /feature admin-retention-charts: replaced by the implementation.
+export function WeeklyRateChart(props: { title: string; countLabel: string; rateLabel: string; weeks: WeeklyRatePoint[]; emptyText: string }) {
+  void props;
+  return null;
+}

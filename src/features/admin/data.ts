@@ -9,6 +9,7 @@ import type { TimingKind } from "@/features/analytics/timings";
 import type { AdminUserRow } from "./users-table";
 import type { MixPromptFigures } from "./mix";
 import type { NotificationStats } from "./notifications";
+import type { CohortRow, WeekShare } from "./retention";
 
 // The admin centre's data. Every call goes through the logged-in person's
 // own client (never the secret key), so the database's admin_* functions
@@ -383,6 +384,22 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
       churnedWeekAgo: churnWeekAgo.data?.[0]?.churned ?? 0,
     },
   };
+}
+
+// --- Retention ---------------------------------------------------------------------
+
+export type Retention = {
+  pickedAgain: WeekShare[];
+  firstPicks: WeekShare[];
+  revealOpens: WeekShare[];
+  opensTrackedSince: number | null;
+  cohorts: CohortRow[];
+};
+
+// Stub for /feature admin-retention-charts: replaced by the implementation.
+export async function loadRetention(range: ActivityRange): Promise<Retention> {
+  void range;
+  return { pickedAgain: [], firstPicks: [], revealOpens: [], opensTrackedSince: null, cohorts: [] };
 }
 
 // --- Performance -------------------------------------------------------------------
