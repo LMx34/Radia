@@ -25,6 +25,12 @@ const person = (name: string, changes: Partial<AdminUserRow> = {}): AdminUserRow
   spotifyOpens: 0,
   mixAnswers: 0,
   mixListens: 0,
+  pickRate: null,
+  lastFour: null,
+  streak: null,
+  firstReveal: null,
+  revealOpenRate: null,
+  revealsSincePick: null,
   ...changes,
 });
 

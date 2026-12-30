@@ -41,6 +41,15 @@ const userRow = (id: string, name: string, playbacks: number, spotifyOpens: numb
   ...(spotifyOpens === undefined ? {} : { spotify_opens: spotifyOpens }),
   mix_answers: 0,
   mix_listens: 0,
+  eligible_reveals: 0,
+  eligible_picked: 0,
+  recent_reveals: 0,
+  recent_picked: 0,
+  streak: 0,
+  first_reveal_picked: null,
+  tracked_picks: 0,
+  tracked_opened: 0,
+  reveals_since_pick: null,
 });
 
 const USERS = [
@@ -81,6 +90,12 @@ describe("the Users table's Spotify opens", () => {
       spotifyOpens: 7,
       mixAnswers: 0,
       mixListens: 0,
+      pickRate: null,
+      lastFour: null,
+      streak: null,
+      firstReveal: null,
+      revealOpenRate: null,
+      revealsSincePick: null,
     });
   });
 
@@ -119,6 +134,12 @@ describe("the Users view's Spotify opens column", () => {
     spotifyOpens,
     mixAnswers: 0,
     mixListens: 0,
+    pickRate: null,
+    lastFour: null,
+    streak: null,
+    firstReveal: null,
+    revealOpenRate: null,
+    revealsSincePick: null,
   });
 
   // The text of each heading, and each row's cells, in order (tags stripped).

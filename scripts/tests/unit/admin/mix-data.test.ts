@@ -288,6 +288,15 @@ const userRow = (id: string, name: string, mixAnswers: number, mixListens: numbe
   spotify_opens: 0,
   mix_answers: mixAnswers,
   mix_listens: mixListens,
+  eligible_reveals: 0,
+  eligible_picked: 0,
+  recent_reveals: 0,
+  recent_picked: 0,
+  streak: 0,
+  first_reveal_picked: null,
+  tracked_picks: 0,
+  tracked_opened: 0,
+  reveals_since_pick: null,
 });
 
 // Newest first: Lots, Some, None (so sorting by joined date alone gives a different order).
@@ -329,6 +338,12 @@ describe("loadAdminUsers' Midweek Mix columns", () => {
       spotifyOpens: 0,
       mixAnswers: 2,
       mixListens: 9,
+      pickRate: null,
+      lastFour: null,
+      streak: null,
+      firstReveal: null,
+      revealOpenRate: null,
+      revealsSincePick: null,
     });
   });
 
@@ -360,6 +375,12 @@ const person = (name: string, mixAnswers: number, mixListens: number): AdminUser
   spotifyOpens: 0,
   mixAnswers,
   mixListens,
+  pickRate: null,
+  lastFour: null,
+  streak: null,
+  firstReveal: null,
+  revealOpenRate: null,
+  revealsSincePick: null,
 });
 
 // Each heading (with whether it's a sort button), and each row's cells, in order.
