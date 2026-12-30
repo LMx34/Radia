@@ -37,6 +37,7 @@ export const SERIES = {
   blue: "var(--color-admin-series-1)",
   orange: "var(--color-admin-series-2)",
   aqua: "var(--color-admin-series-3)",
+  purple: "var(--color-admin-series-4)",
 } as const;
 
 // A round number at or above `value`, for the top of a chart's axis, so its

@@ -18,7 +18,7 @@ import {
   answerLikeSupabase,
   answerRow,
   COVER,
-  FRIDAY_MORNING,
+  SATURDAY_MORNING,
   ITUNES,
   PROMPT,
   rejection,
@@ -354,7 +354,7 @@ describe("saveMixCaption", () => {
 
   it("saves at any time, even after the mix has closed", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(FRIDAY_MORNING);
+    vi.setSystemTime(SATURDAY_MORNING);
     // If the prompt were looked at, it has closed.
     fake().answer("table:mix_prompts", { data: [PROMPT] });
     expect(await saveCaption({ caption: "Still a banger" })).toEqual({ saved: true });

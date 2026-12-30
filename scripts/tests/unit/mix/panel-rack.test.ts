@@ -13,7 +13,7 @@ import type { LoadedMix } from "@/features/mix/load";
 import type { LoadedRack } from "@/features/mix/load-rack";
 import { MixPanel } from "@/features/mix/panel";
 import type { RackAnswer } from "@/features/mix/rack";
-import { answerRow, FRIDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
+import { answerRow, SATURDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { at, rackAnswer } from "./rack-kit";
 import { testUser } from "../support/user";
 
@@ -50,8 +50,8 @@ const ready = (changes: Partial<Ready> = {}): LoadedMix => ({
   ...changes,
 });
 const answeredOpen = ready({ answer: answerRow() });
-const answeredClosed = ready({ answer: answerRow(), now: FRIDAY_MORNING });
-const missed = ready({ now: FRIDAY_MORNING });
+const answeredClosed = ready({ answer: answerRow(), now: SATURDAY_MORNING });
+const missed = ready({ now: SATURDAY_MORNING });
 const answering = ready();
 
 const render = (mix: LoadedMix, rack?: LoadedRack) => renderToStaticMarkup(createElement(MixPanel, { mix, rack }));
@@ -204,7 +204,7 @@ describe("the meta line", () => {
       expect(text).not.toMatch(/Closes|Closed|Submissions close/);
     }
     const open = words(render(answeredOpen, rackOf(FULL)));
-    expect(open.split("Submissions close Thursday night 11:59pm")).toHaveLength(2);
+    expect(open.split("Submissions close Friday night 11:59pm")).toHaveLength(2);
   });
 });
 

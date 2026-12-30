@@ -24,14 +24,14 @@ type Prompt = {
 const brisbane = (local: string) => Date.parse(`${local}+10:00`);
 const stored = (local: string) => new Date(brisbane(local)).toISOString().replace(".000Z", "+00:00");
 
-// A real prompt, Tuesday 15 December 2026 (Tuesday 00:00:00 to Thursday
+// A real prompt, Tuesday 15 December 2026 (Tuesday 00:00:00 to Friday
 // 23:59:59, Brisbane time).
 const REAL: Prompt = {
   id: "5b0c6a3e-1f2d-4c3b-9a8e-7d6c5b4a3f21",
   prompt: "A song that sounds like summer",
   opens_on: "2026-12-15",
   opens_at: stored("2026-12-15T00:00:00"),
-  closes_at: stored("2026-12-17T23:59:59"),
+  closes_at: stored("2026-12-18T23:59:59"),
   created_at: "2026-12-10T01:00:00+00:00",
 };
 

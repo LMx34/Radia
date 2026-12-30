@@ -618,6 +618,9 @@ export function ColumnChart({
                 name={one.label}
                 fill={one.color}
                 stackId={stacked ? "stack" : undefined}
+                // A gap between stacked colours, so they never rely on hue alone.
+                stroke={stacked ? CARD : undefined}
+                strokeWidth={stacked ? 2 : undefined}
                 maxBarSize={48}
                 radius={!stacked || top ? [4, 4, 0, 0] : 0}
                 isAnimationActive={false}

@@ -14,7 +14,7 @@ Every week there is one prompt for everyone on Radia, such as "A song for drivin
 
 ## Timing (Australia/Brisbane, UTC+10, no daylight saving)
 
-- A new prompt opens every **Tuesday at 00:00** and answers close on **Thursday at 23:59:59**.
+- A new prompt opens every **Tuesday at 00:00** and answers close on **Friday at 23:59:59** (Lewis, 30 December 2026; Thursday before the prompt for 29 December).
 - After it closes, anyone connected can view the answers, and comments stay open, until the next prompt opens. Nobody can submit an answer after it closes.
 - The "current mix" is the latest prompt whose opening time has passed. It stays current until the next one opens.
 - If no prompt has opened yet, the mix shows a friendly empty state ("The first Midweek Mix drops on Tuesday") and the Feed story bar is hidden.
@@ -27,7 +27,7 @@ Past mixes will later be shown in a "CD wallet" archive grouped by prompt, so ev
 Suggested tables (adjust names to the project's conventions, and explain any change):
 
 - **`mix_prompts`**: `id`, `opens_on` (a date, which must be a Tuesday; unique), `prompt` (text), `created_at`.
-  - `opens_at` and `closes_at` are worked out from `opens_on` in Brisbane time (Tuesday 00:00 to Thursday 23:59:59), e.g. as generated columns or in a view or function.
+  - `opens_at` and `closes_at` are worked out from `opens_on` in Brisbane time (Tuesday 00:00 to Friday 23:59:59), e.g. as generated columns or in a view or function.
   - Lewis adds prompts himself in Supabase's Table Editor, so he should only have to type a date and the prompt. Check that the date is a Tuesday.
 - **`mix_answers`**: `id`, `prompt_id`, `user_id`, the same song fields as `picks` (including any added since, such as an explicit flag), `caption` (optional, up to 150 characters), `created_at`, `updated_at`.
   - One answer per user per prompt.
@@ -71,8 +71,8 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - a strip of masking tape with "Midweek Mix" handwritten on it (about 11px);
   - slightly angled (about -7 degrees), with rough, torn-looking ends, and hanging a little past the disc's edges;
   - **its top edge runs across the middle of the centre hole, so the top half of the hole shows.**
-- **Tuesday to Thursday (open):** the rainbow shimmer, plus a soft glow that pulses slowly (about 3 seconds), the whole time it's open, even after you've answered.
-- **Friday to Monday (closed):** plain silver, no glow, just a slight shadow.
+- **Tuesday to Friday (open):** the rainbow shimmer, plus a soft glow that pulses slowly (about 3 seconds), the whole time it's open, even after you've answered.
+- **Saturday to Monday (closed):** plain silver, no glow, just a slight shadow.
 - In both states, tapping the CD opens the mix pop-out.
 - No number badges on the CD.
 - Remove the line "pick a songgg, any songgg". Keep "What's your song of the week?".
@@ -92,7 +92,7 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - Give it its own address, so the phone's back gesture closes it and links work.
 - The title is "Midweek Mix" in handwriting.
 - **This week's prompt is pinned at the top** of every view in the pop-out except the stories, on a card with a small strip of masking tape on its top edge. The stories start with the same card (Lewis, 15 December 2026, in place of a strip of tape that cut long prompts off), smaller and without the tape or the deadline, scrolling with the story. The prompt is always shown in full.
-- **The deadline on the card** is spelt out so nobody misses it (Lewis, 15 December 2026): "Submissions close Thursday night 11:59pm", in the mix's accent and semibold with a small clock, while it's open ("night" only from 6pm, for test prompts with other times). Once it closes, a quiet grey "Closed". It's the only place the deadline is shown.
+- **The deadline on the card** is spelt out so nobody misses it (Lewis, 15 December 2026): "Submissions close Friday night 11:59pm", in the mix's accent and semibold with a small clock, while it's open ("night" only from 6pm, for test prompts with other times). Once it closes, a quiet grey "Closed". It's the only place the deadline is shown.
 - Comments are part of the stories, under each answer on the same screen. Never open a second pop-out or a separate comments screen.
 
 ### Answering (open, and you haven't answered)

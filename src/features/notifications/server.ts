@@ -83,17 +83,18 @@ export const MESSAGES = {
     url: "/pick",
     tag: "last-call",
   }),
-  // The Midweek Mix opening and closing (Ben, 26 December 2026), quoting the
-  // prompt on one line. Under the Midweek Mix switch.
+  // The Midweek Mix opening (quoting the prompt on one line) and closing
+  // (Ben, 26 December 2026; the closing one's words are Lewis's, 30 December
+  // 2026). Under the Midweek Mix switch.
   mixOpen: (prompt: string): PushMessage => ({
     title: "Radia",
     body: `Midweek Mix is out! Submit your answer to the prompt: “${oneLine(prompt)}”`,
     url: "/mix",
     tag: "mix-open",
   }),
-  mixClosed: (prompt: string): PushMessage => ({
-    title: "Radia",
-    body: `Midweek Mix has closed. See your friends’ answers to the prompt: “${oneLine(prompt)}”`,
+  mixClosed: (): PushMessage => ({
+    title: "Midweek Mix",
+    body: "Submissions have closed. Check out what your friends answered.",
     url: "/mix",
     tag: "mix-closed",
   }),
@@ -280,8 +281,8 @@ async function deliver(
 //     to people who haven't picked a song for that reveal yet;
 //   - the last call, from 24 hours before the reveal until the reminder takes
 //     over, to the same people (lastCallDue);
-//   - the Midweek Mix's "out" and "closed", the morning after it opens and
-//     closes (mixNotificationsDue), to everyone.
+//   - the Midweek Mix's "out", the morning after it opens, and "closed", as
+//     it closes (mixNotificationsDue), to everyone.
 // The hour leaves room for a missed check or two. `onlyFor` is for tests.
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -306,9 +307,10 @@ export function lastCallDue(now: number, next: number): number | undefined {
   return now >= from && now < until ? next : undefined;
 }
 
-// The Midweek Mix notifications go out at 8am Brisbane time, the morning
-// after the mix opens (Tuesday 00:00) and closes (Thursday 23:59:59), so
-// nobody is woken at midnight.
+// The Midweek Mix's "out" goes out at 8am Brisbane time, the morning after it
+// opens (Tuesday 00:00), so nobody is woken at midnight. "Closed" goes out as
+// it closes (Friday 23:59:59), at the timer's next check: Lewis's choice, 30
+// December 2026 (it used to wait for 8am too).
 const MIX_MORNING_HOUR = 8;
 const MIX_TIME_ZONE = "Australia/Brisbane";
 const MIX_CLOSED_WINDOW_MS = 12 * HOUR;
@@ -334,8 +336,8 @@ export type MixPromptTimes = { id: string; prompt: string; opens_at: string | nu
 
 // Which Midweek Mix notifications are due for the current prompt:
 //   - "out" from the morning after it opens until it closes;
-//   - "closed" for 12 hours from the morning after it closes, so a late
-//     release never sends a stale one.
+//   - "closed" for 12 hours from the moment it closes, so a late release
+//     never sends a stale one.
 export function mixNotificationsDue(
   prompt: MixPromptTimes | null,
   now: number,
@@ -345,8 +347,7 @@ export function mixNotificationsDue(
   if (!prompt || Number.isNaN(opens) || Number.isNaN(closes)) return {};
   const due: { open?: MixPromptTimes; closed?: MixPromptTimes } = {};
   if (now >= morningAfter(opens) && now < closes) due.open = prompt;
-  const closedAt = morningAfter(closes);
-  if (now >= closedAt && now < closedAt + MIX_CLOSED_WINDOW_MS) due.closed = prompt;
+  if (now >= closes && now < closes + MIX_CLOSED_WINDOW_MS) due.closed = prompt;
   return due;
 }
 
@@ -411,9 +412,9 @@ export async function sendScheduledNotifications(now: number, onlyFor?: string[]
     );
   }
   if (mix.closed) {
-    const { prompt: text, opens_at } = mix.closed;
+    const { opens_at } = mix.closed;
     result.mixClosed = await sendOnce("mix_closed", Date.parse(opens_at!), () =>
-      sendOrThrow(onlyFor ?? "everyone", "mix", MESSAGES.mixClosed(text)),
+      sendOrThrow(onlyFor ?? "everyone", "mix", MESSAGES.mixClosed()),
     );
   }
   return result;

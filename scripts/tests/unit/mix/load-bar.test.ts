@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadStoryBar } from "@/features/mix/load-bar";
 import { fake } from "../support/fake-supabase";
 import { signOut, testUser } from "../support/user";
-import { answerer, answerLikeSupabase, FRIDAY_MORNING, PROMPT, rejection, WEDNESDAY_NOON } from "./answer-kit";
+import { answerer, answerLikeSupabase, SATURDAY_MORNING, PROMPT, rejection, WEDNESDAY_NOON } from "./answer-kit";
 import { answerWithAuthor } from "./rack-kit";
 
 const PROMPTS = "table:mix_prompts";
@@ -104,7 +104,7 @@ describe("loadStoryBar", () => {
   });
 
   it("once it has closed, lists the answers even if you didn't answer", async () => {
-    vi.setSystemTime(FRIDAY_MORNING);
+    vi.setSystemTime(SATURDAY_MORNING);
     fake().answer(ANSWERS, { data: [samAnswer] });
     fake().answer(VIEWS, { data: [] });
 
@@ -113,7 +113,7 @@ describe("loadStoryBar", () => {
       status: "ready",
       you: { answered: false },
       people: [{ userId: SAM, answerId: A_SAM, viewed: false }],
-      now: FRIDAY_MORNING,
+      now: SATURDAY_MORNING,
     });
     expect(fake().callsFor(ANSWERERS)).toEqual([]);
   });
