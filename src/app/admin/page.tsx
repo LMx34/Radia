@@ -1,22 +1,23 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireAdmin } from "@/features/admin/access";
-import { REVEAL_SCHEDULE } from "@/config";
-import { ColumnChart, DailyLineChart } from "@/features/admin/charts";
+import { DailyLineChart, WeeklyRateChart, type WeeklyRatePoint } from "@/features/admin/charts";
 import { describeChurnChange } from "@/features/admin/churn";
-import { CHART_WEEKS, loadOverview, parseActivityRange, type ActivityRange, type Overview } from "@/features/admin/data";
-import { describeCount, SERIES } from "@/features/admin/format";
+import { CohortTable } from "@/features/admin/cohort-table";
+import { CHART_WEEKS, loadOverview, loadRetention, parseActivityRange, type ActivityRange, type Overview, type Retention } from "@/features/admin/data";
+import { describeCount, describeRevealDay } from "@/features/admin/format";
 import { describeChange, pickPercent, sumWindow, type ChangeTone } from "@/features/admin/overview";
 import { PERFORMANCE_AREAS } from "@/features/admin/performance";
 import { PeriodLinks } from "@/features/admin/period-links";
+import type { WeekShare } from "@/features/admin/retention";
 import { LATENCY_ACTION_NAMES, RatingBadge } from "@/features/admin/rating";
 import { LatencyScoreCard } from "@/features/admin/score-card";
 import { EmptyPanel, KpiCard, LoadingBlock, Meter, PageHeader, Panel } from "@/features/admin/ui";
 import { describeRevealTime } from "@/features/reveal/times";
 
 // The admin centre's Overview: KPI cards (users, who has picked this week,
-// daily active users, preview playbacks), the daily charts, and how fast
-// Radia feels (admins only, checked here and in the layout).
+// daily active users, preview playbacks), the weekly and daily charts, picks
+// by join week, and how fast Radia feels (admins only, checked here and in the layout).
 export default function AdminOverviewPage({ searchParams }: PageProps<"/admin">) {
   return (
     <Suspense fallback={<LoadingBlock />}>
@@ -37,8 +38,16 @@ const RANGE_WORDS: Record<ActivityRange, string> = {
   all: "all time",
 };
 
-// A reveal as "13 Dec", in the reveal's time zone.
-const REVEAL_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: REVEAL_SCHEDULE.timeZone });
+// Weeks as a weekly chart shows them.
+function ratePoints(weeks: WeekShare[]): WeeklyRatePoint[] {
+  return weeks.map(({ revealAt, count, outOf }) => ({
+    key: String(revealAt),
+    label: describeRevealDay(revealAt),
+    count,
+    outOf,
+    percent: pickPercent(count, outOf),
+  }));
+}
 
 async function OverviewContent({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   await requireAdmin();
@@ -50,8 +59,9 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
   );
 
   let overview: Overview;
+  let retention: Retention | null; // null if it couldn't be loaded: the rest still shows
   try {
-    overview = await loadOverview(range);
+    [overview, retention] = await Promise.all([loadOverview(range), loadRetention(range).catch(() => null)]);
   } catch {
     return (
       <>
@@ -101,6 +111,8 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
   // include today, so the card says so.
   const gifs = gifComments.daily.map((day) => day.gifComments);
   const gifsOverRange = gifs.reduce((sum, value) => sum + value, 0);
+
+  const weeksShown = `revealed weeks over ${RANGE_WORDS[range]}${range === "all" ? `, the last ${CHART_WEEKS} at most` : ""}`;
 
   return (
     <>
@@ -235,21 +247,62 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
         </Panel>
         <Panel
           title="Submission rate per week"
-          subtitle={`Share of accounts that picked a song, out of those that existed at each Sunday reveal · revealed weeks over ${RANGE_WORDS[range]}${range === "all" ? `, the last ${CHART_WEEKS} at most` : ""}`}
+          subtitle={`How many people picked, and the share of the accounts that existed at each Sunday reveal · ${weeksShown}`}
         >
-          <ColumnChart
+          <WeeklyRateChart
             title="Submission rate per week"
-            categories={weeklyPicks.map((week) => ({
-              key: String(week.revealAt),
-              label: REVEAL_DAY.format(week.revealAt),
-              notes: [{ name: "picked", value: `${describeCount(week.picked)} of ${describeCount(week.eligible)}` }],
-            }))}
-            series={[{ key: "rate", label: "Submission rate", color: SERIES.blue }]}
-            values={Object.fromEntries(weeklyPicks.map((week) => [String(week.revealAt), { rate: pickPercent(week.picked, week.eligible) }]))}
-            unit="%"
+            countLabel="People who picked"
+            rateLabel="Submission rate"
+            weeks={ratePoints(weeklyPicks.map((week) => ({ revealAt: week.revealAt, count: week.picked, outOf: week.eligible })))}
             emptyText="No reveals in this period yet"
           />
         </Panel>
+        {retention ? (
+          <>
+            <Panel
+              title="Last week’s pickers who picked again"
+              subtitle={`Of the people who picked the week before, how many picked again · ${weeksShown}`}
+            >
+              <WeeklyRateChart
+                title="Last week’s pickers who picked again"
+                countLabel="Picked again"
+                rateLabel="Share of last week’s pickers"
+                weeks={ratePoints(retention.pickedAgain)}
+                emptyText="Nobody has had the chance to pick twice yet"
+              />
+            </Panel>
+            <Panel
+              title="New accounts that picked in their first reveal"
+              subtitle={`Of the accounts made in the week before each reveal, how many picked for it · ${weeksShown}`}
+            >
+              <WeeklyRateChart
+                title="New accounts that picked in their first reveal"
+                countLabel="New accounts that picked"
+                rateLabel="Share of new accounts"
+                weeks={ratePoints(retention.firstPicks)}
+                emptyText="No new accounts in this period"
+              />
+            </Panel>
+            <Panel
+              title="Reveal open rate"
+              subtitle={`Of the people who picked, how many opened the Feed within 24 hours of the reveal${
+                retention.opensTrackedSince === null
+                  ? ""
+                  : ` · tracking began with the first reveal after ${describeRevealDay(retention.opensTrackedSince)}`
+              }`}
+            >
+              <WeeklyRateChart
+                title="Reveal open rate"
+                countLabel="Pickers who opened it"
+                rateLabel="Open rate"
+                weeks={ratePoints(retention.revealOpens)}
+                emptyText="No fully tracked reveals yet"
+              />
+            </Panel>
+          </>
+        ) : (
+          <EmptyPanel>Couldn’t load the retention figures. Please try again.</EmptyPanel>
+        )}
         <Panel
           title="Playbacks per day"
           subtitle={`Song previews played · ${describeCount(playsTotal)} over ${RANGE_WORDS[range]}`}
@@ -299,6 +352,16 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
           />
         </Panel>
       </div>
+
+      {retention && (
+        <Panel
+          className="mt-4"
+          title="Picks by join week"
+          subtitle={`The share of each week’s new accounts that picked in each week since. Week 1 is their first reveal · always the latest ${CHART_WEEKS} join weeks at most, whatever the period above`}
+        >
+          <CohortTable cohorts={retention.cohorts} />
+        </Panel>
+      )}
 
       <Panel
         className="mt-4"

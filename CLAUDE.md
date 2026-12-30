@@ -71,7 +71,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **When checking the live database,** print counts only. Never print anyone's email, or picks for a reveal that hasn't happened yet.
 - **Test changes to the rules** with strangers, friends and group-mates. `npm run test:db` does this.
 - **Previews are public** (Vercel's login is off), so treat anything on the test project as public too.
-- **The admin centre** (`/admin`) opens only for accounts in the `admins` table, and shows "not found" to everyone else. Admins see names, counts and timings, never email addresses, songs or anyone's upcoming pick. Visits and timings are written only for the caller, and nobody reads them directly, their own included. The plan is `docs/specs/admin-centre.md`.
+- **The admin centre** (`/admin`) opens only for accounts in the `admins` table, and shows "not found" to everyone else. Admins see names, counts and timings, never email addresses, songs or anyone's upcoming pick. Visits, timings and reveal opens are written only for the caller, and nobody reads them directly, their own included. The plan is `docs/specs/admin-centre.md`.
 
 ## Tech stack
 
