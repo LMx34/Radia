@@ -20,15 +20,23 @@ export type AdminUserRow = {
   spotifyOpens: number; // "Open in Spotify" taps, all time
   mixAnswers: number; // Midweek Mix answers, all time
   mixListens: number; // mix answers whose preview they heard, all time
+  // Stub for /feature users-retention-columns: replaced by the implementation.
+  pickRate: number | null; // 0 to 100, not rounded
+  lastFour: { picked: number; reveals: number } | null;
+  streak: number | null;
+  firstReveal: "picked" | "missed" | null;
+  revealOpenRate: number | null; // 0 to 100, not rounded
+  revealsSincePick: number | null; // used by the filter, not a column
 };
 
-export type UserSortColumn = Exclude<keyof AdminUserRow, "id">;
+export type UserSortColumn = Exclude<keyof AdminUserRow, "id" | "revealsSincePick">;
 
 export type UserFilters = {
   query: string;
   signUpMethod: string; // "all" or a method
   activity: "any" | "active-7d" | "inactive-30d";
-  picks: "any" | "has-picked" | "never-picked";
+  // "slipping": stub for /feature users-retention-columns: replaced by the implementation.
+  picks: "any" | "has-picked" | "never-picked" | "slipping";
 };
 
 const TEXT = new Intl.Collator("en-GB", { sensitivity: "base" });

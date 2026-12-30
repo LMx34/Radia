@@ -50,6 +50,13 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     spotifyOpens: row.spotify_opens,
     mixAnswers: row.mix_answers,
     mixListens: row.mix_listens,
+    // Stub for /feature users-retention-columns: replaced by the implementation.
+    pickRate: null,
+    lastFour: null,
+    streak: null,
+    firstReveal: null,
+    revealOpenRate: null,
+    revealsSincePick: null,
   }));
 }
 
