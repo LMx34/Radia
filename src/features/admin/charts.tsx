@@ -817,8 +817,9 @@ export function WeeklyRateChart({
     const { index, x, y, value } = props;
     const number = numeric(value);
     if (number === null || index !== last) return null;
+    // Outlined in the card's colour, so it reads over a column too.
     return (
-      <text x={Number(x)} y={Number(y) - 10} textAnchor="middle" fill={TEXT} {...LABEL_FONT}>
+      <text x={Number(x)} y={Number(y) - 10} textAnchor="middle" fill={TEXT} stroke={CARD} strokeWidth={4} paintOrder="stroke" {...LABEL_FONT}>
         {percent(number)}
       </text>
     );
