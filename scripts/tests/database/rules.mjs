@@ -1289,9 +1289,9 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
   const nextTuesday = () => freeTuesdays.shift();
   const daysAfter = (date, days) => iso(Date.parse(`${date}T00:00:00Z`) + days * DAY).slice(0, 10);
 
-  // Brisbane is always UTC+10: Tuesday 00:00:00 to Thursday 23:59:59.
+  // Brisbane is always UTC+10: Tuesday 00:00:00 to Friday 23:59:59.
   const tuesdayMidnight = (date) => Date.parse(`${date}T00:00:00+10:00`);
-  const thursdayNight = (date) => Date.parse(`${daysAfter(date, 2)}T23:59:59+10:00`);
+  const fridayNight = (date) => Date.parse(`${daysAfter(date, 3)}T23:59:59+10:00`);
   const hasTimes = (row, opens, closes) =>
     Boolean(row) && Date.parse(row.opens_at) === opens && Date.parse(row.closes_at) === closes;
 
@@ -1321,8 +1321,8 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
   const plain = await addPrompt({ opens_on: plainDate, prompt: text("plain") });
   check("A prompt can be added with only its date and text", !plain.error && Boolean(plain.row), why(plain.error));
   check(
-    "...and opens that Tuesday at 00:00:00 and closes that Thursday at 23:59:59, Brisbane time",
-    hasTimes(plain.row, tuesdayMidnight(plainDate), thursdayNight(plainDate)),
+    "...and opens that Tuesday at 00:00:00 and closes that Friday at 23:59:59, Brisbane time",
+    hasTimes(plain.row, tuesdayMidnight(plainDate), fridayNight(plainDate)),
     JSON.stringify(plain.row),
   );
   {
@@ -1330,7 +1330,7 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
     const { row, error } = await addPrompt({ opens_on: date, prompt: text("nulls"), opens_at: null, closes_at: null });
     check(
       "Sending both times as null works them out in the same way",
-      hasTimes(row, tuesdayMidnight(date), thursdayNight(date)),
+      hasTimes(row, tuesdayMidnight(date), fridayNight(date)),
       error ? why(error) : JSON.stringify(row),
     );
   }
@@ -1372,7 +1372,7 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
     const row = await storedPrompt(id);
     check(
       "Correcting a prompt's date to another Tuesday works out both times again",
-      !error && row?.opens_on === corrected && hasTimes(row, tuesdayMidnight(corrected), thursdayNight(corrected)),
+      !error && row?.opens_on === corrected && hasTimes(row, tuesdayMidnight(corrected), fridayNight(corrected)),
       error ? why(error) : JSON.stringify(row),
     );
     const wrongDay = await changePrompt(id, { opens_on: daysAfter(corrected, 1) });
@@ -9109,7 +9109,7 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
 
   // Answers (created_at in Brisbane time): on the fully tracked prompt Ann
   // on Tuesday, Bob on Wednesday, Dan on Thursday morning and Cat in the last
-  // 6 hours before it closed (Thursday 18:30).
+  // 6 hours before it closed (Friday 18:30).
   const answerOf = {};
   const addAnswer = async (key, person, prompt, time) => {
     const { data, error } = await admin
@@ -9123,7 +9123,7 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
   await addAnswer("AnnFull", Ann, pFull, at(fullDate, 0, "09:00"));
   await addAnswer("BobFull", Bob, pFull, at(fullDate, 1, "10:00"));
   await addAnswer("DanFull", Dan, pFull, at(fullDate, 2, "08:00"));
-  await addAnswer("CatFull", Cat, pFull, at(fullDate, 2, "18:30"));
+  await addAnswer("CatFull", Cat, pFull, at(fullDate, 3, "18:30"));
   await addAnswer("AnnPartial", Ann, pPartial, at(partialDate, 0, "10:00"));
   await addAnswer("BobPartial", Bob, pPartial, at(partialDate, 1, "15:00"));
   await addAnswer("AnnNone", Ann, pNone, at(noneDate, 0, "10:00"));
@@ -9134,7 +9134,7 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
   // On the short prompt, Fay at 12:10.
   note("opens", await admin.from("mix_opens").insert([
     { user_id: Ann.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 0, "08:30")) },
-    { user_id: Cat.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 2, "19:00")) },
+    { user_id: Cat.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 3, "19:00")) },
     { user_id: Dan.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 1, "12:00")) },
     { user_id: Eve.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 0, "10:00")) },
     { user_id: Fay.id, prompt_id: pFull.id, opened_at: iso(at(fullDate, 1, "09:00")) },
@@ -9207,7 +9207,7 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
     check("...and leaves out a prompt that hasn't opened yet", Array.isArray(rows) && !ids.includes(future.id));
     const row = rowFor(rows, pFull);
     const columns =
-      "answers,answers_day_1,answers_day_2,answers_day_3,answers_final_6h,avg_reach_percent,avg_views_per_answer,closes_at,commenters,comments,eligible,listens,opened,opens_at,opens_on,prompt,prompt_id,spotify_opens,tracking,viewers_who_opened,views";
+      "answers,answers_day_1,answers_day_2,answers_day_3,answers_day_4,answers_final_6h,avg_reach_percent,avg_views_per_answer,closes_at,commenters,comments,eligible,listens,opened,opens_at,opens_on,prompt,prompt_id,spotify_opens,tracking,viewers_who_opened,views";
     check(
       "...with only the prompt, its times, its tracking state and counts (no songs, captions, comments or people)",
       Boolean(row) && Object.keys(row).sort().join() === columns,
@@ -9242,9 +9242,9 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
     check("comments and commenters: every comment, your own answer's included, and who wrote them", row?.comments === 4 && row?.commenters === 3, JSON.stringify(row && [row.comments, row.commenters]));
     check("spotify_opens: the prompt's mix Spotify taps, over every day", row?.spotify_opens === 8, JSON.stringify(row?.spotify_opens));
     check(
-      "answers by day: day 1 (Tuesday), day 2 (Wednesday), day 3 (Thursday), and the last 6 hours before close",
-      row?.answers_day_1 === 1 && row?.answers_day_2 === 1 && row?.answers_day_3 === 2 && row?.answers_final_6h === 1,
-      JSON.stringify(row && [row.answers_day_1, row.answers_day_2, row.answers_day_3, row.answers_final_6h]),
+      "answers by day: day 1 (Tuesday), day 2 (Wednesday), day 3 (Thursday), day 4 (Friday), and the last 6 hours before close",
+      row?.answers_day_1 === 1 && row?.answers_day_2 === 1 && row?.answers_day_3 === 1 && row?.answers_day_4 === 1 && row?.answers_final_6h === 1,
+      JSON.stringify(row && [row.answers_day_1, row.answers_day_2, row.answers_day_3, row.answers_day_4, row.answers_final_6h]),
     );
     check("avg_views_per_answer: views ÷ answers", Boolean(row) && near(row.avg_views_per_answer, 2, 0.01), JSON.stringify(row?.avg_views_per_answer));
     check(
@@ -9295,17 +9295,17 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
   {
     const { data, error } = await boss.client.rpc("admin_mix_timeline", { p_prompt_id: pFull.id });
     const rows = Array.isArray(data) ? data : [];
-    const expected = Array.from({ length: 72 }, (_, index) => ({ hour: Date.parse(pFull.opens_at) + index * HOUR, opens: 0, answers: 0 }));
+    const expected = Array.from({ length: 96 }, (_, index) => ({ hour: Date.parse(pFull.opens_at) + index * HOUR, opens: 0, answers: 0 }));
     const hourOf = (day, time) => (at(fullDate, day, time) - Date.parse(pFull.opens_at)) / HOUR;
     // First opens: the earlier of each person's open and answer.
-    for (const [day, time] of [[0, "08:00"], [0, "10:00"], [1, "09:00"], [1, "10:00"], [1, "12:00"], [2, "18:00"], [2, "22:00"]]) {
+    for (const [day, time] of [[0, "08:00"], [0, "10:00"], [1, "09:00"], [1, "10:00"], [1, "12:00"], [3, "18:00"], [2, "22:00"]]) {
       expected[hourOf(day, time)].opens += 1;
     }
-    for (const [day, time] of [[0, "09:00"], [1, "10:00"], [2, "08:00"], [2, "18:00"]]) expected[hourOf(day, time)].answers += 1;
+    for (const [day, time] of [[0, "09:00"], [1, "10:00"], [2, "08:00"], [3, "18:00"]]) expected[hourOf(day, time)].answers += 1;
     const got = rows.map((row) => ({ hour: Date.parse(row.hour), opens: row.opens, answers: row.answers }));
     check(
-      "admin_mix_timeline() gives every hour from the prompt opening to it closing (72 for Tuesday to Thursday), zeros included",
-      !error && rows.length === 72 && got[0]?.hour === Date.parse(pFull.opens_at) && got.at(-1)?.hour === at(fullDate, 2, "23:00"),
+      "admin_mix_timeline() gives every hour from the prompt opening to it closing (96 for Tuesday to Friday), zeros included",
+      !error && rows.length === 96 && got[0]?.hour === Date.parse(pFull.opens_at) && got.at(-1)?.hour === at(fullDate, 3, "23:00"),
       error ? why(error) : JSON.stringify({ rows: rows.length, first: rows[0], last: rows.at(-1) }),
     );
     check("...with only the hour and its counts", rows.length > 0 && Object.keys(rows[0]).sort().join() === "answers,hour,opens", JSON.stringify(rows[0]));
@@ -9368,8 +9368,8 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
     );
     check(
       "...and takes its answers, comments, listens and Spotify taps out of the figures",
-      row?.answers === 3 && row?.answers_day_3 === 1 && row?.comments === 2 && row?.commenters === 2 && row?.listens === 2 && row?.spotify_opens === 5 && row?.opened === 5,
-      JSON.stringify(row && { answers: row.answers, day3: row.answers_day_3, comments: row.comments, commenters: row.commenters, listens: row.listens, spotify: row.spotify_opens, opened: row.opened }),
+      row?.answers === 3 && row?.answers_day_3 === 0 && row?.answers_day_4 === 1 && row?.comments === 2 && row?.commenters === 2 && row?.listens === 2 && row?.spotify_opens === 5 && row?.opened === 5,
+      JSON.stringify(row && { answers: row.answers, day3: row.answers_day_3, day4: row.answers_day_4, comments: row.comments, commenters: row.commenters, listens: row.listens, spotify: row.spotify_opens, opened: row.opened }),
     );
   }
 }

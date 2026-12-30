@@ -67,7 +67,7 @@ const figures = (changes: Partial<MixPromptFigures> = {}): MixPromptFigures => (
   comments: 9,
   commenters: 5,
   spotifyOpens: 4,
-  answersByDay: [6, 4, 3],
+  answersByDay: [6, 4, 2, 1],
   answersFinal6h: 2,
   avgViewsPerAnswer: 2.31,
   avgReachPercent: 47.5,

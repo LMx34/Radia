@@ -195,6 +195,7 @@ const DAY_SERIES = [
   { key: "day1", label: "Tuesday", color: SERIES.blue },
   { key: "day2", label: "Wednesday", color: SERIES.orange },
   { key: "day3", label: "Thursday", color: SERIES.aqua },
+  { key: "day4", label: "Friday", color: SERIES.purple },
 ];
 
 function Charts({
@@ -275,7 +276,7 @@ function Charts({
               {describeCount(chosen.answersFinal6h)} in the last 6 hours before close
             </>
           ) : (
-            "When answers came in: Tuesday, Wednesday or Thursday (Brisbane days)"
+            "When answers came in: Tuesday, Wednesday, Thursday or Friday (Brisbane days)"
           )
         }
         className="xl:col-span-2"
@@ -294,7 +295,7 @@ function Charts({
             categories={prompts.map(category)}
             series={DAY_SERIES}
             values={Object.fromEntries(
-              prompts.map((prompt) => [prompt.id, { day1: prompt.answersByDay[0], day2: prompt.answersByDay[1], day3: prompt.answersByDay[2] }]),
+              prompts.map((prompt) => [prompt.id, { day1: prompt.answersByDay[0], day2: prompt.answersByDay[1], day3: prompt.answersByDay[2], day4: prompt.answersByDay[3] }]),
             )}
             stacked
             emptyText="No answers yet"

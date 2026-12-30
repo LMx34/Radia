@@ -435,7 +435,7 @@ COMMENT ON FUNCTION "public"."admin_gif_comment_total"() IS 'Admins only: every 
 
 
 
-CREATE OR REPLACE FUNCTION "public"."admin_mix_prompts"() RETURNS TABLE("prompt_id" "uuid", "opens_on" "date", "prompt" "text", "opens_at" timestamp with time zone, "closes_at" timestamp with time zone, "tracking" "text", "eligible" integer, "answers" integer, "opened" integer, "viewers_who_opened" integer, "views" integer, "listens" integer, "comments" integer, "commenters" integer, "spotify_opens" integer, "answers_day_1" integer, "answers_day_2" integer, "answers_day_3" integer, "answers_final_6h" integer, "avg_views_per_answer" numeric, "avg_reach_percent" numeric)
+CREATE OR REPLACE FUNCTION "public"."admin_mix_prompts"() RETURNS TABLE("prompt_id" "uuid", "opens_on" "date", "prompt" "text", "opens_at" timestamp with time zone, "closes_at" timestamp with time zone, "tracking" "text", "eligible" integer, "answers" integer, "opened" integer, "viewers_who_opened" integer, "views" integer, "listens" integer, "comments" integer, "commenters" integer, "spotify_opens" integer, "answers_day_1" integer, "answers_day_2" integer, "answers_day_3" integer, "answers_day_4" integer, "answers_final_6h" integer, "avg_views_per_answer" numeric, "avg_reach_percent" numeric)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
@@ -523,7 +523,10 @@ begin
                and (answered.created_at at time zone 'Australia/Brisbane')::date - prompts.opens_on = 1)::integer,
            (select count(*) from public.mix_answers as answered
              where answered.prompt_id = prompts.id
-               and (answered.created_at at time zone 'Australia/Brisbane')::date - prompts.opens_on >= 2)::integer,
+               and (answered.created_at at time zone 'Australia/Brisbane')::date - prompts.opens_on = 2)::integer,
+           (select count(*) from public.mix_answers as answered
+             where answered.prompt_id = prompts.id
+               and (answered.created_at at time zone 'Australia/Brisbane')::date - prompts.opens_on >= 3)::integer,
            (select count(*) from public.mix_answers as answered
              where answered.prompt_id = prompts.id
                and answered.created_at > prompts.closes_at - interval '6 hours')::integer,
@@ -3052,7 +3055,7 @@ COMMENT ON COLUMN "public"."mix_prompts"."opens_at" IS 'Leave empty: worked out 
 
 
 
-COMMENT ON COLUMN "public"."mix_prompts"."closes_at" IS 'Leave empty: worked out from opens_on (Thursday 23:59:59, Brisbane time). Answers are refused from this moment.';
+COMMENT ON COLUMN "public"."mix_prompts"."closes_at" IS 'Leave empty: worked out from opens_on (Friday 23:59:59, Brisbane time). Answers are refused from this moment.';
 
 
 

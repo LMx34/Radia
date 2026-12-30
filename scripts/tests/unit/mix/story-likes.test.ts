@@ -18,7 +18,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { LoadedMix } from "@/features/mix/load";
 import type { LoadedRack, RackLike } from "@/features/mix/load-rack";
 import { MixPanel } from "@/features/mix/panel";
-import { answerRow, COVER, FRIDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
+import { answerRow, COVER, SATURDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { at, rackAnswer } from "./rack-kit";
 import { testUser } from "../support/user";
 
@@ -141,7 +141,7 @@ describe("the heart in a story", () => {
   });
 
   it("can still be tapped on a closed prompt's answers", () => {
-    const heart = part(storyAt("user-sam", { now: FRIDAY_MORNING }), "like");
+    const heart = part(storyAt("user-sam", { now: SATURDAY_MORNING }), "like");
     expect(heart?.tag).toBe("button");
     expect(attr(heart?.open, "aria-pressed")).toBe("false");
     expect(cantPress(heart?.open)).toBe(false);

@@ -10,7 +10,7 @@ import type { MixState } from "./state";
 // masking tape across it saying "Midweek Mix". Its top edge runs through the
 // middle of the hole, so the hole's top half shows.
 //
-// Open (Tuesday to Thursday): a rainbow shimmer, with a soft glow that pulses
+// Open (Tuesday to Friday): a rainbow shimmer, with a soft glow that pulses
 // slowly (not for anyone who has asked for reduced motion, who keep a still
 // glow). Closed: plain silver, with a slight shadow and nothing moving.
 // Sizes are in cd-sizes.ts, and colours are tokens in globals.css.

@@ -87,7 +87,7 @@ export async function loadMixPrompts(): Promise<MixPromptFigures[]> {
       comments: row.comments,
       commenters: row.commenters,
       spotifyOpens: tracked(row.spotify_opens),
-      answersByDay: [row.answers_day_1, row.answers_day_2, row.answers_day_3],
+      answersByDay: [row.answers_day_1, row.answers_day_2, row.answers_day_3, row.answers_day_4],
       answersFinal6h: row.answers_final_6h,
       avgViewsPerAnswer: average(row.avg_views_per_answer as number | null),
       avgReachPercent: average(row.avg_reach_percent as number | null),

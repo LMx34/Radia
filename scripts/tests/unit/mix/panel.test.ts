@@ -16,7 +16,7 @@ import {
   answerer,
   answerRow,
   COVER,
-  FRIDAY_MORNING,
+  SATURDAY_MORNING,
   PROMPT,
   songData,
   WEDNESDAY_NOON,
@@ -86,8 +86,8 @@ const VIEWS = {
   "answer, nobody yet": ready(),
   "answered, open": ready({ answer: answerRow(), answerers: SIX }),
   "answered, no caption": ready({ answer: answerRow({ caption: null }), answerers: SIX }),
-  "answered, closed": ready({ answer: answerRow(), answerers: SIX, now: FRIDAY_MORNING }),
-  missed: ready({ answerers: SIX, now: FRIDAY_MORNING }),
+  "answered, closed": ready({ answer: answerRow(), answerers: SIX, now: SATURDAY_MORNING }),
+  missed: ready({ answerers: SIX, now: SATURDAY_MORNING }),
 } satisfies Record<string, LoadedMix>;
 type ViewName = keyof typeof VIEWS;
 const ALL = Object.keys(VIEWS) as ViewName[];
@@ -212,11 +212,11 @@ describe("the view", () => {
 
   it("is chosen by mix.now (the server's clock), not the device's own clock, when first shown", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(FRIDAY_MORNING);
+    vi.setSystemTime(SATURDAY_MORNING);
     const markup = render(ready({ now: WEDNESDAY_NOON }));
     expect(viewOf(markup)).toBe("answer");
     const part = promptParts(markup)[0];
-    expect(part ? textOf(markup, part) : "").toContain("Submissions close Thursday night 11:59pm");
+    expect(part ? textOf(markup, part) : "").toContain("Submissions close Friday night 11:59pm");
   });
 });
 
@@ -255,10 +255,10 @@ describe("the empty state (no prompt yet)", () => {
 
 describe("the pinned prompt", () => {
   it.each([
-    ["answer", "Submissions close Thursday night 11:59pm"],
-    ["answer, nobody yet", "Submissions close Thursday night 11:59pm"],
-    ["answered, open", "Submissions close Thursday night 11:59pm"],
-    ["answered, no caption", "Submissions close Thursday night 11:59pm"],
+    ["answer", "Submissions close Friday night 11:59pm"],
+    ["answer, nobody yet", "Submissions close Friday night 11:59pm"],
+    ["answered, open", "Submissions close Friday night 11:59pm"],
+    ["answered, no caption", "Submissions close Friday night 11:59pm"],
     ["answered, closed", "Closed"],
     ["missed", "Closed"],
   ] as const)("%s: is one data-part=\"prompt\" element holding the prompt and \"%s\"", (name, closes) => {
@@ -279,7 +279,7 @@ describe("the pinned prompt", () => {
       expect(deadline, "the deadline line").not.toBeNull();
       expect(deadline?.[1].split(/\s+/)).toEqual(expect.arrayContaining(["text-mix-accent", "font-semibold"]));
       expect(deadline?.[2]).toMatch(/^<svg[^>]*aria-hidden="true"/);
-      expect(words(deadline?.[2] ?? "")).toBe("Submissions close Thursday night 11:59pm");
+      expect(words(deadline?.[2] ?? "")).toBe("Submissions close Friday night 11:59pm");
     },
   );
 
@@ -312,7 +312,7 @@ describe("each text appears in its own views only", () => {
   const rows: [text: string, shownIn: ViewName[], notIn: ViewName[]][] = [
     ["This week’s prompt", READY, ["error", "empty"]],
     [PROMPT.prompt, READY, ["error", "empty"]],
-    ["Submissions close Thursday night 11:59pm", ["answer", "answer, nobody yet", "answered, open", "answered, no caption"], except("answer", "answer, nobody yet", "answered, open", "answered, no caption")],
+    ["Submissions close Friday night 11:59pm", ["answer", "answer, nobody yet", "answered, open", "answered, no caption"], except("answer", "answer, nobody yet", "answered, open", "answered, no caption")],
     ["Closed", ["answered, closed", "missed"], except("answered, closed", "missed")],
     [SIX_LINE, ["answer"], except("answer")],
     [FIRST, ["answer, nobody yet"], except("answer, nobody yet")],

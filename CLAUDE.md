@@ -116,7 +116,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - Invite links show who invited you, and shared in a chat app they show a preview card naming them.
    - In an app's built-in browser (Instagram and the like), it says to open Radia in Safari or Chrome.
 2. **Home.**
-   - Its own header: the Midweek Mix CD on the left (rainbow and glowing while the mix is open, Tuesday to Thursday; silver otherwise), "Radia" in the middle (tap it to go back to the top or refresh) and your photo on the right.
+   - Its own header: the Midweek Mix CD on the left (rainbow and glowing while the mix is open, Tuesday to Friday; silver otherwise), "Radia" in the middle (tap it to go back to the top or refresh) and your photo on the right.
    - A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
 3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same.
 4. **Feed.**
