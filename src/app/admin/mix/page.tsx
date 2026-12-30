@@ -195,7 +195,7 @@ const DAY_SERIES = [
   { key: "day1", label: "Tuesday", color: SERIES.blue },
   { key: "day2", label: "Wednesday", color: SERIES.orange },
   { key: "day3", label: "Thursday", color: SERIES.aqua },
-  { key: "day4", label: "Friday", color: SERIES.yellow },
+  { key: "day4", label: "Friday", color: SERIES.purple },
 ];
 
 function Charts({
