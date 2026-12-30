@@ -1,15 +1,17 @@
 // The admin Overview's "Submission rate per week" chart (src/app/admin/page.tsx):
-// one column per revealed Sunday reveal in the chosen period, the share of
-// accounts (as they were at that reveal) who picked a song, with "N of M" in
-// the tooltip. It sits where "Playbacks per day" was, right after "Daily
-// active users", and the other charts follow it.
+// for each revealed Sunday reveal in the chosen period, how many people picked
+// (the columns) and the share of the accounts that existed at that reveal (the
+// line). It sits right after "Daily active users", with the three retention
+// charts after it, then the other charts.
 //
 // loadOverview is swapped for a stand-in giving set figures, the admin check
 // lets everyone in, and the charts are swapped for markers showing what they
-// were given (Recharts needs a browser).
+// were given (Recharts needs a browser). The retention charts' own figures are
+// in retention-page.test.ts.
 import { createElement, type ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { WeeklyRatePoint } from "@/features/admin/charts";
 import type { Overview } from "@/features/admin/data";
 
 const loadOverview = vi.hoisted(() => vi.fn());
@@ -21,25 +23,10 @@ vi.mock("@/features/admin/access", () => ({
   requireAdmin: async () => ({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }),
 }));
 vi.mock("@/features/admin/charts", () => ({
+  ColumnChart: ({ title }: { title: string }) => createElement("div", { "data-test-chart": title }),
   DailyLineChart: ({ title }: { title: string }) => createElement("div", { "data-test-chart": title }),
-  ColumnChart: ({
-    title,
-    categories,
-    values,
-    unit,
-  }: {
-    title: string;
-    categories: { key: string; label: string; notes?: { name: string; value: string }[] }[];
-    values: Record<string, Record<string, number | null>>;
-    unit?: string;
-  }) =>
-    createElement("div", {
-      "data-test-chart": title,
-      "data-test-unit": unit,
-      "data-test-columns": JSON.stringify(
-        categories.map((category) => [category.label, values[category.key]?.rate ?? null, category.notes?.map((note) => `${note.value} ${note.name}`)]),
-      ),
-    }),
+  WeeklyRateChart: ({ title, weeks }: { title: string; weeks: WeeklyRatePoint[] }) =>
+    createElement("div", { "data-test-chart": title, "data-test-weeks": JSON.stringify(weeks) }),
 }));
 vi.mock("next/link", () => ({
   default: ({ href, children, scroll, ...rest }: { href: string; children: ReactNode; scroll?: boolean }) => {
@@ -88,14 +75,24 @@ beforeEach(() => {
 });
 
 describe("the Overview's submission rate per week chart", () => {
-  it("sits right after Daily active users, where Playbacks per day was, with the other charts after it", async () => {
+  it("comes second, then the three retention charts, Playbacks per day and the rest as they were", async () => {
     loadOverview.mockResolvedValue(overview([]));
     const markup = await renderPage();
     const order = [...markup.matchAll(/data-test-chart="([^"]*)"/g)].map((found) => found[1]);
-    expect(order.slice(0, 3)).toEqual(["Daily active users", "Submission rate per week", "Playbacks per day"]);
+    expect(order).toEqual([
+      "Daily active users",
+      "Submission rate per week",
+      "Last week’s pickers who picked again",
+      "New accounts that picked in their first reveal",
+      "Reveal open rate",
+      "Playbacks per day",
+      "Spotify opens per day",
+      "Friends via suggestions per day",
+      "GIF comments per day",
+    ]);
   });
 
-  it("has one column per revealed week, as a percentage of the accounts at that reveal, with N of M", async () => {
+  it("gives each revealed week the people who picked, the accounts at that reveal and the whole-number percentage", async () => {
     loadOverview.mockResolvedValue(
       overview([
         { revealAt: REVEALS[0], eligible: 3, picked: 3 },
@@ -104,11 +101,10 @@ describe("the Overview's submission rate per week chart", () => {
       ]),
     );
     const markup = await renderPage();
-    expect(attribute(markup, "Submission rate per week", "data-test-unit")).toBe("%");
-    expect(JSON.parse(attribute(markup, "Submission rate per week", "data-test-columns") ?? "null")).toEqual([
-      ["29 Nov", 100, ["3 of 3 picked"]],
-      ["6 Dec", 67, ["4 of 6 picked"]],
-      ["13 Dec", 25, ["2 of 8 picked"]],
+    expect(JSON.parse(attribute(markup, "Submission rate per week", "data-test-weeks") ?? "null")).toEqual([
+      { key: String(REVEALS[0]), label: "29 Nov", count: 3, outOf: 3, percent: 100 },
+      { key: String(REVEALS[1]), label: "6 Dec", count: 4, outOf: 6, percent: 67 },
+      { key: String(REVEALS[2]), label: "13 Dec", count: 2, outOf: 8, percent: 25 },
     ]);
   });
 });

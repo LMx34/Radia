@@ -5,8 +5,9 @@
 // comments, likes, photos, friendships, friend requests and groups), even if a
 // check fails. On the
 // test database it also borrows the app_settings row to check the owner
-// switch and the Midweek Mix tracking start (mix_tracking_started_at), and
-// puts them back afterwards, and adds Midweek Mix prompts ("DB test …"),
+// switch, the Midweek Mix tracking start (mix_tracking_started_at) and the
+// reveal opens one (reveal_tracking_started_at), and puts them back
+// afterwards, and adds Midweek Mix prompts ("DB test …"),
 // which it removes again. Nothing else is changed.
 //
 // Run it with: npm run test:db          (the TEST database, like npm run dev)
@@ -62,6 +63,7 @@ let clockOffset = 0;
 let ownerId = null; // the app owner, who every new account may be friends with
 let settingsToRestore = null;
 let mixTrackingToRestore; // app_settings.mix_tracking_started_at, while mixMetrics() has moved it
+let revealTrackingToRestore; // app_settings.reveal_tracking_started_at, while adminRetention() has moved it
 
 function check(description, passed, detail) {
   const extra = !passed && detail ? ` (${detail})` : "";
@@ -962,6 +964,11 @@ async function run() {
   await suggestionFriends(seeing, figures);
   await gifCommentCounts(seeing, figures);
   await adminChurn(seeing, figures);
+  if (IS_LIVE) {
+    console.log("\nRetention: skipped on the live database (it moves the real tracking start for a moment).");
+  } else {
+    await adminRetention(seeing, figures);
+  }
   await adminNotificationStats(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
   if (IS_LIVE) {
@@ -3633,6 +3640,407 @@ async function adminChurnChecks({ sam, friend, groupMate: mate, stranger }, { bo
   } finally {
     await admin.from("picks").delete().in("user_id", ids);
     await admin.from("activity_days").delete().in("user_id", ids);
+  }
+}
+
+// Retention on the admin Overview: record_reveal_open(p_reveal_at) keeps the
+// first time a picker's Feed showed a revealed week's picks (reveal_opens,
+// one row per person per reveal, which nobody reads or writes directly), and
+// two admin-only functions count people by revealed week
+// (admin_retention_weeks) and by join week (admin_cohorts).
+//
+// It reuses whoCanSeeWhat()'s Sam, friend, group-mate and stranger, and
+// adminFigures()'s Boss (an admin, whose friend and group-mate they are). The
+// figures use accounts made with the secret key that never log in, with their
+// created_at, picks and opens written with the secret key around a Sunday in
+// March of a year chosen from this run's id (1990 to 2019). The counts cover
+// everyone, so each is checked as the change from what the function gave
+// before. app_settings.reveal_tracking_started_at moves into that time for a
+// moment, and is put back afterwards (and in cleanUp, if it stops early).
+async function adminRetention(seeing, figures) {
+  console.log("\nThe admin centre: retention");
+  try {
+    await revealOpensChecks(seeing, figures);
+    await adminRetentionChecks(seeing, figures);
+  } catch (error) {
+    check("The retention checks ran to the end", false, error.message);
+  } finally {
+    await restoreRevealTracking();
+  }
+}
+
+async function restoreRevealTracking() {
+  if (revealTrackingToRestore === undefined) return;
+  const { error } = await admin.from("app_settings").update({ reveal_tracking_started_at: revealTrackingToRestore }).eq("id", true);
+  if (error) console.log(`Couldn't put reveal_tracking_started_at back: ${error.message}`);
+  else revealTrackingToRestore = undefined;
+}
+
+async function revealOpensChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  const HOUR = 60 * 60 * 1000;
+  const TABLE = "reveal_opens";
+  const iso = (time) => new Date(time).toISOString();
+  // Turned away because the function or table doesn't exist, rather than by the rules.
+  const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+  const record = (client, revealAt) => client.rpc("record_reveal_open", { p_reveal_at: revealAt });
+  // What's really stored, read as the server (null if it can't be read).
+  const opensOf = async (person) => {
+    const { data, error } = await admin.from(TABLE).select("user_id, reveal_at, opened_at").eq("user_id", person.id);
+    return error ? null : data;
+  };
+
+  const revealed = iso(serverNow() - 2 * HOUR);
+  const upcoming = iso(serverNow() + 3 * DAY);
+  const { data: picks, error: picksError } = await admin
+    .from("picks")
+    .insert([revealed, upcoming].map((revealAt) => ({ ...testPick(new Date(revealAt)), user_id: sam.id })))
+    .select("id");
+  if (picksError) throw new Error(`Couldn't add Sam's picks: ${picksError.message}`);
+  const everyone = [sam, friend, mate, stranger, boss];
+
+  try {
+    // --- Recording ----------------------------------------------------------------------------
+    {
+      const { error } = await record(loggedOut, revealed);
+      check("record_reveal_open() is refused (42501) for logged-out visitors", error?.code === "42501", why(error));
+    }
+    {
+      const { error } = await record(sam.client, upcoming);
+      const stored = await opensOf(sam);
+      check(
+        "record_reveal_open() for a reveal still to come succeeds silently and stores nothing, even with a pick for it",
+        !error && isDeepStrictEqual(stored, []),
+        `${why(error)}, stored ${JSON.stringify(stored)}`,
+      );
+    }
+    for (const [who, person] of [["a friend", friend], ["a group-mate", mate], ["a stranger", stranger]]) {
+      const { error } = await record(person.client, revealed);
+      const stored = await opensOf(person);
+      check(
+        `...and for ${who} of the picker with no pick of their own that week, the same`,
+        !error && isDeepStrictEqual(stored, []),
+        `${why(error)}, stored ${JSON.stringify(stored)}`,
+      );
+    }
+    {
+      const stored = await opensOf(sam);
+      check("...and nothing was stored for the picker by any of them", isDeepStrictEqual(stored, []), JSON.stringify(stored));
+    }
+    const called = serverNow();
+    const { error: firstError } = await record(sam.client, revealed);
+    const first = await opensOf(sam);
+    check(
+      "record_reveal_open() stores the caller's own open, with the time now, for a revealed week they picked in",
+      !firstError &&
+        first?.length === 1 &&
+        Date.parse(first[0].reveal_at) === Date.parse(revealed) &&
+        Math.abs(Date.parse(first[0].opened_at) - called) < 60_000,
+      `${why(firstError)}, stored ${JSON.stringify(first)}`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    {
+      const { error } = await record(sam.client, revealed);
+      const again = await opensOf(sam);
+      check(
+        "...and opening it again changes nothing: the first time is kept",
+        !error && again?.length === 1 && isDeepStrictEqual(again, first),
+        `${why(error)}, stored ${JSON.stringify(again)}`,
+      );
+    }
+
+    // --- The table itself ----------------------------------------------------------------------
+    const callers = [
+      ["the person themselves", sam.client],
+      ["a friend", friend.client],
+      ["a group-mate", mate.client],
+      ["a stranger", stranger.client],
+      ["an admin", boss.client],
+      ["a logged-out visitor", loggedOut],
+    ];
+    {
+      const read = [];
+      for (const [who, client] of callers) {
+        const { data, error } = await client.from(TABLE).select("*");
+        const kept = error ? !NOT_THERE.includes(error.code) : data.length === 0;
+        if (!kept) read.push(`${who}: ${error ? why(error) : `${data.length} row(s)`}`);
+      }
+      check(
+        `Nobody reads ${TABLE}: not the person themselves, a friend, a group-mate, a stranger, an admin or a logged-out visitor`,
+        first?.length === 1 && read.length === 0,
+        read.join("; "),
+      );
+    }
+    {
+      const wrote = [];
+      const other = iso(serverNow() - 9 * DAY);
+      for (const [who, client] of callers) {
+        const owner = everyone.find((person) => person.client === client) ?? stranger;
+        const tries = {
+          insert: await client.from(TABLE).insert({ user_id: owner.id, reveal_at: other, opened_at: other }),
+          update: await client.from(TABLE).update({ opened_at: other }).eq("user_id", sam.id),
+          delete: await client.from(TABLE).delete().eq("user_id", sam.id),
+        };
+        if (!tries.insert.error) wrote.push(`${who}: insert was accepted`);
+        for (const [what, { error }] of Object.entries(tries)) {
+          if (error && NOT_THERE.includes(error.code)) wrote.push(`${who}: ${what}: ${why(error)}`);
+        }
+      }
+      const stored = [];
+      for (const person of everyone) stored.push(...((await opensOf(person)) ?? ["unreadable"]));
+      check(
+        "...and nobody adds, changes or removes a row in it either",
+        first?.length === 1 && wrote.length === 0 && isDeepStrictEqual(stored, first),
+        [...wrote, `stored ${JSON.stringify(stored)}`].join("; "),
+      );
+    }
+    {
+      const gone = await createTestPerson("RetentionGone", { logIn: false });
+      const { error } = await admin.from(TABLE).insert({ user_id: gone.id, reveal_at: revealed, opened_at: revealed });
+      const before = await opensOf(gone);
+      await deletePerson(gone);
+      const after = await opensOf(gone);
+      check(
+        "Deleting an account deletes its opens",
+        !error && before?.length === 1 && isDeepStrictEqual(after, []),
+        `${why(error)}, before ${JSON.stringify(before)}, after ${JSON.stringify(after)}`,
+      );
+    }
+  } finally {
+    await admin.from(TABLE).delete().in("user_id", everyone.map((person) => person.id));
+    await admin.from("picks").delete().in("id", picks.map((pick) => pick.id));
+  }
+}
+
+async function adminRetentionChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  const WEEKS_FN = "admin_retention_weeks";
+  const COHORTS_FN = "admin_cohorts";
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
+  const WEEK = 7 * DAY;
+  const iso = (time) => new Date(time).toISOString();
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+  const Y = 1990 + (parseInt(runId, 16) % 30);
+  // R(0): the first Sunday from 15 March, at 1pm in Brisbane (03:00 UTC).
+  let r0 = Date.UTC(Y, 2, 15, 3);
+  while (new Date(r0).getUTCDay() !== 0) r0 += DAY;
+  const R = (weeksBefore) => r0 - weeksBefore * WEEK;
+
+  // --- Who may call them, and what they refuse ----------------------------------------------------
+  const { next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  for (const name of [WEEKS_FN, COHORTS_FN]) {
+    const answered = [];
+    for (const [who, client] of [
+      ["a stranger", stranger.client],
+      ["an admin's friend", friend.client],
+      ["an admin's group-mate", mate.client],
+      ["a logged-in non-admin", sam.client],
+      ["a logged-out visitor", loggedOut],
+    ]) {
+      const { error } = await client.rpc(name, { p_latest: iso(r0), p_weeks: 5 });
+      if (error?.code !== "42501") answered.push(`${who}: ${why(error)}`);
+    }
+    check(
+      `${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`,
+      answered.length === 0,
+      answered.join("; "),
+    );
+    const { error } = await boss.client.rpc(name, { p_latest: iso(r0), p_weeks: 5 });
+    check(`...and ${name}() answers for an admin`, !error, why(error));
+
+    const allowed = [];
+    for (const [what, time] of [
+      ["the upcoming reveal", next],
+      ["a minute from now", serverNow() + MINUTE],
+    ]) {
+      const { data, error: refusal } = await boss.client.rpc(name, { p_latest: iso(time), p_weeks: 1 });
+      if (refusal?.code !== "22023" || data?.length) allowed.push(`${what}: ${why(refusal)}, with ${JSON.stringify(data)}`);
+    }
+    check(`${name}() refuses (22023) a reveal still to come, even for an admin`, allowed.length === 0, allowed.join("; "));
+  }
+  {
+    const answers = [];
+    for (const weeks of [0, 27]) {
+      const { error } = await boss.client.rpc(WEEKS_FN, { p_latest: iso(r0), p_weeks: weeks });
+      if (error?.code !== "22023") answers.push(`${weeks}: ${why(error)}`);
+    }
+    check(`${WEEKS_FN}() refuses (22023) 0 or 27 weeks`, answers.length === 0, answers.join("; "));
+  }
+
+  // --- Setting up the figures -----------------------------------------------------------------------
+  const setUp = [];
+  const note = (label, { error }) => {
+    if (error) setUp.push(`${label}: ${error.message}`);
+  };
+  // Tracking began a day after R(4), so R(4) is untracked and R(3) on are tracked.
+  const trackingStart = R(4) + DAY;
+  {
+    const { data, error } = await admin.from("app_settings").select("reveal_tracking_started_at").single();
+    check("app_settings has reveal_tracking_started_at, filled in", !error && Boolean(data?.reveal_tracking_started_at), error ? why(error) : JSON.stringify(data));
+    if (!error) {
+      revealTrackingToRestore = data.reveal_tracking_started_at;
+      note("moving reveal_tracking_started_at", await admin.from("app_settings").update({ reveal_tracking_started_at: iso(trackingStart) }).eq("id", true));
+    }
+  }
+
+  const weeksAsAdmin = async (latest, weeks) => {
+    const { data, error } = await boss.client.rpc(WEEKS_FN, { p_latest: iso(latest), p_weeks: weeks });
+    return error ? { error: why(error) } : data;
+  };
+  const cohortsAsAdmin = async (latest, weeks) => {
+    const { data, error } = await boss.client.rpc(COHORTS_FN, { p_latest: iso(latest), p_weeks: weeks });
+    return error ? { error: why(error) } : data;
+  };
+  const before = {
+    weeks: await weeksAsAdmin(R(0), 5),
+    cohorts: await cohortsAsAdmin(R(0), 5),
+    earlier: await cohortsAsAdmin(R(1), 4),
+  };
+
+  // Each person's joining time, the reveals they picked for, and their opens.
+  const people = {
+    // Joined exactly at R(3), so R(3) is their first reveal. Stopped, then came back.
+    Ann: { joined: R(3), picks: [R(3), R(2), R(0)], opens: [[R(3), R(3) + MINUTE], [R(2), R(2) + DAY]] },
+    // Joined a moment after R(3), so R(2) is. Opened R(2) a moment over 24 hours after it.
+    Bea: { joined: R(3) + 1, picks: [R(2), R(1)], opens: [[R(2), R(2) + DAY + 1], [R(1), R(1) + HOUR]] },
+    // First reveal R(2), but first picked a week later.
+    Cat: { joined: R(3) + 3 * DAY, picks: [R(1)], opens: [] },
+    // First reveal R(5), before the five weeks looked at. Opened R(4), before tracking began.
+    Dan: { joined: R(5) - DAY, picks: [R(5), R(4), R(0)], opens: [[R(4), R(4) + HOUR]] },
+    // Joined for R(0) and didn't pick.
+    Eve: { joined: R(1) + DAY, picks: [], opens: [] },
+    // Joined 10 minutes before R(0), and picked.
+    Fay: { joined: R(0) - 10 * MINUTE, picks: [R(0)], opens: [] },
+    // Joined since R(0): in nothing yet.
+    Gil: { joined: R(0) + HOUR, picks: [], opens: [] },
+  };
+  for (const [label, person] of Object.entries(people)) {
+    person.id = (await createTestPerson(`Retention${label}`, { logIn: false })).id;
+    note(`${label}'s created_at`, await admin.from("profiles").update({ created_at: iso(person.joined) }).eq("id", person.id));
+  }
+  const all = Object.values(people);
+  const ids = all.map((person) => person.id);
+  try {
+    note("picks", await admin.from("picks").insert(all.flatMap(({ id, picks }) => picks.map((at) => ({ ...testPick(new Date(at)), user_id: id })))));
+    note(
+      "opens",
+      await admin
+        .from("reveal_opens")
+        .insert(all.flatMap(({ id, opens }) => opens.map(([at, opened]) => ({ user_id: id, reveal_at: iso(at), opened_at: iso(opened) })))),
+    );
+    check("(Setting up the retention figures with the secret key worked)", setUp.length === 0, setUp.join("; "));
+
+    // --- admin_retention_weeks -------------------------------------------------------------------------
+    const rows = await weeksAsAdmin(R(0), 5);
+    const list = Array.isArray(rows) ? rows : [];
+    {
+      const columns = "new_accounts,new_picked,opened,picked,picked_again,previous_picked,reveal_at,tracked_since";
+      check(
+        `${WEEKS_FN}() gives counts and dates only, one row per reveal, oldest first, ending at p_latest`,
+        list.length === 5 &&
+          list.every((row, index) => Object.keys(row).sort().join() === columns && Date.parse(row.reveal_at) === R(4 - index)),
+        JSON.stringify(rows),
+      );
+    }
+    // Each reveal's change in a column (null stays null), oldest first.
+    const changes = (column) =>
+      list.map((row, index) => (row[column] === null || row[column] === undefined ? row[column] : row[column] - (before.weeks[index]?.[column] ?? NaN)));
+    for (const [what, column, expected] of [
+      ["counts who picked for each reveal", "picked", [1, 1, 2, 2, 3]],
+      ["counts who picked the week before, the week before the first row included", "previous_picked", [1, 1, 1, 2, 2]],
+      ["counts how many of the week before's pickers picked again, not someone who came back after a gap", "picked_again", [1, 0, 1, 1, 0]],
+      [
+        "counts new accounts at their first reveal: joining exactly at a reveal belongs to it, a moment later to the next, and 10 minutes before still counts",
+        "new_accounts",
+        [0, 1, 2, 0, 2],
+      ],
+      ["counts how many new accounts picked in their first reveal, not one who first picked later", "new_picked", [0, 1, 1, 0, 1]],
+      [
+        "counts pickers' opens up to exactly 24 hours after the reveal and no later, with null for a reveal before tracking began",
+        "opened",
+        [null, 1, 1, 1, 0],
+      ],
+    ]) {
+      const found = changes(column);
+      check(`${WEEKS_FN}() ${what}`, isDeepStrictEqual(found, expected), JSON.stringify({ found, expected }));
+    }
+    check(
+      `${WEEKS_FN}() gives when tracking began`,
+      list.length === 5 && list.every((row) => Date.parse(row.tracked_since) === trackingStart),
+      JSON.stringify(list.map((row) => row.tracked_since)),
+    );
+    {
+      const longest = await weeksAsAdmin(R(0), 26);
+      check(
+        `${WEEKS_FN}() gives 26 rows for 26 weeks, empty weeks included`,
+        Array.isArray(longest) && longest.length === 26 && Date.parse(longest[0].reveal_at) === R(25),
+        JSON.stringify(Array.isArray(longest) ? longest.length : longest),
+      );
+    }
+    {
+      const [recent] = [await weeksAsAdmin(serverNow() - 23 * HOUR, 1)].flat();
+      const [final] = [await weeksAsAdmin(serverNow() - 25 * HOUR, 1)].flat();
+      check(
+        `${WEEKS_FN}() gives no open figure (null) for a reveal under 24 hours old, and one after that`,
+        recent?.opened === null && typeof final?.opened === "number",
+        JSON.stringify({ recent, final }),
+      );
+    }
+
+    // --- admin_cohorts -----------------------------------------------------------------------------------
+    // Rows as { "<weeks before R(0)> week <n>": [accounts, picked] }, as the
+    // change from before, leaving out rows that didn't change.
+    const cohortChanges = (after, earlier) => {
+      if (!Array.isArray(after) || !Array.isArray(earlier)) return { after, earlier };
+      const keyOf = (row) => `R${(r0 - Date.parse(row.first_reveal_at)) / WEEK} week ${row.week}`;
+      const was = new Map(earlier.map((row) => [keyOf(row), row]));
+      return Object.fromEntries(
+        after
+          .map((row) => [keyOf(row), [row.accounts - (was.get(keyOf(row))?.accounts ?? 0), row.picked - (was.get(keyOf(row))?.picked ?? 0)]])
+          .filter(([, [accounts, picked]]) => accounts !== 0 || picked !== 0)
+          .sort(([one], [other]) => one.localeCompare(other)),
+      );
+    };
+    const cohorts = await cohortsAsAdmin(R(0), 5);
+    {
+      const found = cohortChanges(cohorts, before.cohorts);
+      const expected = {
+        // Eve and Fay, whose first reveal is the latest one.
+        "R0 week 1": [2, 1],
+        // Bea and Cat.
+        "R2 week 1": [2, 1],
+        "R2 week 2": [2, 2],
+        "R2 week 3": [2, 0],
+        // Ann, who missed her third week and came back.
+        "R3 week 1": [1, 1],
+        "R3 week 2": [1, 1],
+        "R3 week 3": [1, 0],
+        "R3 week 4": [1, 1],
+      };
+      check(
+        `${COHORTS_FN}() counts each join week's accounts, and who of them picked in each revealed week since, leaving out earlier join weeks and people yet to have a first reveal`,
+        isDeepStrictEqual(found, expected),
+        JSON.stringify(found),
+      );
+    }
+    check(
+      `${COHORTS_FN}() gives counts and dates only, with no row for a join week nobody joined in`,
+      Array.isArray(cohorts) &&
+        cohorts.length > 0 &&
+        cohorts.every((row) => Object.keys(row).sort().join() === "accounts,first_reveal_at,picked,week" && row.accounts > 0),
+      JSON.stringify(cohorts),
+    );
+    {
+      const found = cohortChanges(await cohortsAsAdmin(R(1), 4), before.earlier);
+      check(
+        `${COHORTS_FN}() as of an earlier reveal has only the weeks revealed by then`,
+        isDeepStrictEqual(found, { "R2 week 1": [2, 1], "R2 week 2": [2, 2], "R3 week 1": [1, 1], "R3 week 2": [1, 1], "R3 week 3": [1, 0] }),
+        JSON.stringify(found),
+      );
+    }
+  } finally {
+    await admin.from("reveal_opens").delete().in("user_id", ids);
+    await admin.from("picks").delete().in("user_id", ids);
   }
 }
 
@@ -7090,6 +7498,8 @@ async function adminPerformance({ sam, friend, groupMate: mate, stranger }, { bo
       ["admin_playback_months", { p_today: "2020-03-05" }],
       ["admin_daily_spotify_opens", { p_from: "2020-03-01", p_to: "2020-03-05" }],
       ["admin_spotify_open_months", { p_today: "2020-03-05" }],
+      ["admin_retention_weeks", { p_latest: "2020-03-08T03:00:00.000Z", p_weeks: 1 }],
+      ["admin_cohorts", { p_latest: "2020-03-08T03:00:00.000Z", p_weeks: 1 }],
     ];
     const answered = [];
     for (const [name, args] of calls) {
@@ -10470,6 +10880,7 @@ async function restoreSettings() {
 async function cleanUp() {
   await restoreSettings();
   await restoreMixTracking();
+  await restoreRevealTracking();
   for (const id of createdUserIds) await removePhotos(id);
   for (const id of createdUserIds) {
     const { error } = await admin.auth.admin.deleteUser(id);
