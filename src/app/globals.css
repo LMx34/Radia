@@ -70,7 +70,8 @@
 /* The admin centre's own look (/admin only): a neutral slate dashboard in the
    style of Power BI's dark mode, separate from Mauve dusk. The series colours
    are the dataviz skill's dark categorical slots, validated together on
-   admin-card (every check passes, all pairs). Status colours mean good or bad
+   admin-card (every check passes: all pairs for the first three, neighbours
+   for the fourth, so keep them in order). Status colours mean good or bad
    only, and always come with an icon and a word. */
 @theme {
   --color-admin-canvas: #111419; /* the page */
@@ -84,6 +85,7 @@
   --color-admin-series-1: #338ced; /* blue */
   --color-admin-series-2: #e76624; /* orange */
   --color-admin-series-3: #00a888; /* aqua */
+  --color-admin-series-4: #c98500; /* yellow */
   --color-admin-good: #0aac23;
   --color-admin-warning: #fbb315;
   --color-admin-critical: #dc3c3d;

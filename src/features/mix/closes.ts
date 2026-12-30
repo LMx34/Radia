@@ -1,6 +1,6 @@
 // When the Midweek Mix stops taking answers, in Brisbane time, spelt out on
 // the prompt card so nobody misses the deadline (Lewis, 15 December 2026):
-// "Submissions close Thursday night 11:59pm", with "night" from 6pm
+// "Submissions close Friday night 11:59pm", with "night" from 6pm
 // ("Submissions close Saturday 2:23pm" for a test prompt). It's null once
 // closed (or when there's no time), so the card picks its look from that,
 // never from the wording.
@@ -23,7 +23,7 @@ function stillOpen(closesAt: string | null, now: number): number | null {
   return Number.isNaN(closes) || now >= closes ? null : closes;
 }
 
-// "Thursday" and "11:59pm".
+// "Friday" and "11:59pm".
 function dayAndTime(closes: number, format: Intl.DateTimeFormat) {
   const parts = format.formatToParts(closes);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((piece) => piece.type === type)?.value ?? "";

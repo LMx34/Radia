@@ -87,10 +87,10 @@ const P2 = "22222222-2222-4222-8222-222222222222";
 const P3 = "33333333-3333-4333-8333-333333333333";
 const P4 = "44444444-4444-4444-8444-444444444444";
 
-// Brisbane's Tuesday 00:00 to Thursday 23:59:59 for a Tuesday.
+// Brisbane's Tuesday 00:00 to Friday 23:59:59 for a Tuesday.
 function times(opensOn: string) {
   const opens = Date.parse(`${opensOn}T00:00:00+10:00`);
-  return { opensAt: new Date(opens).toISOString(), closesAt: new Date(opens + 3 * 86_400_000 - 1000).toISOString() };
+  return { opensAt: new Date(opens).toISOString(), closesAt: new Date(opens + 4 * 86_400_000 - 1000).toISOString() };
 }
 
 const prompt = (id: string, opensOn: string, text: string, changes: Partial<MixPromptFigures>): MixPromptFigures => ({
@@ -108,7 +108,7 @@ const prompt = (id: string, opensOn: string, text: string, changes: Partial<MixP
   comments: 0,
   commenters: 0,
   spotifyOpens: 0,
-  answersByDay: [0, 0, 0],
+  answersByDay: [0, 0, 0, 0],
   answersFinal6h: 0,
   avgViewsPerAnswer: null,
   avgReachPercent: null,
@@ -131,7 +131,7 @@ const PROMPTS: MixPromptFigures[] = [
     comments: 3,
     commenters: 2,
     spotifyOpens: null,
-    answersByDay: [2, 2, 1],
+    answersByDay: [2, 2, 1, 0],
     answersFinal6h: 0,
     avgViewsPerAnswer: 1.6,
     avgReachPercent: 40,
@@ -147,7 +147,7 @@ const PROMPTS: MixPromptFigures[] = [
     comments: 6,
     commenters: 4,
     spotifyOpens: 2,
-    answersByDay: [5, 3, 2],
+    answersByDay: [4, 3, 2, 1],
     answersFinal6h: 1,
     avgViewsPerAnswer: 1.5,
     avgReachPercent: 55,
@@ -162,7 +162,7 @@ const PROMPTS: MixPromptFigures[] = [
     comments: 9,
     commenters: 6,
     spotifyOpens: 7,
-    answersByDay: [7, 5, 3],
+    answersByDay: [6, 4, 3, 2],
     answersFinal6h: 2,
     avgViewsPerAnswer: 2.2,
     avgReachPercent: 58.33,
@@ -177,7 +177,7 @@ const PROMPTS: MixPromptFigures[] = [
     comments: 6,
     commenters: 3,
     spotifyOpens: 3,
-    answersByDay: [4, 3, 1],
+    answersByDay: [3, 2, 1, 2],
     answersFinal6h: 1,
     avgViewsPerAnswer: 1.5,
     avgReachPercent: 25,
@@ -620,24 +620,24 @@ function holdsTimeline(props: unknown): boolean {
 }
 
 describe("the submissions by day chart", () => {
-  it("with \"All prompts\": stacked columns per prompt for days 1, 2 and 3", async () => {
+  it("with \"All prompts\": stacked columns per prompt for days 1 to 4", async () => {
     const found = columnCharts(await renderPage()).filter((chart) => chart.stacked === true);
     expect(found).toHaveLength(1);
     const [chart] = found;
-    expect(chart.series).toHaveLength(3);
+    expect((chart.series ?? []).map((series) => series.label)).toEqual(["Tuesday", "Wednesday", "Thursday", "Friday"]);
     expect(chart.categories).toHaveLength(4);
     expect(grid(chart)).toEqual([
-      [2, 2, 1],
-      [5, 3, 2],
-      [7, 5, 3],
-      [4, 3, 1],
+      [2, 2, 1, 0],
+      [4, 3, 2, 1],
+      [6, 4, 3, 2],
+      [3, 2, 1, 2],
     ]);
   });
 
-  it("with one prompt chosen: that prompt's three days, and how many came in the last 6 hours before close", async () => {
+  it("with one prompt chosen: that prompt's four days, and how many came in the last 6 hours before close", async () => {
     const markup = await renderPage({ prompt: P3 });
     const counts = columnCharts(markup).filter((chart) => chart.unit !== "%");
-    expect(counts.map((chart) => grid(chart).flat())).toContainEqual([7, 5, 3]);
+    expect(counts.map((chart) => grid(chart).flat())).toContainEqual([6, 4, 3, 2]);
     expect(textOf(markup)).toContain("2 in the last 6 hours before close");
   });
 });

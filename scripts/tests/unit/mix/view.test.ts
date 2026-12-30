@@ -4,7 +4,7 @@
 // (as mixState decides) and "missed" when it's closed.
 import { describe, expect, it } from "vitest";
 import { mixView } from "@/features/mix/view";
-import { brisbane, FRIDAY_MORNING, PROMPT, stored, WEDNESDAY_NOON } from "./answer-kit";
+import { brisbane, SATURDAY_MORNING, PROMPT, stored, WEDNESDAY_NOON } from "./answer-kit";
 
 const OPENS = Date.parse(PROMPT.opens_at!);
 const CLOSES = Date.parse(PROMPT.closes_at!);
@@ -13,7 +13,7 @@ describe("each view", () => {
   it("is \"empty\" when no prompt has opened yet, whether or not you've answered", () => {
     expect(mixView(null, false, WEDNESDAY_NOON)).toBe("empty");
     expect(mixView(null, true, WEDNESDAY_NOON)).toBe("empty");
-    expect(mixView(null, false, FRIDAY_MORNING)).toBe("empty");
+    expect(mixView(null, false, SATURDAY_MORNING)).toBe("empty");
   });
 
   it("is \"answer\" while it's open and you haven't answered", () => {
@@ -25,11 +25,11 @@ describe("each view", () => {
   });
 
   it("is still \"answered\" after it has closed", () => {
-    expect(mixView(PROMPT, true, FRIDAY_MORNING)).toBe("answered");
+    expect(mixView(PROMPT, true, SATURDAY_MORNING)).toBe("answered");
   });
 
   it("is \"missed\" once it has closed and you didn't answer", () => {
-    expect(mixView(PROMPT, false, FRIDAY_MORNING)).toBe("missed");
+    expect(mixView(PROMPT, false, SATURDAY_MORNING)).toBe("missed");
   });
 });
 

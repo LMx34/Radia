@@ -18,7 +18,7 @@ import type { LoadedMix } from "@/features/mix/load";
 import type { LoadedRack } from "@/features/mix/load-rack";
 import { MixPanel } from "@/features/mix/panel";
 import { PromptCard } from "@/features/mix/prompt-card";
-import { answerRow, FRIDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
+import { answerRow, SATURDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { at, rackAnswer } from "./rack-kit";
 import { testUser } from "../support/user";
 
@@ -35,7 +35,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const DEADLINE = "Submissions close Thursday night 11:59pm";
+const DEADLINE = "Submissions close Friday night 11:59pm";
 const CLOSED = "Closed. The next Midweek Mix opens Tuesday.";
 const MISSED = "You missed this one.";
 
@@ -78,7 +78,7 @@ describe("closedLabel", () => {
 
 describe("the pinned prompt card", () => {
   it("once closed, says \"Closed. The next Midweek Mix opens Tuesday.\" after the prompt, with no deadline", () => {
-    const markup = card({ now: FRIDAY_MORNING });
+    const markup = card({ now: SATURDAY_MORNING });
     const text = words(markup);
     expect(text).toContain(PROMPT.prompt);
     expect(text).toContain(CLOSED);
@@ -94,17 +94,17 @@ describe("the pinned prompt card", () => {
     expect(open).toContain('data-part="deadline"');
     expect(words(open)).not.toContain("The next Midweek Mix opens");
     expect(words(open)).not.toMatch(/\bClosed\b/);
-    expect(words(card({ now: FRIDAY_MORNING }))).toContain(CLOSED);
+    expect(words(card({ now: SATURDAY_MORNING }))).toContain(CLOSED);
   });
 });
 
 describe("the smaller prompt card inside a story", () => {
   it("shows neither the deadline nor the closed line, open or closed", () => {
-    for (const now of [WEDNESDAY_NOON, FRIDAY_MORNING]) {
+    for (const now of [WEDNESDAY_NOON, SATURDAY_MORNING]) {
       expect(words(card({ now, inStory: true }))).toBe(`This week’s prompt ${PROMPT.prompt}`);
     }
     // ...while the pinned card does say it has closed.
-    expect(words(card({ now: FRIDAY_MORNING }))).toContain(CLOSED);
+    expect(words(card({ now: SATURDAY_MORNING }))).toContain(CLOSED);
   });
 });
 
@@ -112,7 +112,7 @@ describe("the pinned card in the pop-out", () => {
   const YOU = { id: testUser.id, name: "Test Person", photo: null };
   const SAM = rackAnswer("sam", { userId: "user-sam", name: "Sam", createdAt: at(2) });
   const YOURS = rackAnswer("you", { userId: testUser.id, name: "Test Person", createdAt: at(4), mine: true });
-  const rackOf = (answers = [SAM]): LoadedRack => ({ status: "ready", answers, comments: [], likes: [], you: YOU, now: FRIDAY_MORNING });
+  const rackOf = (answers = [SAM]): LoadedRack => ({ status: "ready", answers, comments: [], likes: [], you: YOU, now: SATURDAY_MORNING });
   const render = (mix: LoadedMix, rack?: LoadedRack) => renderToStaticMarkup(createElement(MixPanel, { mix, rack }));
   const mixAt = (now: number, answered: boolean): LoadedMix => ({
     status: "ready",
@@ -128,7 +128,7 @@ describe("the pinned card in the pop-out", () => {
     ["missed", false, undefined],
     ["missed, with the rack", false, rackOf()],
   ] as const)("once closed, says the same closed line whether you answered or missed it (%s)", (_name, answered, rack) => {
-    const { text } = promptCard(render(mixAt(FRIDAY_MORNING, answered), rack));
+    const { text } = promptCard(render(mixAt(SATURDAY_MORNING, answered), rack));
     expect(text).toContain(PROMPT.prompt);
     expect(text).toContain(CLOSED);
     expect(text).not.toContain(MISSED);
@@ -139,7 +139,7 @@ describe("the pinned card in the pop-out", () => {
     ["without the rack", undefined],
     ["with the rack", rackOf()],
   ] as const)("if you missed it, still says \"You missed this one.\" under the card (%s)", (_name, rack) => {
-    const markup = render(mixAt(FRIDAY_MORNING, false), rack);
+    const markup = render(mixAt(SATURDAY_MORNING, false), rack);
     const { text, end } = promptCard(markup);
     expect(text).toContain(CLOSED);
     expect(end).toBeGreaterThan(-1);
@@ -150,7 +150,7 @@ describe("the pinned card in the pop-out", () => {
     const open = promptCard(render(mixAt(WEDNESDAY_NOON, true), rackOf([SAM, YOURS]))).text;
     expect(open).toContain(DEADLINE);
     expect(open).not.toContain("The next Midweek Mix opens");
-    const closed = promptCard(render(mixAt(FRIDAY_MORNING, true), rackOf([SAM, YOURS]))).text;
+    const closed = promptCard(render(mixAt(SATURDAY_MORNING, true), rackOf([SAM, YOURS]))).text;
     expect(closed).toContain(CLOSED);
   });
 });

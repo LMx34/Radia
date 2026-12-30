@@ -13,19 +13,19 @@ export const brisbane = (local: string) => Date.parse(`${local}+10:00`);
 export const stored = (local: string) => new Date(brisbane(local)).toISOString().replace(".000Z", "+00:00");
 
 // The prompt for Tuesday 15 December 2026, with the times the database fills
-// in for a real prompt: Tuesday 00:00:00 to Thursday 23:59:59, Brisbane time.
+// in for a real prompt: Tuesday 00:00:00 to Friday 23:59:59, Brisbane time.
 export const PROMPT: Row<"mix_prompts"> = {
   id: "5b0c6a3e-1f2d-4c3b-9a8e-7d6c5b4a3f21",
   prompt: "A song for driving home at 2am",
   opens_on: "2026-12-15",
   opens_at: stored("2026-12-15T00:00:00"),
-  closes_at: stored("2026-12-17T23:59:59"),
+  closes_at: stored("2026-12-18T23:59:59"),
   created_at: "2026-12-10T01:00:00+00:00",
 };
 
 // While it's open, and once it has closed.
 export const WEDNESDAY_NOON = brisbane("2026-12-16T12:00:00");
-export const FRIDAY_MORNING = brisbane("2026-12-18T09:00:00");
+export const SATURDAY_MORNING = brisbane("2026-12-19T09:00:00");
 
 export const TRACK_ID = "3n3Ppam7vgaVa1iaRUc9Lp";
 export const ITUNES = "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/preview.m4a";

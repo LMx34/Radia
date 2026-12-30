@@ -1,5 +1,5 @@
 // Whether the Midweek Mix is open: from the current prompt's opens_at until
-// its closes_at (for real prompts, Tuesday 00:00 to Thursday 23:59:59
+// its closes_at (for real prompts, Tuesday 00:00 to Friday 23:59:59
 // Brisbane time, worked out by the database). It follows the prompt's own
 // times, so a test prompt (npm run mix:test-prompt) is open on any day.
 // Closed covers everything else: no prompt yet, a prompt without times, one

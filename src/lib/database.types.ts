@@ -740,7 +740,7 @@ isOneToOne: false
                            },
 "admin_mix_prompts":
 { Args: Record<PropertyKey, never>; Returns: {
-              "answers": number,"answers_day_1": number,"answers_day_2": number,"answers_day_3": number,"answers_final_6h": number,"avg_reach_percent": number,"avg_views_per_answer": number,"closes_at": string,"commenters": number,"comments": number,"eligible": number,"listens": number,"opened": number,"opens_at": string,"opens_on": string,"prompt": string,"prompt_id": string,"spotify_opens": number,"tracking": string,"viewers_who_opened": number,"views": number
+              "answers": number,"answers_day_1": number,"answers_day_2": number,"answers_day_3": number,"answers_day_4": number,"answers_final_6h": number,"avg_reach_percent": number,"avg_views_per_answer": number,"closes_at": string,"commenters": number,"comments": number,"eligible": number,"listens": number,"opened": number,"opens_at": string,"opens_on": string,"prompt": string,"prompt_id": string,"spotify_opens": number,"tracking": string,"viewers_who_opened": number,"views": number
             }[]
                            },
 "admin_mix_timeline":

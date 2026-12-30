@@ -21,7 +21,7 @@ export type MixPromptFigures = {
   comments: number;
   commenters: number;
   spotifyOpens: number | null;
-  answersByDay: [number, number, number]; // Tue, Wed, Thu (and later)
+  answersByDay: [number, number, number, number]; // Tue, Wed, Thu, Fri (0 for prompts that closed on a Thursday)
   answersFinal6h: number;
   avgViewsPerAnswer: number | null;
   avgReachPercent: number | null;

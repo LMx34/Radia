@@ -9,7 +9,7 @@ import type { LoadedMix } from "@/features/mix/load";
 import type { LoadedRack } from "@/features/mix/load-rack";
 import { MixPanel } from "@/features/mix/panel";
 import { buildRack, playQueueAt, type RackAnswer } from "@/features/mix/rack";
-import { answerRow, FRIDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
+import { answerRow, SATURDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { at, ids, rackAnswer } from "./rack-kit";
 import { testUser } from "../support/user";
 
@@ -87,7 +87,7 @@ describe("MixPanel opened at a person", () => {
 
   it("once it has closed, opens the stories at them even if you didn't answer", () => {
     const theirs = [SAM, RILEY, ALEX];
-    expect(story(render(ready({ now: FRIDAY_MORNING }), rackOf(theirs), "user-alex"))).toEqual({
+    expect(story(render(ready({ now: SATURDAY_MORNING }), rackOf(theirs), "user-alex"))).toEqual({
       place: "Answer 3 of 3",
       name: "Alex",
     });

@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { BarPerson } from "@/features/mix/bar";
 import { StoryBar } from "@/features/mix/bar-view";
 import type { LoadedBar } from "@/features/mix/load-bar";
-import { FRIDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
+import { SATURDAY_MORNING, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { testUser } from "../support/user";
 
 // (A link's onClick isn't markup, so it's left out.)
@@ -88,14 +88,14 @@ describe("\"Your mix\", the first CD", () => {
   });
 
   it("once you've answered: your CD, opening the stories at yours", () => {
-    for (const now of [WEDNESDAY_NOON, FRIDAY_MORNING]) {
+    for (const now of [WEDNESDAY_NOON, SATURDAY_MORNING]) {
       const [first] = links(render(bar({ answered: true, now })));
       expect(first).toMatchObject({ part: "your-mix", state: "yours", href: `/mix?person=${testUser.id}` });
     }
   });
 
   it("once it has closed and you didn't answer: an empty silver CD, opening the rack", () => {
-    const markup = render(bar({ now: FRIDAY_MORNING }));
+    const markup = render(bar({ now: SATURDAY_MORNING }));
     const [first] = links(markup);
     expect(first).toMatchObject({ part: "your-mix", state: "missed", href: "/mix" });
     expect(markup).toContain('data-part="plain-disc"');
@@ -116,7 +116,7 @@ describe("\"Your mix\", the first CD", () => {
 
   it("stops pulsing once you've answered, or once it has closed", () => {
     const people = [person(ALEX, "Alex", false)];
-    for (const changes of [{ answered: true }, { answered: true, now: FRIDAY_MORNING }, { now: FRIDAY_MORNING }]) {
+    for (const changes of [{ answered: true }, { answered: true, now: SATURDAY_MORNING }, { now: SATURDAY_MORNING }]) {
       expect(animations(render(bar({ ...changes, people })))).toEqual([]);
     }
   });
@@ -152,7 +152,7 @@ describe("everyone else", () => {
   });
 
   it("opens the stories at that person once it has closed, even if you didn't answer", () => {
-    const shown = links(render(bar({ now: FRIDAY_MORNING, people }))).slice(1);
+    const shown = links(render(bar({ now: SATURDAY_MORNING, people }))).slice(1);
     expect(shown.map((link) => link.href)).toEqual([`/mix?person=${SAM}`, `/mix?person=${RILEY}`, `/mix?person=${ALEX}`]);
   });
 

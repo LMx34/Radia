@@ -23,7 +23,7 @@ import type { LoadedMix } from "@/features/mix/load";
 import type { AnswerDetails, LoadedRack } from "@/features/mix/load-rack";
 import type { RackAnswer } from "@/features/mix/rack";
 import type { StoryAudio, StoryStatus } from "@/features/mix/story-audio";
-import { answerRow, FRIDAY_MORNING, ITUNES, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
+import { answerRow, SATURDAY_MORNING, ITUNES, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 import { at, rackAnswer } from "./rack-kit";
 import { testUser } from "../support/user";
 
@@ -156,9 +156,9 @@ describe("opening the Midweek Mix pop-out", () => {
   });
 
   it("records nothing once the prompt has closed, whether you answered or not (while it records one while open)", () => {
-    open(ready({ now: FRIDAY_MORNING }));
+    open(ready({ now: SATURDAY_MORNING }));
     const yours = rackAnswer("you", { userId: testUser.id, mine: true, createdAt: at(1) });
-    open(ready({ now: FRIDAY_MORNING, answer: answerRow() }), rackOf([yours], FRIDAY_MORNING));
+    open(ready({ now: SATURDAY_MORNING, answer: answerRow() }), rackOf([yours], SATURDAY_MORNING));
     open(ready({ now: Date.parse(PROMPT.closes_at!) }));
     expect(recordMixOpen).not.toHaveBeenCalled();
     open(ready());

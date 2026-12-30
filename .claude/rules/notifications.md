@@ -25,7 +25,7 @@ Web Push, with the `web-push` library.
 | Request accepted | When one is accepted | "Sam accepted your friend request" | The friend's profile |
 | Comment | When someone comments on your song, to its owner only (never about your own comments) | "Sam commented on your song: [the start of the comment]" | The post's page |
 | Midweek Mix out | From 8am Brisbane the morning after the prompt opens (Tuesday 8am) until it closes, once per prompt, to everyone | "Midweek Mix is out! Submit your answer to the prompt: “[the prompt]”" | `/mix` |
-| Midweek Mix closed | For 12 hours from 8am Brisbane the morning after it closes (Friday 8am to 8pm), once per prompt, to everyone | "Midweek Mix has closed. See your friends’ answers to the prompt: “[the prompt]”" | `/mix` |
+| Midweek Mix closed | As it closes (Friday 23:59:59 Brisbane, so about midnight), or up to 12 hours later if a check is missed, once per prompt, to everyone | Headed "Midweek Mix": "Submissions have closed. Check out what your friends answered." | `/mix` |
 | Reply (under the comments switch) | When someone replies to your comment, on a post or a Midweek Mix answer (never about your own replies) | "Sam replied to your comment: [the start of the reply]" | The post's page, or the answer's story (`/mix?person=…`) |
 
 ## Comments
@@ -59,7 +59,7 @@ One-off app updates, sent once to every device with notifications on, whatever i
 
 - **Where it comes from.** The weekly notifications are timed from `REVEAL_SCHEDULE` in `src/config.ts`, so they move with it. The reminder's 3 hours is `REMINDER_HOURS_BEFORE_REVEAL`, and the last call's 24 hours is `LAST_CALL_HOURS_BEFORE_REVEAL`.
 - **The last call isn't held to an hour** (Ben, 26 December 2026): a late check, or the first check after a release on a Saturday afternoon, still sends it, until the Sunday reminder takes over.
-- **The Midweek Mix ones** follow the current prompt's own `opens_at` and `closes_at` (`mixNotificationsDue`), at 8am Brisbane the morning after (`morningAfter`), so nobody is woken at midnight. A test prompt that opens and closes in one afternoon gets no "out". The 12-hour limit on "closed" means a late release never sends a stale one. If the prompt can't be looked up, the weekly ones still go and nothing about the mix is recorded.
+- **The Midweek Mix ones** follow the current prompt's own `opens_at` and `closes_at` (`mixNotificationsDue`). "Out" goes at 8am Brisbane the morning after it opens (`morningAfter`), so nobody is woken at midnight. "Closed" goes as it closes, at the timer's next check (Lewis, 30 December 2026). A test prompt that opens and closes in one afternoon gets no "out". The 12-hour limit on "closed" means a late release never sends a stale one. If the prompt can't be looked up, the weekly ones still go and nothing about the mix is recorded.
 - **The Midweek Mix switch** is "Midweek Mix" (`notification_settings.mix`), covering both. The reminder switch is "Pick reminders", covering the last call and the Sunday reminder.
 - **The timer.** Supabase Cron asks the app (`/api/notifications/scheduled`) every 15 minutes whether anything is due.
   - Vercel's free timers can run up to an hour late, so they aren't used.
