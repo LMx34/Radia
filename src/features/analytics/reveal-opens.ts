@@ -12,3 +12,22 @@ export function recordRevealOpen(revealAt: number): void {
     // fetch itself failed (very old browser, say): nothing to do.
   }
 }
+
+// Records the open once the Feed is really on screen: now, or when a hidden
+// tab comes back into view. A Feed left open in the background refreshes
+// itself at the reveal, which isn't someone looking at it, and only the first
+// open is kept. Returns the clean-up.
+export function recordRevealOpenWhenSeen(revealAt: number): () => void {
+  if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+    recordRevealOpen(revealAt);
+    return () => {};
+  }
+  const stop = () => document.removeEventListener("visibilitychange", onChange);
+  const onChange = () => {
+    if (document.visibilityState === "hidden") return;
+    stop();
+    recordRevealOpen(revealAt);
+  };
+  document.addEventListener("visibilitychange", onChange);
+  return stop;
+}
