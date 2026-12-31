@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { requireAdmin } from "@/features/admin/access";
 import { loadAdminUsers } from "@/features/admin/data";
-import { EmptyPanel, LoadingBlock, PageHeader } from "@/features/admin/ui";
-import type { AdminUserRow } from "@/features/admin/users-table";
+import { loadOrNull } from "@/features/admin/load-or-null";
+import { LoadFailed, LoadingBlock, PageHeader } from "@/features/admin/ui";
 import { UsersView } from "@/features/admin/users-view";
 
 // The admin centre's Users page: every account, sortable and filterable
@@ -20,11 +20,6 @@ export default function AdminUsersPage() {
 
 async function UsersContent() {
   await requireAdmin();
-  let users: AdminUserRow[];
-  try {
-    users = await loadAdminUsers();
-  } catch {
-    return <EmptyPanel>Couldn’t load the users. Please try again.</EmptyPanel>;
-  }
-  return <UsersView users={users} />;
+  const users = await loadOrNull(loadAdminUsers);
+  return users ? <UsersView users={users} /> : <LoadFailed what="the users" />;
 }

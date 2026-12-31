@@ -3,6 +3,7 @@ import { describeCount, describeMs } from "./format";
 import type { LatencyRating } from "./latency";
 import { failureRate } from "./performance";
 import { RatingBadge } from "./rating";
+import { RAISED_CARD } from "./ui";
 
 // A latency KPI card: one key action's p95 against its target, with its
 // rating, a bullet bar (the p95 as a bar, the target as a tick), and how
@@ -30,7 +31,7 @@ export function LatencyScoreCard({
   return (
     <Link
       href={href}
-      className="group flex flex-col rounded-lg border border-admin-border bg-admin-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition hover:border-admin-axis hover:bg-admin-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-admin-accent"
+      className={`group flex flex-col ${RAISED_CARD} p-4 transition hover:border-admin-axis hover:bg-admin-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-admin-accent`}
     >
       <div className="flex items-start justify-between gap-2">
         <h3 className="text-[13px] font-semibold text-admin-text-2 group-hover:text-admin-text">{title}</h3>

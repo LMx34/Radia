@@ -67,3 +67,25 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
 - Admins see names, counts and timings. Never email addresses, songs, captions, comments' text or anyone's upcoming pick.
 - Activity and timings are only ever written for the logged-in caller, through functions that check what's stored.
 - Every admin page checks admin status on the server, and every admin database function checks it again, so a non-admin gets nothing even by calling the database directly.
+
+## How the code is organised
+
+Everything is in `src/features/admin/`, and each page in `src/app/admin/` puts its parts together. Pages import data from `data` and charts from `charts` (their `index.ts`), not from the files inside.
+
+| Where | What it holds |
+|---|---|
+| `data/` | One file per page's figures. Each calls the database's `admin_*` functions through `loadRows` or `loadRow` (`data/call.ts`), which log and throw on a failure. |
+| `charts/` | One file per chart. `parts.tsx` has what they share: axes, gridlines, tooltip, legend, frame and the table for screen readers. |
+| `data-table.tsx` | `DataTable` and `Column`: a column's heading and its value, defined together. |
+| `overview-parts.tsx` | The Overview's repeating cards and panels: `WeeklyTotalCard`, `DailyPanel` and `WeeklyPanel`. |
+| `ui.tsx` | The building blocks for every page: headings, panels, KPI cards, the card and table styles, `LoadFailed`. |
+| `numbers.ts`, `dates.ts`, `format.ts` | Percentages and "–", Brisbane days, and how counts, times and dates are written. |
+
+To add:
+
+- **a daily metric on the Overview:** a `load…` part in `data/overview.ts`, then a `WeeklyTotalCard` and a `DailyPanel` on the page;
+- **a column:** one entry in the list of columns, in `users-view.tsx` (Users) or `mix-prompt-table.tsx` (Midweek Mix);
+- **a chart:** a file in `charts/` built from `parts.tsx`, exported from its `index.ts`;
+- **a page:** a route in `src/app/admin/` that calls `requireAdmin()` first, then `loadOrNull` with `LoadFailed`, and a link in `nav.tsx`.
+
+`DataTable` is for server components only, as its columns are functions. The Users table sorts in the browser, so it draws its own.

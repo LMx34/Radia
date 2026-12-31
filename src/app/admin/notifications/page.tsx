@@ -4,7 +4,8 @@ import { HorizontalBarChart, PieChart } from "@/features/admin/charts";
 import { loadNotificationStats } from "@/features/admin/data";
 import { describeCount, SERIES } from "@/features/admin/format";
 import { answerSlices, type NotificationStats } from "@/features/admin/notifications";
-import { EmptyPanel, KpiCard, LoadingBlock, PageHeader, Panel } from "@/features/admin/ui";
+import { loadOrNull } from "@/features/admin/load-or-null";
+import { KpiCard, LoadFailed, LoadingBlock, PageHeader, Panel, PANEL_GRID } from "@/features/admin/ui";
 
 // The admin centre's Notifications page: how many people have notifications
 // on, what the rest answered, and the kinds people switch off (admins only,
@@ -19,29 +20,21 @@ export default function AdminNotificationsPage() {
 
 async function NotificationsContent() {
   await requireAdmin();
-
-  const header = (
-    <PageHeader title="Notifications" subtitle="Who has notifications on, and what everyone else answered, as things stand now." />
+  const stats = await loadOrNull(loadNotificationStats);
+  return (
+    <>
+      <PageHeader title="Notifications" subtitle="Who has notifications on, and what everyone else answered, as things stand now." />
+      {stats ? <Figures stats={stats} /> : <LoadFailed what="the notification figures" />}
+    </>
   );
+}
 
-  let stats: NotificationStats;
-  try {
-    stats = await loadNotificationStats();
-  } catch {
-    return (
-      <>
-        {header}
-        <EmptyPanel>Couldn’t load the notification figures. Please try again.</EmptyPanel>
-      </>
-    );
-  }
-
+function Figures({ stats }: { stats: NotificationStats }) {
   const slices = answerSlices(stats);
   const { apple, google, other } = stats.devices;
 
   return (
     <>
-      {header}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <KpiCard
           label="People with notifications on"
@@ -67,7 +60,7 @@ async function NotificationsContent() {
           }
         />
       </div>
-      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+      <div className={PANEL_GRID}>
         <Panel title="Where everyone stands" subtitle="Each account once. Anyone with a registered device counts as having them on.">
           <PieChart title="Where everyone stands" slices={slices} />
         </Panel>

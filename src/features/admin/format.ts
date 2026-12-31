@@ -1,5 +1,5 @@
 import { ZONE } from "./dates";
-import { NOTHING } from "./numbers";
+import { NOTHING, orNothing } from "./numbers";
 
 // How the admin centre writes times, days and counts. Pure, so both the
 // server pages and the charts in the browser use them.
@@ -37,6 +37,12 @@ export function describeCount(value: number): string {
   if (value >= 999_950) return `${ONE_DECIMAL.format(value / 1_000_000)}M`;
   if (value >= 10_000) return `${ONE_DECIMAL.format(value / 1_000)}K`;
   return WHOLE.format(value);
+}
+
+// To two decimal places at most, e.g. views per answer; "–" for none.
+const TWO_DECIMALS = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
+export function describeDecimal(value: number | null): string {
+  return orNothing(value, (number) => TWO_DECIMALS.format(number));
 }
 
 // The chart series colours (the admin-series-* tokens in globals.css), in

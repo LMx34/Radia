@@ -2,13 +2,16 @@ import { Suspense, type ReactNode } from "react";
 import type { TimingKind } from "@/features/analytics/timings";
 import { requireAdmin } from "@/features/admin/access";
 import { HorizontalBarChart, LatencyTrendChart, type BarRow } from "@/features/admin/charts";
-import { loadPerformance, type AreaFigures, type Performance, type TimingFigures } from "@/features/admin/data";
-import { describeCount, describeDay, describeMs, SERIES } from "@/features/admin/format";
+import { loadPerformance, type AreaFigures, type TimingFigures } from "@/features/admin/data";
+import { DataTable, type Column } from "@/features/admin/data-table";
+import { describeCount, describeDay, describeMs, P50_P95, SERIES } from "@/features/admin/format";
+import { loadOrNull } from "@/features/admin/load-or-null";
+import { describePercent } from "@/features/admin/numbers";
 import { PeriodLinks } from "@/features/admin/period-links";
 import { failureRate, parsePerformancePeriod, type PerformancePeriod } from "@/features/admin/performance";
 import { RatingBadge } from "@/features/admin/rating";
 import { LatencyScoreCard } from "@/features/admin/score-card";
-import { EmptyPanel, FiguresDisclosure, LoadingBlock, PageHeader, Panel, TABLE, TD, TH } from "@/features/admin/ui";
+import { CARD_GRID, FiguresDisclosure, LoadFailed, LoadingBlock, PageHeader, Panel } from "@/features/admin/ui";
 
 // The admin centre's Performance page: how long song searches, previews,
 // friend searches and page loads take (admins only, checked here and in the
@@ -32,12 +35,7 @@ const PERIODS: { value: PerformancePeriod; label: string }[] = [
 async function PerformanceContent({ searchParams }: { searchParams: PageProps<"/admin/performance">["searchParams"] }) {
   await requireAdmin();
   const period = parsePerformancePeriod((await searchParams).period);
-  let performance: Performance | null = null;
-  try {
-    performance = await loadPerformance(period);
-  } catch {
-    // Shown below, under the page's heading.
-  }
+  const performance = await loadOrNull(() => loadPerformance(period));
 
   return (
     <>
@@ -53,10 +51,10 @@ async function PerformanceContent({ searchParams }: { searchParams: PageProps<"/
       </PageHeader>
 
       {!performance ? (
-        <EmptyPanel>Couldn’t load the performance figures. Please try again.</EmptyPanel>
+        <LoadFailed what="the performance figures" />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className={CARD_GRID}>
             {performance.areas.map(({ area, key, targetMs, rating }) => (
               <LatencyScoreCard
                 key={area.id}
@@ -92,18 +90,56 @@ const KIND_LABELS: Partial<Record<TimingKind, string>> = {
 
 const PROVIDERS: Record<string, string> = { itunes: "Apple", deezer: "Deezer" };
 
-const P50_P95 = [
-  { key: "p50", label: "p50 (typical)", color: SERIES.blue },
-  { key: "p95", label: "p95 (slow but common)", color: SERIES.orange },
-];
+// How an area's breakdown reads: by music provider, or by page.
+const BY_PROVIDER = {
+  title: "By provider",
+  heading: "Provider",
+  describe: (detail: string | null) => (detail === null ? "No provider recorded" : (PROVIDERS[detail] ?? detail)),
+};
+const BY_PAGE = { title: "By page", heading: "Page", describe: (detail: string | null) => detail ?? "Not recorded" };
 
-// The tooltip's extra lines for a row: how many timings, and how many failed.
-function notesFor(figures: TimingFigures): BarRow["notes"] {
-  const rate = failureRate(figures.samples, figures.failures);
+// A named set of timings: a stage of the wait, or one part of a breakdown.
+type Measure = { label: string; figures: TimingFigures; target?: number };
+
+// The "Show figures" tables' columns. Only the stages have a target.
+function figureColumns(heading: string, withTarget: boolean): Column<Measure>[] {
   return [
-    { name: figures.samples === 1 ? "timing" : "timings", value: describeCount(figures.samples) },
-    ...(rate !== null ? [{ name: "failed", value: `${rate}%` }] : []),
+    { heading, value: ({ label }) => label, className: "font-semibold", namesRow: true },
+    ...(["p50", "p90", "p95", "p99"] as const).map((key) => ({ heading: key, value: ({ figures }: Measure) => describeMs(figures[key]) })),
+    ...(withTarget
+      ? [{ heading: "Target", value: ({ target }: Measure) => (target === undefined ? "" : describeMs(target)), className: "text-admin-text-2" }]
+      : []),
+    { heading: "Successful", value: ({ figures }) => describeCount(figures.samples), className: "text-admin-text-2" },
+    { heading: "Failure rate", value: ({ figures }) => describePercent(failureRate(figures.samples, figures.failures)), className: "text-admin-text-2" },
   ];
+}
+
+function FiguresTable({ heading, measures, withTarget = false, className = "" }: { heading: string; measures: Measure[]; withTarget?: boolean; className?: string }) {
+  return (
+    <DataTable
+      columns={figureColumns(heading, withTarget)}
+      rows={measures}
+      rowKey={(measure) => measure.label}
+      className={`min-w-[44rem] ${className}`}
+      rowClassName="hover:bg-admin-raised"
+    />
+  );
+}
+
+// Measures as pairs of bars, p50 and p95. The tooltip also says how many
+// timings each has, and how many failed.
+function measureBars(measures: Measure[]): BarRow[] {
+  return measures.map(({ label, figures }) => {
+    const rate = failureRate(figures.samples, figures.failures);
+    return {
+      name: label,
+      values: { p50: figures.p50, p95: figures.p95 },
+      notes: [
+        { name: figures.samples === 1 ? "timing" : "timings", value: describeCount(figures.samples) },
+        ...(rate !== null ? [{ name: "failed", value: `${rate}%` }] : []),
+      ],
+    };
+  });
 }
 
 function AreaSection({ figures }: { figures: AreaFigures }) {
@@ -113,18 +149,15 @@ function AreaSection({ figures }: { figures: AreaFigures }) {
   );
 
   const keyLabel = area.kind === "page-lcp" ? "Largest paint" : "What people wait for";
-  const stages: { label: string; figures: TimingFigures; target?: number }[] = [
+  const stages: Measure[] = [
     { label: keyLabel, figures: key, target: targetMs },
     ...(server
       ? [{ label: area.serverKind === "deezer-preview-server" ? "Server (Deezer only)" : "Server’s part", figures: server }]
       : []),
     ...extras.map((extra) => ({ label: KIND_LABELS[extra.kind] ?? extra.kind, figures: extra.figures })),
   ];
-  const breakdownTitle = area.kind === "preview-start" ? "By provider" : "By page";
-  const breakdownLabel = (detail: string | null) =>
-    area.kind === "preview-start"
-      ? detail === null ? "No provider recorded" : (PROVIDERS[detail] ?? detail)
-      : (detail ?? "Not recorded");
+  const by = area.kind === "preview-start" ? BY_PROVIDER : BY_PAGE;
+  const parts: Measure[] = (breakdown ?? []).map((row) => ({ label: by.describe(row.detail), figures: row }));
   const rate = failureRate(key.samples, key.failures);
 
   return (
@@ -156,33 +189,25 @@ function AreaSection({ figures }: { figures: AreaFigures }) {
             </ChartBlock>
           </div>
 
-          {(stages.length > 1 || (breakdown && breakdown.length > 0)) && (
+          {(stages.length > 1 || parts.length > 0) && (
             <div className="mt-6 grid gap-6 lg:grid-cols-2">
               {stages.length > 1 && (
                 <ChartBlock title="Where the time goes">
                   <HorizontalBarChart
                     title={`${area.title}: where the time goes`}
-                    series={P50_P95}
-                    rows={stages.map((stage) => ({
-                      name: stage.label,
-                      values: { p50: stage.figures.p50, p95: stage.figures.p95 },
-                      notes: notesFor(stage.figures),
-                    }))}
+                    series={[...P50_P95]}
+                    rows={measureBars(stages)}
                     labelWidth={150}
                   />
                 </ChartBlock>
               )}
-              {breakdown && breakdown.length > 0 && (
-                <ChartBlock title={breakdownTitle}>
+              {parts.length > 0 && (
+                <ChartBlock title={by.title}>
                   <HorizontalBarChart
-                    title={`${area.title}: ${breakdownTitle.toLowerCase()}`}
-                    categoryName={area.kind === "preview-start" ? "Provider" : "Page"}
-                    series={P50_P95}
-                    rows={breakdown.map((row) => ({
-                      name: breakdownLabel(row.detail),
-                      values: { p50: row.p50, p95: row.p95 },
-                      notes: notesFor(row),
-                    }))}
+                    title={`${area.title}: ${by.title.toLowerCase()}`}
+                    categoryName={by.heading}
+                    series={[...P50_P95]}
+                    rows={measureBars(parts)}
                     labelWidth={150}
                   />
                 </ChartBlock>
@@ -191,38 +216,8 @@ function AreaSection({ figures }: { figures: AreaFigures }) {
           )}
 
           <FiguresDisclosure>
-            <table className={`${TABLE} min-w-[44rem]`}>
-              <thead>
-                <tr>
-                  {["Measure", "p50", "p90", "p95", "p99", "Target", "Successful", "Failure rate"].map((heading) => (
-                    <th key={heading} scope="col" className={TH}>{heading}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {stages.map((stage) => (
-                  <FiguresRow key={stage.label} label={stage.label} figures={stage.figures} targetMs={stage.target} />
-                ))}
-              </tbody>
-            </table>
-            {breakdown && breakdown.length > 0 && (
-              <table className={`${TABLE} mt-4 min-w-[44rem]`}>
-                <thead>
-                  <tr>
-                    {[area.kind === "preview-start" ? "Provider" : "Page", "p50", "p90", "p95", "p99", "Successful", "Failure rate"].map(
-                      (heading) => (
-                        <th key={heading} scope="col" className={TH}>{heading}</th>
-                      ),
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {breakdown.map((row) => (
-                    <FiguresRow key={row.detail ?? "none"} label={breakdownLabel(row.detail)} figures={row} showTarget={false} />
-                  ))}
-                </tbody>
-              </table>
-            )}
+            <FiguresTable heading="Measure" measures={stages} withTarget />
+            {parts.length > 0 && <FiguresTable heading={by.heading} measures={parts} className="mt-4" />}
           </FiguresDisclosure>
         </>
       )}
@@ -236,31 +231,5 @@ function ChartBlock({ title, className = "", children }: { title: string; classN
       <h3 className="mb-2 text-xs font-semibold tracking-wide text-admin-text-2 uppercase">{title}</h3>
       {children}
     </div>
-  );
-}
-
-function FiguresRow({
-  label,
-  figures,
-  targetMs,
-  showTarget = true,
-}: {
-  label: string;
-  figures: TimingFigures;
-  targetMs?: number;
-  showTarget?: boolean;
-}) {
-  const rate = failureRate(figures.samples, figures.failures);
-  return (
-    <tr className="hover:bg-admin-raised">
-      <th scope="row" className={`${TD} font-semibold`}>{label}</th>
-      <td className={TD}>{describeMs(figures.p50)}</td>
-      <td className={TD}>{describeMs(figures.p90)}</td>
-      <td className={TD}>{describeMs(figures.p95)}</td>
-      <td className={TD}>{describeMs(figures.p99)}</td>
-      {showTarget && <td className={`${TD} text-admin-text-2`}>{targetMs === undefined ? "" : describeMs(targetMs)}</td>}
-      <td className={`${TD} text-admin-text-2`}>{describeCount(figures.samples)}</td>
-      <td className={`${TD} text-admin-text-2`}>{rate === null ? "–" : `${rate}%`}</td>
-    </tr>
   );
 }

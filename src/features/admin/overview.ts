@@ -6,7 +6,15 @@ import { sum } from "./numbers";
 export { percentOf as pickPercent } from "./numbers";
 export { shiftDay } from "./dates";
 
+// Whether a change is for the better (green), the worse (red) or neither.
 export type ChangeTone = "better" | "worse" | "neutral";
+
+// A KPI card's change line.
+export type Change = {
+  text: string; // e.g. "▲ 12 pts", already with its arrow
+  tone: ChangeTone;
+  against: string; // e.g. "vs last week"
+};
 
 // A KPI card's change against an earlier figure, where more is better:
 // "▲ 5" (better), "▼ 7" (worse) or "No change", with `unit` after the
@@ -16,6 +24,11 @@ export function describeChange(difference: number, unit = ""): { text: string; t
   return difference > 0
     ? { text: `▲ ${difference}${unit}`, tone: "better" }
     : { text: `▼ ${-difference}${unit}`, tone: "worse" };
+}
+
+// The same from two figures, saying what it's against. None when either is missing.
+export function changeAgainst(now: number | null, before: number | null, against: string, unit = ""): Change | undefined {
+  return now === null || before === null ? undefined : { ...describeChange(now - before, unit), against };
 }
 
 // How many of `days` (Brisbane days) fall between `from` and `to`, inclusive.
@@ -29,6 +42,14 @@ export function sumWindow(values: number[], back: number, count: number): number
   const end = values.length - back;
   if (end - count < 0) return null;
   return sum(values.slice(end - count, end));
+}
+
+// Of one count per day ending with today: the last 7 complete days, and the 7
+// before them. Each is null without enough days, unless the missing ones count as 0.
+export function completeWeeks(days: number[], missingDaysAreZero = false): { latest: number | null; before: number | null } {
+  const missing = missingDaysAreZero ? Math.max(0, 15 - days.length) : 0;
+  const counted = [...Array<number>(missing).fill(0), ...days];
+  return { latest: sumWindow(counted, 1, 7), before: sumWindow(counted, 8, 7) };
 }
 
 // The running total at the end of each of `chartDays`: how many of `days`
