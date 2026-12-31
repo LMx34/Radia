@@ -17,6 +17,7 @@ paths:
   - "scripts/maintenance/backfill-music.mjs"
   - "src/lib/music/**"
   - "src/app/api/previews/**"
+  - "src/features/previews/**"
   - "scripts/tests/unit/music/**"
 ---
 
@@ -94,7 +95,7 @@ This is the landing page after login.
 - **Why not Spotify.** Spotify no longer provides 30-second previews.
 - **iTunes** (Apple): searched in the Australian store, then the US one. Its addresses don't expire. About 20 calls a minute.
 - **Deezer:** looked up by the song's ISRC when Spotify gives one, otherwise searched by artist and title. Its preview addresses are signed and expire, so only the track ID is stored, and `/api/previews/deezer/<id>` (logged in only) redirects to a fresh one. About 50 calls every 5 seconds.
-- **Both are kept** when both are found. `previewSourcesForPick(row)` gives the addresses to try (Apple's first), and `PreviewButton` moves on to the next if one won't play.
+- **Both are kept** when both are found. `previewSourcesForPick(row)` gives the addresses to try (Apple's first), and the player (`src/features/previews/player.ts`) moves on to the next if one won't play.
 - **`preview_url`** only ever holds Apple's preview (the database checks it).
 - **Older picks.** `npm run music:backfill` fills in `music` for picks without it (test project by default; a co-owner runs it with `--live`). It never changes the other columns.
   - `npm run explicit:backfill` fills in `explicit` for picks whose details don't say yet, asking Spotify a second apart. It prints counts only, changes nothing but `music`, and skips a pick whose song has changed meanwhile (test project by default; a co-owner runs it with `--live`).

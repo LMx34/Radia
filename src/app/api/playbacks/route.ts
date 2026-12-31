@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/features/auth/current-user";
 import { createClient } from "@/lib/supabase/server";
 import { isUuid } from "@/lib/ids";
 
-// A preview started playing (src/features/pick/preview-button.tsx). The
+// A preview started playing (src/features/previews/player.ts). The
 // database's record_playback() adds 1 to the caller's count for today, for
 // the admin centre's playback figures. Logged-in people only, and only ever
 // for themselves.

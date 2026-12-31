@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PlaySymbol, playLabel, ProgressRing } from "@/features/previews/play-symbol";
 import type { StoryAudio } from "./story-audio";
 
 // The buttons over a story's cover: the arrows either side, play and mute.
@@ -65,47 +66,16 @@ export function SleevePlay({ audio, song }: { audio: StoryAudio; song: string })
   const [progress, setProgress] = useState(0);
   const { watchProgress } = audio;
   useEffect(() => watchProgress(setProgress), [watchProgress]);
-  const circumference = 2 * Math.PI * 46;
-  const playing = audio.status !== "stopped";
 
   return (
     <button
       type="button"
       onClick={audio.toggle}
-      aria-label={playing ? `Pause the preview of ${song}` : `Play a 30-second preview of ${song}`}
+      aria-label={playLabel(audio.status, song)}
       className={`relative grid size-16 place-items-center rounded-full active:scale-95 ${FAINT}`}
     >
-      <svg viewBox="0 0 100 100" aria-hidden="true" className="absolute inset-0 size-full -rotate-90">
-        <circle
-          cx="50"
-          cy="50"
-          r="46"
-          fill="none"
-          stroke="currentColor"
-          strokeOpacity={progress > 0 ? 0.7 : 0}
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - progress)}
-          className="transition-[stroke-dashoffset] duration-300 ease-linear"
-        />
-      </svg>
-      <svg viewBox="0 0 24 24" aria-hidden="true" className="size-7" fill="currentColor">
-        {audio.status === "playing" ? (
-          <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" />
-        ) : audio.status === "loading" ? (
-          <path
-            d="M12 3a9 9 0 1 0 9 9"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            className="origin-center motion-safe:animate-spin"
-          />
-        ) : (
-          <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" />
-        )}
-      </svg>
+      <ProgressRing progress={progress} width={5} />
+      <PlaySymbol status={audio.status} className="size-7" />
     </button>
   );
 }

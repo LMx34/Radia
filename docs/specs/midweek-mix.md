@@ -200,7 +200,7 @@ Everything is in `src/features/mix/`. Each file does one job:
   - `story-stage.tsx` is its cover, and `story-controls.tsx` the arrows, play and mute buttons;
   - `use-story-steps.ts` moves between answers (taps, arrows and keys);
   - `use-story-comments.ts` keeps each answer's draft and posts comments, on the code shared with Feed posts (`src/features/reactions/`);
-  - `story-audio.ts` plays the previews, and `story-sizes.ts` has the sizes.
+  - `story-audio.ts` is the previews' sound, on the player shared with every other preview (`src/features/previews/`), and `story-sizes.ts` has the sizes.
 - **The Feed's story bar:** `feed-bar.tsx`, `bar-view.tsx` and `bar.ts`. **Home's CD:** `home-cd.tsx`.
 
 ## Not now (don't build)

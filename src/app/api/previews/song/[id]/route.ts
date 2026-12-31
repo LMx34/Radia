@@ -6,7 +6,7 @@ import { music, type SongPreviews } from "@/lib/music/service";
 // A search result's preview, before it's been picked, used as an <audio> src:
 // /api/previews/song/<Spotify ID>?from=itunes, then ?from=deezer if Apple's
 // won't play (see songPreviewSources in
-// src/features/pick/preview-button.tsx). Search results come from Spotify,
+// src/features/previews/sources.ts). Search results come from Spotify,
 // which has no previews, so this asks the music service (iTunes and Deezer)
 // for the song's previews and sends the browser to the one asked for.
 //

@@ -11,6 +11,7 @@ paths:
   - "src/features/reveal/progress.ts"
   - "src/features/reveal/burst.tsx"
   - "src/features/pick/preview-button.tsx"
+  - "src/features/previews/**"
   - "src/components/avatar.tsx"
   - "src/features/navigation/back-link.tsx"
 ---
@@ -59,6 +60,21 @@ Posts and Midweek Mix answers share one set of code, in `src/features/reactions/
 | Deleting comments | yours, and any on your post | never |
 | Told about a comment | the owner and the person replied to | only the person replied to |
 | Comment box | one for the post | a draft for each answer |
+
+## Shared code for playing previews
+
+Every 30-second preview is played by the `PreviewPlayer` class in `src/features/previews/player.ts`: trying each address in turn, what to do when a phone refuses, one preview at a time, and what's counted and timed for the admin centre. Its `start` and `toggle` must call the audio element's `play()` before waiting for anything, or iPhones refuse the sound. Try any change to it on a real iPhone.
+
+- **The round play button** (`src/features/pick/preview-button.tsx`) is on posts, Home and song search. **The stories** (`src/features/mix/story-audio.ts`) add one audio element kept for the visit, the silence that readies it, and muting.
+- **`play-symbol.tsx`** has the symbol, ring and label both draw. **`sources.ts`** has the addresses for a search result, and which service an address is from.
+- **Kept different on purpose:**
+
+| | The round button | The stories |
+|---|---|---|
+| Starts | only when tapped | by itself, as each answer shows |
+| Counts as a playback | a tap from the beginning, with the post's pick ID | a tap on play from the beginning, never starting by itself |
+| When it finishes | the ring empties | the ring stays full |
+| Mute | no | yes, remembered on the device |
 
 ## Likes
 
