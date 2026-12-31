@@ -25,9 +25,16 @@ class AdminDataError extends Error {
 
 // --- Users ---------------------------------------------------------------------
 
+// `count` as a percentage of `outOf` (not rounded), or null with nothing to
+// measure.
+function share(count: number, outOf: number): number | null {
+  return outOf > 0 ? (count / outOf) * 100 : null;
+}
+
 export async function loadAdminUsers(): Promise<AdminUserRow[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("admin_users");
+  const { previous } = await getRevealTimes();
+  const { data, error } = await supabase.rpc("admin_users", { p_latest: new Date(previous).toISOString() });
   if (error) {
     console.error("Loading the admin users list failed:", error.code, error.message);
     throw new AdminDataError("the users list", error);
@@ -50,13 +57,13 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     spotifyOpens: row.spotify_opens,
     mixAnswers: row.mix_answers,
     mixListens: row.mix_listens,
-    // Stub for /feature users-retention-columns: replaced by the implementation.
-    pickRate: null,
-    lastFour: null,
-    streak: null,
-    firstReveal: null,
-    revealOpenRate: null,
-    revealsSincePick: null,
+    pickRate: share(row.eligible_picked, row.eligible_reveals),
+    lastFour: row.recent_reveals > 0 ? { picked: row.recent_picked, reveals: row.recent_reveals } : null,
+    streak: row.eligible_reveals > 0 ? row.streak : null,
+    firstReveal: row.eligible_reveals > 0 ? (row.first_reveal_picked ? "picked" : "missed") : null,
+    revealOpenRate: share(row.tracked_opened, row.tracked_picks),
+    // Null for someone who has never picked, whatever the generated types say.
+    revealsSincePick: row.reveals_since_pick as number | null,
   }));
 }
 

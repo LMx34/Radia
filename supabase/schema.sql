@@ -950,16 +950,65 @@ COMMENT ON FUNCTION "public"."admin_user_totals"() IS 'Admins only: every accoun
 
 
 
-CREATE OR REPLACE FUNCTION "public"."admin_users"() RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "activity_score" numeric, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer, "mix_answers" integer, "mix_listens" integer)
+CREATE OR REPLACE FUNCTION "public"."admin_users"("p_latest" timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "activity_score" numeric, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer, "mix_answers" integer, "mix_listens" integer, "eligible_reveals" integer, "eligible_picked" integer, "recent_reveals" integer, "recent_picked" integer, "streak" integer, "first_reveal_picked" boolean, "tracked_picks" integer, "tracked_opened" integer, "reveals_since_pick" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
 #variable_conflict use_column
 declare
   today date := (now() at time zone 'Australia/Brisbane')::date;
+  tracking_started timestamptz;
 begin
   perform private.require_admin();
+  if p_latest > now() then
+    raise exception 'Retention is only worked out for reveals that have happened' using errcode = '22023';
+  end if;
+  select settings.reveal_tracking_started_at into tracking_started from public.app_settings as settings limit 1;
+
   return query
+    with eligibility as (
+      select person.id as person,
+             person.created_at as joined_at,
+             case
+               when person.created_at <= p_latest
+                 then floor(extract(epoch from (p_latest - person.created_at)) / extract(epoch from interval '7 days'))::integer + 1
+               else 0
+             end as reveals
+        from public.profiles as person
+        where p_latest is not null
+    ),
+    -- Each pick for a reveal its picker was eligible for, and how many
+    -- reveals ago that was (0 is p_latest).
+    eligible_picks as (
+      select pick.user_id as person,
+             pick.reveal_at as picked_for,
+             (extract(epoch from (p_latest - pick.reveal_at)) / extract(epoch from interval '7 days'))::integer as weeks_ago
+        from public.picks as pick
+        join eligibility on eligibility.person = pick.user_id
+        where pick.reveal_at between eligibility.joined_at and p_latest
+          and extract(epoch from (p_latest - pick.reveal_at)) % extract(epoch from interval '7 days') = 0
+    ),
+    picked as (
+      select eligible_picks.person,
+             count(*)::integer as total,
+             (count(*) filter (where eligible_picks.weeks_ago < 4))::integer as recent,
+             min(eligible_picks.weeks_ago) as last_weeks_ago,
+             max(eligible_picks.weeks_ago) as first_weeks_ago,
+             (count(*) filter (where tracking.counts))::integer as tracked,
+             (count(*) filter (where tracking.counts and seen.opened_at <= eligible_picks.picked_for + interval '24 hours'))::integer as opened
+        from eligible_picks
+        cross join lateral (
+          select eligible_picks.picked_for >= tracking_started
+                 and eligible_picks.picked_for + interval '24 hours' <= now() as counts
+        ) as tracking
+        left join public.reveal_opens as seen
+          on seen.user_id = eligible_picks.person and seen.reveal_at = eligible_picks.picked_for
+        group by eligible_picks.person
+    ),
+    streaks as (
+      select counted.user_id as person, counted.streak as weeks
+        from public.pick_streaks((select array_agg(eligibility.person) from eligibility), p_latest) as counted
+    )
     select profiles.id,
            profiles.display_name,
            coalesce(users.raw_app_meta_data ->> 'provider', 'email'),
@@ -980,9 +1029,22 @@ begin
            (select coalesce(sum(opened.opens), 0) from public.spotify_open_days as opened
              where opened.user_id = profiles.id)::integer,
            (select count(*) from public.mix_answers as answered where answered.user_id = profiles.id)::integer,
-           (select count(*) from public.mix_listens as heard where heard.user_id = profiles.id)::integer
+           (select count(*) from public.mix_listens as heard where heard.user_id = profiles.id)::integer,
+           -- Without p_latest nobody has an eligibility row, so these are null.
+           eligibility.reveals,
+           case when eligibility.reveals is not null then coalesce(picked.total, 0) end,
+           least(eligibility.reveals, case when eligibility.reveals is not null then 4 end),
+           case when eligibility.reveals is not null then coalesce(picked.recent, 0) end,
+           case when eligibility.reveals is not null then coalesce(streaks.weeks, 0) end,
+           case when eligibility.reveals > 0 then coalesce(picked.first_weeks_ago = eligibility.reveals - 1, false) end,
+           case when eligibility.reveals is not null then coalesce(picked.tracked, 0) end,
+           case when eligibility.reveals is not null then coalesce(picked.opened, 0) end,
+           picked.last_weeks_ago
       from public.profiles
       left join auth.users on users.id = profiles.id
+      left join eligibility on eligibility.person = profiles.id
+      left join picked on picked.person = profiles.id
+      left join streaks on streaks.person = profiles.id
       left join lateral (
         select max(activity_days.last_seen_at) as last_seen_at,
                sum(activity_days.visits) filter (where activity_days.day > today - 7) as visits_7d,
@@ -995,10 +1057,10 @@ end;
 $$;
 
 
-ALTER FUNCTION "public"."admin_users"() OWNER TO "postgres";
+ALTER FUNCTION "public"."admin_users"("p_latest" timestamp with time zone) OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."admin_users"() IS 'Admins only: one row per account with sign-up method, dates, activity score and counts (playbacks, Spotify opens, Midweek Mix answers and previews heard included). Never email addresses or songs.';
+COMMENT ON FUNCTION "public"."admin_users"("p_latest" timestamp with time zone) IS 'Admins only: one row per account with sign-up method, dates, activity score, counts, and retention over the weekly reveals up to p_latest, which must have happened (null without it). Never email addresses or songs, or who has picked for the upcoming reveal.';
 
 
 
@@ -4324,8 +4386,8 @@ GRANT ALL ON FUNCTION "public"."admin_user_totals"() TO "authenticated";
 
 
 
-REVOKE ALL ON FUNCTION "public"."admin_users"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."admin_users"() TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."admin_users"("p_latest" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_users"("p_latest" timestamp with time zone) TO "authenticated";
 
 
 

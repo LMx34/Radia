@@ -824,8 +824,8 @@ isOneToOne: false
             }[]
                            },
 "admin_users":
-{ Args: Record<PropertyKey, never>; Returns: {
-              "activity_score": number,"comments": number,"created_at": string,"display_name": string,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"mix_answers": number,"mix_listens": number,"picks": number,"playbacks": number,"sign_up_method": string,"spotify_opens": number,"user_id": string,"visits_30d": number,"visits_7d": number
+{ Args: { "p_latest"?: string }; Returns: {
+              "activity_score": number,"comments": number,"created_at": string,"display_name": string,"eligible_picked": number,"eligible_reveals": number,"first_reveal_picked": boolean,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"mix_answers": number,"mix_listens": number,"picks": number,"playbacks": number,"recent_picked": number,"recent_reveals": number,"reveals_since_pick": number,"sign_up_method": string,"spotify_opens": number,"streak": number,"tracked_opened": number,"tracked_picks": number,"user_id": string,"visits_30d": number,"visits_7d": number
             }[]
                            },
 "before_user_created":
