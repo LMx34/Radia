@@ -2761,6 +2761,70 @@ SET default_tablespace = '';
 SET default_table_access_method = "heap";
 
 
+CREATE TABLE IF NOT EXISTS "public"."groups" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "name" "text" NOT NULL,
+    "colour" "text" NOT NULL,
+    "invite_code" "text" NOT NULL,
+    "created_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "groups_colour_choice" CHECK (("colour" = ANY (ARRAY['coral'::"text", 'tangerine'::"text", 'amber'::"text", 'lime'::"text", 'mint'::"text", 'sky'::"text", 'blue'::"text", 'pink'::"text"]))),
+    CONSTRAINT "groups_invite_code_format" CHECK (("invite_code" ~ '^[A-HJKMNP-Z2-9]{8}$'::"text")),
+    CONSTRAINT "groups_name_length" CHECK (((("char_length"("name") >= 1) AND ("char_length"("name") <= 30)) AND ("btrim"("name") <> ''::"text")))
+);
+
+
+ALTER TABLE "public"."groups" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."groups" IS 'Groups of friends. Members see each other''s songs, profiles and photos.';
+
+
+
+COMMENT ON COLUMN "public"."groups"."created_by" IS 'The group''s creator, who can replace its code and remove members. If they leave, the longest-standing member takes over.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."profiles" (
+    "id" "uuid" NOT NULL,
+    "display_name" "text" NOT NULL,
+    "avatar_url" "text",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "preferences" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
+    "name_confirmed" boolean DEFAULT true NOT NULL,
+    "activity_score" numeric(4,1) DEFAULT 0 NOT NULL,
+    "activity_score_updated_at" timestamp with time zone,
+    CONSTRAINT "profiles_activity_score_range" CHECK ((("activity_score" >= (0)::numeric) AND ("activity_score" <= (100)::numeric))),
+    CONSTRAINT "profiles_avatar_url_own_folder" CHECK ((("avatar_url" IS NULL) OR ("avatar_url" ~ (('^'::"text" || ("id")::"text") || '/[0-9a-f-]{36}\.(jpg|png|webp)$'::"text")))),
+    CONSTRAINT "profiles_display_name_length" CHECK (((("char_length"("display_name") >= 1) AND ("char_length"("display_name") <= 30)) AND ("btrim"("display_name") <> ''::"text"))),
+    CONSTRAINT "profiles_preferences_object" CHECK (("jsonb_typeof"("preferences") = 'object'::"text")),
+    CONSTRAINT "profiles_preferences_size" CHECK (("octet_length"(("preferences")::"text") <= 4096))
+);
+
+
+ALTER TABLE "public"."profiles" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."profiles" IS 'One row per person, created automatically when their account is made.';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."preferences" IS 'The owner''s preferences, as a JSON object (at most 4096 bytes). Readable and changeable only by the owner, through my_preferences() and set_my_preference().';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."name_confirmed" IS 'False for a new Google account until it confirms its name on /welcome. Only the server and database functions change it.';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."activity_score" IS 'How active the person was over the 28 days before the last refresh (0-100). Written only by refresh_activity_scores() (daily Cron); never readable through the Data API. Used inside friend_suggestions() for ranking, and shown to admins only by admin_users().';
+
+
+
+COMMENT ON COLUMN "public"."profiles"."activity_score_updated_at" IS 'When refresh_activity_scores() last set activity_score. Not readable through the Data API.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."activity_days" (
     "user_id" "uuid" NOT NULL,
     "day" "date" NOT NULL,
@@ -2923,30 +2987,6 @@ ALTER TABLE "public"."group_members" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."group_members" IS 'Who is in each group.';
-
-
-
-CREATE TABLE IF NOT EXISTS "public"."groups" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "name" "text" NOT NULL,
-    "colour" "text" NOT NULL,
-    "invite_code" "text" NOT NULL,
-    "created_by" "uuid",
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "groups_colour_choice" CHECK (("colour" = ANY (ARRAY['coral'::"text", 'tangerine'::"text", 'amber'::"text", 'lime'::"text", 'mint'::"text", 'sky'::"text", 'blue'::"text", 'pink'::"text"]))),
-    CONSTRAINT "groups_invite_code_format" CHECK (("invite_code" ~ '^[A-HJKMNP-Z2-9]{8}$'::"text")),
-    CONSTRAINT "groups_name_length" CHECK (((("char_length"("name") >= 1) AND ("char_length"("name") <= 30)) AND ("btrim"("name") <> ''::"text")))
-);
-
-
-ALTER TABLE "public"."groups" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."groups" IS 'Groups of friends. Members see each other''s songs, profiles and photos.';
-
-
-
-COMMENT ON COLUMN "public"."groups"."created_by" IS 'The group''s creator, who can replace its code and remove members. If they leave, the longest-standing member takes over.';
 
 
 
@@ -3263,46 +3303,6 @@ ALTER TABLE "public"."post_listens" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."post_listens" IS 'Who has played a post''s preview: one row per listener per post, never the poster. Written only by record_post_listen(); read only as counts, by post_listen_counts().';
-
-
-
-CREATE TABLE IF NOT EXISTS "public"."profiles" (
-    "id" "uuid" NOT NULL,
-    "display_name" "text" NOT NULL,
-    "avatar_url" "text",
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "preferences" "jsonb" DEFAULT '{}'::"jsonb" NOT NULL,
-    "name_confirmed" boolean DEFAULT true NOT NULL,
-    "activity_score" numeric(4,1) DEFAULT 0 NOT NULL,
-    "activity_score_updated_at" timestamp with time zone,
-    CONSTRAINT "profiles_activity_score_range" CHECK ((("activity_score" >= (0)::numeric) AND ("activity_score" <= (100)::numeric))),
-    CONSTRAINT "profiles_avatar_url_own_folder" CHECK ((("avatar_url" IS NULL) OR ("avatar_url" ~ (('^'::"text" || ("id")::"text") || '/[0-9a-f-]{36}\.(jpg|png|webp)$'::"text")))),
-    CONSTRAINT "profiles_display_name_length" CHECK (((("char_length"("display_name") >= 1) AND ("char_length"("display_name") <= 30)) AND ("btrim"("display_name") <> ''::"text"))),
-    CONSTRAINT "profiles_preferences_object" CHECK (("jsonb_typeof"("preferences") = 'object'::"text")),
-    CONSTRAINT "profiles_preferences_size" CHECK (("octet_length"(("preferences")::"text") <= 4096))
-);
-
-
-ALTER TABLE "public"."profiles" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."profiles" IS 'One row per person, created automatically when their account is made.';
-
-
-
-COMMENT ON COLUMN "public"."profiles"."preferences" IS 'The owner''s preferences, as a JSON object (at most 4096 bytes). Readable and changeable only by the owner, through my_preferences() and set_my_preference().';
-
-
-
-COMMENT ON COLUMN "public"."profiles"."name_confirmed" IS 'False for a new Google account until it confirms its name on /welcome. Only the server and database functions change it.';
-
-
-
-COMMENT ON COLUMN "public"."profiles"."activity_score" IS 'How active the person was over the 28 days before the last refresh (0-100). Written only by refresh_activity_scores() (daily Cron); never readable through the Data API. Used inside friend_suggestions() for ranking, and shown to admins only by admin_users().';
-
-
-
-COMMENT ON COLUMN "public"."profiles"."activity_score_updated_at" IS 'When refresh_activity_scores() last set activity_score. Not readable through the Data API.';
 
 
 
@@ -4649,6 +4649,35 @@ GRANT ALL ON FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) TO "authe
 
 
 
+GRANT ALL ON TABLE "public"."groups" TO "service_role";
+GRANT SELECT ON TABLE "public"."groups" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."profiles" TO "service_role";
+
+
+
+GRANT SELECT("id") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT SELECT("display_name"),UPDATE("display_name") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT SELECT("avatar_url"),UPDATE("avatar_url") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT SELECT("created_at") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
+GRANT SELECT("name_confirmed") ON TABLE "public"."profiles" TO "authenticated";
+
+
+
 GRANT ALL ON TABLE "public"."activity_days" TO "service_role";
 
 
@@ -4683,11 +4712,6 @@ GRANT SELECT ON TABLE "public"."friendships" TO "authenticated";
 
 GRANT ALL ON TABLE "public"."group_members" TO "service_role";
 GRANT SELECT ON TABLE "public"."group_members" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."groups" TO "service_role";
-GRANT SELECT ON TABLE "public"."groups" TO "authenticated";
 
 
 
@@ -4849,30 +4873,6 @@ GRANT ALL ON TABLE "public"."playback_days" TO "service_role";
 
 
 GRANT ALL ON TABLE "public"."post_listens" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."profiles" TO "service_role";
-
-
-
-GRANT SELECT("id") ON TABLE "public"."profiles" TO "authenticated";
-
-
-
-GRANT SELECT("display_name"),UPDATE("display_name") ON TABLE "public"."profiles" TO "authenticated";
-
-
-
-GRANT SELECT("avatar_url"),UPDATE("avatar_url") ON TABLE "public"."profiles" TO "authenticated";
-
-
-
-GRANT SELECT("created_at") ON TABLE "public"."profiles" TO "authenticated";
-
-
-
-GRANT SELECT("name_confirmed") ON TABLE "public"."profiles" TO "authenticated";
 
 
 

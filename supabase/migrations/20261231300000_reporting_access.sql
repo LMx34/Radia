@@ -1,5 +1,7 @@
 -- Read-only reporting: a login (radia_reporter) that can read the views in the
--- `reporting` schema and nothing else, for the co-owners' weekly report.
+-- `reporting` schema and none of Radia's own tables, for the co-owners' weekly
+-- report. (Supabase opens the `net` schema to every login, which we can't
+-- change: see .claude/rules/database.md.)
 --
 -- - People and groups appear only as anonymous IDs. They stay the same from
 --   week to week, and can't be turned back into an account without the salt
