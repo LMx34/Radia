@@ -1,5 +1,6 @@
 // The Feed story bar's pure part (src/features/mix/bar.ts): what "Your mix"
-// is, the order of everyone after it, and where each CD leads.
+// is, the order of everyone after it, and where each CD leads. ("Your mix"
+// before you've answered, and ?add=, are in see-first-bar.test.ts.)
 import { describe, expect, it } from "vitest";
 import {
   mixHref,
@@ -61,19 +62,13 @@ describe("where the CDs lead", () => {
     expect(mixHref("a b&c")).toBe("/mix?person=a%20b%26c");
   });
 
-  it("sends a tap on someone to answering while it's open and you haven't answered", () => {
-    expect(personHref(ID, true, false)).toBe("/mix");
+  it("sends a tap on someone to the stories at that person", () => {
+    expect(personHref(ID)).toBe(`/mix?person=${ID}`);
+    expect(personHref("a b&c")).toBe("/mix?person=a%20b%26c");
   });
 
-  it("otherwise opens the stories at that person", () => {
-    expect(personHref(ID, true, true)).toBe(`/mix?person=${ID}`);
-    expect(personHref(ID, false, false)).toBe(`/mix?person=${ID}`);
-    expect(personHref(ID, false, true)).toBe(`/mix?person=${ID}`);
-  });
-
-  it("opens \"Your mix\" at your answer once you've answered, and plainly otherwise", () => {
+  it("opens \"Your mix\" at your answer once you've answered, and at the rack once you've missed it", () => {
     expect(yourMixHref(ID, "yours")).toBe(`/mix?person=${ID}`);
-    expect(yourMixHref(ID, "answer")).toBe("/mix");
     expect(yourMixHref(ID, "missed")).toBe("/mix");
   });
 });

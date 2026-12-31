@@ -1,7 +1,8 @@
 // Opening the Midweek Mix pop-out at one person's answer (MixPanel's `person`,
 // from /mix?person=…, as the Feed's story bar links): the stories start at
 // their answer, in rack order, when it can be seen; otherwise the pop-out
-// opens as usual. Also playQueueAt in src/features/mix/rack.ts.
+// opens as usual. (Before you've answered: see-first-panel.test.ts.) Also
+// playQueueAt in src/features/mix/rack.ts.
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -39,7 +40,6 @@ const ready = (changes: Partial<Ready> = {}): LoadedMix => ({
   status: "ready",
   prompt: PROMPT,
   answer: null,
-  answerers: [],
   now: WEDNESDAY_NOON,
   ...changes,
 });
@@ -103,12 +103,6 @@ describe("MixPanel opened at a person", () => {
     const markup = render(ready({ answer: answerRow() }), rackOf(FULL), "user-nobody");
     expect(story(markup)).toBeNull();
     expect(markup).toContain('data-part="rack"');
-  });
-
-  it("opens answering while it's open and you haven't answered, whoever was tapped", () => {
-    const markup = render(ready(), undefined, "user-sam");
-    expect(story(markup)).toBeNull();
-    expect(markup).toContain('data-view="answer"');
   });
 
   it("opens at the rack's error line when the answers couldn't be loaded", () => {

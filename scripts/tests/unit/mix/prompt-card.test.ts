@@ -118,7 +118,6 @@ describe("the pinned card in the pop-out", () => {
     status: "ready",
     prompt: PROMPT,
     answer: answered ? answerRow() : null,
-    answerers: [],
     now,
   });
 

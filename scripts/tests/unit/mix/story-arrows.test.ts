@@ -37,7 +37,7 @@ const YOURS = rackAnswer("you", { userId: testUser.id, name: "Test Person", trac
 const SAM = rackAnswer("sam", { userId: "user-sam", name: "Sam", trackId: "T-SAM", createdAt: at(2), albumArt: COVER });
 const ALEX = rackAnswer("alex", { userId: "user-alex", name: "Alex", trackId: "T-ALEX", createdAt: at(1), viewed: true });
 
-const mix: LoadedMix = { status: "ready", prompt: PROMPT, answer: answerRow(), answerers: [], now: WEDNESDAY_NOON };
+const mix: LoadedMix = { status: "ready", prompt: PROMPT, answer: answerRow(), now: WEDNESDAY_NOON };
 const rackOf = (answers: RackAnswer[]): LoadedRack => ({ status: "ready", answers, comments: [], likes: [], you: YOU, now: WEDNESDAY_NOON });
 
 // The stories, opened at one person's answer (yours first, then Sam, then Alex).
