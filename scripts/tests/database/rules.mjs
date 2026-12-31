@@ -9662,7 +9662,7 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
     );
     check("...and 0 for someone with none", find(Kim)?.mix_answers === 0 && find(Kim)?.mix_listens === 0, JSON.stringify(find(Kim)));
     const columns =
-      "activity_score,comments,created_at,display_name,friends,groups,last_seen_at,likes,mix_answers,mix_listens,picks,playbacks,sign_up_method,spotify_opens,user_id,visits_30d,visits_7d";
+      "activity_score,comments,created_at,display_name,eligible_picked,eligible_reveals,first_reveal_picked,friends,groups,last_seen_at,likes,mix_answers,mix_listens,picks,playbacks,recent_picked,recent_reveals,reveals_since_pick,sign_up_method,spotify_opens,streak,tracked_opened,tracked_picks,user_id,visits_30d,visits_7d";
     check("...keeping every other column", Boolean(find(Ann)) && Object.keys(find(Ann)).sort().join() === columns, JSON.stringify(find(Ann) && Object.keys(find(Ann)).sort()));
   }
 
