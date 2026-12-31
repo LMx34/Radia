@@ -1,6 +1,7 @@
 "use server";
 
 import { getCurrentUser } from "@/features/auth/current-user";
+import type { OnboardingStep } from "@/features/first-run/onboarding";
 import {
   isNotificationsAnswer,
   readPreferences,
@@ -60,4 +61,15 @@ export async function loadPreferences(): Promise<Preferences> {
     console.error("Loading preferences failed:", error);
     return {};
   }
+}
+
+// Stub for /feature onboarding-walkthrough: replaced by the implementation.
+export async function loadOnboarding(): Promise<{ step: OnboardingStep; hasPick: boolean | null; revealLabel: string }> {
+  return undefined as unknown as { step: OnboardingStep; hasPick: boolean | null; revealLabel: string };
+}
+
+// Stub for /feature onboarding-walkthrough: replaced by the implementation.
+export async function saveOnboarding(progress: unknown): Promise<{ saved: boolean }> {
+  void progress;
+  return undefined as unknown as { saved: boolean };
 }

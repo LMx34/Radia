@@ -51,3 +51,6 @@ export const FESTIVE_SEASONS = [
 ] as const;
 
 export const FESTIVE_TIME_ZONE = "Australia/Brisbane";
+
+// Stub for /feature onboarding-walkthrough: replaced by the implementation.
+export const ONBOARDING_FROM: string = "";

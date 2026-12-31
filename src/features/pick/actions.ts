@@ -93,3 +93,13 @@ export async function savePick(
 
   redirect("/");
 }
+
+// Stub for /feature onboarding-walkthrough: replaced by the implementation.
+export type FirstPickState = { error?: string; savedFor?: string };
+
+// Stub for /feature onboarding-walkthrough: replaced by the implementation.
+export async function saveFirstPick(previous: FirstPickState, formData: FormData): Promise<FirstPickState> {
+  void previous;
+  void formData;
+  return {};
+}
