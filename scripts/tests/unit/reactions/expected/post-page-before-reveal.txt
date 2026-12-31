@@ -1,0 +1,38 @@
+<a class="font-semibold hover:underline inline-flex items-center min-h-11 text-lilac text-sm" data-back-link="true" href="/feed"> "← Back"
+<h1 class="break-words font-semibold mt-2 text-2xl tracking-[-0.3px]"> "Test Person’s pick"
+<p class="mb-4 mt-1 text-balance text-sm text-text-muted"> "Only you can see this until it’s revealed: Sunday 27 December, 1pm Brisbane time"
+<article aria-label="Test Person’s pick" class="border-b border-divider isolate overflow-hidden relative rounded-t-[18px]" data-post="dddddddd-dddd-4ddd-8ddd-dddddddddddd" data-tint="#1b2f53" style="background-image:linear-gradient(180deg, #1b2f53 0%, #1b2f53cc 40%, transparent 85%)">
+  <header class="pb-2.5 pt-3 px-3.5">
+    <a class="flex gap-2.5 hover:text-lilac-hover items-center max-w-full pr-2 rounded-2xl w-fit" href="/people/11111111-1111-4111-8111-111111111111">
+      <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm" data-unoptimized="true" height="32" loading="eager" src="/api/avatars/you/me.jpg" width="32">
+      <span class="flex flex-wrap gap-x-2 gap-y-1 items-center min-w-0">
+        <span class="font-semibold min-w-0 text-[0.9375rem] truncate"> "Test Person"
+        <span class="bg-lilac-tint font-medium px-2 py-0.5 rounded-full shrink-0 text-[11px] text-lilac-tint-text"> "You"
+  <div class="[-webkit-touch-callout:none] relative select-none touch-manipulation" data-cover="true">
+    <div class="mx-auto relative w-[68%]">
+      <img alt="" aria-hidden="true" class="-z-10 absolute blur-2xl inset-0 object-cover opacity-55 pointer-events-none saturate-150 scale-110 size-full" height="640" loading="eager" sizes="(max-width: 448px) calc(68vw - 1.5rem), 280px" src="https://i.scdn.co/image/cover" width="640">
+      <img alt="Album cover for DAMN." class="aspect-square bg-surface-raised object-cover rounded-[16px] shadow-black/40 shadow-lg w-full" data-preload="true" height="640" sizes="(max-width: 448px) calc(68vw - 1.5rem), 280px" src="https://i.scdn.co/image/cover" width="640">
+  <div class="pb-3.5 pt-2.5 px-3.5">
+    <div class="text-center">
+      <h2 class="break-words font-semibold leading-snug text-[17px] text-balance"> "HUMBLE."
+      <p class="text-balance text-sm text-text-muted"> "Kendrick Lamar"
+    <div class="-ml-2 flex items-center mt-1.5">
+      <button aria-label="Comment on Test Person’s pick" class="active:scale-90 grid hover:text-lilac-hover place-items-center rounded-full size-11 text-text transition" data-action="comments" type="button">
+        <svg aria-hidden="true" class="size-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z">
+      <a class="active:scale-95 border border-line-strong font-medium gap-1.5 h-11 hover:bg-surface-raised hover:border-focus inline-flex items-center ml-auto pl-1.5 pr-3 rounded-full shrink-0 text-[0.8125rem] text-text transition" data-action="spotify" href="https://open.spotify.com/track/x" rel="noopener noreferrer" target="_blank">
+        <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" fill="#1ed760" r="12">
+          <g fill="none" stroke="#000" stroke-linecap="round">
+            <path d="M5.6 9.3c4-1.2 9-.8 12.8 1.4" stroke-width="2.2">
+            <path d="M6.4 12.6c3.4-.9 7.6-.6 10.6 1.2" stroke-width="1.9">
+            <path d="M7.3 15.8c2.8-.7 6-.5 8.6 1" stroke-width="1.6">
+        "Open in Spotify"
+        <span class="sr-only"> ": HUMBLE. by Kendrick Lamar"
+    <p class="break-words leading-snug mt-1.5 text-[0.9375rem] text-text" data-caption="true">
+      <span class="font-semibold"> "Test Person"
+      " "
+      <span> "On repeat"
+<section class="mt-6 scroll-mt-4" id="comments">
+  <h2 class="font-semibold text-[11px] text-lilac tracking-[1px] uppercase"> "Comments"
+  <p class="py-4 text-sm text-text-muted"> "Comments open once it’s revealed."

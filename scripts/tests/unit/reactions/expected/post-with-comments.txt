@@ -1,0 +1,197 @@
+<main>
+  <article aria-label="Jordan’s pick" class="border-b border-divider isolate overflow-hidden relative rounded-t-[18px]" data-post="ffffffff-ffff-4fff-8fff-ffffffffffff" data-tint="#1b2f53" style="background-image:linear-gradient(180deg, #1b2f53 0%, #1b2f53cc 40%, transparent 85%)">
+    <header class="pb-2.5 pt-3 px-3.5">
+      <a class="flex gap-2.5 hover:text-lilac-hover items-center max-w-full pr-2 rounded-2xl w-fit" href="/people/33333333-3333-4333-8333-333333333333">
+        <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm" data-unoptimized="true" height="32" loading="eager" src="/api/avatars/jordan/face.jpg" width="32">
+        <span class="flex flex-wrap gap-x-2 gap-y-1 items-center min-w-0">
+          <span class="font-semibold min-w-0 text-[0.9375rem] truncate"> "Jordan"
+          <span class="aspect-[6/7] h-[1.6rem] inline-block relative shrink-0" data-streak="4" title="4-week streak">
+            <svg aria-hidden="true" class="absolute drop-shadow-[0_0_6px_rgba(240,138,162,0.45)] inset-0 size-full" viewBox="0 0 24 28">
+              <defs>
+                <linearGradient id="radia-streak-flame" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0" stop-color="var(--color-rose-tint-text)">
+                  <stop offset="1" stop-color="var(--color-rose)">
+              <path d="M12 1.5c.6 3.6 3.2 5.9 5.4 8.3 2.3 2.5 4.1 5.2 4.1 8.7 0 5.2-4.2 8.5-9.5 8.5S2.5 23.7 2.5 18.5c0-3.3 1.6-5.9 3.6-7.9.3 1.9 1.2 3.2 2.6 3.8-.4-4.8 1-9.4 3.3-12.9Z" fill="url(#radia-streak-flame)">
+            <span aria-hidden="true" class="-translate-y-1/2 [text-box:trim-both_cap_alphabetic] absolute font-bold inset-x-0 leading-none tabular-nums text-[0.75rem] text-center text-on-lilac top-[66%]"> "4"
+            <span class="sr-only"> "4-week streak"
+          <span class="bg-surface-raised border border-line-strong font-medium px-2 py-0.5 rounded-full shrink-0 tabular-nums text-[11px] text-text-muted" data-listens="4"> "4 listens"
+    <div class="[-webkit-touch-callout:none] relative select-none touch-manipulation" data-cover="true">
+      <div class="mx-auto relative w-[68%]">
+        <img alt="" aria-hidden="true" class="-z-10 absolute blur-2xl inset-0 object-cover opacity-55 pointer-events-none saturate-150 scale-110 size-full" height="640" sizes="(max-width: 448px) calc(68vw - 1.5rem), 280px" src="https://i.scdn.co/image/cover" width="640">
+        <img alt="Album cover for DAMN." class="aspect-square bg-surface-raised object-cover rounded-[16px] shadow-black/40 shadow-lg w-full" height="640" sizes="(max-width: 448px) calc(68vw - 1.5rem), 280px" src="https://i.scdn.co/image/cover" width="640">
+        <span aria-hidden="true" class="absolute backdrop-blur-sm bg-black/75 bottom-3 font-semibold left-3 pointer-events-none px-2 py-0.5 rounded-full text-[10px] text-text tracking-[1px]"> "0:30 PREVIEW"
+        <span class="absolute bottom-2.5 inline-flex right-2.5 shrink-0">
+          <audio preload="none">
+          <button aria-label="Play a 30-second preview of HUMBLE. by Kendrick Lamar" class="bg-lilac focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 grid hover:bg-lilac-hover place-items-center relative rounded-full shadow-black/40 shadow-lg size-13 text-on-lilac transition" type="button">
+            <svg aria-hidden="true" class="-rotate-90 absolute inset-0 size-full" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" fill="none" r="46" stroke="currentColor" stroke-opacity="0.12" stroke-width="6">
+              <circle class="duration-300 ease-linear transition-[stroke-dashoffset]" cx="50" cy="50" fill="none" r="46" stroke="currentColor" stroke-dasharray="289.02652413026095" stroke-dashoffset="289.02652413026095" stroke-linecap="round" stroke-opacity="0" stroke-width="6">
+            <svg aria-hidden="true" class="size-6" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z">
+    <div class="pb-3.5 pt-2.5 px-3.5">
+      <div class="text-center">
+        <h2 class="break-words font-semibold leading-snug text-[17px] text-balance">
+          "HUMBLE."
+          <span class="-translate-y-px align-middle bg-lilac-tint font-bold inline-flex items-center justify-center leading-none ml-1.5 rounded-[4px] shrink-0 size-4 text-[10px] text-lilac-tint-text" title="Explicit">
+            <span aria-hidden="true"> "E"
+            <span class="sr-only"> "Explicit"
+        <p class="text-balance text-sm text-text-muted"> "Kendrick Lamar"
+        <p class="flex gap-1 items-center justify-center mt-0.5 text-text-muted text-xs" data-song-counts="true">
+          <svg aria-hidden="true" class="shrink-0 size-3.5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" viewBox="0 0 16 16">
+            <circle cx="6" cy="5.5" r="2.25">
+            <path d="M1.75 13.25c.6-2.3 2.2-3.5 4.25-3.5s3.65 1.2 4.25 3.5">
+            <path d="M10.5 3.5a2.25 2.25 0 0 1 0 4.25M12 9.9c1.2.5 2 1.6 2.25 3.35">
+          <span> "3 picked this week · 5 people before"
+      <div class="-ml-2 flex items-center mt-1.5">
+        <button aria-label="Like Jordan’s pick" aria-pressed="true" class="active:scale-90 grid place-items-center rounded-full size-11 transition" data-action="like" type="button">
+          <svg aria-hidden="true" class="new-year:text-champagne size-6 text-rose" viewBox="0 0 24 24">
+            <path class="christmas:hidden" d="M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z" fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width="0">
+            <g class="christmas:inline hidden" data-santa="true">
+              <defs>
+                <clipPath id="made-up-1">
+                  <path d="M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z">
+              <g clip-path="url(#made-up-1)">
+                <path d="M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z" fill="var(--color-santa-red)">
+                <circle cx="17.2" cy="6.4" fill="var(--color-snow)" r="1.5">
+                <ellipse cx="12" cy="13.4" fill="var(--color-santa-skin)" rx="3.7" ry="2.9">
+                <path d="M6.6 13.1C7 18.6 9.6 21 12 21s5-2.4 5.4-7.9c-1 1.9-2.9 3.1-5.4 3.1s-4.4-1.2-5.4-3.1Z" fill="var(--color-snow)">
+                <path d="M9.4 15.1c.9-.9 1.9-.9 2.6-.2.7-.7 1.7-.7 2.6.2-.9.6-1.8.6-2.6.1-.8.5-1.7.5-2.6-.1Z" fill="var(--color-snow)">
+                <circle cx="10.6" cy="12.9" fill="var(--color-tape-ink)" r=".55">
+                <circle cx="13.4" cy="12.9" fill="var(--color-tape-ink)" r=".55">
+                <rect fill="var(--color-snow)" height="2.8" rx="1.4" width="16" x="4" y="8.6">
+            <path class="hidden motion-safe:animate-twinkle new-year:inline origin-center" d="M12 0.4L12.7 2.6L14.9 3.3L12.7 4L12 6.2L11.3 4L9.1 3.3L11.3 2.6Z" fill="currentColor">
+        <button aria-label="Comment on Jordan’s pick" class="active:scale-90 grid hover:text-lilac-hover place-items-center rounded-full size-11 text-text transition" data-action="comments" type="button">
+          <svg aria-hidden="true" class="size-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z">
+        <a class="active:scale-95 border border-line-strong font-medium gap-1.5 h-11 hover:bg-surface-raised hover:border-focus inline-flex items-center ml-auto pl-1.5 pr-3 rounded-full shrink-0 text-[0.8125rem] text-text transition" data-action="spotify" href="https://open.spotify.com/track/x" rel="noopener noreferrer" target="_blank">
+          <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" fill="#1ed760" r="12">
+            <g fill="none" stroke="#000" stroke-linecap="round">
+              <path d="M5.6 9.3c4-1.2 9-.8 12.8 1.4" stroke-width="2.2">
+              <path d="M6.4 12.6c3.4-.9 7.6-.6 10.6 1.2" stroke-width="1.9">
+              <path d="M7.3 15.8c2.8-.7 6-.5 8.6 1" stroke-width="1.6">
+          "Open in Spotify"
+          <span class="sr-only"> ": HUMBLE. by Kendrick Lamar"
+      <button class="flex gap-2 hover:text-text items-center max-w-full mt-0.5 rounded-full text-left text-sm text-text-2" data-liked-by="true" type="button">
+        <span class="-space-x-1.5 flex shrink-0">
+          <span class="ring-2 ring-bg rounded-full">
+            <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-5 text-[0.625rem]" data-unoptimized="true" height="20" loading="eager" src="/api/avatars/riley/face.jpg" width="20">
+          <span class="ring-2 ring-bg rounded-full">
+            <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-5 text-[0.625rem]" data-unoptimized="true" height="20" loading="eager" src="/api/avatars/you/me.jpg" width="20">
+          <span class="ring-2 ring-bg rounded-full">
+            <span aria-hidden="true" class="bg-avatar font-semibold grid place-items-center ring-1 ring-line-strong rounded-full shrink-0 size-5 text-[0.625rem] text-text"> "?"
+        <span class="min-w-0">
+          "Liked by "
+          <span class="font-semibold"> "Riley"
+          " and "
+          <span class="font-semibold"> "4 others"
+      <p class="break-words leading-snug mt-1.5 text-[0.9375rem] text-text" data-caption="true">
+        <span class="font-semibold"> "Jordan"
+        " "
+        <span> "On repeat"
+  <section class="mt-6 scroll-mt-4" id="comments">
+    <h2 class="font-semibold text-[11px] text-lilac tracking-[1px] uppercase"> "Comments (5)"
+    <ul class="flex flex-col gap-4 py-3" data-comments="true">
+      <li data-thread="true">
+        <div class="flex gap-3" data-comment="true">
+          <span aria-hidden="true" class="bg-avatar font-semibold grid place-items-center ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm text-text"> "?"
+          <div class="flex-1 min-w-0">
+            <p class="text-sm">
+              <span class="font-semibold"> "Someone"
+              <span class="text-text-muted">
+                " · "
+                <time dateTime="2026-12-17T06:00:00.000Z"> "3d"
+            <p class="break-words mt-0.5 text-text-2 whitespace-pre-line"> "Words from the past"
+            <p class="mt-1">
+              <button class="after:-inset-x-2 after:-inset-y-3.5 after:absolute after:content-[''] focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:text-text relative rounded-full text-text-muted text-xs transition" data-part="reply" type="button"> "Reply"
+      <li data-thread="true">
+        <div class="flex gap-3" data-comment="true">
+          <a aria-hidden="true" class="shrink-0" href="/people/56565656-5656-4565-8565-565656565656" tabindex="-1">
+            <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm" data-unoptimized="true" height="32" loading="eager" src="/api/avatars/sam/face.jpg" width="32">
+          <div class="flex-1 min-w-0">
+            <p class="text-sm">
+              <a class="font-semibold hover:text-lilac-hover" href="/people/56565656-5656-4565-8565-565656565656"> "Sam"
+              <span class="text-text-muted">
+                " · "
+                <time dateTime="2026-12-20T03:30:00.000Z"> "2h"
+            <p class="break-words mt-0.5 text-text-2 whitespace-pre-line"> "Such a good song\nand album"
+            <button aria-label="Dance Party GIF, view bigger" class="active:scale-[0.98] bg-surface-raised block max-w-full motion-reduce:transition-none mt-1.5 overflow-hidden rounded-xl transition" style="width:200px;aspect-ratio:200 / 113" type="button">
+              <picture>
+                <source media="(prefers-reduced-motion: reduce)" srcSet="https://media.giphy.com/media/3o7TKtnuHOHHUjR38Y/200w_s.gif">
+                <img alt="Dance Party GIF" class="block h-auto w-full" data-part="comment-gif" decoding="async" height="113" loading="lazy" referrerPolicy="no-referrer" src="https://media.giphy.com/media/3o7TKtnuHOHHUjR38Y/200w.gif" width="200">
+            <p class="mt-1">
+              <button class="after:-inset-x-2 after:-inset-y-3.5 after:absolute after:content-[''] focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:text-text relative rounded-full text-text-muted text-xs transition" data-part="reply" type="button"> "Reply"
+        <div class="pl-11">
+          <button aria-expanded="true" class="flex focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold gap-2 hover:text-text items-center min-h-11 relative text-text-muted text-xs transition" data-part="view-replies" type="button">
+            <span aria-hidden="true" class="bg-line-strong h-px w-6">
+            "Hide replies"
+          <ul class="flex flex-col gap-3 mt-1 pl-6" data-part="replies">
+            <li class="flex gap-1.5">
+              <span aria-hidden="true" class="leading-none pt-1 shrink-0 text-sm text-text-muted"> "↳"
+              <span class="sr-only"> "Reply to Sam: "
+              <div class="flex-1 min-w-0">
+                <div class="flex gap-3" data-comment="true">
+                  <a aria-hidden="true" class="shrink-0" href="/people/78787878-7878-4787-8787-787878787878" tabindex="-1">
+                    <span aria-hidden="true" class="bg-avatar font-semibold grid place-items-center ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm text-text"> "A"
+                  <div class="flex-1 min-w-0">
+                    <p class="text-sm">
+                      <a class="font-semibold hover:text-lilac-hover" href="/people/78787878-7878-4787-8787-787878787878"> "Alex"
+                      <span class="text-text-muted">
+                        " · "
+                        <time dateTime="2026-12-20T04:30:00.000Z"> "1h"
+                    <p class="break-words mt-0.5 text-text-2 whitespace-pre-line"> "Agreed, on repeat"
+                    <p class="mt-1">
+                      <button class="after:-inset-x-2 after:-inset-y-3.5 after:absolute after:content-[''] focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:text-text relative rounded-full text-text-muted text-xs transition" data-part="reply" type="button"> "Reply"
+            <li class="flex gap-1.5">
+              <span aria-hidden="true" class="leading-none pt-1 shrink-0 text-sm text-text-muted"> "↳"
+              <span class="sr-only"> "Reply to Sam: "
+              <div class="flex-1 min-w-0">
+                <div class="flex gap-3" data-comment="true">
+                  <a aria-hidden="true" class="shrink-0" href="/people/11111111-1111-4111-8111-111111111111" tabindex="-1">
+                    <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm" data-unoptimized="true" height="32" loading="eager" src="/api/avatars/you/me.jpg" width="32">
+                  <div class="flex-1 min-w-0">
+                    <p class="text-sm">
+                      <a class="font-semibold hover:text-lilac-hover" href="/people/11111111-1111-4111-8111-111111111111"> "Test Person"
+                      <span class="text-text-muted">
+                        " · "
+                        <time dateTime="2026-12-20T04:40:00.000Z"> "1h"
+                    <p class="break-words mt-0.5 text-text-2 whitespace-pre-line"> "Same"
+                    <button aria-label="GIF, view bigger" class="active:scale-[0.98] bg-surface-raised block max-w-full motion-reduce:transition-none mt-1.5 overflow-hidden rounded-xl transition" style="width:120px;aspect-ratio:120 / 90" type="button">
+                      <picture>
+                        <source media="(prefers-reduced-motion: reduce)" srcSet="https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/200w_s.gif">
+                        <img alt="GIF" class="block h-auto w-full" data-part="comment-gif" decoding="async" height="90" loading="lazy" referrerPolicy="no-referrer" src="https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/200w.gif" width="120">
+                    <p class="mt-1">
+                      <button class="after:-inset-x-2 after:-inset-y-3.5 after:absolute after:content-[''] focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:text-text relative rounded-full text-text-muted text-xs transition" data-part="reply" type="button"> "Reply"
+                  <button aria-label="Delete comment" class="-mr-2.5 -my-2.5 grid hover:bg-surface-raised hover:text-rose place-items-center rounded-full self-start shrink-0 size-11 text-text-muted transition" type="button">
+                    <svg aria-hidden="true" class="size-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+                      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3">
+      <li data-thread="true">
+        <div class="flex gap-3" data-comment="true">
+          <a aria-hidden="true" class="shrink-0" href="/people/11111111-1111-4111-8111-111111111111" tabindex="-1">
+            <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm" data-unoptimized="true" height="32" loading="eager" src="/api/avatars/you/me.jpg" width="32">
+          <div class="flex-1 min-w-0">
+            <p class="text-sm">
+              <a class="font-semibold hover:text-lilac-hover" href="/people/11111111-1111-4111-8111-111111111111"> "Test Person"
+              <span class="text-text-muted">
+                " · "
+                <time dateTime="2026-12-20T04:20:00.000Z"> "1h"
+            <button aria-label="GIF, view bigger" class="active:scale-[0.98] bg-surface-raised block max-w-full motion-reduce:transition-none mt-1.5 overflow-hidden rounded-xl transition" style="width:120px;aspect-ratio:120 / 90" type="button">
+              <picture>
+                <source media="(prefers-reduced-motion: reduce)" srcSet="https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/200w_s.gif">
+                <img alt="GIF" class="block h-auto w-full" data-part="comment-gif" decoding="async" height="90" loading="lazy" referrerPolicy="no-referrer" src="https://media.giphy.com/media/l0MYt5jPR6QX5pnqM/200w.gif" width="120">
+            <p class="mt-1">
+              <button class="after:-inset-x-2 after:-inset-y-3.5 after:absolute after:content-[''] focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:text-text relative rounded-full text-text-muted text-xs transition" data-part="reply" type="button"> "Reply"
+          <button aria-label="Delete comment" class="-mr-2.5 -my-2.5 grid hover:bg-surface-raised hover:text-rose place-items-center rounded-full self-start shrink-0 size-11 text-text-muted transition" type="button">
+            <svg aria-hidden="true" class="size-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3">
+    <div class="mt-4">
+      <form data-comment-box="true">
+        <label class="sr-only" for="made-up-2"> "Add a comment"
+        <div class="flex gap-2 items-end">
+          <div class="bg-surface border border-line-strong flex flex-1 focus-within:border-focus items-end min-h-11 min-w-0 pr-3 rounded-[22px] transition">
+            <textarea class="bg-transparent field-sizing-content flex-1 max-h-32 min-h-11 min-w-0 outline-none pl-4 placeholder:text-text-muted py-2.5 resize-none text-base text-text" id="made-up-2" maxLength="1000" name="body" placeholder="Add a comment…" rows="1">
+            <span class="flex h-11 items-center pl-2">
+              <button aria-haspopup="dialog" aria-label="Add a GIF" class="active:scale-95 after:-inset-x-1.5 after:-inset-y-3 after:absolute after:content-[''] border border-line-strong disabled:opacity-40 font-bold hover:border-lilac hover:text-lilac-hover px-1.5 py-0.5 relative rounded-md self-center shrink-0 text-[0.6875rem] text-text-muted tracking-wide transition" data-part="gif-pill" type="button"> "GIF"
+          <button aria-label="Post comment" class="active:scale-95 bg-lilac disabled:opacity-40 grid hover:bg-lilac-hover place-items-center rounded-full shrink-0 size-11 text-on-lilac transition" disabled="" type="submit">
+            <svg aria-hidden="true" class="size-5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24">
+              <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5">
