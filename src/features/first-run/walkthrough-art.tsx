@@ -27,8 +27,8 @@ export function PickArt() {
     <div className="flex flex-col gap-3">
       <div className="relative mx-auto w-[222px]">
         <LiveStereo />
-        {/* On the oval, the part that opens the picker, clear of the digits. */}
-        <TapHere className="top-[76%] left-[36%] size-7" />
+        {/* On the oval, the part that opens the picker, clear of all its lettering. */}
+        <TapHere className="top-[76.5%] left-[47%] size-5" />
       </div>
       <div className="rounded-[14px] border border-line-strong bg-surface px-3.5 py-2 text-sm text-text">moth sea</div>
       <SongRow title="Moth Season" artist="Juno Vale" cover="tide" playing />
@@ -205,7 +205,7 @@ function Play({ className }: { className: string }) {
 function TapHere({ className }: { className: string }) {
   return (
     <span className={`absolute grid place-items-center rounded-full border-2 border-lilac bg-lilac/25 ${className}`}>
-      <span className="size-2/5 rounded-full bg-lilac" />
+      <span className="aspect-square w-2/5 rounded-full bg-lilac" />
     </span>
   );
 }
