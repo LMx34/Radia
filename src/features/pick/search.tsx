@@ -6,8 +6,9 @@ import { CAPS_LABEL } from "@/components/buttons";
 import { ExplicitBadge } from "@/components/explicit-badge";
 import { INPUT_CLASS } from "@/components/form-parts";
 import { startTiming } from "@/features/analytics/timing-queue";
-import { PreviewButton, songPreviewSources } from "@/features/pick/preview-button";
+import { PreviewButton } from "@/features/pick/preview-button";
 import { MIN_SEARCH_LENGTH } from "@/features/pick/rules";
+import { songPreviewSources } from "@/features/previews/sources";
 import type { SongSummary } from "@/lib/music/service";
 
 // Searching Spotify for a song, shared by the song picker and the Midweek
