@@ -5,6 +5,8 @@ import "server-only";
 // database's admin_* functions check for themselves that they're an admin.
 // Pages import from here, not from the files.
 export { loadAdminUsers } from "./users";
+// Stub for /feature user-feedback: replaced by the implementation.
+export { loadFeedback } from "./feedback";
 export { loadMixPrompts, loadMixTimeline } from "./mix";
 export { loadNotificationStats } from "./notifications";
 export { CHART_WEEKS, parseActivityRange, type ActivityRange } from "./range";
