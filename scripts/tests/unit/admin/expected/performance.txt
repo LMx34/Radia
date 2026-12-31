@@ -1,0 +1,732 @@
+<div class="flex flex-wrap gap-3 items-end justify-between mb-5">
+  <div>
+    <h1 class="font-semibold text-2xl"> "Performance"
+    <p class="mt-0.5 text-admin-text-2 text-sm"> "The last 7 days, 10 Dec to 16 Dec (Brisbane). Times are what people wait for, measured on their devices."
+  <nav aria-label="Period" class="bg-admin-card border border-admin-border inline-flex p-0.5 rounded-md">
+    <a aria-current="true" class="bg-admin-raised flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold items-center min-h-10 px-3.5 rounded shadow-[inset_0_-2px_0_var(--color-admin-accent)] text-admin-text text-sm" data-scroll="false" href="/admin/performance"> "7 days"
+    <a class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold hover:text-admin-text items-center min-h-10 px-3.5 rounded text-admin-text-2 text-sm" data-scroll="false" href="/admin/performance?period=30"> "30 days"
+    <a class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold hover:text-admin-text items-center min-h-10 px-3.5 rounded text-admin-text-2 text-sm" data-scroll="false" href="/admin/performance?period=90"> "90 days"
+<div class="gap-4 grid sm:grid-cols-2 xl:grid-cols-4">
+  <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="#song-search">
+    <div class="flex gap-2 items-start justify-between">
+      <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Song search"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-good font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-white"> "✓"
+        "Good"
+    <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+      "940ms"
+      <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+    <p class="text-admin-text-2 text-xs"> "Target 1.0s"
+    <div aria-label="p95 940ms against a target of 1.0s" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+      <div class="absolute bg-admin-series-1 inset-y-0 left-0 rounded-full" style="width:75.2%">
+      <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+    <p class="mt-3 text-admin-text-2 text-xs"> "210 timings · 1.4% failed"
+  <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="#previews">
+    <div class="flex gap-2 items-start justify-between">
+      <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Previews"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-warning font-bold grid leading-none place-items-center rounded-full size-4 text-[#0b0b0b] text-[10px]"> "!"
+        "Okay"
+    <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+      "1.7s"
+      <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+    <p class="text-admin-text-2 text-xs"> "Target 1.5s"
+    <div aria-label="p95 1.7s against a target of 1.5s" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+      <div class="absolute bg-admin-series-1 inset-y-0 left-0 rounded-full" style="width:80%">
+      <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(70.58823529411765% - 1px)">
+    <p class="mt-3 text-admin-text-2 text-xs"> "64 timings · 1.5% failed"
+  <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="#friend-search">
+    <div class="flex gap-2 items-start justify-between">
+      <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Friend search"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-axis font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-admin-text"> "–"
+        "Not enough data"
+    <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+      "–"
+      <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+    <p class="text-admin-text-2 text-xs"> "Target 600ms"
+    <div aria-label="p95 – against a target of 600ms" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+      <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+    <p class="mt-3 text-admin-text-2 text-xs"> "0 timings"
+  <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="#page-loads">
+    <div class="flex gap-2 items-start justify-between">
+      <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Page loads"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-good font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-white"> "✓"
+        "Excellent"
+    <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+      "2.2s"
+      <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+    <p class="text-admin-text-2 text-xs"> "Target 2.5s"
+    <div aria-label="p95 2.2s against a target of 2.5s" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+      <div class="absolute bg-admin-series-1 inset-y-0 left-0 rounded-full" style="width:70.39999999999999%">
+      <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+    <p class="mt-3 text-admin-text-2 text-xs"> "12.9K timings · 0% failed"
+<p class="mt-2 text-admin-text-2 text-xs"> "Excellent: 99% within the target. Good: 95%. Okay: 90%. Bad: fewer. The bar is the p95, the tick the target."
+<div class="gap-4 grid mt-6">
+  <section aria-labelledby="song-search-title" class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]" id="song-search">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]" id="song-search-title"> "Song search"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Target 1.0s · 210 timings · 1.4% failed"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-good font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-white"> "✓"
+        "Good"
+    <div class="gap-6 grid lg:grid-cols-5">
+      <div class="lg:col-span-3">
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "Daily trend"
+        <figure>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+              "p50 (typical)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <line stroke="var(--color-admin-series-2)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+              "p95 (slow but common)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+              "Target (1.0s)"
+          <div class="relative" style="height:280px">
+            [LineChart]
+              axis x orientation="bottom"
+              axis y orientation="left" width=52 domain=[0,2000] ticks=[0,500,1000,1500,2000]
+              reference line y=1000 stroke="var(--color-admin-text-2)"
+              line "p50 (typical)" [390,null,430] stroke="var(--color-admin-series-1)"
+              line "p95 (slow but common)" [910,null,980] stroke="var(--color-admin-series-2)"
+              tooltip "Mon 14 Dec | background:var(--color-admin-series-1) 390ms p50 (typical) | background:var(--color-admin-series-2) 910ms p95 (slow but common) | 1.0s target | 90 timings"
+              tooltip "Tue 15 Dec | background:var(--color-admin-series-1) – p50 (typical) | background:var(--color-admin-series-2) – p95 (slow but common) | 1.0s target | 0 timings"
+              tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 430ms p50 (typical) | background:var(--color-admin-series-2) 980ms p95 (slow but common) | 1.0s target | 1 timing"
+          <div class="sr-only">
+            <table>
+              <caption> "Song search: daily p50 and p95, day by day"
+              <thead>
+                <tr>
+                  <th scope="col"> "Day"
+                  <th scope="col"> "p50"
+                  <th scope="col"> "p95"
+                  <th scope="col"> "Timings"
+              <tbody>
+                <tr>
+                  <th scope="row"> "Mon 14 Dec"
+                  <td> "390ms"
+                  <td> "910ms"
+                  <td> "90"
+                <tr>
+                  <th scope="row"> "Tue 15 Dec"
+                  <td> "–"
+                  <td> "–"
+                  <td> "0"
+                <tr>
+                  <th scope="row"> "Wed 16 Dec"
+                  <td> "430ms"
+                  <td> "980ms"
+                  <td> "1"
+      <div class="lg:col-span-2">
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "Percentiles against the target"
+        <figure>
+          <div class="relative" style="height:198px">
+            [BarChart]
+              axis x orientation="bottom" domain=[0,2000] ticks=[0,500,1000,1500,2000]
+              axis y orientation="left" width=56
+              reference line x=1000 stroke="var(--color-admin-text-2)"
+              bar "time" [410,720,940,1310] fill="var(--color-admin-series-1)"
+              tooltip "p50 | background:var(--color-admin-series-1) 410ms time | 1.0s target"
+              tooltip "p90 | background:var(--color-admin-series-1) 720ms time | 1.0s target"
+              tooltip "p95 | background:var(--color-admin-series-1) 940ms time | 1.0s target"
+              tooltip "p99 | background:var(--color-admin-series-1) 1.3s time | 1.0s target"
+          <div class="sr-only">
+            <table>
+              <caption> "Song search: percentiles"
+              <thead>
+                <tr>
+                  <th scope="col"> "Measure"
+                  <th scope="col"> "time"
+              <tbody>
+                <tr>
+                  <th scope="row"> "p50"
+                  <td> "410ms"
+                <tr>
+                  <th scope="row"> "p90"
+                  <td> "720ms"
+                <tr>
+                  <th scope="row"> "p95"
+                  <td> "940ms"
+                <tr>
+                  <th scope="row"> "p99"
+                  <td> "1.3s"
+    <div class="gap-6 grid lg:grid-cols-2 mt-6">
+      <div>
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "Where the time goes"
+        <figure>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+              "p50 (typical)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-2)" height="10" rx="2" width="10" x="4" y="0">
+              "p95 (slow but common)"
+          <div class="relative" style="height:124px">
+            [BarChart]
+              axis x orientation="bottom" domain=[0,1000] ticks=[0,250,500,750,1000]
+              axis y orientation="left" width=150
+              bar "p50 (typical)" [410,180] fill="var(--color-admin-series-1)"
+              bar "p95 (slow but common)" [940,330] fill="var(--color-admin-series-2)"
+              tooltip "What people wait for | background:var(--color-admin-series-1) 410ms p50 (typical) | background:var(--color-admin-series-2) 940ms p95 (slow but common) | 210 timings | 1.4% failed"
+              tooltip "Server’s part | background:var(--color-admin-series-1) 180ms p50 (typical) | background:var(--color-admin-series-2) 330ms p95 (slow but common) | 208 timings | 0% failed"
+          <div class="sr-only">
+            <table>
+              <caption> "Song search: where the time goes"
+              <thead>
+                <tr>
+                  <th scope="col"> "Measure"
+                  <th scope="col"> "p50 (typical)"
+                  <th scope="col"> "p95 (slow but common)"
+              <tbody>
+                <tr>
+                  <th scope="row"> "What people wait for"
+                  <td> "410ms"
+                  <td> "940ms"
+                <tr>
+                  <th scope="row"> "Server’s part"
+                  <td> "180ms"
+                  <td> "330ms"
+    <details class="border-admin-border border-t group mt-4 pt-3">
+      <summary class="[&::-webkit-details-marker]:hidden cursor-pointer flex focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold gap-1.5 items-center list-none min-h-10 px-1 rounded text-admin-accent text-sm w-fit">
+        <span aria-hidden="true" class="group-open:rotate-90 inline-block transition"> "▸"
+        <span class="group-open:hidden"> "Show figures"
+        <span class="group-open:inline hidden"> "Hide figures"
+      <div class="mt-2 overflow-x-auto">
+        <table class="min-w-[44rem] tabular-nums text-center text-sm w-full">
+          <thead>
+            <tr>
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Measure"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p50"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p90"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p95"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p99"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Target"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Successful"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Failure rate"
+          <tbody>
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "What people wait for"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "410ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "720ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "940ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "1.3s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "1.0s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "210"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "1.4%"
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "Server’s part"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "180ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "260ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "330ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "470ms"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2">
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "208"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "0%"
+  <section aria-labelledby="previews-title" class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]" id="previews">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]" id="previews-title"> "Previews"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Target 1.5s · 64 timings · 1.5% failed"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-warning font-bold grid leading-none place-items-center rounded-full size-4 text-[#0b0b0b] text-[10px]"> "!"
+        "Okay"
+    <div class="gap-6 grid lg:grid-cols-5">
+      <div class="lg:col-span-3">
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "Daily trend"
+        <figure>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+              "p50 (typical)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <line stroke="var(--color-admin-series-2)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+              "p95 (slow but common)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+              "Target (1.5s)"
+          <div class="relative" style="height:280px">
+            [LineChart]
+              axis x orientation="bottom"
+              axis y orientation="left" width=52 domain=[0,2000] ticks=[0,500,1000,1500,2000]
+              reference line y=1500 stroke="var(--color-admin-text-2)"
+              line "p50 (typical)" [700,500] stroke="var(--color-admin-series-1)"
+              line "p95 (slow but common)" [1600,1800] stroke="var(--color-admin-series-2)"
+              tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 700ms p50 (typical) | background:var(--color-admin-series-2) 1.6s p95 (slow but common) | 1.5s target | 30 timings"
+              tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 500ms p50 (typical) | background:var(--color-admin-series-2) 1.8s p95 (slow but common) | 1.5s target | 34 timings"
+          <div class="sr-only">
+            <table>
+              <caption> "Previews: daily p50 and p95, day by day"
+              <thead>
+                <tr>
+                  <th scope="col"> "Day"
+                  <th scope="col"> "p50"
+                  <th scope="col"> "p95"
+                  <th scope="col"> "Timings"
+              <tbody>
+                <tr>
+                  <th scope="row"> "Tue 15 Dec"
+                  <td> "700ms"
+                  <td> "1.6s"
+                  <td> "30"
+                <tr>
+                  <th scope="row"> "Wed 16 Dec"
+                  <td> "500ms"
+                  <td> "1.8s"
+                  <td> "34"
+      <div class="lg:col-span-2">
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "Percentiles against the target"
+        <figure>
+          <div class="relative" style="height:198px">
+            [BarChart]
+              axis x orientation="bottom" domain=[0,4000] ticks=[0,1000,2000,3000,4000]
+              axis y orientation="left" width=56
+              reference line x=1500 stroke="var(--color-admin-text-2)"
+              bar "time" [600,1400,1700,2600] fill="var(--color-admin-series-1)"
+              tooltip "p50 | background:var(--color-admin-series-1) 600ms time | 1.5s target"
+              tooltip "p90 | background:var(--color-admin-series-1) 1.4s time | 1.5s target"
+              tooltip "p95 | background:var(--color-admin-series-1) 1.7s time | 1.5s target"
+              tooltip "p99 | background:var(--color-admin-series-1) 2.6s time | 1.5s target"
+          <div class="sr-only">
+            <table>
+              <caption> "Previews: percentiles"
+              <thead>
+                <tr>
+                  <th scope="col"> "Measure"
+                  <th scope="col"> "time"
+              <tbody>
+                <tr>
+                  <th scope="row"> "p50"
+                  <td> "600ms"
+                <tr>
+                  <th scope="row"> "p90"
+                  <td> "1.4s"
+                <tr>
+                  <th scope="row"> "p95"
+                  <td> "1.7s"
+                <tr>
+                  <th scope="row"> "p99"
+                  <td> "2.6s"
+    <div class="gap-6 grid lg:grid-cols-2 mt-6">
+      <div>
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "Where the time goes"
+        <figure>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+              "p50 (typical)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-2)" height="10" rx="2" width="10" x="4" y="0">
+              "p95 (slow but common)"
+          <div class="relative" style="height:124px">
+            [BarChart]
+              axis x orientation="bottom" domain=[0,2000] ticks=[0,500,1000,1500,2000]
+              axis y orientation="left" width=150
+              bar "p50 (typical)" [600,220] fill="var(--color-admin-series-1)"
+              bar "p95 (slow but common)" [1700,222] fill="var(--color-admin-series-2)"
+              tooltip "What people wait for | background:var(--color-admin-series-1) 600ms p50 (typical) | background:var(--color-admin-series-2) 1.7s p95 (slow but common) | 64 timings | 1.5% failed"
+              tooltip "Server (Deezer only) | background:var(--color-admin-series-1) 220ms p50 (typical) | background:var(--color-admin-series-2) 222ms p95 (slow but common) | 1 timing | 0% failed"
+          <div class="sr-only">
+            <table>
+              <caption> "Previews: where the time goes"
+              <thead>
+                <tr>
+                  <th scope="col"> "Measure"
+                  <th scope="col"> "p50 (typical)"
+                  <th scope="col"> "p95 (slow but common)"
+              <tbody>
+                <tr>
+                  <th scope="row"> "What people wait for"
+                  <td> "600ms"
+                  <td> "1.7s"
+                <tr>
+                  <th scope="row"> "Server (Deezer only)"
+                  <td> "220ms"
+                  <td> "222ms"
+      <div>
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "By provider"
+        <figure>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+              "p50 (typical)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-2)" height="10" rx="2" width="10" x="4" y="0">
+              "p95 (slow but common)"
+          <div class="relative" style="height:212px">
+            [BarChart]
+              axis x orientation="bottom" domain=[0,2500] ticks=[0,500,1000,1500,2000,2500]
+              axis y orientation="left" width=150
+              bar "p50 (typical)" [560,800,610,null] fill="var(--color-admin-series-1)"
+              bar "p95 (slow but common)" [1500,2300,612,null] fill="var(--color-admin-series-2)"
+              tooltip "Apple | background:var(--color-admin-series-1) 560ms p50 (typical) | background:var(--color-admin-series-2) 1.5s p95 (slow but common) | 50 timings | 0% failed"
+              tooltip "Deezer | background:var(--color-admin-series-1) 800ms p50 (typical) | background:var(--color-admin-series-2) 2.3s p95 (slow but common) | 12 timings | 7.7% failed"
+              tooltip "napster | background:var(--color-admin-series-1) 610ms p50 (typical) | background:var(--color-admin-series-2) 612ms p95 (slow but common) | 1 timing | 0% failed"
+              tooltip "No provider recorded | background:var(--color-admin-series-1) – p50 (typical) | background:var(--color-admin-series-2) – p95 (slow but common) | 0 timings | 100% failed"
+          <div class="sr-only">
+            <table>
+              <caption> "Previews: by provider"
+              <thead>
+                <tr>
+                  <th scope="col"> "Provider"
+                  <th scope="col"> "p50 (typical)"
+                  <th scope="col"> "p95 (slow but common)"
+              <tbody>
+                <tr>
+                  <th scope="row"> "Apple"
+                  <td> "560ms"
+                  <td> "1.5s"
+                <tr>
+                  <th scope="row"> "Deezer"
+                  <td> "800ms"
+                  <td> "2.3s"
+                <tr>
+                  <th scope="row"> "napster"
+                  <td> "610ms"
+                  <td> "612ms"
+                <tr>
+                  <th scope="row"> "No provider recorded"
+                  <td> "–"
+                  <td> "–"
+    <details class="border-admin-border border-t group mt-4 pt-3">
+      <summary class="[&::-webkit-details-marker]:hidden cursor-pointer flex focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold gap-1.5 items-center list-none min-h-10 px-1 rounded text-admin-accent text-sm w-fit">
+        <span aria-hidden="true" class="group-open:rotate-90 inline-block transition"> "▸"
+        <span class="group-open:hidden"> "Show figures"
+        <span class="group-open:inline hidden"> "Hide figures"
+      <div class="mt-2 overflow-x-auto">
+        <table class="min-w-[44rem] tabular-nums text-center text-sm w-full">
+          <thead>
+            <tr>
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Measure"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p50"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p90"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p95"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p99"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Target"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Successful"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Failure rate"
+          <tbody>
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "What people wait for"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "600ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "1.4s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "1.7s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.6s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "1.5s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "64"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "1.5%"
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "Server (Deezer only)"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "220ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "221ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "222ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "223ms"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2">
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "1"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "0%"
+        <table class="min-w-[44rem] mt-4 tabular-nums text-center text-sm w-full">
+          <thead>
+            <tr>
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Provider"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p50"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p90"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p95"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p99"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Successful"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Failure rate"
+          <tbody>
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "Apple"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "560ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "1.2s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "1.5s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.1s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "50"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "0%"
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "Deezer"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "800ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "1.9s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.3s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.7s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "12"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "7.7%"
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "napster"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "610ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "611ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "612ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "613ms"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "1"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "0%"
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "No provider recorded"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "0"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "100%"
+  <section aria-labelledby="friend-search-title" class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]" id="friend-search">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]" id="friend-search-title"> "Friend search"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Target 600ms · 0 timings"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-axis font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-admin-text"> "–"
+        "Not enough data"
+    <p class="text-admin-text-2 text-sm"> "No timings in this period."
+  <section aria-labelledby="page-loads-title" class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]" id="page-loads">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]" id="page-loads-title"> "Page loads"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Target 2.5s · 12.9K timings · 0% failed"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-good font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-white"> "✓"
+        "Excellent"
+    <div class="gap-6 grid lg:grid-cols-5">
+      <div class="lg:col-span-3">
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "Daily trend"
+        <figure>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+              "p50 (typical)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <line stroke="var(--color-admin-series-2)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+              "p95 (slow but common)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+              "Target (2.5s)"
+          <div class="relative" style="height:280px">
+            [LineChart]
+              axis x orientation="bottom"
+              axis y orientation="left" width=52 domain=[0,4000] ticks=[0,1000,2000,3000,4000]
+              reference line y=2500 stroke="var(--color-admin-text-2)"
+              line "p50 (typical)" [700,500] stroke="var(--color-admin-series-1)"
+              line "p95 (slow but common)" [1600,1800] stroke="var(--color-admin-series-2)"
+              tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 700ms p50 (typical) | background:var(--color-admin-series-2) 1.6s p95 (slow but common) | 2.5s target | 30 timings"
+              tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 500ms p50 (typical) | background:var(--color-admin-series-2) 1.8s p95 (slow but common) | 2.5s target | 34 timings"
+          <div class="sr-only">
+            <table>
+              <caption> "Page loads: daily p50 and p95, day by day"
+              <thead>
+                <tr>
+                  <th scope="col"> "Day"
+                  <th scope="col"> "p50"
+                  <th scope="col"> "p95"
+                  <th scope="col"> "Timings"
+              <tbody>
+                <tr>
+                  <th scope="row"> "Tue 15 Dec"
+                  <td> "700ms"
+                  <td> "1.6s"
+                  <td> "30"
+                <tr>
+                  <th scope="row"> "Wed 16 Dec"
+                  <td> "500ms"
+                  <td> "1.8s"
+                  <td> "34"
+      <div class="lg:col-span-2">
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "Percentiles against the target"
+        <figure>
+          <div class="relative" style="height:198px">
+            [BarChart]
+              axis x orientation="bottom" domain=[0,4000] ticks=[0,1000,2000,3000,4000]
+              axis y orientation="left" width=56
+              reference line x=2500 stroke="var(--color-admin-text-2)"
+              bar "time" [900,1900,2200,2480] fill="var(--color-admin-series-1)"
+              tooltip "p50 | background:var(--color-admin-series-1) 900ms time | 2.5s target"
+              tooltip "p90 | background:var(--color-admin-series-1) 1.9s time | 2.5s target"
+              tooltip "p95 | background:var(--color-admin-series-1) 2.2s time | 2.5s target"
+              tooltip "p99 | background:var(--color-admin-series-1) 2.5s time | 2.5s target"
+          <div class="sr-only">
+            <table>
+              <caption> "Page loads: percentiles"
+              <thead>
+                <tr>
+                  <th scope="col"> "Measure"
+                  <th scope="col"> "time"
+              <tbody>
+                <tr>
+                  <th scope="row"> "p50"
+                  <td> "900ms"
+                <tr>
+                  <th scope="row"> "p90"
+                  <td> "1.9s"
+                <tr>
+                  <th scope="row"> "p95"
+                  <td> "2.2s"
+                <tr>
+                  <th scope="row"> "p99"
+                  <td> "2.5s"
+    <div class="gap-6 grid lg:grid-cols-2 mt-6">
+      <div>
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "Where the time goes"
+        <figure>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+              "p50 (typical)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-2)" height="10" rx="2" width="10" x="4" y="0">
+              "p95 (slow but common)"
+          <div class="relative" style="height:168px">
+            [BarChart]
+              axis x orientation="bottom" domain=[0,2500] ticks=[0,500,1000,1500,2000,2500]
+              axis y orientation="left" width=150
+              bar "p50 (typical)" [900,120,null] fill="var(--color-admin-series-1)"
+              bar "p95 (slow but common)" [2200,260,null] fill="var(--color-admin-series-2)"
+              tooltip "Largest paint | background:var(--color-admin-series-1) 900ms p50 (typical) | background:var(--color-admin-series-2) 2.2s p95 (slow but common) | 12.9K timings | 0% failed"
+              tooltip "Time to first byte | background:var(--color-admin-series-1) 120ms p50 (typical) | background:var(--color-admin-series-2) 260ms p95 (slow but common) | 60 timings | 25% failed"
+              tooltip "First paint | background:var(--color-admin-series-1) – p50 (typical) | background:var(--color-admin-series-2) – p95 (slow but common) | 0 timings | 100% failed"
+          <div class="sr-only">
+            <table>
+              <caption> "Page loads: where the time goes"
+              <thead>
+                <tr>
+                  <th scope="col"> "Measure"
+                  <th scope="col"> "p50 (typical)"
+                  <th scope="col"> "p95 (slow but common)"
+              <tbody>
+                <tr>
+                  <th scope="row"> "Largest paint"
+                  <td> "900ms"
+                  <td> "2.2s"
+                <tr>
+                  <th scope="row"> "Time to first byte"
+                  <td> "120ms"
+                  <td> "260ms"
+                <tr>
+                  <th scope="row"> "First paint"
+                  <td> "–"
+                  <td> "–"
+      <div>
+        <h3 class="font-semibold mb-2 text-admin-text-2 text-xs tracking-wide uppercase"> "By page"
+        <figure>
+          <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+              "p50 (typical)"
+            <li class="flex gap-1.5 items-center">
+              <svg aria-hidden="true" height="10" width="18">
+                <rect fill="var(--color-admin-series-2)" height="10" rx="2" width="10" x="4" y="0">
+              "p95 (slow but common)"
+          <div class="relative" style="height:124px">
+            [BarChart]
+              axis x orientation="bottom" domain=[0,2500] ticks=[0,500,1000,1500,2000,2500]
+              axis y orientation="left" width=150
+              bar "p50 (typical)" [950,870] fill="var(--color-admin-series-1)"
+              bar "p95 (slow but common)" [2300,2060] fill="var(--color-admin-series-2)"
+              tooltip "/feed | background:var(--color-admin-series-1) 950ms p50 (typical) | background:var(--color-admin-series-2) 2.3s p95 (slow but common) | 700 timings | 0% failed"
+              tooltip "Not recorded | background:var(--color-admin-series-1) 870ms p50 (typical) | background:var(--color-admin-series-2) 2.1s p95 (slow but common) | 200 timings | 20% failed"
+          <div class="sr-only">
+            <table>
+              <caption> "Page loads: by page"
+              <thead>
+                <tr>
+                  <th scope="col"> "Page"
+                  <th scope="col"> "p50 (typical)"
+                  <th scope="col"> "p95 (slow but common)"
+              <tbody>
+                <tr>
+                  <th scope="row"> "/feed"
+                  <td> "950ms"
+                  <td> "2.3s"
+                <tr>
+                  <th scope="row"> "Not recorded"
+                  <td> "870ms"
+                  <td> "2.1s"
+    <details class="border-admin-border border-t group mt-4 pt-3">
+      <summary class="[&::-webkit-details-marker]:hidden cursor-pointer flex focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold gap-1.5 items-center list-none min-h-10 px-1 rounded text-admin-accent text-sm w-fit">
+        <span aria-hidden="true" class="group-open:rotate-90 inline-block transition"> "▸"
+        <span class="group-open:hidden"> "Show figures"
+        <span class="group-open:inline hidden"> "Hide figures"
+      <div class="mt-2 overflow-x-auto">
+        <table class="min-w-[44rem] tabular-nums text-center text-sm w-full">
+          <thead>
+            <tr>
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Measure"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p50"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p90"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p95"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p99"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Target"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Successful"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Failure rate"
+          <tbody>
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "Largest paint"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "900ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "1.9s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.2s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.5s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "2.5s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "12.9K"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "0%"
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "Time to first byte"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "120ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "200ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "260ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "400ms"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2">
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "60"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "25%"
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "First paint"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2">
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "0"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "100%"
+        <table class="min-w-[44rem] mt-4 tabular-nums text-center text-sm w-full">
+          <thead>
+            <tr>
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Page"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p50"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p90"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p95"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "p99"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Successful"
+              <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Failure rate"
+          <tbody>
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "/feed"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "950ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.0s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.3s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.5s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "700"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "0%"
+            <tr class="hover:bg-admin-raised">
+              <th class="border-admin-border/60 border-t font-semibold px-3 py-2" scope="row"> "Not recorded"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "870ms"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "1.5s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.1s"
+              <td class="border-admin-border/60 border-t px-3 py-2"> "2.4s"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "200"
+              <td class="border-admin-border/60 border-t px-3 py-2 text-admin-text-2"> "20%"

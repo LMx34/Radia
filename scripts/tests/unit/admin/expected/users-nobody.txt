@@ -1,0 +1,30 @@
+<div class="flex flex-wrap gap-3 items-end justify-between mb-5">
+  <div>
+    <h1 class="font-semibold text-2xl"> "Users"
+    <p class="mt-0.5 text-admin-text-2 text-sm"> "Every account. Click a column’s heading to sort by it, and again to reverse it. Times are Brisbane time."
+<div class="bg-admin-card border border-admin-border flex flex-wrap gap-3 items-end mb-4 p-3 rounded-lg">
+  <label class="flex flex-col font-semibold gap-1 text-admin-text-2 text-xs w-64">
+    "Name"
+    <input class="bg-admin-card border border-admin-border focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-full" placeholder="Search names" type="search" value="">
+  <label class="flex flex-col font-semibold gap-1 text-admin-text-2 text-xs w-44">
+    "Sign-up"
+    <select class="bg-admin-card border border-admin-border focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-full">
+      <option selected="" value="all"> "All"
+  <label class="flex flex-col font-semibold gap-1 text-admin-text-2 text-xs w-60">
+    "Activity"
+    <select class="bg-admin-card border border-admin-border focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-full">
+      <option selected="" value="any"> "Any"
+      <option value="active-7d"> "Active in the last 7 days"
+      <option value="inactive-30d"> "Inactive for 30 days"
+  <label class="flex flex-col font-semibold gap-1 text-admin-text-2 text-xs w-44">
+    "Picks"
+    <select class="bg-admin-card border border-admin-border focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-full">
+      <option selected="" value="any"> "Any"
+      <option value="has-picked"> "Has picked"
+      <option value="never-picked"> "Never picked"
+      <option value="slipping"> "Slipping"
+  <p aria-live="polite" class="ml-auto self-center text-admin-text-2 text-sm">
+    "Showing "
+    <span class="font-semibold text-admin-text"> "0"
+    " of 0"
+<p class="bg-admin-card border border-admin-border p-5 rounded-lg text-admin-text-2"> "No one matches these filters."
