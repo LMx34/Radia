@@ -86,7 +86,7 @@ function makeCards(reveal: string): { title: string; text: string; art: ReactNod
     },
     {
       title: "How to answer the mix",
-      text: "Tap the CD at the top of Home, choose a song and submit it. That one’s final. Then you can hear what your friends chose.",
+      text: "Tap the CD at the top of Home to hear what your friends chose. When you’re ready, tap “Add yours”, choose a song and submit it. That one’s final.",
       art: <AnswerArt />,
     },
   ];
