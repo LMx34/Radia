@@ -15,6 +15,7 @@ import { FriendButtons } from "@/features/people/friend-buttons";
 import { GroupTags } from "@/features/people/group-tag";
 import { ConfirmButton } from "@/features/people/forms";
 import { PullToRefresh } from "@/components/pull-to-refresh";
+import { YouPill } from "@/components/you-pill";
 import { StreakFlame } from "@/features/streaks/flame";
 import { getCurrentUser } from "@/features/auth/current-user";
 import type { Relation } from "@/features/people/friend-requests";
@@ -126,11 +127,7 @@ async function Profile({ id }: { id: string }) {
         <h1 className="mt-4 flex items-center gap-2 text-2xl font-semibold tracking-[-0.3px]">
           {profile.display_name}
           <StreakFlame weeks={(await streaks).get(id)} size="md" />
-          {isYou && (
-            <span className="rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
-              You
-            </span>
-          )}
+          {isYou && <YouPill className="" />}
         </h1>
         <p className="mt-1 text-sm text-text-muted">
           Joined {describeMonthOf(Date.parse(profile.created_at))} ·{" "}

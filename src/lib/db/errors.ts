@@ -29,3 +29,20 @@ export function many<T>(context: string, { data, error }: Result<T[]>): T[] {
 export function done(context: string, { error }: { error: { code?: string; message: string } | null }): void {
   if (error) throw new DbError(context, error);
 }
+
+// Writes an error in the server's log, with the database's code if it has
+// one, and what was being done if the error doesn't say.
+export function logError(error: unknown, what?: string): void {
+  const code = error instanceof DbError ? error.code : null;
+  const message = error instanceof Error ? error.message : error;
+  console.error(...[what, code, message].filter((part) => part !== undefined && part !== null));
+}
+
+// For a query a page can do without: logs what went wrong and carries on with
+// `fallback`, as in listComments(db, id).catch(orElse([])).
+export function orElse<T>(fallback: T): (error: unknown) => T {
+  return (error) => {
+    logError(error);
+    return fallback;
+  };
+}

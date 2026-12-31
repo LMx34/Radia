@@ -1,6 +1,7 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
+import { toAuthor } from "@/features/reactions/rows";
 import { getCurrentMixPrompt, listMixAnswers, listMixViewedIds } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
 import type { BarPerson } from "./bar";
@@ -42,8 +43,7 @@ export async function loadStoryBar(): Promise<LoadedBar> {
     const viewed = new Set(await listMixViewedIds(db, theirs.map((row) => row.id)));
     const people = theirs.map((row): BarPerson => ({
       userId: row.user_id,
-      name: row.author?.display_name ?? "Someone",
-      photo: row.author?.avatar_url ?? null,
+      ...toAuthor(row.author),
       answerId: row.id,
       viewed: viewed.has(row.id),
     }));

@@ -30,7 +30,7 @@ export const STORY = {
   gap: 64,
   gapMin: 16,
   sides: 90,
-  // What the story fits between, as popout.tsx and comments-view.tsx lay
+  // What the story fits between, as popout.tsx and player-view.tsx lay
   // them out: the pop-out's top bar, and the comment box with one line.
   topBar: 60,
   commentBox: 57,

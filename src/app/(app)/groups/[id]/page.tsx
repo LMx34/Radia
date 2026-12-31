@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { leaveGroup, newGroupCode, removeGroupMember } from "@/features/people/actions";
 import { Avatar } from "@/components/avatar";
 import { PullToRefresh } from "@/components/pull-to-refresh";
+import { YouPill } from "@/components/you-pill";
 import { CodeCard } from "@/features/codes/card";
 import { CodeSheetButton } from "@/features/codes/sheet";
 import { GroupDot } from "@/features/people/group-tag";
@@ -148,11 +149,7 @@ async function Group({ id }: { id: string }) {
                     {member.display_name}
                     {isLockedIn && <span className="sr-only"> (locked in)</span>}
                   </span>
-                  {isYou && (
-                    <span className="shrink-0 rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
-                      You
-                    </span>
-                  )}
+                  {isYou && <YouPill />}
                   {member.id === group.created_by && (
                     <span className="shrink-0 text-xs text-text-muted">Creator</span>
                   )}
