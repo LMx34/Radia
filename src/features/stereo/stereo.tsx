@@ -80,6 +80,20 @@ export function Stereo({
   );
 }
 
+// The same stereo as a picture, for the walkthrough: nothing to tap, and its
+// parts at rest. The countdown is passed in, as above.
+export function StereoPicture({ children }: { children: ReactNode }) {
+  return (
+    <div aria-hidden="true" className={FRAME} style={FRAME_SIZE}>
+      <StereoDrawing />
+      <div className="absolute" style={OVAL_BOX}>
+        {children}
+      </div>
+      <StereoParts />
+    </div>
+  );
+}
+
 const SHADOW = "#0a090c";
 const SEAM = "#4a3f4f";
 const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];

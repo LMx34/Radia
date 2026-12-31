@@ -1,7 +1,14 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useState, type ReactNode } from "react";
 import { CAPS_LABEL } from "@/components/buttons";
+import { REVEAL_SCHEDULE } from "@/config";
 import { MixCdPicture } from "@/features/mix/cd";
 import { TORN_TAPE } from "@/features/mix/tape";
+import { useNow } from "@/features/reveal/clock";
+import { describeDaysLeft, weeklyTimesAround } from "@/features/reveal/weekly-time";
+import { CountdownFace } from "@/features/stereo/countdown";
+import { StereoPicture } from "@/features/stereo/stereo";
 
 // The walkthrough's pictures: miniatures of Radia's own screens. They're
 // decoration (hidden from screen readers, and nothing in them can be tapped),
@@ -14,13 +21,15 @@ const COVERS = {
 };
 type CoverName = keyof typeof COVERS;
 
-// Card 1: the stereo to tap, then a chosen song.
+// Card 1: Home's own stereo, with its countdown, to tap, then a chosen song.
 export function PickArt() {
   return (
-    <div className="flex flex-col gap-4">
-      <div className="relative mx-auto w-[210px]">
-        <MiniStereo />
-        <TapHere className="top-[72%] left-[52%]" />
+    <div className="flex flex-col gap-3">
+      <div className="relative mx-auto w-[222px]">
+        <StereoPicture>
+          <LiveCountdown />
+        </StereoPicture>
+        <TapHere className="top-[76%] left-[55%]" />
       </div>
       <div className="rounded-[14px] border border-line-strong bg-surface px-3.5 py-2 text-sm text-text">moth sea</div>
       <SongRow title="Moth Season" artist="Juno Vale" cover="tide" playing />
@@ -79,23 +88,16 @@ export function AnswerArt() {
   );
 }
 
-function MiniStereo() {
+// The real countdown to the next reveal, ticking as it does on Home.
+function LiveCountdown() {
+  const [openedAt] = useState(() => Date.now());
+  const now = useNow(openedAt);
+  const { next } = weeklyTimesAround(now, REVEAL_SCHEDULE);
   return (
-    <svg viewBox="0 0 210 122" className="w-full">
-      <path d="M52 26V14a8 8 0 0 1 8-8h90a8 8 0 0 1 8 8v12" fill="none" className="stroke-rose-gold-dark" strokeWidth="5" />
-      <rect x="4" y="24" width="202" height="94" rx="16" className="fill-surface-raised stroke-rose-gold-dark" strokeWidth="2" />
-      <circle cx="28" cy="48" r="10" className="fill-bg stroke-rose-gold-light" />
-      <circle cx="182" cy="48" r="10" className="fill-bg stroke-rose-gold-light" />
-      <path d="M28 48v-8M182 48l6-6" className="stroke-lilac" strokeWidth="2.5" strokeLinecap="round" />
-      <ellipse cx="105" cy="72" rx="58" ry="38" className="fill-bg stroke-rose-gold-dark" strokeWidth="2" />
-      <text x="105" y="62" textAnchor="middle" className="fill-rose font-mono text-[11px]">
-        2 DAYS
-      </text>
-      <text x="105" y="84" textAnchor="middle" className="fill-rose font-mono text-[20px]">
-        04:12:36
-      </text>
-      <path d="M18 78h20M18 86h20M18 94h20M172 78h20M172 86h20M172 94h20" className="stroke-line-strong" strokeWidth="3" strokeLinecap="round" />
-    </svg>
+    <CountdownFace
+      secondsLeft={Math.ceil((next - now) / 1000)}
+      days={describeDaysLeft(now, next, REVEAL_SCHEDULE.timeZone)}
+    />
   );
 }
 
