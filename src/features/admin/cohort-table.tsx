@@ -1,5 +1,5 @@
 import { describeCount, describeRevealDay } from "./format";
-import { pickPercent } from "./overview";
+import { percentOf } from "./numbers";
 import type { CohortRow } from "./retention";
 import { TABLE, TD, TH } from "./ui";
 
@@ -49,7 +49,7 @@ export function CohortTable({ cohorts }: { cohorts: CohortRow[] }) {
                     className={TD}
                     style={{ backgroundColor: `color-mix(in srgb, var(--color-admin-series-1) ${strength}%, transparent)` }}
                   >
-                    {pickPercent(picked, cohort.accounts)}%
+                    {percentOf(picked, cohort.accounts)}%
                   </td>
                 );
               })}

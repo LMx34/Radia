@@ -1,11 +1,20 @@
-// The share of eligible accounts that have picked, as a whole-number
-// percentage, or null when nobody was eligible (shown as "–").
-export function pickPercent(picked: number, eligible: number): number | null {
-  if (eligible <= 0) return null;
-  return Math.round((picked / eligible) * 100);
-}
+import { sum } from "./numbers";
 
+// The Overview's sums. Pure, so they can be tested without a database.
+
+// The share of eligible accounts that have picked: a percentage like any other.
+export { percentOf as pickPercent } from "./numbers";
+export { shiftDay } from "./dates";
+
+// Whether a change is for the better (green), the worse (red) or neither.
 export type ChangeTone = "better" | "worse" | "neutral";
+
+// A KPI card's change line.
+export type Change = {
+  text: string; // e.g. "▲ 12 pts", already with its arrow
+  tone: ChangeTone;
+  against: string; // e.g. "vs last week"
+};
 
 // A KPI card's change against an earlier figure, where more is better:
 // "▲ 5" (better), "▼ 7" (worse) or "No change", with `unit` after the
@@ -17,9 +26,9 @@ export function describeChange(difference: number, unit = ""): { text: string; t
     : { text: `▼ ${-difference}${unit}`, tone: "worse" };
 }
 
-// A Brisbane day ("2026-12-07") moved by a number of days.
-export function shiftDay(day: string, days: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+// The same from two figures, saying what it's against. None when either is missing.
+export function changeAgainst(now: number | null, before: number | null, against: string, unit = ""): Change | undefined {
+  return now === null || before === null ? undefined : { ...describeChange(now - before, unit), against };
 }
 
 // How many of `days` (Brisbane days) fall between `from` and `to`, inclusive.
@@ -32,7 +41,15 @@ export function countBetween(days: string[], from: string, to: string): number {
 export function sumWindow(values: number[], back: number, count: number): number | null {
   const end = values.length - back;
   if (end - count < 0) return null;
-  return values.slice(end - count, end).reduce((sum, value) => sum + value, 0);
+  return sum(values.slice(end - count, end));
+}
+
+// Of one count per day ending with today: the last 7 complete days, and the 7
+// before them. Each is null without enough days, unless the missing ones count as 0.
+export function completeWeeks(days: number[], missingDaysAreZero = false): { latest: number | null; before: number | null } {
+  const missing = missingDaysAreZero ? Math.max(0, 15 - days.length) : 0;
+  const counted = [...Array<number>(missing).fill(0), ...days];
+  return { latest: sumWindow(counted, 1, 7), before: sumWindow(counted, 8, 7) };
 }
 
 // The running total at the end of each of `chartDays`: how many of `days`

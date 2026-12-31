@@ -1,0 +1,792 @@
+<div class="flex flex-wrap gap-3 items-end justify-between mb-5">
+  <div>
+    <h1 class="font-semibold text-2xl"> "Overview"
+    <p class="mt-0.5 text-admin-text-2 text-sm"> "Daily charts cover the last 30 days, in Brisbane days."
+  <nav aria-label="Period" class="bg-admin-card border border-admin-border inline-flex p-0.5 rounded-md">
+    <a aria-current="true" class="bg-admin-raised flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold items-center min-h-10 px-3.5 rounded shadow-[inset_0_-2px_0_var(--color-admin-accent)] text-admin-text text-sm" data-scroll="false" href="/admin"> "30 days"
+    <a class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold hover:text-admin-text items-center min-h-10 px-3.5 rounded text-admin-text-2 text-sm" data-scroll="false" href="/admin?range=90"> "90 days"
+    <a class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold hover:text-admin-text items-center min-h-10 px-3.5 rounded text-admin-text-2 text-sm" data-scroll="false" href="/admin?range=all"> "All time"
+<div class="gap-4 grid sm:grid-cols-2 xl:grid-cols-4">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Total users"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]"> "1,284"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-text-2"> "1 new"
+        " "
+        <span class="text-admin-text-2"> "in the last 7 days, vs 1 the 7 days before"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "3 new in the last 30 days"
+    <div aria-label="Accounts at the end of each day over the last 30 days" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 25.67 L6.67 25.67 L13.33 25.67 L20.00 25.67 L26.67 14.33 L33.33 14.33 L40.00 14.33 L46.67 14.33 L53.33 14.33 L60.00 14.33 L66.67 14.33 L73.33 14.33 L80.00 14.33 L86.67 14.33 L93.33 14.33 L100.00 3.00 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 25.67 L6.67 25.67 L13.33 25.67 L20.00 25.67 L26.67 14.33 L33.33 14.33 L40.00 14.33 L46.67 14.33 L53.33 14.33 L60.00 14.33 L66.67 14.33 L73.33 14.33 L80.00 14.33 L86.67 14.33 L93.33 14.33 L100.00 3.00" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:7.5%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Picked this week"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "22%"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "9 of 41"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-text-2"> "▼ 53 pts"
+        " "
+        <span class="text-admin-text-2"> "so far, vs last week’s final 75%"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "For Sunday 20 December, 1pm Brisbane time"
+      <div aria-label="Share of users who have picked this week" aria-valuemax="100" aria-valuemin="0" aria-valuenow="22" class="bg-admin-series-1/20 h-2 mt-3 overflow-hidden rounded-full" role="meter">
+        <div class="bg-admin-series-1 h-full rounded-full" style="width:22%">
+    <div aria-label="Share who picked, week by week: 6 weeks, ending with this week so far" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 16.46 L20.00 3.00 L40.00 12.92 L60.00 19.29 L80.00 10.44 L100.00 29.21 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 16.46 L20.00 3.00 L40.00 12.92 L60.00 19.29 L80.00 10.44 L100.00 29.21" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:73.02083333333333%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Churned"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "7"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "of 34"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-down"> "▲ 3"
+        " "
+        <span class="text-admin-text-2"> "vs a week ago (4)"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "5 at risk · 22 active · 3 came back · 4 still visiting"
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Daily active users"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "17"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "yesterday"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-up"> "▲ 6"
+        " "
+        <span class="text-admin-text-2"> "vs the same day the week before"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "2 so far today · 9.5 a day over the last 30 days"
+    <div aria-label="Daily active users over the last 30 days" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 31.00 L6.67 27.00 L13.33 29.00 L20.00 25.00 L26.67 19.00 L33.33 21.00 L40.00 23.00 L46.67 15.00 L53.33 13.00 L60.00 17.00 L66.67 9.00 L73.33 11.00 L80.00 5.00 L86.67 7.00 L93.33 3.00 L100.00 33.00 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 31.00 L6.67 27.00 L13.33 29.00 L20.00 25.00 L26.67 19.00 L33.33 21.00 L40.00 23.00 L46.67 15.00 L53.33 13.00 L60.00 17.00 L66.67 9.00 L73.33 11.00 L80.00 5.00 L86.67 7.00 L93.33 3.00 L100.00 33.00" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:82.5%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Playbacks · last 7 days"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "223"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "to yesterday"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-up"> "▲ 55"
+        " "
+        <span class="text-admin-text-2"> "vs the 7 days before (168)"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "437 this month · 1,290 in all of last month"
+    <div aria-label="Playbacks per day over the last 30 days" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 20.00 L6.67 19.15 L13.33 18.30 L20.00 17.45 L26.67 16.60 L33.33 15.75 L40.00 14.90 L46.67 14.05 L53.33 13.20 L60.00 12.35 L66.67 11.50 L73.33 10.65 L80.00 9.80 L86.67 8.95 L93.33 3.00 L100.00 31.90 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 20.00 L6.67 19.15 L13.33 18.30 L20.00 17.45 L26.67 16.60 L33.33 15.75 L40.00 14.90 L46.67 14.05 L53.33 13.20 L60.00 12.35 L66.67 11.50 L73.33 10.65 L80.00 9.80 L86.67 8.95 L93.33 3.00 L100.00 31.90" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:79.75%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Spotify opens · last 7 days"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "15"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "to yesterday"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-up"> "▲ 15"
+        " "
+        <span class="text-admin-text-2"> "vs the 7 days before (0)"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "17 this month · 63 in all of last month"
+    <div aria-label="Spotify opens per day over the last 30 days" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 12.71 L25.00 37.00 L50.00 3.00 L75.00 22.43 L100.00 27.29 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 12.71 L25.00 37.00 L50.00 3.00 L75.00 22.43 L100.00 27.29" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:68.21428571428572%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Friends via suggestions · last 7 days"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "6"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "to yesterday"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-up"> "▲ 6"
+        " "
+        <span class="text-admin-text-2"> "vs the 7 days before (0)"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "10 requests sent in the same 7 days · 26 of 58 accepted all time"
+    <div aria-label="Friends added via suggestions per day over the last 30 days" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 30.20 L33.33 3.00 L66.67 37.00 L100.00 23.40 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 30.20 L33.33 3.00 L66.67 37.00 L100.00 23.40" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:58.5%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "GIF comments · last 7 days"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "28"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "to today"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "178 all time · Feed and Midweek Mix, replies included"
+    <div aria-label="GIF comments per day over the last 30 days" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 3.00 L14.29 36.32 L28.57 35.64 L42.86 34.96 L57.14 34.28 L71.43 33.60 L85.71 32.92 L100.00 32.24 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 3.00 L14.29 36.32 L28.57 35.64 L42.86 34.96 L57.14 34.28 L71.43 33.60 L85.71 32.92 L100.00 32.24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:80.60000000000001%">
+<div class="gap-4 grid mt-4 xl:grid-cols-2">
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Daily active users"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "People who opened Radia each day"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Active users"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (9.5 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,20]
+          reference line y=9.5 stroke="var(--color-admin-text-2)"
+          area "active users" [3,5,4,6,9,8,7,11,12,10,14,13,16,15,17,2] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+          tooltip "Tue 1 Dec | background:var(--color-admin-series-1) 3 active users | 7 visits"
+          tooltip "Wed 2 Dec | background:var(--color-admin-series-1) 5 active users | 11 visits"
+          tooltip "Thu 3 Dec | background:var(--color-admin-series-1) 4 active users | 9 visits"
+          tooltip "Fri 4 Dec | background:var(--color-admin-series-1) 6 active users | 13 visits"
+          tooltip "Sat 5 Dec | background:var(--color-admin-series-1) 9 active users | 19 visits"
+          tooltip "Sun 6 Dec | background:var(--color-admin-series-1) 8 active users | 17 visits"
+          tooltip "Mon 7 Dec | background:var(--color-admin-series-1) 7 active users | 15 visits"
+          tooltip "Tue 8 Dec | background:var(--color-admin-series-1) 11 active users | 23 visits"
+          tooltip "Wed 9 Dec | background:var(--color-admin-series-1) 12 active users | 25 visits"
+          tooltip "Thu 10 Dec | background:var(--color-admin-series-1) 10 active users | 21 visits"
+          tooltip "Fri 11 Dec | background:var(--color-admin-series-1) 14 active users | 29 visits"
+          tooltip "Sat 12 Dec | background:var(--color-admin-series-1) 13 active users | 27 visits"
+          tooltip "Sun 13 Dec | background:var(--color-admin-series-1) 16 active users | 33 visits"
+          tooltip "Mon 14 Dec | background:var(--color-admin-series-1) 15 active users | 31 visits"
+          tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 17 active users | 35 visits"
+          tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 2 active users | 5 visits"
+      <div class="sr-only">
+        <table>
+          <caption> "Daily active users"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "active users"
+              <th scope="col"> "visits"
+          <tbody>
+            <tr>
+              <th scope="row"> "Tue 1 Dec"
+              <td> "3"
+              <td> "7"
+            <tr>
+              <th scope="row"> "Wed 2 Dec"
+              <td> "5"
+              <td> "11"
+            <tr>
+              <th scope="row"> "Thu 3 Dec"
+              <td> "4"
+              <td> "9"
+            <tr>
+              <th scope="row"> "Fri 4 Dec"
+              <td> "6"
+              <td> "13"
+            <tr>
+              <th scope="row"> "Sat 5 Dec"
+              <td> "9"
+              <td> "19"
+            <tr>
+              <th scope="row"> "Sun 6 Dec"
+              <td> "8"
+              <td> "17"
+            <tr>
+              <th scope="row"> "Mon 7 Dec"
+              <td> "7"
+              <td> "15"
+            <tr>
+              <th scope="row"> "Tue 8 Dec"
+              <td> "11"
+              <td> "23"
+            <tr>
+              <th scope="row"> "Wed 9 Dec"
+              <td> "12"
+              <td> "25"
+            <tr>
+              <th scope="row"> "Thu 10 Dec"
+              <td> "10"
+              <td> "21"
+            <tr>
+              <th scope="row"> "Fri 11 Dec"
+              <td> "14"
+              <td> "29"
+            <tr>
+              <th scope="row"> "Sat 12 Dec"
+              <td> "13"
+              <td> "27"
+            <tr>
+              <th scope="row"> "Sun 13 Dec"
+              <td> "16"
+              <td> "33"
+            <tr>
+              <th scope="row"> "Mon 14 Dec"
+              <td> "15"
+              <td> "31"
+            <tr>
+              <th scope="row"> "Tue 15 Dec"
+              <td> "17"
+              <td> "35"
+            <tr>
+              <th scope="row"> "Wed 16 Dec"
+              <td> "2"
+              <td> "5"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Submission rate per week"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "How many people picked, and the share of the accounts that existed at each Sunday reveal · revealed weeks over the last 30 days"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+          "People who picked"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-2)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Submission rate"
+      <div class="relative" style="height:280px">
+        [ComposedChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,40]
+          axis y orientation="right" width=44 domain=[0,100]
+          bar "People who picked" [24,21,18,30] fill="var(--color-admin-series-1)"
+          line "Submission rate" [96,68,50,75] stroke="var(--color-admin-series-2)"
+          tooltip "22 Nov | background:var(--color-admin-series-1) 24 People who picked | background:var(--color-admin-series-2) 96% Submission rate | 24 of 25 people"
+          tooltip "29 Nov | background:var(--color-admin-series-1) 21 People who picked | background:var(--color-admin-series-2) 68% Submission rate | 21 of 31 people"
+          tooltip "6 Dec | background:var(--color-admin-series-1) 18 People who picked | background:var(--color-admin-series-2) 50% Submission rate | 18 of 36 people"
+          tooltip "13 Dec | background:var(--color-admin-series-1) 30 People who picked | background:var(--color-admin-series-2) 75% Submission rate | 30 of 40 people"
+      <div class="sr-only">
+        <table>
+          <caption> "Submission rate per week"
+          <thead>
+            <tr>
+              <th scope="col"> "Week"
+              <th scope="col"> "People who picked"
+              <th scope="col"> "Submission rate"
+              <th scope="col"> "Out of"
+          <tbody>
+            <tr>
+              <th scope="row"> "22 Nov"
+              <td> "24"
+              <td> "96%"
+              <td> "24 of 25"
+            <tr>
+              <th scope="row"> "29 Nov"
+              <td> "21"
+              <td> "68%"
+              <td> "21 of 31"
+            <tr>
+              <th scope="row"> "6 Dec"
+              <td> "18"
+              <td> "50%"
+              <td> "18 of 36"
+            <tr>
+              <th scope="row"> "13 Dec"
+              <td> "30"
+              <td> "75%"
+              <td> "30 of 40"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Last week’s pickers who picked again"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Of the people who picked the week before, how many picked again · revealed weeks over the last 30 days"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+          "Picked again"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-2)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Share of last week’s pickers"
+      <div class="relative" style="height:280px">
+        [ComposedChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,20]
+          axis y orientation="right" width=44 domain=[0,100]
+          bar "Picked again" [17,14,15] fill="var(--color-admin-series-1)"
+          line "Share of last week’s pickers" [71,67,83] stroke="var(--color-admin-series-2)"
+          tooltip "29 Nov | background:var(--color-admin-series-1) 17 Picked again | background:var(--color-admin-series-2) 71% Share of last week’s pickers | 17 of 24 people"
+          tooltip "6 Dec | background:var(--color-admin-series-1) 14 Picked again | background:var(--color-admin-series-2) 67% Share of last week’s pickers | 14 of 21 people"
+          tooltip "13 Dec | background:var(--color-admin-series-1) 15 Picked again | background:var(--color-admin-series-2) 83% Share of last week’s pickers | 15 of 18 people"
+      <div class="sr-only">
+        <table>
+          <caption> "Last week’s pickers who picked again"
+          <thead>
+            <tr>
+              <th scope="col"> "Week"
+              <th scope="col"> "Picked again"
+              <th scope="col"> "Share of last week’s pickers"
+              <th scope="col"> "Out of"
+          <tbody>
+            <tr>
+              <th scope="row"> "29 Nov"
+              <td> "17"
+              <td> "71%"
+              <td> "17 of 24"
+            <tr>
+              <th scope="row"> "6 Dec"
+              <td> "14"
+              <td> "67%"
+              <td> "14 of 21"
+            <tr>
+              <th scope="row"> "13 Dec"
+              <td> "15"
+              <td> "83%"
+              <td> "15 of 18"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "New accounts that picked in their first reveal"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Of the accounts made in the week before each reveal, how many picked for it · revealed weeks over the last 30 days"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+          "New accounts that picked"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-2)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Share of new accounts"
+      <div class="relative" style="height:280px">
+        [ComposedChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,20]
+          axis y orientation="right" width=44 domain=[0,100]
+          bar "New accounts that picked" [12,4,0,1] fill="var(--color-admin-series-1)"
+          line "Share of new accounts" [92,67,null,25] stroke="var(--color-admin-series-2)"
+          tooltip "22 Nov | background:var(--color-admin-series-1) 12 New accounts that picked | background:var(--color-admin-series-2) 92% Share of new accounts | 12 of 13 people"
+          tooltip "29 Nov | background:var(--color-admin-series-1) 4 New accounts that picked | background:var(--color-admin-series-2) 67% Share of new accounts | 4 of 6 people"
+          tooltip "6 Dec | background:var(--color-admin-series-1) 0 New accounts that picked | background:var(--color-admin-series-2) – Share of new accounts | 0 of 0 people"
+          tooltip "13 Dec | background:var(--color-admin-series-1) 1 New accounts that picked | background:var(--color-admin-series-2) 25% Share of new accounts | 1 of 4 people"
+      <div class="sr-only">
+        <table>
+          <caption> "New accounts that picked in their first reveal"
+          <thead>
+            <tr>
+              <th scope="col"> "Week"
+              <th scope="col"> "New accounts that picked"
+              <th scope="col"> "Share of new accounts"
+              <th scope="col"> "Out of"
+          <tbody>
+            <tr>
+              <th scope="row"> "22 Nov"
+              <td> "12"
+              <td> "92%"
+              <td> "12 of 13"
+            <tr>
+              <th scope="row"> "29 Nov"
+              <td> "4"
+              <td> "67%"
+              <td> "4 of 6"
+            <tr>
+              <th scope="row"> "6 Dec"
+              <td> "0"
+              <td> "–"
+              <td> "0 of 0"
+            <tr>
+              <th scope="row"> "13 Dec"
+              <td> "1"
+              <td> "25%"
+              <td> "1 of 4"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Reveal open rate"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Of the people who picked, how many opened the Feed within 24 hours of the reveal · tracking began with the first reveal after 2 Dec"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+          "Pickers who opened it"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-2)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Open rate"
+      <div class="relative" style="height:280px">
+        [ComposedChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,40]
+          axis y orientation="right" width=44 domain=[0,100]
+          bar "Pickers who opened it" [16,27] fill="var(--color-admin-series-1)"
+          line "Open rate" [89,90] stroke="var(--color-admin-series-2)"
+          tooltip "6 Dec | background:var(--color-admin-series-1) 16 Pickers who opened it | background:var(--color-admin-series-2) 89% Open rate | 16 of 18 people"
+          tooltip "13 Dec | background:var(--color-admin-series-1) 27 Pickers who opened it | background:var(--color-admin-series-2) 90% Open rate | 27 of 30 people"
+      <div class="sr-only">
+        <table>
+          <caption> "Reveal open rate"
+          <thead>
+            <tr>
+              <th scope="col"> "Week"
+              <th scope="col"> "Pickers who opened it"
+              <th scope="col"> "Open rate"
+              <th scope="col"> "Out of"
+          <tbody>
+            <tr>
+              <th scope="row"> "6 Dec"
+              <td> "16"
+              <td> "89%"
+              <td> "16 of 18"
+            <tr>
+              <th scope="row"> "13 Dec"
+              <td> "27"
+              <td> "90%"
+              <td> "27 of 30"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Playbacks per day"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Song previews played · 417 over the last 30 days"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Playbacks"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (26.1 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,50]
+          reference line y=26.0625 stroke="var(--color-admin-text-2)"
+          area "playbacks" [20,21,22,23,24,25,26,27,28,29,30,31,32,33,40,6] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+          tooltip "Tue 1 Dec | background:var(--color-admin-series-1) 20 playbacks"
+          tooltip "Wed 2 Dec | background:var(--color-admin-series-1) 21 playbacks"
+          tooltip "Thu 3 Dec | background:var(--color-admin-series-1) 22 playbacks"
+          tooltip "Fri 4 Dec | background:var(--color-admin-series-1) 23 playbacks"
+          tooltip "Sat 5 Dec | background:var(--color-admin-series-1) 24 playbacks"
+          tooltip "Sun 6 Dec | background:var(--color-admin-series-1) 25 playbacks"
+          tooltip "Mon 7 Dec | background:var(--color-admin-series-1) 26 playbacks"
+          tooltip "Tue 8 Dec | background:var(--color-admin-series-1) 27 playbacks"
+          tooltip "Wed 9 Dec | background:var(--color-admin-series-1) 28 playbacks"
+          tooltip "Thu 10 Dec | background:var(--color-admin-series-1) 29 playbacks"
+          tooltip "Fri 11 Dec | background:var(--color-admin-series-1) 30 playbacks"
+          tooltip "Sat 12 Dec | background:var(--color-admin-series-1) 31 playbacks"
+          tooltip "Sun 13 Dec | background:var(--color-admin-series-1) 32 playbacks"
+          tooltip "Mon 14 Dec | background:var(--color-admin-series-1) 33 playbacks"
+          tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 40 playbacks"
+          tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 6 playbacks"
+      <div class="sr-only">
+        <table>
+          <caption> "Playbacks per day"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "playbacks"
+          <tbody>
+            <tr>
+              <th scope="row"> "Tue 1 Dec"
+              <td> "20"
+            <tr>
+              <th scope="row"> "Wed 2 Dec"
+              <td> "21"
+            <tr>
+              <th scope="row"> "Thu 3 Dec"
+              <td> "22"
+            <tr>
+              <th scope="row"> "Fri 4 Dec"
+              <td> "23"
+            <tr>
+              <th scope="row"> "Sat 5 Dec"
+              <td> "24"
+            <tr>
+              <th scope="row"> "Sun 6 Dec"
+              <td> "25"
+            <tr>
+              <th scope="row"> "Mon 7 Dec"
+              <td> "26"
+            <tr>
+              <th scope="row"> "Tue 8 Dec"
+              <td> "27"
+            <tr>
+              <th scope="row"> "Wed 9 Dec"
+              <td> "28"
+            <tr>
+              <th scope="row"> "Thu 10 Dec"
+              <td> "29"
+            <tr>
+              <th scope="row"> "Fri 11 Dec"
+              <td> "30"
+            <tr>
+              <th scope="row"> "Sat 12 Dec"
+              <td> "31"
+            <tr>
+              <th scope="row"> "Sun 13 Dec"
+              <td> "32"
+            <tr>
+              <th scope="row"> "Mon 14 Dec"
+              <td> "33"
+            <tr>
+              <th scope="row"> "Tue 15 Dec"
+              <td> "40"
+            <tr>
+              <th scope="row"> "Wed 16 Dec"
+              <td> "6"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Spotify opens per day"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "“Open in Spotify” taps on posts · 17 over the last 30 days"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Spotify opens"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (3.4 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,10]
+          reference line y=3.4 stroke="var(--color-admin-text-2)"
+          area "Spotify opens" [5,0,7,3,2] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+          tooltip "Sat 12 Dec | background:var(--color-admin-series-1) 5 Spotify opens"
+          tooltip "Sun 13 Dec | background:var(--color-admin-series-1) 0 Spotify opens"
+          tooltip "Mon 14 Dec | background:var(--color-admin-series-1) 7 Spotify opens"
+          tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 3 Spotify opens"
+          tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 2 Spotify opens"
+      <div class="sr-only">
+        <table>
+          <caption> "Spotify opens per day"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "Spotify opens"
+          <tbody>
+            <tr>
+              <th scope="row"> "Sat 12 Dec"
+              <td> "5"
+            <tr>
+              <th scope="row"> "Sun 13 Dec"
+              <td> "0"
+            <tr>
+              <th scope="row"> "Mon 14 Dec"
+              <td> "7"
+            <tr>
+              <th scope="row"> "Tue 15 Dec"
+              <td> "3"
+            <tr>
+              <th scope="row"> "Wed 16 Dec"
+              <td> "2"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Friends via suggestions per day"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Friend requests from “People you might know” that were accepted · 8 over the last 30 days"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Friends added"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (2.0 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,10]
+          reference line y=2 stroke="var(--color-admin-text-2)"
+          area "friends added" [1,5,0,2] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+          tooltip "Sun 13 Dec | background:var(--color-admin-series-1) 1 friends added | 4 requests sent"
+          tooltip "Mon 14 Dec | background:var(--color-admin-series-1) 5 friends added | 6 requests sent"
+          tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 0 friends added | 0 requests sent"
+          tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 2 friends added | 9 requests sent"
+      <div class="sr-only">
+        <table>
+          <caption> "Friends via suggestions per day"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "friends added"
+              <th scope="col"> "requests sent"
+          <tbody>
+            <tr>
+              <th scope="row"> "Sun 13 Dec"
+              <td> "1"
+              <td> "4"
+            <tr>
+              <th scope="row"> "Mon 14 Dec"
+              <td> "5"
+              <td> "6"
+            <tr>
+              <th scope="row"> "Tue 15 Dec"
+              <td> "0"
+              <td> "0"
+            <tr>
+              <th scope="row"> "Wed 16 Dec"
+              <td> "2"
+              <td> "9"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "GIF comments per day"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "GIF comments and replies, Feed and Midweek Mix · 78 over the last 30 days"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "GIF comments"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (9.8 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,100]
+          reference line y=9.75 stroke="var(--color-admin-text-2)"
+          area "GIF comments" [50,1,2,3,4,5,6,7] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+          tooltip "Wed 9 Dec | background:var(--color-admin-series-1) 50 GIF comments"
+          tooltip "Thu 10 Dec | background:var(--color-admin-series-1) 1 GIF comments"
+          tooltip "Fri 11 Dec | background:var(--color-admin-series-1) 2 GIF comments"
+          tooltip "Sat 12 Dec | background:var(--color-admin-series-1) 3 GIF comments"
+          tooltip "Sun 13 Dec | background:var(--color-admin-series-1) 4 GIF comments"
+          tooltip "Mon 14 Dec | background:var(--color-admin-series-1) 5 GIF comments"
+          tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 6 GIF comments"
+          tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 7 GIF comments"
+      <div class="sr-only">
+        <table>
+          <caption> "GIF comments per day"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "GIF comments"
+          <tbody>
+            <tr>
+              <th scope="row"> "Wed 9 Dec"
+              <td> "50"
+            <tr>
+              <th scope="row"> "Thu 10 Dec"
+              <td> "1"
+            <tr>
+              <th scope="row"> "Fri 11 Dec"
+              <td> "2"
+            <tr>
+              <th scope="row"> "Sat 12 Dec"
+              <td> "3"
+            <tr>
+              <th scope="row"> "Sun 13 Dec"
+              <td> "4"
+            <tr>
+              <th scope="row"> "Mon 14 Dec"
+              <td> "5"
+            <tr>
+              <th scope="row"> "Tue 15 Dec"
+              <td> "6"
+            <tr>
+              <th scope="row"> "Wed 16 Dec"
+              <td> "7"
+<section class="bg-admin-card border border-admin-border mt-4 p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+  <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+    <div>
+      <h2 class="font-semibold text-[15px]"> "Picks by join week"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "The share of each week’s new accounts that picked in each week since. Week 1 is their first reveal · always the latest 26 join weeks at most, whatever the period above"
+  <div aria-label="Picks by join week, scrolls sideways" class="focus-visible:outline-2 focus-visible:outline-admin-accent overflow-x-auto" role="region" tabindex="0">
+    <table class="tabular-nums text-center text-sm w-full">
+      <thead>
+        <tr>
+          <th class="bg-admin-card border-admin-border border-b font-semibold left-0 px-3 py-2 sticky text-admin-text-2 text-left text-xs tracking-wide uppercase whitespace-nowrap z-10" scope="col"> "First reveal"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Accounts"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase whitespace-nowrap" scope="col"> "Week 1"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase whitespace-nowrap" scope="col"> "Week 2"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase whitespace-nowrap" scope="col"> "Week 3"
+      <tbody>
+        <tr>
+          <th class="bg-admin-card border-admin-border/60 border-t font-semibold left-0 px-3 py-2 sticky text-left whitespace-nowrap z-10" scope="row"> "13 Dec"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "4"
+          <td class="border-admin-border/60 border-t px-3 py-2" style="background-color:color-mix(in srgb, var(--color-admin-series-1) 13.8%, transparent)"> "25%"
+          <td class="border-admin-border/60 border-t px-3 py-2">
+          <td class="border-admin-border/60 border-t px-3 py-2">
+        <tr>
+          <th class="bg-admin-card border-admin-border/60 border-t font-semibold left-0 px-3 py-2 sticky text-left whitespace-nowrap z-10" scope="row"> "29 Nov"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "6"
+          <td class="border-admin-border/60 border-t px-3 py-2" style="background-color:color-mix(in srgb, var(--color-admin-series-1) 36.7%, transparent)"> "67%"
+          <td class="border-admin-border/60 border-t px-3 py-2" style="background-color:color-mix(in srgb, var(--color-admin-series-1) 0.0%, transparent)"> "0%"
+          <td class="border-admin-border/60 border-t px-3 py-2" style="background-color:color-mix(in srgb, var(--color-admin-series-1) 45.8%, transparent)"> "83%"
+<section class="bg-admin-card border border-admin-border mt-4 p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+  <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+    <div>
+      <h2 class="font-semibold text-[15px]"> "Latency · last 7 days"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "How long people wait for each key action. Excellent: 99% within the target. Good: 95%. Okay: 90%. Bad: fewer. The overall rating is the worst action’s."
+    <div class="flex gap-3 items-center">
+      <span class="text-admin-text-2 text-xs"> "Overall"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-critical font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-white"> "✕"
+        "Bad"
+      <a class="flex focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold hover:underline items-center min-h-10 px-1 rounded text-admin-accent text-sm" data-scroll="true" href="/admin/performance"> "Performance details →"
+  <div class="gap-4 grid sm:grid-cols-2 xl:grid-cols-4">
+    <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="/admin/performance#song-search">
+      <div class="flex gap-2 items-start justify-between">
+        <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Song search"
+        <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+          <span aria-hidden="true" class="bg-admin-good font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-white"> "✓"
+          "Good"
+      <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+        "940ms"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+      <p class="text-admin-text-2 text-xs"> "Target 1.0s"
+      <div aria-label="p95 940ms against a target of 1.0s" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+        <div class="absolute bg-admin-series-1 inset-y-0 left-0 rounded-full" style="width:75.2%">
+        <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+      <p class="mt-3 text-admin-text-2 text-xs"> "210 timings · 1.4% failed"
+    <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="/admin/performance#friend-search">
+      <div class="flex gap-2 items-start justify-between">
+        <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Friend search"
+        <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+          <span aria-hidden="true" class="bg-admin-critical font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-white"> "✕"
+          "Bad"
+      <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+        "810ms"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+      <p class="text-admin-text-2 text-xs"> "Target 600ms"
+      <div aria-label="p95 810ms against a target of 600ms" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+        <div class="absolute bg-admin-series-1 inset-y-0 left-0 rounded-full" style="width:80%">
+        <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(59.25925925925925% - 1px)">
+      <p class="mt-3 text-admin-text-2 text-xs"> "45 timings · 0% failed"
+    <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="/admin/performance#previews">
+      <div class="flex gap-2 items-start justify-between">
+        <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Preview start"
+        <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+          <span aria-hidden="true" class="bg-admin-axis font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-admin-text"> "–"
+          "Not enough data"
+      <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+        "–"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+      <p class="text-admin-text-2 text-xs"> "Target 1.5s"
+      <div aria-label="p95 – against a target of 1.5s" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+        <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+      <p class="mt-3 text-admin-text-2 text-xs"> "0 timings"
+    <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="/admin/performance#page-loads">
+      <div class="flex gap-2 items-start justify-between">
+        <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Page load"
+        <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+          <span aria-hidden="true" class="bg-admin-good font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-white"> "✓"
+          "Excellent"
+      <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+        "2.2s"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+      <p class="text-admin-text-2 text-xs"> "Target 2.5s"
+      <div aria-label="p95 2.2s against a target of 2.5s" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+        <div class="absolute bg-admin-series-1 inset-y-0 left-0 rounded-full" style="width:70.39999999999999%">
+        <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+      <p class="mt-3 text-admin-text-2 text-xs"> "12.9K timings · 0.3% failed"

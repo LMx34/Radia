@@ -1,0 +1,188 @@
+<div class="flex flex-wrap gap-3 items-end justify-between mb-5">
+  <div>
+    <h1 class="font-semibold text-2xl"> "Users"
+    <p class="mt-0.5 text-admin-text-2 text-sm"> "Every account. Click a column’s heading to sort by it, and again to reverse it. Times are Brisbane time."
+<div class="bg-admin-card border border-admin-border flex flex-wrap gap-3 items-end mb-4 p-3 rounded-lg">
+  <label class="flex flex-col font-semibold gap-1 text-admin-text-2 text-xs w-64">
+    "Name"
+    <input class="bg-admin-card border border-admin-border focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-full" placeholder="Search names" type="search" value="">
+  <label class="flex flex-col font-semibold gap-1 text-admin-text-2 text-xs w-44">
+    "Sign-up"
+    <select class="bg-admin-card border border-admin-border focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-full">
+      <option selected="" value="all"> "All"
+      <option value="apple"> "apple"
+      <option value="email"> "Email"
+      <option value="google"> "Google"
+  <label class="flex flex-col font-semibold gap-1 text-admin-text-2 text-xs w-60">
+    "Activity"
+    <select class="bg-admin-card border border-admin-border focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-full">
+      <option selected="" value="any"> "Any"
+      <option value="active-7d"> "Active in the last 7 days"
+      <option value="inactive-30d"> "Inactive for 30 days"
+  <label class="flex flex-col font-semibold gap-1 text-admin-text-2 text-xs w-44">
+    "Picks"
+    <select class="bg-admin-card border border-admin-border focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-full">
+      <option selected="" value="any"> "Any"
+      <option value="has-picked"> "Has picked"
+      <option value="never-picked"> "Never picked"
+      <option value="slipping"> "Slipping"
+  <p aria-live="polite" class="ml-auto self-center text-admin-text-2 text-sm">
+    "Showing "
+    <span class="font-semibold text-admin-text"> "3"
+    " of 3"
+<div class="bg-admin-card border border-admin-border max-h-[calc(100dvh-15rem)] min-h-80 overflow-auto rounded-lg">
+  <table class="border-separate border-spacing-0 min-w-[112rem] tabular-nums text-center text-sm w-full">
+    <thead>
+      <tr>
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold left-0 p-0 sticky text-xs top-0 z-20" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by name" type="button">
+            "Name"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by sign-up" type="button">
+            "Sign-up"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by joined" type="button">
+            "Joined"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="descending" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group items-center justify-center min-h-11 px-3 text-admin-text w-full whitespace-nowrap" title="Sort by last seen" type="button">
+            "Last seen"
+            <span aria-hidden="true" class="text-[11px] text-admin-accent w-3"> "▼"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by activity score" type="button">
+            "Activity score"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by visits (7 days)" type="button">
+            "Visits (7 days)"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by visits (30 days)" type="button">
+            "Visits (30 days)"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by friends" type="button">
+            "Friends"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by groups" type="button">
+            "Groups"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by picks" type="button">
+            "Picks"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by pick rate" type="button">
+            "Pick rate"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by last 4 reveals" type="button">
+            "Last 4 reveals"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by streak" type="button">
+            "Streak"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by first reveal" type="button">
+            "First reveal"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by reveals opened" type="button">
+            "Reveals opened"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by likes" type="button">
+            "Likes"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by comments" type="button">
+            "Comments"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by playbacks" type="button">
+            "Playbacks"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by spotify opens" type="button">
+            "Spotify opens"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by mix answers" type="button">
+            "Mix answers"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by mix previews" type="button">
+            "Mix previews"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+    <tbody>
+      <tr class="group">
+        <th class="bg-admin-card border-admin-border/60 border-t font-semibold group-hover:bg-admin-raised left-0 px-3 py-2.5 sticky whitespace-nowrap z-[5]" scope="row"> "Zoë Hart"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "Google"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "27 Nov 2026"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "16 Dec 2026, 9:05 am"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "42.5"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "5"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "14"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "3"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "2"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "7"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "88%"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "3/4"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "6"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "Picked"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "33%"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "1234"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "11"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "19"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "4"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "8"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "16"
+      <tr class="group">
+        <th class="bg-admin-card border-admin-border/60 border-t font-semibold group-hover:bg-admin-raised left-0 px-3 py-2.5 sticky whitespace-nowrap z-[5]" scope="row"> "Ben"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "Email"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "5 Dec 2026"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "9 Dec 2026, 2:00 pm"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0.0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "1"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0%"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0/2"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "Missed"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0%"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+      <tr class="group">
+        <th class="bg-admin-card border-admin-border/60 border-t font-semibold group-hover:bg-admin-raised left-0 px-3 py-2.5 sticky whitespace-nowrap z-[5]" scope="row"> "Cy"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "apple"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "16 Dec 2026"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap">
+          <span class="text-admin-text-2"> "Never"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0.0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "–"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "–"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "–"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "–"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "–"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"

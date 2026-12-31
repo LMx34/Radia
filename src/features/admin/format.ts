@@ -1,11 +1,12 @@
-import { REVEAL_SCHEDULE } from "@/config";
+import { ZONE } from "./dates";
+import { NOTHING, orNothing } from "./numbers";
 
 // How the admin centre writes times, days and counts. Pure, so both the
 // server pages and the charts in the browser use them.
 
 // A duration: "420ms", "1.4s", "12s"; "–" when there's nothing to show.
 export function describeMs(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "–";
+  if (value === null || value === undefined) return NOTHING;
   const rounded = Math.round(value);
   return rounded >= 1000 ? `${(rounded / 1000).toFixed(rounded >= 10_000 ? 0 : 1)}s` : `${rounded}ms`;
 }
@@ -22,7 +23,7 @@ export function describeDay(day: string, withWeekday = false): string {
 }
 
 // A reveal (or any moment) as its day, "13 Dec", in the reveal's time zone.
-const REVEAL_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: REVEAL_SCHEDULE.timeZone });
+const REVEAL_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: ZONE });
 export function describeRevealDay(instant: number): string {
   return REVEAL_DAY.format(instant);
 }
@@ -38,6 +39,12 @@ export function describeCount(value: number): string {
   return WHOLE.format(value);
 }
 
+// To two decimal places at most, e.g. views per answer; "–" for none.
+const TWO_DECIMALS = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
+export function describeDecimal(value: number | null): string {
+  return orNothing(value, (number) => TWO_DECIMALS.format(number));
+}
+
 // The chart series colours (the admin-series-* tokens in globals.css), in
 // their fixed order. Kept here, outside the charts' "use client" module, so
 // server pages can pass them to the charts as plain strings.
@@ -47,6 +54,12 @@ export const SERIES = {
   aqua: "var(--color-admin-series-3)",
   purple: "var(--color-admin-series-4)",
 } as const;
+
+// The two percentiles the latency charts draw, named and coloured alike.
+export const P50_P95 = [
+  { key: "p50", label: "p50 (typical)", color: SERIES.blue },
+  { key: "p95", label: "p95 (slow but common)", color: SERIES.orange },
+] as const;
 
 // A round number at or above `value`, for the top of a chart's axis, so its
 // ticks fall on tidy values (e.g. 0, 2.5s, 5s, 7.5s, 10s).

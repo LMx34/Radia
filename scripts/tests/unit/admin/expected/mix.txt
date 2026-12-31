@@ -1,0 +1,395 @@
+<div class="flex flex-wrap gap-3 items-end justify-between mb-5">
+  <div>
+    <h1 class="font-semibold text-2xl"> "Midweek Mix"
+    <p class="mt-0.5 text-admin-text-2 text-sm"> "Opens, answers and what people do with each other’s answers, prompt by prompt. Times are Brisbane time."
+  <label class="flex gap-2 items-center text-admin-text-2 text-sm">
+    <span> "Prompt"
+    <select class="bg-admin-card border border-admin-border cursor-pointer focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis max-w-[min(32rem,80vw)] min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-auto w-full">
+      <option selected="" value="all"> "All prompts"
+      <option value="44444444-4444-4444-8444-444444444444"> "Tue 15 Dec · A song for a long drive"
+      <option value="33333333-3333-4333-8333-333333333333"> "Tue 8 Dec · Your summer anthem"
+      <option value="22222222-2222-4222-8222-222222222222"> "Tue 1 Dec · A song for a rainy Sunday afternoon spent doing nothing in…"
+      <option value="11111111-1111-4111-8111-111111111111"> "Tue 24 Nov · Your first concert"
+<div class="gap-4 grid sm:grid-cols-2 xl:grid-cols-4">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Submission rate"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "25%"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "8 of 32 so far"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-down"> "▼ 32 pts"
+        " "
+        <span class="text-admin-text-2"> "vs Tue 8 Dec"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "For Tue 15 Dec · A song for a long drive"
+    <div aria-label="Submission rate, prompt by prompt" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 22.09 L33.33 13.14 L66.67 3.00 L100.00 22.09 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 22.09 L33.33 13.14 L66.67 3.00 L100.00 22.09" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:55.21929824561405%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Opened"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "19"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "people"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-down"> "▼ 2"
+        " "
+        <span class="text-admin-text-2"> "vs Tue 8 Dec"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "59% of accounts opened it so far"
+    <div aria-label="People who opened it, prompt by prompt" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 17.57 L50.00 3.00 L100.00 6.24 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 17.57 L50.00 3.00 L100.00 6.24" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:15.595238095238093%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Completion rate"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]"> "42%"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-down"> "▼ 39 pts"
+        " "
+        <span class="text-admin-text-2"> "vs Tue 8 Dec"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "11 opened but didn’t answer"
+    <div aria-label="Completion rate, prompt by prompt" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 3.00 L50.00 3.82 L100.00 19.80 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 3.00 L50.00 3.82 L100.00 19.80" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:49.487951807228924%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Answers viewed"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]"> "1,012"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-up"> "▲ 979"
+        " "
+        <span class="text-admin-text-2"> "vs Tue 8 Dec"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "126.5 views per answer · not counting your own"
+    <div aria-label="Views of answers, prompt by prompt" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 36.73 L33.33 36.50 L66.67 35.89 L100.00 3.00 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 36.73 L33.33 36.50 L66.67 35.89 L100.00 3.00" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:7.5%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Previews listened to"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]"> "10"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-down"> "▼ 1"
+        " "
+        <span class="text-admin-text-2"> "vs Tue 8 Dec"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "One per person per answer heard"
+    <div aria-label="Previews listened to, prompt by prompt" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 24.64 L50.00 3.00 L100.00 6.09 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 24.64 L50.00 3.00 L100.00 6.09" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:15.227272727272734%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Comments"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]"> "5"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-down"> "▼ 4"
+        " "
+        <span class="text-admin-text-2"> "vs Tue 8 Dec"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "0.63 per answer · 2 people commented"
+    <div aria-label="Comments, prompt by prompt" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 25.67 L33.33 14.33 L66.67 3.00 L100.00 18.11 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 25.67 L33.33 14.33 L66.67 3.00 L100.00 18.11" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:45.27777777777778%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Spotify opens"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]"> "3"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-down"> "▼ 4"
+        " "
+        <span class="text-admin-text-2"> "vs Tue 8 Dec"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "“Open in Spotify” taps in the mix"
+    <div aria-label="Spotify opens from the mix, prompt by prompt" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 27.29 L50.00 3.00 L100.00 22.43 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 27.29 L50.00 3.00 L100.00 22.43" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:56.07142857142857%">
+<div class="gap-4 grid mt-4 xl:grid-cols-2">
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Submission rate per prompt"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Answers out of the accounts that existed when each prompt closed"
+    <figure>
+      <div class="relative" style="height:280px">
+        [BarChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,100]
+          bar "Submission rate" [25,40,57,25] fill="var(--color-admin-series-1)"
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+          tooltip "Tue 24 Nov | background:var(--color-admin-series-1) 25% Submission rate"
+          tooltip "Tue 1 Dec | background:var(--color-admin-series-1) 40% Submission rate"
+          tooltip "Tue 8 Dec | background:var(--color-admin-series-1) 57% Submission rate"
+          tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 25% Submission rate"
+      <div class="sr-only">
+        <table>
+          <caption> "Submission rate per prompt"
+          <thead>
+            <tr>
+              <th scope="col">
+              <th scope="col"> "Submission rate"
+          <tbody>
+            <tr>
+              <th scope="row"> "Tue 24 Nov"
+              <td> "25%"
+            <tr>
+              <th scope="row"> "Tue 1 Dec"
+              <td> "40%"
+            <tr>
+              <th scope="row"> "Tue 8 Dec"
+              <td> "57%"
+            <tr>
+              <th scope="row"> "Tue 15 Dec"
+              <td> "25%"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Open rate vs completion rate"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Open rate: people who opened it out of the accounts. Completion: answers out of people who opened it. One prompt from before opens were recorded is left out."
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+          "Open rate"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-2)" height="10" rx="2" width="10" x="4" y="0">
+          "Completion rate"
+      <div class="relative" style="height:280px">
+        [BarChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,100]
+          bar "Open rate" [48,70,59] fill="var(--color-admin-series-1)"
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+          bar "Completion rate" [83,81,42] fill="var(--color-admin-series-2)"
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+          tooltip "Tue 1 Dec | background:var(--color-admin-series-1) 48% Open rate | background:var(--color-admin-series-2) 83% Completion rate"
+          tooltip "Tue 8 Dec | background:var(--color-admin-series-1) 70% Open rate | background:var(--color-admin-series-2) 81% Completion rate"
+          tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 59% Open rate | background:var(--color-admin-series-2) 42% Completion rate"
+      <div class="sr-only">
+        <table>
+          <caption> "Open rate vs completion rate"
+          <thead>
+            <tr>
+              <th scope="col">
+              <th scope="col"> "Open rate"
+              <th scope="col"> "Completion rate"
+          <tbody>
+            <tr>
+              <th scope="row"> "Tue 1 Dec"
+              <td> "48%"
+              <td> "83%"
+            <tr>
+              <th scope="row"> "Tue 8 Dec"
+              <td> "70%"
+              <td> "81%"
+            <tr>
+              <th scope="row"> "Tue 15 Dec"
+              <td> "59%"
+              <td> "42%"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)] xl:col-span-2">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Answers by day"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "When answers came in: Tuesday, Wednesday, Thursday or Friday (Brisbane days)"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+          "Tuesday"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-2)" height="10" rx="2" width="10" x="4" y="0">
+          "Wednesday"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-3)" height="10" rx="2" width="10" x="4" y="0">
+          "Thursday"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-4)" height="10" rx="2" width="10" x="4" y="0">
+          "Friday"
+      <div class="relative" style="height:280px">
+        [BarChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,20]
+          bar "Tuesday" [2,4,7,6] fill="var(--color-admin-series-1)" stroke="var(--color-admin-card)" stackId="stack"
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+          bar "Wednesday" [3,3,5,2] fill="var(--color-admin-series-2)" stroke="var(--color-admin-card)" stackId="stack"
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+          bar "Thursday" [0,2,3,0] fill="var(--color-admin-series-3)" stroke="var(--color-admin-card)" stackId="stack"
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+          bar "Friday" [0,1,2,0] fill="var(--color-admin-series-4)" stroke="var(--color-admin-card)" stackId="stack"
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+            cell fillOpacity=1
+          tooltip "Tue 24 Nov | background:var(--color-admin-series-1) 2 Tuesday | background:var(--color-admin-series-2) 3 Wednesday | background:var(--color-admin-series-3) 0 Thursday | background:var(--color-admin-series-4) 0 Friday | 5 in all"
+          tooltip "Tue 1 Dec | background:var(--color-admin-series-1) 4 Tuesday | background:var(--color-admin-series-2) 3 Wednesday | background:var(--color-admin-series-3) 2 Thursday | background:var(--color-admin-series-4) 1 Friday | 10 in all"
+          tooltip "Tue 8 Dec | background:var(--color-admin-series-1) 7 Tuesday | background:var(--color-admin-series-2) 5 Wednesday | background:var(--color-admin-series-3) 3 Thursday | background:var(--color-admin-series-4) 2 Friday | 17 in all"
+          tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 6 Tuesday | background:var(--color-admin-series-2) 2 Wednesday | background:var(--color-admin-series-3) 0 Thursday | background:var(--color-admin-series-4) 0 Friday | 8 in all"
+      <div class="sr-only">
+        <table>
+          <caption> "Answers by day"
+          <thead>
+            <tr>
+              <th scope="col">
+              <th scope="col"> "Tuesday"
+              <th scope="col"> "Wednesday"
+              <th scope="col"> "Thursday"
+              <th scope="col"> "Friday"
+              <th scope="col"> "In all"
+          <tbody>
+            <tr>
+              <th scope="row"> "Tue 24 Nov"
+              <td> "2"
+              <td> "3"
+              <td> "0"
+              <td> "0"
+              <td> "5"
+            <tr>
+              <th scope="row"> "Tue 1 Dec"
+              <td> "4"
+              <td> "3"
+              <td> "2"
+              <td> "1"
+              <td> "10"
+            <tr>
+              <th scope="row"> "Tue 8 Dec"
+              <td> "7"
+              <td> "5"
+              <td> "3"
+              <td> "2"
+              <td> "17"
+            <tr>
+              <th scope="row"> "Tue 15 Dec"
+              <td> "6"
+              <td> "2"
+              <td> "0"
+              <td> "0"
+              <td> "8"
+<section class="bg-admin-card border border-admin-border mt-4 p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+  <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+    <div>
+      <h2 class="font-semibold text-[15px]"> "Per prompt"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "Reach: the average share of each answerer’s friends and group-mates who viewed their answer. “–”: not recorded, or nothing to divide by."
+  <div class="overflow-x-auto">
+    <table class="tabular-nums text-center text-sm w-full">
+      <thead>
+        <tr>
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Date"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Prompt"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Eligible"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Opened"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Answered"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Submission"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Open rate"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Completion"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Views"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Views per answer"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Average reach"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Previews"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Comments"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Commenters"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Openers who viewed"
+          <th class="border-admin-border border-b font-semibold px-3 py-2 text-admin-text-2 text-xs tracking-wide uppercase" scope="col"> "Spotify opens"
+      <tbody>
+        <tr>
+          <td class="border-admin-border/60 border-t px-3 py-2 whitespace-nowrap"> "Tue 15 Dec"
+          <th class="border-admin-border/60 border-t font-medium max-w-80 px-3 py-2 text-left" scope="row"> "A song for a long drive"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "32"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "19"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "8"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "25%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "59%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "42%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "1,012"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "126.5"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "25%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "10"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "5"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "2"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "21%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "3"
+        <tr>
+          <td class="border-admin-border/60 border-t px-3 py-2 whitespace-nowrap"> "Tue 8 Dec"
+          <th class="border-admin-border/60 border-t font-medium max-w-80 px-3 py-2 text-left" scope="row"> "Your summer anthem"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "30"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "21"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "17"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "57%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "70%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "81%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "33"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "1.94"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "58%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "11"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "9"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "6"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "62%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "7"
+        <tr>
+          <td class="border-admin-border/60 border-t px-3 py-2 whitespace-nowrap"> "Tue 1 Dec"
+          <th class="border-admin-border/60 border-t font-medium max-w-80 px-3 py-2 text-left" scope="row">
+            "A song for a rainy Sunday afternoon spent doing nothing in particular at all"
+            <span class="bg-admin-raised font-normal inline-block ml-2 px-1.5 py-0.5 rounded text-admin-text-2 text-xs whitespace-nowrap"> "partly tracked"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "25"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "12"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "10"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "40%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "48%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "83%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "15"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "1.5"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "55%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "4"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "6"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "3"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "58%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "2"
+        <tr>
+          <td class="border-admin-border/60 border-t px-3 py-2 whitespace-nowrap"> "Tue 24 Nov"
+          <th class="border-admin-border/60 border-t font-medium max-w-80 px-3 py-2 text-left" scope="row">
+            "Your first concert"
+            <span class="bg-admin-raised font-normal inline-block ml-2 px-1.5 py-0.5 rounded text-admin-text-2 text-xs whitespace-nowrap"> "before tracking"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "20"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "5"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "25%"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "8"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "3"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "1"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "–"
+          <td class="border-admin-border/60 border-t px-3 py-2"> "–"

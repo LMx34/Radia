@@ -1,0 +1,9 @@
+<div class="flex flex-wrap gap-3 items-end justify-between mb-5">
+  <div>
+    <h1 class="font-semibold text-2xl"> "Midweek Mix"
+    <p class="mt-0.5 text-admin-text-2 text-sm"> "Opens, answers and what people do with each other’s answers, prompt by prompt. Times are Brisbane time."
+  <label class="flex gap-2 items-center text-admin-text-2 text-sm">
+    <span> "Prompt"
+    <select class="bg-admin-card border border-admin-border cursor-pointer focus:border-admin-accent focus:ring-2 focus:ring-admin-accent/25 hover:border-admin-axis max-w-[min(32rem,80vw)] min-h-10 outline-none placeholder:text-admin-text-2 px-3 rounded-md text-admin-text text-sm transition w-auto w-full">
+      <option selected="" value="all"> "All prompts"
+<div class="bg-admin-card border border-admin-border p-5 rounded-lg text-admin-text-2"> "No Midweek Mix prompts yet."

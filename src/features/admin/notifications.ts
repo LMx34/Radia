@@ -1,5 +1,7 @@
+import { percentOf } from "./numbers";
+
 // The admin centre's Notifications page: its figures, and the pie chart's
-// slices. Pure; the figures are loaded in ./data.ts.
+// slices. Pure; the figures are loaded in ./data/notifications.ts.
 
 export type NotificationStats = {
   people: number;
@@ -26,7 +28,7 @@ export function answerSlices(stats: NotificationStats): { label: string; count: 
   const slice = (label: string, count: number) => ({
     label,
     count,
-    percent: stats.people > 0 ? Math.round((count / stats.people) * 100) : 0,
+    percent: percentOf(count, stats.people) ?? 0,
   });
   return [
     slice("Confirmed", stats.confirmed),

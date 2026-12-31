@@ -1,0 +1,112 @@
+<div class="flex flex-wrap gap-3 items-end justify-between mb-5">
+  <div>
+    <h1 class="font-semibold text-2xl"> "Notifications"
+    <p class="mt-0.5 text-admin-text-2 text-sm"> "Who has notifications on, and what everyone else answered, as things stand now."
+<div class="gap-4 grid sm:grid-cols-2 xl:grid-cols-3">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "People with notifications on"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "0"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "of 0"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "0% of everyone, on at least one device"
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Lost"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "0"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "people"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "Turned them on, but no device is registered any more"
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Registered devices"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]"> "0"
+      <p class="mt-0.5 text-admin-text-2 text-xs">
+        "0 Apple · 0 Google · 0 other"
+        <br>
+        "Apple covers iPhones, iPads and Safari on Macs"
+<div class="gap-4 grid mt-4 xl:grid-cols-2">
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Where everyone stands"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Each account once. Anyone with a registered device counts as having them on."
+    <figure class="flex flex-wrap gap-x-8 gap-y-4 items-center">
+      <figcaption class="sr-only"> "Where everyone stands"
+      <div aria-hidden="false" class="flex-1 min-w-56">
+        <div class="relative" style="height:240px">
+          [PieChart]
+            pie "" [0,0,0,0] stroke="var(--color-admin-card)"
+              cell fill="var(--color-admin-series-1)"
+              cell fill="var(--color-admin-series-2)"
+              cell fill="var(--color-admin-series-3)"
+              cell fill="var(--color-admin-text-2)"
+            tooltip "Confirmed | background:var(--color-admin-series-1) 0 of everyone (0%)"
+            tooltip "Maybe later | background:var(--color-admin-series-2) 0 of everyone (0%)"
+            tooltip "Don’t ask again | background:var(--color-admin-series-3) 0 of everyone (0%)"
+            tooltip "No answer yet | background:var(--color-admin-text-2) 0 of everyone (0%)"
+          <p class="absolute grid inset-0 place-items-center text-admin-text-2 text-sm"> "No accounts yet"
+      <ul class="flex-1 gap-2 grid min-w-56 text-sm">
+        <li class="flex gap-2 items-center">
+          <span aria-hidden="true" class="rounded-[2px] shrink-0 size-2.5" style="background:var(--color-admin-series-1)">
+          <span class="flex-1 text-admin-text-2"> "Confirmed"
+          <span class="font-semibold tabular-nums"> "0"
+          <span class="tabular-nums text-admin-text-2 text-right w-11"> "0%"
+        <li class="flex gap-2 items-center">
+          <span aria-hidden="true" class="rounded-[2px] shrink-0 size-2.5" style="background:var(--color-admin-series-2)">
+          <span class="flex-1 text-admin-text-2"> "Maybe later"
+          <span class="font-semibold tabular-nums"> "0"
+          <span class="tabular-nums text-admin-text-2 text-right w-11"> "0%"
+        <li class="flex gap-2 items-center">
+          <span aria-hidden="true" class="rounded-[2px] shrink-0 size-2.5" style="background:var(--color-admin-series-3)">
+          <span class="flex-1 text-admin-text-2"> "Don’t ask again"
+          <span class="font-semibold tabular-nums"> "0"
+          <span class="tabular-nums text-admin-text-2 text-right w-11"> "0%"
+        <li class="flex gap-2 items-center">
+          <span aria-hidden="true" class="rounded-[2px] shrink-0 size-2.5" style="background:var(--color-admin-text-2)">
+          <span class="flex-1 text-admin-text-2"> "No answer yet"
+          <span class="font-semibold tabular-nums"> "0"
+          <span class="tabular-nums text-admin-text-2 text-right w-11"> "0%"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Switched off"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "People with notifications on who have turned each kind off in Settings"
+    <figure>
+      <div class="relative" style="height:252px">
+        [BarChart]
+          axis x orientation="bottom" domain=[0,1] ticks=[0,0.25,0.5,0.75,1]
+          axis y orientation="left" width=140
+          bar "People" [0,0,0,0,0,0] fill="var(--color-admin-series-1)"
+          tooltip "Pick reminders | background:var(--color-admin-series-1) 0 People"
+          tooltip "The reveal | background:var(--color-admin-series-1) 0 People"
+          tooltip "Friend requests | background:var(--color-admin-series-1) 0 People"
+          tooltip "Accepted requests | background:var(--color-admin-series-1) 0 People"
+          tooltip "Comments | background:var(--color-admin-series-1) 0 People"
+          tooltip "Midweek Mix | background:var(--color-admin-series-1) 0 People"
+      <div class="sr-only">
+        <table>
+          <caption> "Switched off"
+          <thead>
+            <tr>
+              <th scope="col"> "Kind"
+              <th scope="col"> "People"
+          <tbody>
+            <tr>
+              <th scope="row"> "Pick reminders"
+              <td> "0"
+            <tr>
+              <th scope="row"> "The reveal"
+              <td> "0"
+            <tr>
+              <th scope="row"> "Friend requests"
+              <td> "0"
+            <tr>
+              <th scope="row"> "Accepted requests"
+              <td> "0"
+            <tr>
+              <th scope="row"> "Comments"
+              <td> "0"
+            <tr>
+              <th scope="row"> "Midweek Mix"
+              <td> "0"

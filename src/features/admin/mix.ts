@@ -1,3 +1,6 @@
+import { describeDay } from "./format";
+import { percentOf } from "./numbers";
+
 // The admin centre's Midweek Mix page (src/app/admin/mix/page.tsx): its
 // figures per prompt, and the pure workings the page uses. No server code, so
 // it can be tested on its own.
@@ -34,13 +37,6 @@ export function parseMixPromptFilter(value: string | string[] | undefined, promp
   return promptIds.includes(value) ? value : "all";
 }
 
-// A whole-number percentage, or null when there's nothing to divide by or
-// the count wasn't recorded.
-function percent(part: number | null, whole: number | null): number | null {
-  if (part === null || whole === null || whole <= 0) return null;
-  return Math.round((part / whole) * 100);
-}
-
 export function mixRates(prompt: MixPromptFigures): {
   submission: number | null;
   open: number | null;
@@ -48,10 +44,10 @@ export function mixRates(prompt: MixPromptFigures): {
   openersWhoViewed: number | null;
 } {
   return {
-    submission: percent(prompt.answers, prompt.eligible),
-    open: percent(prompt.opened, prompt.eligible),
-    completion: percent(prompt.answers, prompt.opened),
-    openersWhoViewed: percent(prompt.viewersWhoOpened, prompt.opened),
+    submission: percentOf(prompt.answers, prompt.eligible),
+    open: percentOf(prompt.opened, prompt.eligible),
+    completion: percentOf(prompt.answers, prompt.opened),
+    openersWhoViewed: percentOf(prompt.viewersWhoOpened, prompt.opened),
   };
 }
 
@@ -71,12 +67,12 @@ export function cumulativeTimeline(
 
 const PROMPT_LABEL_LENGTH = 60;
 
-// A date ("2026-12-15") as "Tue 15 Dec".
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+
+// A date ("2026-12-15") as "Tue 15 Dec". Put together by hand, as some
+// versions of Node write a comma after the weekday.
 export function describeMixDate(opensOn: string): string {
-  const date = new Date(`${opensOn}T00:00:00Z`);
-  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(date);
-  const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(date);
-  return `${weekday} ${day}`;
+  return `${WEEKDAY.format(Date.parse(`${opensOn}T00:00:00Z`))} ${describeDay(opensOn)}`;
 }
 
 // The dropdown's label: "Tue 15 Dec · A song for a long drive", the prompt

@@ -1,8 +1,17 @@
 import type { ReactNode } from "react";
+import type { Change } from "./overview";
 
 // The admin centre's building blocks, in the style of a Power BI report:
 // the page heading with its slicer, panels (titled cards for charts and
 // tables), KPI cards, and the sparkline and change indicator they use.
+
+// The look of every card.
+export const CARD = "rounded-lg border border-admin-border bg-admin-card";
+export const RAISED_CARD = `${CARD} shadow-[0_1px_2px_rgb(0_0_0/0.3)]`;
+
+// How a page lays out its KPI cards, and its panels under them.
+export const CARD_GRID = "grid gap-4 sm:grid-cols-2 xl:grid-cols-4";
+export const PANEL_GRID = "mt-4 grid gap-4 xl:grid-cols-2";
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children?: ReactNode }) {
   return (
@@ -36,7 +45,7 @@ export function Panel({
     <section
       aria-labelledby={id ? `${id}-title` : undefined}
       id={id}
-      className={`scroll-mt-20 rounded-lg border border-admin-border bg-admin-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.3)] ${className}`}
+      className={`scroll-mt-20 ${RAISED_CARD} p-4 ${className}`}
     >
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -51,20 +60,19 @@ export function Panel({
 }
 
 export function EmptyPanel({ children }: { children: ReactNode }) {
-  return <div className="rounded-lg border border-admin-border bg-admin-card p-5 text-admin-text-2">{children}</div>;
+  return <div className={`${CARD} p-5 text-admin-text-2`}>{children}</div>;
+}
+
+// Shown in place of figures that couldn't be loaded: `what` is, for example,
+// "the overview".
+export function LoadFailed({ what }: { what: string }) {
+  return <EmptyPanel>{`Couldn’t load ${what}. Please try again.`}</EmptyPanel>;
 }
 
 // A loading placeholder the size of a page's content.
 export function LoadingBlock() {
-  return <div className="h-96 rounded-lg border border-admin-border bg-admin-card motion-safe:animate-pulse" />;
+  return <div className={`h-96 ${CARD} motion-safe:animate-pulse`} />;
 }
-
-export type Change = {
-  text: string; // e.g. "▲ 12 pts", already with its arrow
-  // Whether the change is for the better (green), the worse (red) or neither.
-  tone: "better" | "worse" | "neutral";
-  against: string; // e.g. "vs last week"
-};
 
 // A KPI card: the label, the value large, a change against a named period in
 // green or red (the arrow and words say which way, so colour is never the
@@ -87,7 +95,7 @@ export function KpiCard({
   children?: ReactNode;
 }) {
   return (
-    <section className="flex min-h-[168px] flex-col rounded-lg border border-admin-border bg-admin-card shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <section className={`flex min-h-[168px] flex-col ${RAISED_CARD}`}>
       <div className="flex-1 px-4 pt-3.5">
         <h2 className="text-[13px] font-semibold text-admin-text-2">{label}</h2>
         <p className="mt-1.5 text-[34px] leading-tight font-semibold">

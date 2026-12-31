@@ -1,8 +1,10 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import { ZONE } from "./dates";
+import { describePercent, NOTHING } from "./numbers";
+import { CARD, FIELD } from "./ui";
 import { filterUsers, sortUsers, type AdminUserRow, type UserFilters, type UserSortColumn } from "./users-table";
-import { FIELD } from "./ui";
 
 // The admin centre's Users table, built for a desktop screen: click a heading
 // to sort by it (click again to reverse; most recently seen first to start
@@ -10,36 +12,7 @@ import { FIELD } from "./ui";
 // above. Every heading and value is centred. The headings stay in view as
 // the table scrolls, and so do the names as it scrolls sideways.
 
-const COLUMNS: { key: UserSortColumn; label: string }[] = [
-  { key: "name", label: "Name" },
-  { key: "signUpMethod", label: "Sign-up" },
-  { key: "createdAt", label: "Joined" },
-  { key: "lastSeenAt", label: "Last seen" },
-  { key: "activityScore", label: "Activity score" },
-  { key: "visits7d", label: "Visits (7 days)" },
-  { key: "visits30d", label: "Visits (30 days)" },
-  { key: "friends", label: "Friends" },
-  { key: "groups", label: "Groups" },
-  { key: "picks", label: "Picks" },
-  { key: "pickRate", label: "Pick rate" },
-  { key: "lastFour", label: "Last 4 reveals" },
-  { key: "streak", label: "Streak" },
-  { key: "firstReveal", label: "First reveal" },
-  { key: "revealOpenRate", label: "Reveals opened" },
-  { key: "likes", label: "Likes" },
-  { key: "comments", label: "Comments" },
-  { key: "playbacks", label: "Playbacks" },
-  { key: "spotifyOpens", label: "Spotify opens" },
-  { key: "mixAnswers", label: "Mix answers" },
-  { key: "mixListens", label: "Mix previews" },
-];
-
-// The plain counts, before and after the retention columns.
-const COUNTS_BEFORE = ["visits7d", "visits30d", "friends", "groups", "picks"] as const;
-const COUNTS_AFTER = ["likes", "comments", "playbacks", "spotifyOpens", "mixAnswers", "mixListens"] as const;
-
 const NO_FILTERS: UserFilters = { query: "", signUpMethod: "all", activity: "any", picks: "any" };
-const ZONE = "Australia/Brisbane";
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: ZONE });
 const DATE_TIME = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -54,12 +27,73 @@ const DATE_TIME = new Intl.DateTimeFormat("en-GB", {
 // Scores are stored to one decimal place (0–100).
 const SCORE = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-// Shown when there's nothing to measure yet.
-const NOTHING = "–";
 const FIRST_REVEAL = { picked: "Picked", missed: "Missed" };
-const percent = (share: number | null) => (share === null ? NOTHING : `${Math.round(share)}%`);
-
 const METHOD_NAMES: Record<string, string> = { email: "Email", google: "Google" };
+
+// One column of the table: what it sorts by, its heading, what it shows for a
+// person, and when that's muted (nothing there, or nothing to measure yet).
+type UserColumn = {
+  key: UserSortColumn;
+  heading: string;
+  value: (user: AdminUserRow) => ReactNode;
+  muted?: (user: AdminUserRow) => boolean;
+};
+
+// A plain count, muted at 0.
+type CountKey = { [Key in UserSortColumn]: AdminUserRow[Key] extends number ? Key : never }[UserSortColumn];
+const count = (key: CountKey, heading: string): UserColumn => ({ key, heading, value: (user) => user[key], muted: (user) => user[key] === 0 });
+
+// A share of 0–100, as a whole number.
+const share = (key: "pickRate" | "revealOpenRate", heading: string): UserColumn => ({
+  key,
+  heading,
+  value: (user) => {
+    const percent = user[key];
+    return describePercent(percent === null ? null : Math.round(percent));
+  },
+  muted: (user) => !user[key],
+});
+
+// Every column after the name, in order. To add one, add it here.
+const COLUMNS: UserColumn[] = [
+  { key: "signUpMethod", heading: "Sign-up", value: (user) => METHOD_NAMES[user.signUpMethod] ?? user.signUpMethod },
+  { key: "createdAt", heading: "Joined", value: (user) => DATE.format(Date.parse(user.createdAt)) },
+  {
+    key: "lastSeenAt",
+    heading: "Last seen",
+    value: (user) => (user.lastSeenAt ? DATE_TIME.format(Date.parse(user.lastSeenAt)) : <span className="text-admin-text-2">Never</span>),
+  },
+  { key: "activityScore", heading: "Activity score", value: (user) => SCORE.format(user.activityScore), muted: (user) => user.activityScore === 0 },
+  count("visits7d", "Visits (7 days)"),
+  count("visits30d", "Visits (30 days)"),
+  count("friends", "Friends"),
+  count("groups", "Groups"),
+  count("picks", "Picks"),
+  share("pickRate", "Pick rate"),
+  {
+    key: "lastFour",
+    heading: "Last 4 reveals",
+    value: ({ lastFour }) => (lastFour ? `${lastFour.picked}/${lastFour.reveals}` : NOTHING),
+    muted: ({ lastFour }) => !lastFour?.picked,
+  },
+  { key: "streak", heading: "Streak", value: (user) => user.streak ?? NOTHING, muted: (user) => !user.streak },
+  {
+    key: "firstReveal",
+    heading: "First reveal",
+    value: ({ firstReveal }) => (firstReveal ? FIRST_REVEAL[firstReveal] : NOTHING),
+    muted: ({ firstReveal }) => firstReveal !== "picked",
+  },
+  share("revealOpenRate", "Reveals opened"),
+  count("likes", "Likes"),
+  count("comments", "Comments"),
+  count("playbacks", "Playbacks"),
+  count("spotifyOpens", "Spotify opens"),
+  count("mixAnswers", "Mix answers"),
+  count("mixListens", "Mix previews"),
+];
+
+// The name stays in view, so it's drawn apart from the rest.
+const HEADINGS: Pick<UserColumn, "key" | "heading">[] = [{ key: "name", heading: "Name" }, ...COLUMNS];
 
 export function UsersView({ users }: { users: AdminUserRow[] }) {
   const [sort, setSort] = useState<{ column: UserSortColumn; direction: "asc" | "desc" }>({
@@ -88,7 +122,7 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-admin-border bg-admin-card p-3">
+      <div className={`mb-4 flex flex-wrap items-end gap-3 ${CARD} p-3`}>
         <label className={`${LABEL} w-64`}>
           Name
           <input
@@ -148,13 +182,13 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
       </div>
 
       {shown.length === 0 ? (
-        <p className="rounded-lg border border-admin-border bg-admin-card p-5 text-admin-text-2">No one matches these filters.</p>
+        <p className={`${CARD} p-5 text-admin-text-2`}>No one matches these filters.</p>
       ) : (
-        <div className="max-h-[calc(100dvh-15rem)] min-h-80 overflow-auto rounded-lg border border-admin-border bg-admin-card">
+        <div className={`max-h-[calc(100dvh-15rem)] min-h-80 overflow-auto ${CARD}`}>
           <table className="w-full min-w-[112rem] border-separate border-spacing-0 text-center text-sm tabular-nums">
             <thead>
               <tr>
-                {COLUMNS.map(({ key, label }) => {
+                {HEADINGS.map(({ key, heading }) => {
                   const active = sort.column === key;
                   return (
                     <th
@@ -168,12 +202,12 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
                       <button
                         type="button"
                         onClick={() => sortBy(key)}
-                        title={`Sort by ${label.toLowerCase()}`}
+                        title={`Sort by ${heading.toLowerCase()}`}
                         className={`group flex min-h-11 w-full items-center justify-center gap-1.5 px-3 whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-admin-accent ${
                           active ? "text-admin-text" : "text-admin-text-2 hover:text-admin-text"
                         }`}
                       >
-                        {label}
+                        {heading}
                         <span
                           aria-hidden="true"
                           className={`w-3 text-[11px] ${active ? "text-admin-accent" : "text-admin-axis group-hover:text-admin-text-2"}`}
@@ -195,24 +229,15 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
                   >
                     {user.name}
                   </th>
-                  <Cell>{METHOD_NAMES[user.signUpMethod] ?? user.signUpMethod}</Cell>
-                  <Cell>{DATE.format(Date.parse(user.createdAt))}</Cell>
-                  <Cell>
-                    {user.lastSeenAt ? DATE_TIME.format(Date.parse(user.lastSeenAt)) : <span className="text-admin-text-2">Never</span>}
-                  </Cell>
-                  <Cell muted={user.activityScore === 0}>{SCORE.format(user.activityScore)}</Cell>
-                  {COUNTS_BEFORE.map((key) => (
-                    <Cell key={key} muted={user[key] === 0}>{user[key]}</Cell>
-                  ))}
-                  <Cell muted={!user.pickRate}>{percent(user.pickRate)}</Cell>
-                  <Cell muted={!user.lastFour?.picked}>
-                    {user.lastFour ? `${user.lastFour.picked}/${user.lastFour.reveals}` : NOTHING}
-                  </Cell>
-                  <Cell muted={!user.streak}>{user.streak ?? NOTHING}</Cell>
-                  <Cell muted={user.firstReveal !== "picked"}>{user.firstReveal ? FIRST_REVEAL[user.firstReveal] : NOTHING}</Cell>
-                  <Cell muted={!user.revealOpenRate}>{percent(user.revealOpenRate)}</Cell>
-                  {COUNTS_AFTER.map((key) => (
-                    <Cell key={key} muted={user[key] === 0}>{user[key]}</Cell>
+                  {COLUMNS.map(({ key, value, muted }) => (
+                    <td
+                      key={key}
+                      className={`border-t border-admin-border/60 px-3 py-2.5 whitespace-nowrap group-hover:bg-admin-raised ${
+                        muted?.(user) ? "text-admin-text-2" : ""
+                      }`}
+                    >
+                      {value(user)}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -221,17 +246,5 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
         </div>
       )}
     </>
-  );
-}
-
-function Cell({ muted = false, children }: { muted?: boolean; children: ReactNode }) {
-  return (
-    <td
-      className={`border-t border-admin-border/60 px-3 py-2.5 whitespace-nowrap group-hover:bg-admin-raised ${
-        muted ? "text-admin-text-2" : ""
-      }`}
-    >
-      {children}
-    </td>
   );
 }

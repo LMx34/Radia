@@ -1,0 +1,346 @@
+<div class="flex flex-wrap gap-3 items-end justify-between mb-5">
+  <div>
+    <h1 class="font-semibold text-2xl"> "Overview"
+    <p class="mt-0.5 text-admin-text-2 text-sm"> "Daily charts cover all time, in Brisbane days."
+  <nav aria-label="Period" class="bg-admin-card border border-admin-border inline-flex p-0.5 rounded-md">
+    <a class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold hover:text-admin-text items-center min-h-10 px-3.5 rounded text-admin-text-2 text-sm" data-scroll="false" href="/admin"> "30 days"
+    <a class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold hover:text-admin-text items-center min-h-10 px-3.5 rounded text-admin-text-2 text-sm" data-scroll="false" href="/admin?range=90"> "90 days"
+    <a aria-current="true" class="bg-admin-raised flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold items-center min-h-10 px-3.5 rounded shadow-[inset_0_-2px_0_var(--color-admin-accent)] text-admin-text text-sm" data-scroll="false" href="/admin?range=all"> "All time"
+<div class="gap-4 grid sm:grid-cols-2 xl:grid-cols-4">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Total users"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]"> "1"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-up"> "1 new"
+        " "
+        <span class="text-admin-text-2"> "in the last 7 days, vs 0 the 7 days before"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "1 new in the last 30 days"
+    <div class="h-12">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Picked this week"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "–"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "0 of 0"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "For Sunday 20 December, 1pm Brisbane time"
+      <div aria-label="Share of users who have picked this week" aria-valuemax="100" aria-valuemin="0" aria-valuenow="0" class="bg-admin-series-1/20 h-2 mt-3 overflow-hidden rounded-full" role="meter">
+        <div class="bg-admin-series-1 h-full rounded-full" style="width:0%">
+    <div class="h-12">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Churned"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "–"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "of 0"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "0 at risk · 0 active · 0 came back · 0 still visiting"
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Daily active users"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "–"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "yesterday"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "1 so far today · 1.0 a day over all time"
+    <div class="h-12">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Playbacks · last 7 days"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "–"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "to yesterday"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "437 this month · 1,290 in all of last month"
+    <div aria-label="Playbacks per day over all time" class="h-12 mb-3 mx-4 relative" role="img">
+      <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 40">
+        <path class="fill-admin-series-1/10" d="M0.00 37.00 L100.00 3.00 L100 40 L0 40 Z">
+        <path class="stroke-admin-series-1" d="M0.00 37.00 L100.00 3.00" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke">
+      <span aria-hidden="true" class="-translate-1/2 absolute bg-admin-series-1 ring-2 ring-admin-card rounded-full size-2" style="left:100%;top:7.5%">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Spotify opens · last 7 days"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "0"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "to yesterday"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-text-2"> "No change"
+        " "
+        <span class="text-admin-text-2"> "vs the 7 days before (0)"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "17 this month · 63 in all of last month"
+    <div class="h-12">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "Friends via suggestions · last 7 days"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "0"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "to yesterday"
+      <p class="mt-0.5 text-sm">
+        <span class="font-semibold text-admin-text-2"> "No change"
+        " "
+        <span class="text-admin-text-2"> "vs the 7 days before (0)"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "0 requests sent in the same 7 days · 26 of 58 accepted all time"
+    <div class="h-12">
+  <section class="bg-admin-card border border-admin-border flex flex-col min-h-[168px] rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex-1 pt-3.5 px-4">
+      <h2 class="font-semibold text-[13px] text-admin-text-2"> "GIF comments · last 7 days"
+      <p class="font-semibold leading-tight mt-1.5 text-[34px]">
+        "0"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-base"> "to today"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "178 all time · Feed and Midweek Mix, replies included"
+    <div class="h-12">
+<div class="gap-4 grid mt-4 xl:grid-cols-2">
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Daily active users"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "People who opened Radia each day"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Active users"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (1.0 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,2]
+          reference line y=1 stroke="var(--color-admin-text-2)"
+          area "active users" [1] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+          tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 1 active users | 3 visits"
+      <div class="sr-only">
+        <table>
+          <caption> "Daily active users"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "active users"
+              <th scope="col"> "visits"
+          <tbody>
+            <tr>
+              <th scope="row"> "Wed 16 Dec"
+              <td> "1"
+              <td> "3"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Submission rate per week"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "How many people picked, and the share of the accounts that existed at each Sunday reveal · revealed weeks over all time, the last 26 at most"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <rect fill="var(--color-admin-series-1)" height="10" rx="2" width="10" x="4" y="0">
+          "People who picked"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-2)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Submission rate"
+      <div class="relative" style="height:280px">
+        [ComposedChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,1]
+          axis y orientation="right" width=44 domain=[0,100]
+          bar "People who picked" [] fill="var(--color-admin-series-1)"
+          line "Submission rate" [] stroke="var(--color-admin-series-2)"
+        <p class="absolute grid inset-0 place-items-center text-admin-text-2 text-sm"> "No reveals in this period yet"
+      <div class="sr-only">
+        <table>
+          <caption> "Submission rate per week"
+          <thead>
+            <tr>
+              <th scope="col"> "Week"
+              <th scope="col"> "People who picked"
+              <th scope="col"> "Submission rate"
+              <th scope="col"> "Out of"
+          <tbody>
+  <div class="bg-admin-card border border-admin-border p-5 rounded-lg text-admin-text-2"> "Couldn’t load the retention figures. Please try again."
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Playbacks per day"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Song previews played · 2 over all time"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Playbacks"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (1.0 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,2.5]
+          reference line y=1 stroke="var(--color-admin-text-2)"
+          area "playbacks" [0,2] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+          tooltip "Tue 15 Dec | background:var(--color-admin-series-1) 0 playbacks"
+          tooltip "Wed 16 Dec | background:var(--color-admin-series-1) 2 playbacks"
+      <div class="sr-only">
+        <table>
+          <caption> "Playbacks per day"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "playbacks"
+          <tbody>
+            <tr>
+              <th scope="row"> "Tue 15 Dec"
+              <td> "0"
+            <tr>
+              <th scope="row"> "Wed 16 Dec"
+              <td> "2"
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Spotify opens per day"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "“Open in Spotify” taps on posts · 0 over all time"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Spotify opens"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (0.0 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,1]
+          area "Spotify opens" [] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+        <p class="absolute grid inset-0 place-items-center text-admin-text-2 text-sm"> "No Spotify opens recorded yet"
+      <div class="sr-only">
+        <table>
+          <caption> "Spotify opens per day"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "Spotify opens"
+          <tbody>
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "Friends via suggestions per day"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "Friend requests from “People you might know” that were accepted · 0 over all time"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Friends added"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (0.0 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,1]
+          area "friends added" [] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+        <p class="absolute grid inset-0 place-items-center text-admin-text-2 text-sm"> "No friends added via suggestions yet"
+      <div class="sr-only">
+        <table>
+          <caption> "Friends via suggestions per day"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "friends added"
+          <tbody>
+  <section class="bg-admin-card border border-admin-border p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+    <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+      <div>
+        <h2 class="font-semibold text-[15px]"> "GIF comments per day"
+        <p class="mt-0.5 text-admin-text-2 text-xs"> "GIF comments and replies, Feed and Midweek Mix · 0 over all time"
+    <figure>
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-admin-text-2 text-xs">
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-series-1)" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "GIF comments"
+        <li class="flex gap-1.5 items-center">
+          <svg aria-hidden="true" height="10" width="18">
+            <line stroke="var(--color-admin-text-2)" stroke-dasharray="3 3" stroke-linecap="round" stroke-width="2" x1="1" x2="17" y1="5" y2="5">
+          "Average (0.0 a day)"
+      <div class="relative" style="height:280px">
+        [AreaChart]
+          axis x orientation="bottom"
+          axis y orientation="left" width=44 domain=[0,1]
+          area "GIF comments" [] fill="var(--color-admin-series-1)" stroke="var(--color-admin-series-1)"
+        <p class="absolute grid inset-0 place-items-center text-admin-text-2 text-sm"> "No GIF comments yet"
+      <div class="sr-only">
+        <table>
+          <caption> "GIF comments per day"
+          <thead>
+            <tr>
+              <th scope="col"> "Day"
+              <th scope="col"> "GIF comments"
+          <tbody>
+<section class="bg-admin-card border border-admin-border mt-4 p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
+  <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
+    <div>
+      <h2 class="font-semibold text-[15px]"> "Latency · last 7 days"
+      <p class="mt-0.5 text-admin-text-2 text-xs"> "How long people wait for each key action. Excellent: 99% within the target. Good: 95%. Okay: 90%. Bad: fewer. The overall rating is the worst action’s."
+    <div class="flex gap-3 items-center">
+      <span class="text-admin-text-2 text-xs"> "Overall"
+      <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+        <span aria-hidden="true" class="bg-admin-axis font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-admin-text"> "–"
+        "Not enough data"
+      <a class="flex focus-visible:outline-2 focus-visible:outline-admin-accent font-semibold hover:underline items-center min-h-10 px-1 rounded text-admin-accent text-sm" data-scroll="true" href="/admin/performance"> "Performance details →"
+  <div class="gap-4 grid sm:grid-cols-2 xl:grid-cols-4">
+    <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="/admin/performance#song-search">
+      <div class="flex gap-2 items-start justify-between">
+        <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Song search"
+        <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+          <span aria-hidden="true" class="bg-admin-axis font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-admin-text"> "–"
+          "Not enough data"
+      <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+        "–"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+      <p class="text-admin-text-2 text-xs"> "Target 1.0s"
+      <div aria-label="p95 – against a target of 1.0s" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+        <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+      <p class="mt-3 text-admin-text-2 text-xs"> "0 timings"
+    <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="/admin/performance#friend-search">
+      <div class="flex gap-2 items-start justify-between">
+        <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Friend search"
+        <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+          <span aria-hidden="true" class="bg-admin-axis font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-admin-text"> "–"
+          "Not enough data"
+      <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+        "–"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+      <p class="text-admin-text-2 text-xs"> "Target 600ms"
+      <div aria-label="p95 – against a target of 600ms" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+        <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+      <p class="mt-3 text-admin-text-2 text-xs"> "0 timings"
+    <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="/admin/performance#previews">
+      <div class="flex gap-2 items-start justify-between">
+        <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Preview start"
+        <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+          <span aria-hidden="true" class="bg-admin-axis font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-admin-text"> "–"
+          "Not enough data"
+      <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+        "–"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+      <p class="text-admin-text-2 text-xs"> "Target 1.5s"
+      <div aria-label="p95 – against a target of 1.5s" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+        <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+      <p class="mt-3 text-admin-text-2 text-xs"> "0 timings"
+    <a class="bg-admin-card border border-admin-border flex flex-col focus-visible:outline-2 focus-visible:outline-admin-accent focus-visible:outline-offset-2 group hover:bg-admin-raised hover:border-admin-axis p-4 rounded-lg shadow-[0_1px_2px_rgb(0_0_0/0.3)] transition" data-scroll="true" href="/admin/performance#page-loads">
+      <div class="flex gap-2 items-start justify-between">
+        <h3 class="font-semibold group-hover:text-admin-text text-[13px] text-admin-text-2"> "Page load"
+        <span class="bg-admin-raised border border-admin-border font-semibold gap-1.5 inline-flex items-center pl-1 pr-2.5 py-0.5 rounded-full text-admin-text text-xs whitespace-nowrap">
+          <span aria-hidden="true" class="bg-admin-axis font-bold grid leading-none place-items-center rounded-full size-4 text-[10px] text-admin-text"> "–"
+          "Not enough data"
+      <p class="font-semibold leading-tight mt-1.5 text-[30px]">
+        "–"
+        <span class="font-normal ml-1.5 text-admin-text-2 text-sm"> "p95"
+      <p class="text-admin-text-2 text-xs"> "Target 2.5s"
+      <div aria-label="p95 – against a target of 2.5s" class="bg-admin-series-1/15 h-2.5 mt-3 relative rounded-full" role="img">
+        <div aria-hidden="true" class="-inset-y-1 absolute bg-admin-text rounded-full w-0.5" style="left:calc(80% - 1px)">
+      <p class="mt-3 text-admin-text-2 text-xs"> "0 timings"
