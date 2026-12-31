@@ -1,0 +1,8 @@
+<span class="absolute bottom-3 inline-flex right-3 shrink-0">
+  <audio preload="none">
+  <button aria-label="Play a 30-second preview of Nightcall by Kavinsky" class="bg-lilac focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 grid hover:bg-lilac-hover place-items-center relative rounded-full shadow-black/40 shadow-lg size-13 text-on-lilac transition" type="button">
+    <svg aria-hidden="true" class="-rotate-90 absolute inset-0 size-full" viewBox="0 0 100 100">
+      <circle cx="50" cy="50" fill="none" r="46" stroke="currentColor" stroke-opacity="0.12" stroke-width="6">
+      <circle class="duration-300 ease-linear transition-[stroke-dashoffset]" cx="50" cy="50" fill="none" r="46" stroke="currentColor" stroke-dasharray="289.02652413026095" stroke-dashoffset="289.02652413026095" stroke-linecap="round" stroke-opacity="0" stroke-width="6">
+    <svg aria-hidden="true" class="size-6" fill="currentColor" viewBox="0 0 24 24">
+      <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z">
