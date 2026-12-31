@@ -30,15 +30,17 @@ export function FeedbackButton({ look }: { look: "prompt" | "settings" }) {
   const isOpen = useRef(false); // `open` as it is now, for a send that's still going
   const refreshDue = useRef(false); // sent, but the page hasn't been fetched again yet
 
-  // Leaving the page with the thank-you still open (the phone's back gesture,
-  // say) counts as closing it, or the page you land on would keep its button.
-  // Next.js keeps a page you leave, hidden, so this runs then too.
+  // Leaving the page with the sheet open (the phone's back gesture, say)
+  // closes it. If the survey has been sent, the page is fetched again now, or
+  // the one you land on would keep its button; if it's still sending, send()
+  // does that when it finishes. Next.js keeps a page you leave, hidden, so
+  // this runs then too.
   useEffect(
     () => () => {
-      if (!refreshDue.current) return;
-      refreshDue.current = false;
       isOpen.current = false;
       setOpen(false);
+      if (!refreshDue.current) return;
+      refreshDue.current = false;
       setStatus("answering");
       router.refresh();
     },
