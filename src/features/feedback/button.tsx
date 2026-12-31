@@ -9,10 +9,10 @@ import { NO_ANSWERS } from "./rules";
 import { Survey } from "./survey";
 
 const LOOKS = {
-  // Home and the Feed: a dark red outline, used for nothing else, so it's
-  // spotted quickly.
+  // Home and the Feed: a small, quiet pill with a thin dusky red outline, used
+  // for nothing else. In the middle of Home, and on the left in the Feed.
   prompt:
-    "flex min-h-11 w-full items-center justify-center rounded-full border-2 border-feedback-line px-5 text-center font-medium text-text transition hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac",
+    "flex min-h-11 w-fit items-center justify-center self-center rounded-full border border-feedback-line px-5 text-center text-sm font-medium text-text-muted transition hover:bg-surface-raised hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac",
   settings: `${SECONDARY_BUTTON} w-full`,
 };
 
