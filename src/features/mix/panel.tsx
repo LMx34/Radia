@@ -8,6 +8,7 @@ import { Cover, SongResults, SongSearchBox, useSongSearch } from "@/features/pic
 import { recordMixOpen } from "@/features/analytics/mix-events";
 import { useNow } from "@/features/reveal/clock";
 import type { Row } from "@/lib/db/types";
+import { scrollToShow } from "@/lib/keyboard";
 import { isExplicitPick } from "@/lib/music/schema";
 import type { SongSummary } from "@/lib/music/service";
 import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
@@ -382,11 +383,7 @@ function Answering({
     if (!scroller || !phone || !selected || makingRoom) return;
     const keepInView = () => {
       const row = scroller.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (!row) return;
-      const box = scroller.getBoundingClientRect();
-      const song = row.getBoundingClientRect();
-      if (song.bottom > box.bottom - 8) scroller.scrollTop += song.bottom - box.bottom + 8;
-      else if (song.top < box.top + 8) scroller.scrollTop -= box.top + 8 - song.top;
+      if (row) scrollToShow(scroller, row);
     };
     keepInView();
     const observer = new ResizeObserver(keepInView);
@@ -547,7 +544,10 @@ function YourAnswer({
   );
 }
 
-// The caption box, in place: Save caption (empty removes it) or Cancel.
+// The caption box, in place: Save caption (empty removes it) or Cancel. It
+// sits under the rack, so as the phone's keyboard comes up and the part it
+// scrolls in shrinks, it's kept in view with its buttons (Lewis, 31 December
+// 2026: the keyboard covered it).
 function CaptionEditor({ answer, onDone }: { answer: Row<"mix_answers">; onDone: () => void }) {
   const [caption, setCaption] = useState(answer.caption ?? "");
   const [state, formAction, pending] = useActionState<MixFormState, FormData>(async (previous, formData) => {
@@ -557,8 +557,27 @@ function CaptionEditor({ answer, onDone }: { answer: Row<"mix_answers">; onDone:
   }, {});
   const length = captionLength(caption);
 
+  const formRef = useRef<HTMLFormElement>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  // As part of the tap that opened it, as an iPhone only brings up the
+  // keyboard then.
+  useLayoutEffect(() => {
+    const form = formRef.current;
+    const box = boxRef.current;
+    const scroller = form?.closest<HTMLElement>("[data-pull-scroll]");
+    if (!form || !box || !scroller) return;
+    box.focus({ preventScroll: true });
+    const keepInView = () => {
+      if (form.contains(document.activeElement)) scrollToShow(scroller, form, box);
+    };
+    keepInView();
+    const observer = new ResizeObserver(keepInView);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <form action={formAction} className="mt-3 flex flex-col gap-1.5">
+    <form ref={formRef} action={formAction} className="mt-3 flex flex-col gap-1.5">
       <input type="hidden" name="answerId" value={answer.id} />
       <div className="flex items-baseline justify-between gap-3">
         <label htmlFor="mix-caption-edit" className="text-sm font-medium text-text-2">
@@ -567,13 +586,13 @@ function CaptionEditor({ answer, onDone }: { answer: Row<"mix_answers">; onDone:
         <CaptionCount id="mix-caption-edit-count" length={length} />
       </div>
       <textarea
+        ref={boxRef}
         id="mix-caption-edit"
         name="caption"
         rows={3}
         value={caption}
         onChange={(event) => setCaption(event.target.value)}
         aria-describedby="mix-caption-edit-count"
-        autoFocus
         className={TEXTAREA}
       />
       <p aria-live="polite" className="text-sm font-medium text-rose-tint-text empty:hidden">

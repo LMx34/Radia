@@ -58,6 +58,7 @@ This happens in the Home Screen app only. A browser tab keeps its own place.
   - from tapping the box, the prompt, and the caption and Submit all step aside, and the status line ("Searching…") is only read out while results show;
   - nothing comes back until the search is settled: a song chosen, or the keyboard gone with one still chosen (after a moment). The keyboard going isn't enough, as tapping a result takes the keyboard away before the tap lands: anything moving then makes it miss the song. Choosing a song puts the keyboard away;
   - then everything comes back, and the chosen song is kept in view as the part it scrolls in changes size;
+  - **"Add caption" and "Edit caption"** sit under the rack, so the box is scrolled into view with its buttons as the pop-out shrinks above the keyboard (`scrollToShow`, Lewis, 31 December 2026). With too little room for both, the box wins;
   - never hide things on the pop-out's `data-keyboard` mark: it means the visible part of the screen shrank, which pinch-zooming also does.
 
 ## Gestures and dialogs
