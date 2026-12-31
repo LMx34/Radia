@@ -12,7 +12,9 @@
 //   component is known by where it sits in the tree, and its key);
 // - useOptimistic shows its updates until the transition they were made in
 //   ends (startTransition with an async function ends when it settles);
-// - effects never run (nothing here is on a screen).
+// - effects never run (nothing here is on a screen);
+// - after forgetUnmounted(), a component that stops being drawn loses its
+//   state, so it starts afresh if it comes back. Otherwise it's kept.
 import type { ReactElement, ReactNode } from "react";
 
 type Props = Record<string, unknown> & { children?: ReactNode };
@@ -36,6 +38,7 @@ const state = {
   transitions: 0,
   running: new Set<Promise<unknown>>(),
   ended: new Set<number>(),
+  drawn: null as Set<string> | null, // the components in this draw, once forgetUnmounted() is on
   react: null as ReactModule | null,
 };
 
@@ -171,6 +174,13 @@ export function resetHooks() {
   state.running.clear();
   state.transition = null;
   state.component = null;
+  state.drawn = null;
+}
+
+// From now until the next resetHooks(), a component missing from a draw loses
+// its state, as React does when it unmounts one.
+export function forgetUnmounted() {
+  state.drawn = new Set();
 }
 
 function nameOf(type: unknown): string {
@@ -205,6 +215,7 @@ function resolve(node: unknown, path: string): ReactNode {
     const outer = { component: state.component, index: state.index };
     state.component = component;
     state.index = 0;
+    state.drawn?.add(component);
     let rendered: unknown;
     try {
       rendered = (type as (props: Props) => unknown)(props);
@@ -247,7 +258,14 @@ export type Found = { type: string; props: Props };
 
 // Draws `root`, keeping state between draws. `markup()` draws it afresh.
 export function render(root: ReactElement, renderToStaticMarkup: (node: ReactNode) => string) {
-  const draw = () => resolve(root, "root");
+  const draw = () => {
+    state.drawn?.clear();
+    const tree = resolve(root, "root");
+    if (state.drawn) {
+      for (const component of state.slots.keys()) if (!state.drawn.has(component)) state.slots.delete(component);
+    }
+    return tree;
+  };
 
   function all(test: (found: Found) => boolean): Found[] {
     const results: Found[] = [];
