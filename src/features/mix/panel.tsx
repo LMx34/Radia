@@ -129,8 +129,9 @@ function ReadyPanel({
   // Submit's result is kept here, above the views: when the database refuses
   // an answer because the mix has closed or you'd already answered, the page
   // refreshes into "missed" or "answered" at the same moment, and the message
-  // has to outlive the answering view to be seen. Only those two carry over:
-  // any other message belongs to the answering view.
+  // has to outlive the answering view to be seen. Only those two carry over
+  // to "missed" and "answered"; while it's still open, any message shows in
+  // the song search and on the rack.
   const [submitted, submit, submitting] = useActionState<MixFormState, FormData>(submitMixAnswer, {});
 
   // Opened at someone's answer (`person`): the stories start there, with
@@ -281,6 +282,8 @@ function ReadyPanel({
         </>
       ) : view === "answer" ? (
         <div data-pull-scroll className={SCROLL}>
+          {/* In case you came back here while it was still being saved. */}
+          <Notice text={submitted.error} />
           {rackOrError}
         </div>
       ) : (

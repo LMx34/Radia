@@ -22,5 +22,8 @@ $$;
 comment on function private.my_mix_prompt_ids() is
   'The Midweek Mix prompts whose answers the caller may see (their own people''s only): every prompt that has opened.';
 
+comment on table public.mix_answers is
+  'One song per person per Midweek Mix prompt. Once the prompt has opened, the person''s own connections can read their answer, whether or not they have answered it.';
+
 -- public.mix_answerers stays for now: the site calls it until the version
 -- that goes with this change is live.
