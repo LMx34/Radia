@@ -1,7 +1,8 @@
 // Phones' on-screen keyboards cover the bottom of the page without making
 // it shorter, so things just under a text box can end up hidden while you
 // type: a form's button, or a search's results. These run when a text box
-// is focused, and do nothing on computers.
+// is focused, and do nothing on computers. They scroll the page, or, inside a
+// full-screen window that scrolls by itself (data-keyboard-scroller), that.
 
 // Once the keyboard is up, scrolls the page just enough to show `element`
 // (such as "Save pick" under the caption) above it.
@@ -13,12 +14,14 @@ export function keepAboveKeyboard(element: HTMLElement | null) {
     let visibleBottom = viewport.offsetTop + viewport.height;
     // The bottom bar, if it's showing above the keyboard (some phones move
     // it up), covers the bottom of what's visible too.
-    const bar = document.querySelector('nav[aria-label="Main"]')?.getBoundingClientRect().top;
+    // (Not over a full-screen window, which covers the bar.)
+    const covered = scrollerOf(element) !== window;
+    const bar = covered ? undefined : document.querySelector('nav[aria-label="Main"]')?.getBoundingClientRect().top;
     if (bar !== undefined && bar > viewport.offsetTop && bar < visibleBottom) visibleBottom = bar;
     // ...but never so far that the box you're typing in goes off the top.
     const typingTop = document.activeElement?.getBoundingClientRect().top ?? Infinity;
     const scroll = Math.min(bottom - visibleBottom + 16, typingTop - viewport.offsetTop - 12);
-    if (bottom > visibleBottom - 8 && scroll > 0) window.scrollBy({ top: scroll, behavior: "smooth" });
+    if (bottom > visibleBottom - 8 && scroll > 0) scrollerOf(element).scrollBy({ top: scroll, behavior: "smooth" });
   });
 }
 
@@ -30,7 +33,7 @@ export function bringSearchToTop(input: HTMLElement | null) {
   if (!input || !viewport || !onPhone()) return;
   onceKeyboardIsUp(viewport, () => {
     const scroll = input.getBoundingClientRect().top - viewport.offsetTop - 12;
-    if (scroll > 4) window.scrollBy({ top: scroll, behavior: "smooth" });
+    if (scroll > 4) scrollerOf(input).scrollBy({ top: scroll, behavior: "smooth" });
   });
 }
 
@@ -49,6 +52,10 @@ export function scrollToShow(scroller: HTMLElement, part: HTMLElement, first: HT
 
 // Room left between it and the edge, in px.
 const SPACE = 8;
+
+function scrollerOf(element: HTMLElement): Element | Window {
+  return element.closest("[data-keyboard-scroller]") ?? window;
+}
 
 function onPhone(): boolean {
   return window.matchMedia("(pointer: coarse)").matches;

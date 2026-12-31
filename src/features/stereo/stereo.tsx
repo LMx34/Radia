@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode, SVGProps } from "react";
 import { StereoDecorations } from "@/features/festive/stereo";
 import { StereoMotion } from "@/features/stereo/motion";
-import { LILAC, METAL, PRINTING, ROSE, StereoParts } from "@/features/stereo/parts";
+import { LILAC, METAL, PRINTING, ROSE, StereoParts, type StereoLive } from "@/features/stereo/parts";
 import {
   CRESCENT,
   FRAME_SIZE,
@@ -76,6 +76,20 @@ export function Stereo({
     <div className={FRAME} style={FRAME_SIZE}>
       {content}
       <StereoParts />
+    </div>
+  );
+}
+
+// The same stereo as a picture, for the walkthrough: nothing to tap. The
+// countdown and where the moving parts are now are passed in.
+export function StereoPicture({ live, children }: { live: StereoLive; children: ReactNode }) {
+  return (
+    <div aria-hidden="true" className={FRAME} style={FRAME_SIZE}>
+      <StereoDrawing />
+      <div className="absolute" style={OVAL_BOX}>
+        {children}
+      </div>
+      <StereoParts live={live} />
     </div>
   );
 }

@@ -3,12 +3,13 @@ paths:
   - "src/features/first-run/**"
   - "src/app/manifest.ts"
   - "src/app/layout.tsx"
+  - "src/features/pick/confirm.tsx"
   - "scripts/tests/logic/device.mjs"
 ---
 
 # First-run setup
 
-A full-screen window on Home, one screen per step, that gets each device to (1) add Radia to its Home Screen and (2) turn on notifications. There's no tour of the rest of the app.
+A full-screen window on Home, one screen per step, that gets each device to (1) add Radia to its Home Screen and (2) turn on notifications. A new account then gets the walkthrough and the first-song question, once (see "Onboarding").
 
 ## Who sees it
 
@@ -56,10 +57,20 @@ A device only ever needs one step at a time.
 - **"I’ve already done this" checks the device.** On saves `"on"` and finishes; otherwise it says "They’re not on for this device yet" and saves nothing.
 - **Everyone was asked again** (Ben, 29 December 2026). The older keys, `notificationsSetup` and `notificationsPill`, are still in the database but no longer count. To ask everyone again another time, use a new key in the same way (`admin_notification_stats()` reads it too). Missing or unreadable preferences mean it asks as usual.
 
+## Onboarding: the walkthrough and the first song (Ben, 31 December 2026)
+
+- **Who.** Accounts made from `ONBOARDING_FROM` (`src/config.ts`), once per account, not per device. `onboardingStep` in `onboarding.ts` decides.
+- **When.** As soon as the device's step closes, or straight away if it needs none. After "I’ve added it" (or installing), it waits: nothing more shows in that browser on that visit, as they're about to open the app. It never follows "Show the setup again" or the Feed's pill.
+- **The walkthrough** (`walkthrough.tsx`, pictures in `walkthrough-art.tsx`): four cards, on the weekly song, the Feed, the Midweek Mix and answering it. "Skip" and the last "Next" go to the question. Esc or Back goes back a card, or skips from the first. The pictures use made-up people and songs only, and none of the mix's own colours (`mix-*`).
+- **"Pick your first song"** (`first-song.tsx`): for the upcoming reveal, never the mix. It shares the song picker's search and confirm screen (`src/features/pick/confirm.tsx`), and saves with `saveFirstPick`. It's left out if they already have a pick, or that can't be checked.
+- **Progress** is `onboarding` in `profiles.preferences`: `"first-song"` once the walkthrough is over, `"done"` once the question is answered (a pick, or "Not now"). It never goes backwards.
+- **Seeing it again.** Settings → "Show the walkthrough" opens `/?walkthrough=1`: the cards only, saving nothing.
+- **Double Back.** Chrome closes a window without asking on a second Back with no tap in between, so `window.tsx` puts it back up and treats it as one more Back.
+
 ## Progress
 
-- **localStorage:** `radia:setup:home-screen` ("added"), per device.
-- **sessionStorage:** `radia:setup:snoozed` ("Not now" / "Maybe later"), per device.
+- **localStorage:** `radia:setup:home-screen` ("added"), per device, and `radia:onboarded`, the account whose onboarding is over, so Home doesn't ask the server again each visit.
+- **sessionStorage:** `radia:setup:snoozed` ("Not now" / "Maybe later") and `radia:setup:just-added` (onboarding waits for the app), per device.
 - **Notifications:** whether they're on is read from the device's push subscription. The account's answer to step 2 is in `profiles.preferences`.
 
 ## Testing
