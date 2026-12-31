@@ -20,7 +20,7 @@ export function PickArt() {
     <div className="flex flex-col gap-4">
       <div className="relative mx-auto w-[210px]">
         <MiniStereo />
-        <TapHere className="top-[58%] left-[58%]" />
+        <TapHere className="top-[72%] left-[52%]" />
       </div>
       <div className="rounded-[14px] border border-line-strong bg-surface px-3.5 py-2 text-sm text-text">moth sea</div>
       <SongRow title="Moth Season" artist="Juno Vale" cover="tide" playing />
@@ -31,7 +31,7 @@ export function PickArt() {
 // Card 2: a post on the Feed, with the next one peeking in.
 export function FeedArt() {
   return (
-    <div className="mx-auto flex w-[230px] translate-y-6 flex-col gap-4">
+    <div className="mx-auto flex h-full w-[230px] flex-col gap-4 pt-5">
       <Post name="Maya" initial="M" title="Lamplight Parade" artist="The Cardigan Club" cover="dusk" likes={6} comments={3} />
       <Post name="Theo" initial="T" title="Moth Season" artist="Juno Vale" cover="tide" likes={4} comments={1} />
     </div>

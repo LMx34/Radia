@@ -56,12 +56,13 @@ export function FullScreenWindow({
       data-setup-step={kind}
       data-keyboard-scroller
       onCancel={(event) => {
+        if (event.cancelable === false) return; // it's closing anyway: see onClose
         event.preventDefault();
         onBack();
       }}
-      // Chrome closes it without asking (no "cancel") on a second Back with no
-      // tap in between. It counts the same, so it's put back up, and goes for
-      // good only if `onBack` takes it away.
+      // On a second Back with no tap in between, Chrome closes it whatever the
+      // page says. It counts the same, so it's put back up, and goes for good
+      // only if `onBack` takes it away.
       onClose={() => {
         const element = dialog.current;
         if (!element || element.open || !showing.current) return;
