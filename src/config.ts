@@ -51,3 +51,8 @@ export const FESTIVE_SEASONS = [
 ] as const;
 
 export const FESTIVE_TIME_ZONE = "Australia/Brisbane";
+
+// The walkthrough and "Pick your first song" show by themselves only to
+// accounts made from this moment on (midnight, Brisbane time). Anyone can see
+// the walkthrough from Settings.
+export const ONBOARDING_FROM: string = "2027-01-01T00:00:00+10:00";

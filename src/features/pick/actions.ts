@@ -1,20 +1,20 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { findAlbumColour } from "@/features/pick/album-art";
-import { getCurrentUser } from "@/features/auth/current-user";
+import { getCurrentUser, type CurrentUser } from "@/features/auth/current-user";
+import { saveOnboarding } from "@/features/first-run/actions";
 import { captionLength, cleanCaption, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
-import { getRevealTimes } from "@/features/reveal/times";
+import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { SongDetails } from "@/lib/music/schema";
 import { music } from "@/lib/music/service";
 import { createClient } from "@/lib/supabase/server";
 
 export type PickFormState = { error?: string };
+export type FirstPickState = { error?: string; savedFor?: string };
 
-// Saves your pick for the upcoming reveal, replacing the one you had.
-// The song's details come from the music service (Spotify, then previews and
-// links from iTunes and Deezer) rather than being trusted from the browser,
-// and the database only accepts the pick before the reveal.
+// The song picker's "Save pick": saves your pick and goes Home.
 export async function savePick(
   _previous: PickFormState,
   formData: FormData,
@@ -22,6 +22,37 @@ export async function savePick(
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
+  const { error } = await storePick(user, formData);
+  if (error) return { error };
+  redirect("/");
+}
+
+// The same, for the first pick at the end of onboarding, which happens over
+// Home: it says which reveal the pick was saved for rather than going there,
+// and onboarding is then done. Home is redrawn underneath with the new pick.
+export async function saveFirstPick(
+  _previous: FirstPickState,
+  formData: FormData,
+): Promise<FirstPickState> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+
+  const { error, revealAt } = await storePick(user, formData);
+  if (error !== undefined) return { error };
+  await saveOnboarding("done");
+  refresh();
+  return { savedFor: describeRevealTime(revealAt) };
+}
+
+// Saves a pick for the upcoming reveal, replacing the one they had, and gives
+// back which reveal that was, or what went wrong.
+// The song's details come from the music service (Spotify, then previews and
+// links from iTunes and Deezer) rather than being trusted from the browser,
+// and the database only accepts the pick before the reveal.
+async function storePick(
+  user: CurrentUser,
+  formData: FormData,
+): Promise<{ error: string; revealAt?: undefined } | { error?: undefined; revealAt: number }> {
   const trackId = String(formData.get("trackId") ?? "");
   const caption = cleanCaption(String(formData.get("caption") ?? ""));
   if (captionLength(caption) > MAX_CAPTION_LENGTH) {
@@ -90,6 +121,5 @@ export async function savePick(
     console.error("Saving a pick failed:", error.code, error.message);
     return { error: "We couldn’t save your pick. Please try again." };
   }
-
-  redirect("/");
+  return { revealAt: next };
 }

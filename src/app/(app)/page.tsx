@@ -41,7 +41,9 @@ export default function HomePage() {
       {/* Snow at Christmas, fireworks at New Year, behind everything. */}
       <FestiveBackdrop />
       <PullToRefresh />
-      <FirstRunSetup />
+      <Suspense fallback={null}>
+        <Setup />
+      </Suspense>
       <div className="relative">
         {/* Out to the page's side padding (16px) and no further, so on a phone it's
             exactly as wide as the screen. Any wider made Home wider than the
@@ -86,6 +88,12 @@ export default function HomePage() {
       </Suspense>
     </div>
   );
+}
+
+// The first-run setup, then a new account's walkthrough and first song.
+async function Setup() {
+  const user = await getCurrentUser();
+  return user && <FirstRunSetup accountId={user.id} />;
 }
 
 // The stereo with everything moving: the countdown, the needle travelling

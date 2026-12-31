@@ -138,8 +138,9 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - A grid of past picks.
    - "✓ Friends" (which offers Remove friend) or "Add friend".
    - Settings and Log out on your own profile.
-9. **Settings.** Photo, name, notification switches, "Set up this device", and log out.
+9. **Settings.** Photo, name, notification switches, "Set up this device", "Show the walkthrough", and log out.
 10. **First-run setup.** On each device, a full-screen window on Home: (1) add Radia to the Home Screen, then (2) turn on notifications.
+    - New accounts (from 1 January 2027) then get a four-card walkthrough, which can be skipped, and "Pick your first song" for the upcoming reveal, once per account.
 
 **Visual style.**
 

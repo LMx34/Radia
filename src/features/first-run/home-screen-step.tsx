@@ -36,7 +36,7 @@ import {
   StepTitle,
 } from "@/features/first-run/parts";
 import type { AndroidBrowser, IosBrowser } from "@/features/first-run/device";
-import { currentInstallOffer, forgetInstallOffer, onInstallOfferChange } from "@/features/first-run/memory";
+import { currentInstallOffer, forgetInstallOffer, markHomeScreenAdded, onInstallOfferChange } from "@/features/first-run/memory";
 
 export type HomeScreenStepDetails = {
   platform: "iphone" | "android";
@@ -256,6 +256,7 @@ function AndroidInstall({
       const { outcome } = await offer.userChoice;
       forgetInstallOffer();
       if (outcome === "accepted") {
+        markHomeScreenAdded();
         setPhase("installed");
         return;
       }
