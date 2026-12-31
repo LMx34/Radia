@@ -139,15 +139,21 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   return (
     <>
       <RefreshAt time={next} />
-      <header className="mb-4">
-        <p className={CAPS_LABEL}>
+      <header className="mb-4 grid grid-cols-[1fr_auto] gap-x-3">
+        <p className={`col-span-2 ${CAPS_LABEL}`}>
           <time dateTime={new Date(previous).toISOString()}>
             Revealed {describeShortTime(previous, REVEAL_SCHEDULE.timeZone)}
           </time>
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-[-0.3px]">This week’s picks</h1>
-        <p className="mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
-        {feedbackPrompt && <div className="mt-3">{feedbackPrompt}</div>}
+        <p className="col-start-1 mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
+        {/* On the title's line, at the right, and smaller than on Home. The
+            pill looks 32px tall, but can be tapped 6px above and below it too. */}
+        {feedbackPrompt && (
+          <div className="col-start-2 row-start-2 mt-1 self-center [&>button]:relative [&>button]:min-h-8 [&>button]:px-3 [&>button]:text-xs [&>button]:after:absolute [&>button]:after:-inset-y-[7px] [&>button]:after:inset-x-0">
+            {feedbackPrompt}
+          </div>
+        )}
       </header>
       <FeedPlaceKeeper revealAt={previous} fromRevealLink={reveal} />
       {/* A fresh start when switching between /feed and /feed?reveal=1

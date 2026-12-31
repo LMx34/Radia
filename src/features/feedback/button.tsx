@@ -10,7 +10,7 @@ import { Survey } from "./survey";
 
 const LOOKS = {
   // Home and the Feed: a small, quiet pill with a thin dusky red outline, used
-  // for nothing else. In the middle of Home, and on the left in the Feed.
+  // for nothing else. In the middle of Home, and smaller beside the Feed's title.
   prompt:
     "flex min-h-11 w-fit items-center justify-center self-center rounded-full border border-feedback-line px-5 text-center text-sm font-medium text-text-muted transition hover:bg-surface-raised hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac",
   settings: `${SECONDARY_BUTTON} w-full`,
