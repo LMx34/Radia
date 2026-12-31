@@ -3,8 +3,8 @@
 // computer), gives temporary test accounts "devices" there, asks the local
 // dev server (TEST database) to send, and decrypts what arrives.
 //
-// Covers who gets the Sunday reminder and the reveal, that each goes out
-// only once, the switches, the timer's password, and devices that have gone
+// Covers who gets the Saturday last call, the Sunday reminder and the
+// reveal, that each goes out only once, the switches, the timer's password, and devices that have gone
 // away. The test accounts, their devices
 // and the record of what was sent are deleted afterwards.
 //
@@ -21,7 +21,7 @@ const projectDir = fileURLToPath(new URL("../../..", import.meta.url));
 const require = createRequire(import.meta.url);
 const ece = require("http_ece"); // web-push's own encryption library
 const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/features/reveal/weekly-time.ts`).href);
-const { REVEAL_SCHEDULE, REMINDER_HOURS_BEFORE_REVEAL } = await import(pathToFileURL(`${projectDir}src/config.ts`).href);
+const { REVEAL_SCHEDULE, REMINDER_HOURS_BEFORE_REVEAL, LAST_CALL_HOURS_BEFORE_REVEAL } = await import(pathToFileURL(`${projectDir}src/config.ts`).href);
 
 // This test only runs against the TEST database (see env-files.mjs).
 const env = testSettings();
@@ -149,18 +149,49 @@ try {
   check("With a wrong password, it refuses", (await callTimer(reminderAt + 5 * 60_000, { password: "guess" })).status === 401);
   check("...and nothing was sent", received.length === 0);
 
+  console.log("\nThe Saturday last call");
+  const lastCallAt = revealAt - LAST_CALL_HOURS_BEFORE_REVEAL * HOUR;
+  {
+    const start = received.length;
+    const { status, body } = await callTimer(lastCallAt - HOUR);
+    check("Before the last call, nothing is due", status === 200 && JSON.stringify(body) === "{}" && since(start).length === 0, JSON.stringify(body));
+  }
+  {
+    const start = received.length;
+    const { status, body } = await callTimer(lastCallAt + 5 * 60_000);
+    check(
+      "The last call goes to people who haven't picked, unless they've switched reminders off",
+      status === 200 && body?.lastCall === 2 && JSON.stringify(since(start)) === JSON.stringify(["Forgetful", "Gone", "Private"]),
+      `${JSON.stringify(body)} ${since(start).join(", ")}`,
+    );
+    const message = read(received.find((delivery, index) => index >= start && delivery.label === "Forgetful"));
+    check(
+      "It says Ben's words, and opens the song picker",
+      message.title === "Radia" &&
+        message.body === "There are less than 24 hours left until the final reveal. Get your picks in now." &&
+        message.url === "/pick",
+      JSON.stringify(message),
+    );
+    const { data: stillThere } = await admin.from("push_subscriptions").select("endpoint").eq("user_id", people.Gone.id);
+    check("A device the service says has gone is forgotten", stillThere?.length === 0);
+  }
+
   console.log("\nThe Sunday reminder");
   {
     const start = received.length;
     const { status, body } = await callTimer(reminderAt - 2 * HOUR);
-    check("Earlier in the morning, nothing is due", status === 200 && JSON.stringify(body) === "{}" && since(start).length === 0, JSON.stringify(body));
+    check(
+      "Earlier in the morning, nothing new is sent",
+      status === 200 && JSON.stringify(body) === JSON.stringify({ lastCall: "already sent" }) && since(start).length === 0,
+      JSON.stringify(body),
+    );
   }
   {
     const start = received.length;
     const { status, body } = await callTimer(reminderAt + 5 * 60_000);
     check(
       "At reminder time it goes to people who haven't picked, unless they've switched it off",
-      status === 200 && body?.reminder === 2 && JSON.stringify(since(start)) === JSON.stringify(["Forgetful", "Gone", "Private"]),
+      status === 200 && body?.reminder === 2 && JSON.stringify(since(start)) === JSON.stringify(["Forgetful", "Private"]),
       `${JSON.stringify(body)} ${since(start).join(", ")}`,
     );
     const message = read(received.find((delivery, index) => index >= start && delivery.label === "Forgetful"));
@@ -180,8 +211,6 @@ try {
         Number(headers.ttl) > 0 && Number(headers.ttl) <= REMINDER_HOURS_BEFORE_REVEAL * 3600,
       `${headers.authorization?.slice(0, 20)}… ttl ${headers.ttl}`,
     );
-    const { data: stillThere } = await admin.from("push_subscriptions").select("endpoint").eq("user_id", people.Gone.id);
-    check("A device the service says has gone is forgotten", stillThere?.length === 0);
   }
   {
     const start = received.length;
