@@ -49,6 +49,12 @@ export const SERIES = {
   purple: "var(--color-admin-series-4)",
 } as const;
 
+// The two percentiles the latency charts draw, named and coloured alike.
+export const P50_P95 = [
+  { key: "p50", label: "p50 (typical)", color: SERIES.blue },
+  { key: "p95", label: "p95 (slow but common)", color: SERIES.orange },
+] as const;
+
 // A round number at or above `value`, for the top of a chart's axis, so its
 // ticks fall on tidy values (e.g. 0, 2.5s, 5s, 7.5s, 10s).
 export function niceTop(value: number): number {
