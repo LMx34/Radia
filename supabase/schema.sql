@@ -357,6 +357,57 @@ COMMENT ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_feedback"() RETURNS TABLE("id" "uuid", "user_id" "uuid", "display_name" "text", "sent_at" timestamp with time zone, "enjoyment" integer, "ease" integer, "recommend" integer, "improvement" "text", "problem" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin();
+  return query
+    select sent.id, sent.user_id, sender.display_name, sent.sent_at,
+           sent.enjoyment::integer, sent.ease::integer, sent.recommend::integer,
+           sent.improvement, sent.problem
+      from public.feedback as sent
+      join public.profiles as sender on sender.id = sent.user_id
+      order by sent.sent_at desc, sent.id desc
+      limit 500;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_feedback"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_feedback"() IS 'Admins only: the latest 500 feedback surveys, newest first, with who sent each. Never an email address.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_feedback_summary"() RETURNS TABLE("responses" integer, "enjoyment_count" integer, "ease_count" integer, "recommend_count" integer, "enjoyment_average" double precision, "ease_average" double precision, "recommend_average" double precision)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin();
+  return query
+    select count(*)::integer,
+           count(sent.enjoyment)::integer,
+           count(sent.ease)::integer,
+           count(sent.recommend)::integer,
+           avg(sent.enjoyment)::double precision,
+           avg(sent.ease)::double precision,
+           avg(sent.recommend)::double precision
+      from public.feedback as sent;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_feedback_summary"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_feedback_summary"() IS 'Admins only: how many feedback surveys have been sent, and each rating''s average over the people who answered it (null if nobody has).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "gif_comments" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1565,6 +1616,21 @@ $$;
 ALTER FUNCTION "public"."handle_new_user"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."has_sent_feedback"() RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select exists (select 1 from public.feedback where feedback.user_id = (select auth.uid()))
+$$;
+
+
+ALTER FUNCTION "public"."has_sent_feedback"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."has_sent_feedback"() IS 'Whether the caller has ever sent feedback. Never about anyone else.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."is_admin"() RETURNS boolean
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -2553,6 +2619,54 @@ $$;
 ALTER FUNCTION "public"."search_people"("p_query" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."send_feedback"("p_enjoyment" integer DEFAULT NULL::integer, "p_ease" integer DEFAULT NULL::integer, "p_recommend" integer DEFAULT NULL::integer, "p_improvement" "text" DEFAULT NULL::"text", "p_problem" "text" DEFAULT NULL::"text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+declare
+  me uuid := (select auth.uid());
+  -- Without the spaces and line breaks at either end; blank text is no answer.
+  improvement_text text := nullif(regexp_replace(p_improvement, '^\s+|\s+$', '', 'g'), '');
+  problem_text text := nullif(regexp_replace(p_problem, '^\s+|\s+$', '', 'g'), '');
+begin
+  if me is null then
+    raise exception 'Not signed in' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.profiles where profiles.id = me and profiles.name_confirmed) then
+    raise exception 'Confirm your name first' using errcode = '42501';
+  end if;
+
+  if num_nonnulls(p_enjoyment, p_ease, p_recommend, improvement_text, problem_text) = 0 then
+    raise exception 'Answer at least one question' using errcode = '22023';
+  end if;
+  if p_enjoyment not between 1 and 5 or p_ease not between 1 and 5 or p_recommend not between 0 and 10 then
+    raise exception 'A rating is off its scale' using errcode = '22023';
+  end if;
+  if char_length(improvement_text) > 1000 or char_length(problem_text) > 1000 then
+    raise exception 'Text is at most 1000 characters' using errcode = '22023';
+  end if;
+
+  -- One at a time per person, so the limit can't be dodged by sending several
+  -- at once.
+  perform pg_advisory_xact_lock(hashtextextended('send_feedback:' || me::text, 0));
+  if (select count(*) from public.feedback
+        where feedback.user_id = me and feedback.sent_at > now() - interval '24 hours') >= 10 then
+    raise exception 'Too much feedback in the last 24 hours' using errcode = '54000';
+  end if;
+
+  insert into public.feedback (user_id, enjoyment, ease, recommend, improvement, problem)
+    values (me, p_enjoyment, p_ease, p_recommend, improvement_text, problem_text);
+end;
+$_$;
+
+
+ALTER FUNCTION "public"."send_feedback"("p_enjoyment" integer, "p_ease" integer, "p_recommend" integer, "p_improvement" "text", "p_problem" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."send_feedback"("p_enjoyment" integer, "p_ease" integer, "p_recommend" integer, "p_improvement" "text", "p_problem" "text") IS 'Saves the caller''s answers to the feedback survey. Refuses a blank survey, a rating off its scale or text over 1,000 characters (22023), and an 11th within 24 hours (54000).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."send_friend_request"("p_person_id" "uuid") RETURNS "text"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -2928,6 +3042,31 @@ COMMENT ON COLUMN "public"."comments"."gif_width" IS 'The GIF''s width in pixels
 
 
 COMMENT ON COLUMN "public"."comments"."gif_height" IS 'The GIF''s height in pixels (1-4000). Null without a GIF.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."feedback" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "user_id" "uuid" NOT NULL,
+    "sent_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "enjoyment" smallint,
+    "ease" smallint,
+    "recommend" smallint,
+    "improvement" "text",
+    "problem" "text",
+    CONSTRAINT "feedback_answers_something" CHECK (("num_nonnulls"("enjoyment", "ease", "recommend", "improvement", "problem") > 0)),
+    CONSTRAINT "feedback_ease_check" CHECK ((("ease" >= 1) AND ("ease" <= 5))),
+    CONSTRAINT "feedback_enjoyment_check" CHECK ((("enjoyment" >= 1) AND ("enjoyment" <= 5))),
+    CONSTRAINT "feedback_improvement_check" CHECK ((("char_length"("improvement") >= 1) AND ("char_length"("improvement") <= 1000))),
+    CONSTRAINT "feedback_problem_check" CHECK ((("char_length"("problem") >= 1) AND ("char_length"("problem") <= 1000))),
+    CONSTRAINT "feedback_recommend_check" CHECK ((("recommend" >= 0) AND ("recommend" <= 10)))
+);
+
+
+ALTER TABLE "public"."feedback" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."feedback" IS 'Answers to the "Leave feedback" survey, one row per survey sent. Written only by send_feedback(), and read only by admins through admin_feedback() and admin_feedback_summary().';
 
 
 
@@ -3456,6 +3595,11 @@ ALTER TABLE ONLY "public"."comments"
 
 
 
+ALTER TABLE ONLY "public"."feedback"
+    ADD CONSTRAINT "feedback_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."friend_requests"
     ADD CONSTRAINT "friend_requests_pkey" PRIMARY KEY ("from_id", "to_id");
 
@@ -3629,6 +3773,14 @@ CREATE INDEX "comments_pick_id_created_at_idx" ON "public"."comments" USING "btr
 
 
 CREATE INDEX "comments_user_id_idx" ON "public"."comments" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "feedback_sent_at_idx" ON "public"."feedback" USING "btree" ("sent_at" DESC, "id" DESC);
+
+
+
+CREATE INDEX "feedback_user_id_sent_at_idx" ON "public"."feedback" USING "btree" ("user_id", "sent_at");
 
 
 
@@ -3831,6 +3983,11 @@ ALTER TABLE ONLY "public"."comments"
 
 ALTER TABLE ONLY "public"."comments"
     ADD CONSTRAINT "comments_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."feedback"
+    ADD CONSTRAINT "feedback_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -4187,6 +4344,9 @@ ALTER TABLE "public"."app_settings" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."comments" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."feedback" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."friend_requests" ENABLE ROW LEVEL SECURITY;
 
 
@@ -4313,6 +4473,16 @@ GRANT ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_t
 
 REVOKE ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_feedback"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_feedback"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_feedback_summary"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_feedback_summary"() TO "authenticated";
 
 
 
@@ -4459,6 +4629,11 @@ GRANT ALL ON FUNCTION "public"."group_streak"("p_group" "uuid", "latest" timesta
 
 
 REVOKE ALL ON FUNCTION "public"."handle_new_user"() FROM PUBLIC;
+
+
+
+REVOKE ALL ON FUNCTION "public"."has_sent_feedback"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."has_sent_feedback"() TO "authenticated";
 
 
 
@@ -4624,6 +4799,11 @@ GRANT ALL ON FUNCTION "public"."search_people"("p_query" "text") TO "authenticat
 
 
 
+REVOKE ALL ON FUNCTION "public"."send_feedback"("p_enjoyment" integer, "p_ease" integer, "p_recommend" integer, "p_improvement" "text", "p_problem" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."send_feedback"("p_enjoyment" integer, "p_ease" integer, "p_recommend" integer, "p_improvement" "text", "p_problem" "text") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."send_friend_request"("p_person_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."send_friend_request"("p_person_id" "uuid") TO "authenticated";
 
@@ -4692,6 +4872,10 @@ GRANT ALL ON TABLE "public"."app_settings" TO "service_role";
 
 GRANT ALL ON TABLE "public"."comments" TO "service_role";
 GRANT SELECT,INSERT,DELETE ON TABLE "public"."comments" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."feedback" TO "service_role";
 
 
 

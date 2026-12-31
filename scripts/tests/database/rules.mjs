@@ -2,7 +2,7 @@
 //
 // It makes temporary test accounts, tries the things the rules should allow
 // and block, then deletes the test accounts again (with their picks,
-// comments, likes, photos, friendships, friend requests and groups), even if a
+// comments, likes, feedback, photos, friendships, friend requests and groups), even if a
 // check fails. On the
 // test database it also borrows the app_settings row to check the owner
 // switch, the Midweek Mix tracking start (mix_tracking_started_at) and the
@@ -981,6 +981,7 @@ async function run() {
     await reportingHidden(seeing);
   }
   await adminNotificationStats(seeing, figures);
+  await feedback(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
   if (IS_LIVE) {
     console.log("\nMidweek Mix metrics: skipped on the live database (everyone signed in could read its test prompts).");
@@ -4674,6 +4675,352 @@ async function adminNotificationStatsChecks({ sam, friend, groupMate: mate, stra
     await after(await sam.client.rpc("remove_push_subscription", { p_endpoint: phone.p_endpoint })),
     { confirmed: -1, no_answer: 1, lost: 1, devices_google: -1 },
   );
+}
+
+// Feedback (send_feedback, has_sent_feedback, admin_feedback_summary,
+// admin_feedback and the feedback table): people send survey answers as
+// themselves, at most 10 in any 24 hours, and only admins read them. Nobody
+// touches the table directly through the API, the sender included; only the
+// secret key does (as these checks do, to see what's stored and to move
+// sent_at back in time).
+//
+// Sam sends most of the feedback; a friend, a group-mate and a stranger to
+// him, and a logged-out visitor, try to find out about it. Everything goes
+// with the test accounts at the end.
+async function feedback(seeing, figures) {
+  console.log("\nFeedback");
+  try {
+    await feedbackChecks(seeing, figures);
+  } catch (error) {
+    check("The feedback checks ran to the end", false, error.message);
+  }
+}
+
+async function feedbackChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  const COLUMNS = ["id", "user_id", "display_name", "sent_at", "enjoyment", "ease", "recommend", "improvement", "problem"];
+  const RATINGS = ["enjoyment", "ease", "recommend"];
+  const HOUR = 60 * 60 * 1000;
+  const ago = (ms) => new Date(serverNow() - ms).toISOString();
+  const send = (person, answers) => person.client.rpc("send_feedback", answers);
+  const hasSent = async (person) => {
+    const { data, error } = await person.client.rpc("has_sent_feedback");
+    return error ? `${error.code} ${error.message}` : data;
+  };
+  // What's really stored, oldest first, read as the server (ignoring the
+  // rules); null if it can't be read.
+  const storedBy = async (person) => {
+    const { data, error } = await admin.from("feedback").select("*").eq("user_id", person.id).order("sent_at");
+    return error ? null : data;
+  };
+  const answersIn = (row) => row && [row.enjoyment, row.ease, row.recommend, row.improvement, row.problem];
+  const list = async () => {
+    const { data, error } = await boss.client.rpc("admin_feedback");
+    return error || !Array.isArray(data) ? null : data;
+  };
+  const summary = async () => {
+    const { data, error } = await boss.client.rpc("admin_feedback_summary");
+    return error || data?.length !== 1 ? null : data[0];
+  };
+  const say = (error) => (error ? `${error.code} ${error.message}` : "it worked");
+
+  // --- Who can run what ------------------------------------------------------
+  for (const [name, args] of [
+    ["send_feedback", { p_enjoyment: 5 }],
+    ["has_sent_feedback", undefined],
+  ]) {
+    const { error } = await loggedOut.rpc(name, args);
+    check(`Logged-out visitors can't run ${name}() (42501)`, error?.code === "42501", say(error));
+  }
+  for (const name of ["admin_feedback_summary", "admin_feedback"]) {
+    const answered = [];
+    for (const [who, client] of [
+      ["a stranger", stranger.client],
+      ["an admin's friend", friend.client],
+      ["an admin's group-mate", mate.client],
+      ["a logged-in non-admin", sam.client],
+      ["a logged-out visitor", loggedOut],
+    ]) {
+      const { error } = await client.rpc(name);
+      if (error?.code !== "42501") answered.push(`${who}: ${say(error)}`);
+    }
+    check(
+      `${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`,
+      answered.length === 0,
+      answered.join("; "),
+    );
+    const { data, error } = await boss.client.rpc(name);
+    check(`...and answers an admin`, !error && Array.isArray(data), say(error));
+  }
+
+  // --- Sending -----------------------------------------------------------------
+  {
+    const answers = await Promise.all([sam, friend, mate, stranger].map(hasSent));
+    check("has_sent_feedback() is false for people who haven't sent any", answers.every((answer) => answer === false), answers.join("; "));
+  }
+  const before = await summary();
+  {
+    const { error } = await send(sam, {
+      p_enjoyment: 4,
+      p_ease: 5,
+      p_recommend: 9,
+      p_improvement: "  \n Two things:\n\nmore songs \n ",
+      p_problem: "\tNothing  ",
+    });
+    const rows = await storedBy(sam);
+    check(
+      "Someone can send feedback, saved as them, with its text trimmed and the line breaks inside it kept",
+      !error && rows?.length === 1 && isDeepStrictEqual(answersIn(rows[0]), [4, 5, 9, "Two things:\n\nmore songs", "Nothing"]),
+      error ? say(error) : JSON.stringify(rows),
+    );
+    check(
+      "...with the time it was sent",
+      Math.abs(Date.parse(rows?.[0]?.sent_at ?? "") - serverNow()) < 60_000,
+      rows?.[0]?.sent_at,
+    );
+  }
+  {
+    const answers = await Promise.all([sam, friend, mate, stranger].map(hasSent));
+    check(
+      "has_sent_feedback() is then true for them, and still false for their friend, group-mate and a stranger",
+      isDeepStrictEqual(answers, [true, false, false, false]),
+      answers.join("; "),
+    );
+  }
+  {
+    const results = [
+      await send(sam, { p_recommend: 0 }),
+      await send(sam, { p_ease: 1, p_improvement: " \n\t ", p_problem: "" }),
+      await send(sam, { p_problem: "Only this" }),
+    ];
+    const rows = await storedBy(sam);
+    check(
+      "Any one answer is enough, 0 for inviting a friend included, and blank text is stored as null",
+      results.every(({ error }) => !error) &&
+        isDeepStrictEqual(rows?.slice(1).map(answersIn), [
+          [null, null, 0, null, null],
+          [null, 1, null, null, null],
+          [null, null, null, null, "Only this"],
+        ]),
+      results.map(({ error }) => say(error)).join("; "),
+    );
+  }
+  {
+    const letters = "a".repeat(1000);
+    const emoji = "😀".repeat(1000);
+    const { error } = await send(sam, { p_improvement: `  ${letters}\n`, p_problem: emoji });
+    const last = (await storedBy(sam))?.at(-1);
+    check(
+      "Exactly 1,000 characters are accepted once trimmed, an emoji counting as one",
+      !error && last?.improvement === letters && last?.problem === emoji,
+      say(error),
+    );
+  }
+
+  // --- Refused, storing nothing ---------------------------------------------------
+  {
+    const count = (await storedBy(sam))?.length;
+    const wrong = [];
+    for (const answers of [
+      {},
+      { p_improvement: "  \n ", p_problem: "\t" },
+      { p_enjoyment: 0 },
+      { p_enjoyment: 6 },
+      { p_ease: 0 },
+      { p_ease: 6 },
+      { p_recommend: -1 },
+      { p_recommend: 11 },
+      { p_enjoyment: 5, p_ease: 6 },
+      { p_improvement: "a".repeat(1001) },
+      { p_problem: "a".repeat(1001) },
+      { p_problem: "😀".repeat(1001) },
+    ]) {
+      const { error } = await send(sam, answers);
+      if (error?.code !== "22023") wrong.push(`${JSON.stringify(answers).slice(0, 60)}: ${say(error)}`);
+    }
+    check("A blank survey, a rating off its scale and text over 1,000 characters are refused (22023)", wrong.length === 0, wrong.join("; "));
+    const { error } = await send(sam, { p_enjoyment: 4.5 });
+    check("A fraction is refused, not rounded", Boolean(error) && !error.code.startsWith("PGRST"), say(error));
+    check("...and none of them were stored", count === 5 && (await storedBy(sam))?.length === count, String(count));
+  }
+  {
+    const google = await createGooglePerson("FeedbackGoogle", `Test FeedbackGoogle ${runId}`);
+    const { error } = await send(google, { p_enjoyment: 5 });
+    const rows = await storedBy(google);
+    check("An account whose name isn't confirmed can't send feedback (42501)", error?.code === "42501" && rows?.length === 0, say(error));
+  }
+
+  // --- No direct access to the table --------------------------------------------------
+  {
+    const everyone = [
+      ["the sender", sam.client],
+      ["a friend", friend.client],
+      ["a group-mate", mate.client],
+      ["a stranger", stranger.client],
+      ["an admin", boss.client],
+      ["a logged-out visitor", loggedOut],
+    ];
+    const stored = await storedBy(sam);
+    const total = async () => (await admin.from("feedback").select("*", { count: "exact", head: true }).in("user_id", createdUserIds)).count;
+    const totalBefore = await total();
+    const readers = [];
+    for (const [who, client] of everyone) {
+      const { data } = await client.from("feedback").select("*").eq("user_id", sam.id);
+      if (data?.length) readers.push(who);
+      const { count } = await client.from("feedback").select("*", { count: "exact", head: true });
+      if (count) readers.push(`${who} (counting)`);
+    }
+    check(
+      "Nobody can read the feedback table directly: not the sender, a friend, a group-mate, a stranger, an admin or a logged-out visitor",
+      stored?.length > 0 && readers.length === 0,
+      readers.join(", ") || "nothing is stored",
+    );
+    for (const [, client] of everyone) {
+      await client.from("feedback").insert({ user_id: sam.id, enjoyment: 1 });
+      await client.from("feedback").update({ improvement: "Changed" }).eq("user_id", sam.id);
+      await client.from("feedback").delete().eq("user_id", sam.id);
+    }
+    await stranger.client.from("feedback").insert({ user_id: stranger.id, enjoyment: 1 });
+    check(
+      "...or add to it, change it or delete from it, their own included",
+      stored?.length > 0 && isDeepStrictEqual(await storedBy(sam), stored) && totalBefore !== null && (await total()) === totalBefore,
+      `${totalBefore} rows before, ${await total()} after`,
+    );
+  }
+
+  // --- What admins read ------------------------------------------------------------------
+  {
+    const { error } = await send(friend, { p_ease: 2, p_improvement: "From a friend" });
+    const rows = await list();
+    const samsRows = rows?.filter((row) => row.user_id === sam.id) ?? [];
+    check(
+      "admin_feedback() gives an admin each response separately, with the sender's name and answers, and no email address",
+      !error &&
+        rows?.length > 0 &&
+        rows.every((row) => isDeepStrictEqual(Object.keys(row).sort(), [...COLUMNS].sort())) &&
+        samsRows.length === 5 &&
+        new Set(samsRows.map((row) => row.id)).size === 5 &&
+        samsRows.every((row) => row.display_name !== null) &&
+        samsRows[0]?.display_name === (await actualName(sam.id)) &&
+        isDeepStrictEqual(answersIn(samsRows.at(-1)), [4, 5, 9, "Two things:\n\nmore songs", "Nothing"]),
+      JSON.stringify(rows?.[0] ?? null),
+    );
+    const times = rows?.map((row) => Date.parse(row.sent_at)) ?? [];
+    check(
+      "...newest first",
+      times.length >= 6 && times.every((time, index) => index === 0 || time <= times[index - 1]) &&
+        rows.findIndex((row) => row.user_id === friend.id) < rows.findIndex((row) => row.user_id === sam.id),
+      `${times.length} rows`,
+    );
+  }
+  {
+    // Everyone's feedback counts, so this checks the change: Sam's five
+    // responses and the friend's one.
+    const after = await summary();
+    const added = (column) => (before && after ? after[column] - before[column] : null);
+    check(
+      "admin_feedback_summary() counts every response, and for each rating only the people who answered it",
+      isDeepStrictEqual(["responses", ...RATINGS.map((rating) => `${rating}_count`)].map(added), [6, 1, 3, 2]),
+      JSON.stringify({ before, after }),
+    );
+    const sum = (row, rating) => (row?.[`${rating}_average`] ?? 0) * (row?.[`${rating}_count`] ?? 0);
+    const sums = RATINGS.map((rating) => sum(after, rating) - sum(before, rating));
+    check(
+      "...and averages them, 0 included",
+      after !== null && [4, 8, 9].every((expected, index) => Math.abs(sums[index] - expected) < 1e-6),
+      JSON.stringify({ before, after }),
+    );
+    check(
+      "...in one row of numbers, with no average (null) where nobody has answered",
+      after !== null &&
+        isDeepStrictEqual(
+          Object.keys(after).sort(),
+          ["responses", ...RATINGS.flatMap((rating) => [`${rating}_count`, `${rating}_average`])].sort(),
+        ) &&
+        [before, after].every((row) =>
+          RATINGS.every((rating) => (row?.[`${rating}_count`] === 0 ? row[`${rating}_average`] === null : typeof row?.[`${rating}_average`] === "number")),
+        ),
+      JSON.stringify({ before, after }),
+    );
+  }
+
+  // --- At most 10 in any 24 hours ------------------------------------------------------------
+  {
+    const results = [];
+    for (let n = 1; n <= 10; n += 1) results.push(await send(stranger, { p_problem: `Number ${n}` }));
+    const eleventh = await send(stranger, { p_problem: "Number 11" });
+    check(
+      "Someone can send 10 responses in a day, but not an 11th (54000)",
+      results.every(({ error }) => !error) && eleventh.error?.code === "54000" && (await storedBy(stranger))?.length === 10,
+      `${results.filter(({ error }) => error).length} refused of 10; the 11th: ${say(eleventh.error)}`,
+    );
+    // The group-mate hasn't sent any yet: 12 at the same moment.
+    const together = await Promise.all(Array.from({ length: 12 }, (_, n) => send(mate, { p_problem: `Together ${n + 1}` })));
+    const saved = together.filter(({ error }) => !error).length;
+    const kept = (await storedBy(mate))?.length;
+    check(
+      "...however many they send at once: of 12 together, no more than 10 are stored",
+      saved > 0 && saved <= 10 && kept === saved && together.every(({ error }) => !error || error.code === "54000"),
+      `${saved} accepted, ${kept} stored; ${say(together.find(({ error }) => error)?.error)}`,
+    );
+    const { error: others } = await send(friend, { p_ease: 3 });
+    check("One person reaching the limit doesn't stop anyone else", !others, say(others));
+    const first = (await storedBy(stranger))?.[0];
+    const moveFirst = async (sent_at) => (first ? (await admin.from("feedback").update({ sent_at }).eq("id", first.id)).error : { message: "nothing stored" });
+    const nearly = await moveFirst(ago(23.9 * HOUR));
+    const tooSoon = await send(stranger, { p_problem: "Too soon" });
+    check("The limit still counts one sent just under 24 hours ago", !nearly && tooSoon.error?.code === "54000", nearly?.message ?? say(tooSoon.error));
+    const past = await moveFirst(ago(24.1 * HOUR));
+    const again = await send(stranger, { p_problem: "Next day" });
+    const straightAfter = await send(stranger, { p_problem: "One more" });
+    check(
+      "...but not one sent over 24 hours ago, so they can send one more, and only one",
+      !past && !again.error && straightAfter.error?.code === "54000",
+      past?.message ?? `${say(again.error)}; ${say(straightAfter.error)}`,
+    );
+  }
+  {
+    const moved = await admin.from("feedback").update({ sent_at: ago(400 * DAY) }).eq("user_id", sam.id).select("id");
+    const answer = await hasSent(sam);
+    check("has_sent_feedback() stays true however long ago they sent it", moved.data?.length === 5 && answer === true, moved.error?.message ?? String(answer));
+  }
+
+  // --- The latest 500, and accounts that go ------------------------------------------------------
+  if (IS_LIVE) {
+    console.log("  (The 500-response check is skipped on the live database: it adds hundreds of responses.)");
+    return;
+  }
+  const many = await createTestPerson("FeedbackMany", { logIn: false });
+  {
+    const earlier = await summary();
+    const rows = Array.from({ length: 505 }, (_, index) => ({ user_id: many.id, enjoyment: 5, sent_at: ago(index * 10) }));
+    const { data: inserted, error } = await admin.from("feedback").insert(rows).select("id, sent_at");
+    const newestFirst = (inserted ?? []).sort((one, other) => Date.parse(other.sent_at) - Date.parse(one.sent_at)).map((row) => row.id);
+    const latest = await list();
+    const later = await summary();
+    const listed = new Set(latest?.map((row) => row.id));
+    const oldestListed = newestFirst.slice(-5).filter((id) => listed.has(id)).length;
+    check(
+      "admin_feedback() gives only the latest 500 responses: the newest of 505, and none of the 5 oldest",
+      !error &&
+        newestFirst.length === 505 &&
+        latest?.length === 500 &&
+        latest.every((row, index) => index === 0 || Date.parse(row.sent_at) <= Date.parse(latest[index - 1].sent_at)) &&
+        listed.has(newestFirst[0]) &&
+        oldestListed === 0,
+      error ? say(error) : `${latest?.length} rows, ${listed.has(newestFirst[0]) ? "with" : "without"} the newest, and ${oldestListed} of the 5 oldest`,
+    );
+    check(
+      "...while the summary covers every one",
+      earlier !== null && later !== null && later.responses - earlier.responses === 505 && later.enjoyment_count - earlier.enjoyment_count === 505,
+      JSON.stringify({ earlier, later }),
+    );
+  }
+  {
+    const held = (await storedBy(many))?.length;
+    await deletePerson(many);
+    const left = (await storedBy(many))?.length;
+    check("Deleting an account deletes its feedback", held === 505 && left === 0, `${held} before, ${left} after`);
+  }
 }
 
 async function mixLikes(seeing) {

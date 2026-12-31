@@ -214,6 +214,7 @@ describe("the Feed", () => {
       my_preferences: 1,
       mix_prompts: 1,
       friend_suggestions: 1,
+      has_sent_feedback: 1, // whether to show "Leave feedback"
     });
     expectOwnLogin();
   });

@@ -102,6 +102,7 @@ Outfit sizes: page titles 24px/600 (letter-spacing −0.3px); Home heading 22px/
 - **Header**: on Home, one row on one centre line: the Midweek Mix CD (80px) on the left, the Damion "Radia" wordmark in the middle and a 48px avatar on the right. Other pages: the wordmark on the left and a 36px avatar top right. The avatar opens the profile.
 - **Primary button**: pill, lilac background, `#1f1530` text, weight 600, height 44–54px. One per screen.
 - **Secondary button**: pill, transparent, `line-strong` border, `text` colour.
+- **"Leave feedback"** on Home and the Feed (Ben, 31 December 2026): a small pill, only as wide as its words, with a thin dusky red border (`feedback-line` `#a34856`), used for nothing else, and `text-muted` words. It should be noticeable but quiet. On the Feed it sits at the right of "This week’s picks", smaller (32px tall and 12px text, with a 44px tap area). In Settings it's a normal secondary button.
 - **Cards**: radius 18, `surface` background, `line` border, padding 14.
 - **Tags**: 11px, padding 2px 8px, fully rounded.
 - **Inputs**: 46–48px tall, radius 14, `surface` background, `line-strong` border (`focus` when focused).

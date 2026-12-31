@@ -62,9 +62,14 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
 - **Picks by join week:** a cohort table with a row per join week and the share who picked in weeks 1, 2, 3… Week 1 is their first reveal. Always the latest 26 join weeks at most.
 - Counts and dates only, from `admin_retention_weeks()` and `admin_cohorts()`. They're loaded apart from the rest, so if they fail, the Overview still shows.
 
+## Later: Feedback (`user-feedback`, 31 December 2026)
+
+- **Feedback page** (`/admin/feedback`): the number of responses to the "Leave feedback" survey, each rating's average, and the latest 500 responses, newest first, with who sent each, when, and every answer. From `admin_feedback_summary()` and `admin_feedback()`.
+- **The survey** is in `src/features/feedback/`. Its questions are in `rules.ts`, which the page uses too.
+
 ## Privacy
 
-- Admins see names, counts and timings. Never email addresses, songs, captions, comments' text or anyone's upcoming pick.
+- Admins see names, counts and timings. Never email addresses, songs, captions, comments' text or anyone's upcoming pick. The one exception is what people write in the feedback survey, which says who will read it.
 - Activity and timings are only ever written for the logged-in caller, through functions that check what's stored.
 - Every admin page checks admin status on the server, and every admin database function checks it again, so a non-admin gets nothing even by calling the database directly.
 

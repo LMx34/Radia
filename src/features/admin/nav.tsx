@@ -10,6 +10,7 @@ const PAGES = [
   { href: "/admin/performance", label: "Performance" },
   { href: "/admin/mix", label: "Midweek Mix" },
   { href: "/admin/notifications", label: "Notifications" },
+  { href: "/admin/feedback", label: "Feedback" },
 ] as const;
 
 // The admin centre's pages as tabs, the current one underlined in the

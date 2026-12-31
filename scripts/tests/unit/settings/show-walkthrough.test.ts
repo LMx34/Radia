@@ -9,6 +9,7 @@ import { fake } from "../support/fake-supabase";
 vi.mock("@/features/navigation/back-link", () => ({ BackLink: () => null }));
 vi.mock("@/features/settings/photo-form", () => ({ PhotoForm: () => null }));
 vi.mock("@/features/settings/name-form", () => ({ NameForm: () => null }));
+vi.mock("@/features/feedback/button", () => ({ FeedbackButton: () => null }));
 vi.mock("@/features/notifications/settings", () => ({ NotificationSettings: () => null }));
 vi.mock("next/link", () => ({
   default: ({ href, children }: { href: string; children: ReactNode }) => createElement("a", { href }, children),

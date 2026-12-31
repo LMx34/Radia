@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { logOut } from "@/features/auth/actions";
 import { BackLink } from "@/features/navigation/back-link";
 import { Card } from "@/components/card";
+import { FeedbackButton } from "@/features/feedback/button";
 import { NameForm } from "@/features/settings/name-form";
 import { NotificationSettings } from "@/features/notifications/settings";
 import { PhotoForm } from "@/features/settings/photo-form";
@@ -105,6 +106,13 @@ async function Settings() {
         <Link href="/?walkthrough=1" data-show-walkthrough className={`mt-4 ${SECONDARY_BUTTON}`}>
           Show the walkthrough
         </Link>
+      </Card>
+      <Card>
+        <h2 className="text-lg font-semibold">Feedback</h2>
+        <p className="mt-1 mb-4 text-sm text-balance text-text-muted">
+          Tell us what you like, what you’d change, or what’s not working.
+        </p>
+        <FeedbackButton look="settings" />
       </Card>
       <Card>
         <p className="text-sm text-text-muted">Logged in as</p>
