@@ -184,15 +184,17 @@ export async function mount(root: ReactElement) {
   const view = render(root, renderToStaticMarkup);
 
   // Draws, runs the effects and waits for what they (or a tap) started, until
-  // nothing more is waiting.
+  // nothing more is waiting. Timers are slow on Windows (about 15ms even for
+  // setTimeout(0)), so only every fourth round waits for them (settle() does),
+  // and the last is one of those. The others just let promises carry on.
   async function wait() {
     for (let round = 0; round < 12; round += 1) {
       view.tree();
       const effects = waiting;
       waiting = [];
       for (const effect of effects) effect();
-      await settle();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (round % 4 === 3) await settle();
+      else await new Promise((resolve) => setImmediate(resolve));
     }
   }
 

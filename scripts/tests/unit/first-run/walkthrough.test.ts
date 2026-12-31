@@ -34,6 +34,8 @@ vi.mock("next/navigation", async () => {
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
+// For the tests that open Home many times: room for a slow or busy computer.
+const SLOW = 20_000;
 const DOWN = { code: "XX000", message: "down" };
 const REPLAY = "https://radia.test/?walkthrough=1";
 const SETUP_AGAIN = "https://radia.test/?setup=1";
@@ -235,7 +237,7 @@ describe("after a setup step", () => {
     const page = await openHome();
     await page.tap("Not now");
     expect(page.step()).toBe("walkthrough");
-  });
+  }, SLOW);
 
   it("never follows the setup opened from Settings, and still waits on Home", async () => {
     for (const [preferences, waiting] of [
@@ -256,7 +258,7 @@ describe("after a setup step", () => {
         expect((await openHome()).step()).toBe(waiting);
       }
     }
-  });
+  }, SLOW);
 
   it("never follows the setup opened from the Feed's notifications pill, and still waits on Home", async () => {
     for (const preferences of [{}, { onboarding: "first-song" }]) {
@@ -434,7 +436,7 @@ describe("seeing it again from Settings", () => {
       expect(page.step()).toBeNull();
     }
     expect(saves()).toEqual([]);
-  });
+  }, SLOW);
 
   it("goes back a card with Esc, and closes from the first, saving nothing", async () => {
     account();
