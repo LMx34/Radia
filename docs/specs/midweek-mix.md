@@ -186,6 +186,23 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
   - "While the reveal animation is playing" means while posts are still unveiling on the Feed opened as the reveal (`/feed?reveal=1`, from Home's banner or the notification). Once they all have, the bar comes back the next time you're at the top of the page, so it never appears above you while you're reading. With nothing to animate (no posts, posts that couldn't load, reduced motion, or all unveiled earlier on this device) it shows straight away. "Replay the reveal" hides it again.
   - The bar arrives together with the posts (one loading placeholder), so neither pushes the other down. If the mix can't be loaded, the Feed carries on without the bar.
 
+## How the code is organised
+
+Everything is in `src/features/mix/`. Each file does one job:
+
+- **The pop-out:** `popout.tsx` is the window (its top bar, swiping down, going back). `panel.tsx` decides which view shows inside it, and moves between the rack, the song search and the stories.
+- **`panel-scroll.tsx`** is the part of every view that scrolls. Its `keepOpen` stops a swipe down from throwing away something you've started.
+- **The rack:** `rack.ts` (which CDs, in what order) and `rack-view.tsx`.
+- **Answering:** `answering.tsx`, with `use-search-room.ts` (what steps aside on a phone while you search, decided by `search-room.ts`).
+- **Your answer:** `your-answer.tsx`. Its caption box, `caption-field.tsx`, is the same one as in answering, and the count is shared with the Sunday picker (`src/features/pick/caption-count.tsx`).
+- **The stories:**
+  - `player-view.tsx` lays out one story;
+  - `story-stage.tsx` is its cover, and `story-controls.tsx` the arrows, play and mute buttons;
+  - `use-story-steps.ts` moves between answers (taps, arrows and keys);
+  - `use-story-comments.ts` keeps each answer's draft and posts comments, on the code shared with Feed posts (`src/features/reactions/`);
+  - `story-audio.ts` plays the previews, and `story-sizes.ts` has the sizes.
+- **The Feed's story bar:** `feed-bar.tsx`, `bar-view.tsx` and `bar.ts`. **Home's CD:** `home-cd.tsx`.
+
 ## Not now (don't build)
 
 - The CD wallet archive of past mixes. Only make sure the data supports it.

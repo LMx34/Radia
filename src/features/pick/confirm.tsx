@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { FormError, SubmitButton } from "@/components/form-parts";
-import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
+import { CaptionCount } from "@/features/pick/caption-count";
 import { Cover, SongLines, SongPreview, Tick } from "@/features/pick/search";
 import { keepAboveKeyboard } from "@/lib/keyboard";
 import type { SongSummary } from "@/lib/music/service";
@@ -80,14 +80,7 @@ export function ConfirmSong({
           aria-describedby="caption-count"
           className="resize-none rounded-[14px] border border-line-strong bg-surface px-4 py-3 text-base text-text outline-none transition placeholder:text-text-muted focus:border-focus focus:ring-2 focus:ring-lilac/20"
         />
-        {/* Counted the way the server and database count (an emoji is one),
-            so the browser's own maxLength, which counts emoji as two, isn't used. */}
-        <p
-          id="caption-count"
-          className={`text-right text-xs ${captionLength(caption) > MAX_CAPTION_LENGTH ? "font-semibold text-rose-tint-text" : "text-text-muted"}`}
-        >
-          {captionLength(caption)} / {MAX_CAPTION_LENGTH}
-        </p>
+        <CaptionCount id="caption-count" caption={caption} className="text-right" />
         <FormError message={error} />
         <div ref={saveRef} className="flex flex-col">
           <SubmitButton pending={pending}>Save pick</SubmitButton>

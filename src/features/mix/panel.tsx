@@ -1,44 +1,35 @@
 "use client";
 
-import { useActionState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
-import { ExplicitBadge } from "@/components/explicit-badge";
-import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
-import { Cover, SongResults, SongSearchBox, useSongSearch } from "@/features/pick/search";
+import { useActionState, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { recordMixOpen } from "@/features/analytics/mix-events";
 import { useNow } from "@/features/reveal/clock";
-import type { Row } from "@/lib/db/types";
-import { scrollToShow } from "@/lib/keyboard";
-import { isExplicitPick } from "@/lib/music/schema";
-import type { SongSummary } from "@/lib/music/service";
-import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
+import { submitMixAnswer, type MixFormState } from "./actions";
+import { Answering } from "./answering";
 import { useMixBack } from "./back";
 import type { LoadedMix } from "./load";
 import type { AnswerDetails, LoadedRack } from "./load-rack";
-import { PlayerView, sourcesFor } from "./player-view";
+import { ALREADY_ANSWERED, MIX_CLOSED, RACK_SOON } from "./messages";
+import { Notice } from "./notice";
+import { PANEL, PanelScroll } from "./panel-scroll";
+import { sourcesFor } from "./player";
+import { PlayerView } from "./player-view";
+import { PromptCard } from "./prompt-card";
 import { buildRack, playQueue, playQueueAt, type RackAnswer } from "./rack";
 import { RackSection, RackUnloaded } from "./rack-view";
-import { markMixViewed } from "./view-actions";
-import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { noteSeen } from "./seen";
-import { searchMakesRoom, SETTLE_MS } from "./search-room";
-import { MIX_LABEL, PromptCard } from "./prompt-card";
 import { mixState } from "./state";
 import { useStoryAudio, useStoryAudioElement } from "./story-audio";
 import { mixView } from "./view";
+import { markMixViewed } from "./view-actions";
+import { YourAnswer } from "./your-answer";
 
 type Ready = Extract<LoadedMix, { status: "ready" }>;
 
 // The panel fills the pop-out under its top bar: the pinned prompt (which
-// never scrolls), then a scrolling part (where pulling down from the top
-// closes the pop-out: see popout.tsx), and,
-// while answering, the caption and Submit pinned at the bottom. On a phone,
-// while you search, the prompt and the caption and Submit step aside to make
-// room for the results above the keyboard (see search-room.ts).
-const PANEL = "flex min-h-0 flex-1 flex-col";
-const SCROLL = "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4";
-
-const RACK_SOON = "Everyone’s answers will show here soon.";
+// never scrolls), then a scrolling part (PanelScroll), and, while answering,
+// the caption and Submit pinned at the bottom. On a phone, while you search,
+// the prompt and the caption and Submit step aside to make room for the
+// results above the keyboard (see use-search-room.ts).
 
 // Everything in the Midweek Mix pop-out under its top bar, for the mix as
 // loaded (loadMix). Which view it shows is named by data-view:
@@ -81,11 +72,11 @@ export function MixPanel({
   if (mix.status === "error") {
     return (
       <div data-view="error" className={PANEL}>
-        <div data-pull-scroll className={SCROLL}>
+        <PanelScroll>
           <p className="px-4 pt-10 text-center text-balance text-text-2">
             Couldn’t load the Midweek Mix. Close it and try again.
           </p>
-        </div>
+        </PanelScroll>
       </div>
     );
   }
@@ -96,11 +87,11 @@ export function MixPanel({
             or at the top if the pop-out is too short for it, so it's never cut
             off. Browsers without "safe" (iOS before 17.6) keep plain centring:
             Tailwind puts justify-center-safe after justify-center. */}
-        <div data-pull-scroll className={`${SCROLL} flex flex-col justify-center justify-center-safe`}>
+        <PanelScroll className="flex flex-col justify-center justify-center-safe">
           <p className="rounded-[18px] bg-mix-card p-4 text-center text-[19px] leading-snug font-semibold text-balance">
             The first Midweek Mix drops on Tuesday
           </p>
-        </div>
+        </PanelScroll>
       </div>
     );
   }
@@ -273,28 +264,25 @@ function ReadyPanel({
           onShown={shown}
         />
       ) : view === "answered" && mix.answer ? (
-        <>
-          <YourAnswer
-            answer={mix.answer}
-            notice={submitted.error === ALREADY_ANSWERED ? submitted.error : undefined}
-            placeholder={!rack}
-            above={rackOrError}
-          />
-        </>
+        <YourAnswer
+          answer={mix.answer}
+          notice={submitted.error === ALREADY_ANSWERED ? submitted.error : undefined}
+          rack={rackOrError}
+        />
       ) : view === "answer" ? (
-        <div data-pull-scroll className={SCROLL}>
+        // The keys start the scrolling part afresh when the mix closes while
+        // it's on screen.
+        <PanelScroll key="answer">
           {/* In case you came back here while it was still being saved. */}
           <Notice text={submitted.error} />
           {rackOrError}
-        </div>
+        </PanelScroll>
       ) : (
-        <>
-          <div data-pull-scroll className={SCROLL}>
-            <Notice text={submitted.error === MIX_CLOSED ? submitted.error : undefined} />
-            <p className="mt-8 text-center text-[17px] font-semibold">You missed this one.</p>
-            {rackOrError ?? <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>}
-          </div>
-        </>
+        <PanelScroll key="missed">
+          <Notice text={submitted.error === MIX_CLOSED ? submitted.error : undefined} />
+          <p className="mt-8 text-center text-[17px] font-semibold">You missed this one.</p>
+          {rackOrError ?? <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>}
+        </PanelScroll>
       )}
     </div>
   );
@@ -320,308 +308,4 @@ function RackOrError({
 }) {
   if (rack.status === "error") return <RackUnloaded onAdd={onAdd} />;
   return <RackSection cds={cds} answers={answers} open={open} deal={deal} onOpen={onOpen} onAdd={onAdd} />;
-}
-
-// Why your answer wasn't saved, once the view has moved on from answering.
-function Notice({ text }: { text?: string }) {
-  if (!text) return null;
-  return (
-    <p role="alert" className="mt-4 px-1 text-sm font-medium text-rose-tint-text">
-      {text}
-    </p>
-  );
-}
-
-// Choosing your song: the prompt (pinned at the top), the search, and (pinned
-// at the bottom) the caption and Submit. Two taps: a result, then Submit.
-// While it isn't `showing` it's hidden but keeps what you've started, and
-// `onDraft` says whether there's anything to keep.
-function Answering({
-  prompt,
-  now,
-  showing,
-  onDraft,
-  error,
-  submit,
-  submitting,
-}: {
-  prompt: Row<"mix_prompts">;
-  now: number;
-  showing: boolean;
-  onDraft: (started: boolean) => void;
-  error?: string;
-  submit: (formData: FormData) => void;
-  submitting: boolean;
-}) {
-  const [selected, setSelected] = useState<SongSummary | null>(null);
-  const [caption, setCaption] = useState("");
-  // On a phone, while you search, the rest steps aside so the results have
-  // room above the keyboard, until the search is settled (see search-room.ts).
-  // Everything comes back then, and the chosen song is kept in view.
-  const [focused, setFocused] = useState(false);
-  const [phone, setPhone] = useState(false);
-  const [settled, setSettled] = useState(true);
-  // Which time the box has had the keyboard, so a wait from an earlier time
-  // (see SETTLE_MS) is dropped.
-  const focusCount = useRef(0);
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(settleTimer.current), []);
-  // A new search clears the song you'd selected.
-  const search = useSongSearch({ onQueryChange: () => setSelected(null) });
-  const makingRoom = searchMakesRoom({ phone, focused, query: search.query, settled });
-  const length = captionLength(caption);
-  const started = selected !== null || length > 0 || search.query.trim() !== "";
-  useEffect(() => onDraft(started), [onDraft, started]);
-
-  // On a phone, keeps the chosen song in view whenever the part it scrolls
-  // in changes size: when the prompt and the caption and
-  // Submit come back above and below it, the keyboard going, or the keyboard
-  // coming up for the caption. (On a computer nothing moves.)
-  const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller || !phone || !selected || makingRoom) return;
-    const keepInView = () => {
-      const row = scroller.querySelector<HTMLElement>('[aria-pressed="true"]');
-      if (row) scrollToShow(scroller, row);
-    };
-    keepInView();
-    const observer = new ResizeObserver(keepInView);
-    observer.observe(scroller);
-    return () => observer.disconnect();
-  }, [phone, selected, makingRoom]);
-
-  // Making room moves the search box up, and iPhones don't adjust the scroll
-  // for that, so the list goes back to the top: the box sits under the top
-  // bar.
-  useLayoutEffect(() => {
-    if (makingRoom) scrollRef.current?.scrollTo({ top: 0 });
-  }, [makingRoom]);
-
-  function startSearching() {
-    setPhone(window.matchMedia("(pointer: coarse)").matches);
-    setFocused(true);
-    setSettled(false);
-    focusCount.current += 1;
-    clearTimeout(settleTimer.current);
-  }
-
-  // The keyboard going settles the search only if a song is still chosen
-  // from before, and only after a moment, so a tap on a result lands first.
-  function stopTyping() {
-    setFocused(false);
-    if (!selected) return;
-    const count = focusCount.current;
-    clearTimeout(settleTimer.current);
-    settleTimer.current = setTimeout(() => {
-      if (focusCount.current === count) setSettled(true);
-    }, SETTLE_MS);
-  }
-
-  // Choosing a song settles the search and puts the keyboard away (if
-  // tapping it hasn't already), so the caption and Submit show.
-  function choose(track: SongSummary) {
-    setSelected(track);
-    setSettled(true);
-    if (document.activeElement instanceof HTMLElement && document.activeElement.id === "mix-search") {
-      document.activeElement.blur();
-    }
-  }
-
-  return (
-    <div className={showing ? PANEL : "hidden"}>
-      {!makingRoom && <PromptCard prompt={prompt} now={now} />}
-      {/* Swiping down from its top closes the pop-out (popout.tsx), but not
-          once you've searched, chosen a song or written a caption, so none
-          of it is thrown away by accident. */}
-      <div
-        ref={scrollRef}
-        data-pull-scroll
-        data-keep-open={started ? "" : undefined}
-        className={SCROLL}
-      >
-        <div className={makingRoom ? "mt-1" : "mt-5"}>
-          <SongSearchBox
-            search={search}
-            id="mix-search"
-            label="Your answer"
-            quiet={phone}
-            onFocus={startSearching}
-            onBlur={stopTyping}
-          />
-        </div>
-        {/* Taken away while hidden, so a preview playing there stops. */}
-        {showing && <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} previews />}
-      </div>
-
-      <form
-        action={submit}
-        className={`shrink-0 flex-col gap-1.5 border-t border-divider px-4 pt-3 pb-3 ${makingRoom ? "hidden" : "flex"}`}
-      >
-        <input type="hidden" name="promptId" value={prompt.id} />
-        <input type="hidden" name="trackId" value={selected?.id ?? ""} />
-        <div className="flex items-baseline justify-between gap-3">
-          <label htmlFor="mix-caption" className="text-sm font-medium text-text-2">
-            Why this one? <span className="font-normal text-text-muted">(optional)</span>
-          </label>
-          <CaptionCount id="mix-caption-count" length={length} />
-        </div>
-        <textarea
-          id="mix-caption"
-          name="caption"
-          rows={2}
-          value={caption}
-          onChange={(event) => setCaption(event.target.value)}
-          aria-describedby="mix-caption-count"
-          className={TEXTAREA}
-        />
-        <p aria-live="polite" className="text-sm font-medium text-rose-tint-text empty:hidden">
-          {error}
-        </p>
-        <button type="submit" disabled={!selected || submitting} className={`mt-1 ${PRIMARY_BUTTON}`}>
-          {submitting ? "One moment…" : "Submit · this one’s final"}
-        </button>
-        <p className="text-center text-xs text-text-muted">You can still edit your caption afterwards.</p>
-      </form>
-    </div>
-  );
-}
-
-// You've answered (open or closed): your song, which can't change, in full
-// (title and artist wrap rather than being cut off), and your caption, which
-// you can add or edit at any time. `above` is the rack, shown
-// first; without one, `placeholder` says everyone's answers will show here
-// soon. `notice` says why an answer just sent wasn't saved (you'd already
-// answered).
-function YourAnswer({
-  answer,
-  notice,
-  above,
-  placeholder = true,
-}: {
-  answer: Row<"mix_answers">;
-  notice?: string;
-  above?: ReactNode; // the rack, which comes first
-  placeholder?: boolean; // "answers will show here soon", while there's no rack
-}) {
-  const [editing, setEditing] = useState(false);
-  return (
-    // Swiping down from its top closes the pop-out (popout.tsx), but not
-    // while the caption is being edited, so the edit isn't thrown away.
-    <div data-pull-scroll data-keep-open={editing ? "" : undefined} className={SCROLL}>
-      <Notice text={notice} />
-      {above}
-      <p className={`mt-6 ${MIX_LABEL}`}>Your answer</p>
-      <div data-part="your-answer" className="mt-2 flex items-center gap-3 rounded-[14px] bg-mix-card p-2">
-        <Cover
-          src={answer.album_art_url}
-          size={56}
-          alt={`Album cover for ${answer.album_name}`}
-          className="size-14 rounded-[10px]"
-        />
-        <div className="min-w-0 flex-1">
-          <p className="leading-snug font-semibold break-words">
-            {answer.track_name}
-            {isExplicitPick(answer) && <ExplicitBadge className="ml-1.5 align-[-0.125em]" />}
-          </p>
-          <p className="text-sm break-words text-text-muted">{answer.artist_name}</p>
-        </div>
-      </div>
-
-      {editing ? (
-        <CaptionEditor answer={answer} onDone={() => setEditing(false)} />
-      ) : (
-        <>
-          {answer.caption && <p className="mt-3 px-1 text-sm break-words text-text-2">{answer.caption}</p>}
-          <button type="button" onClick={() => setEditing(true)} className={`mt-3 w-full ${SECONDARY_BUTTON}`}>
-            {answer.caption ? "Edit caption" : "Add caption"}
-          </button>
-        </>
-      )}
-
-      {placeholder && <p className="mt-8 text-center text-sm text-text-muted">{RACK_SOON}</p>}
-    </div>
-  );
-}
-
-// The caption box, in place: Save caption (empty removes it) or Cancel. It
-// sits under the rack, so as the phone's keyboard comes up and the part it
-// scrolls in shrinks, it's kept in view with its buttons (Lewis, 31 December
-// 2026: the keyboard covered it).
-function CaptionEditor({ answer, onDone }: { answer: Row<"mix_answers">; onDone: () => void }) {
-  const [caption, setCaption] = useState(answer.caption ?? "");
-  const [state, formAction, pending] = useActionState<MixFormState, FormData>(async (previous, formData) => {
-    const result = await saveMixCaption(previous, formData);
-    if (result.saved) onDone();
-    return result;
-  }, {});
-  const length = captionLength(caption);
-
-  const formRef = useRef<HTMLFormElement>(null);
-  const boxRef = useRef<HTMLTextAreaElement>(null);
-  // As part of the tap that opened it, as an iPhone only brings up the
-  // keyboard then.
-  useLayoutEffect(() => {
-    const form = formRef.current;
-    const box = boxRef.current;
-    const scroller = form?.closest<HTMLElement>("[data-pull-scroll]");
-    if (!form || !box || !scroller) return;
-    box.focus({ preventScroll: true });
-    const keepInView = () => {
-      if (form.contains(document.activeElement)) scrollToShow(scroller, form, box);
-    };
-    keepInView();
-    const observer = new ResizeObserver(keepInView);
-    observer.observe(scroller);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <form ref={formRef} action={formAction} className="mt-3 flex flex-col gap-1.5">
-      <input type="hidden" name="answerId" value={answer.id} />
-      <div className="flex items-baseline justify-between gap-3">
-        <label htmlFor="mix-caption-edit" className="text-sm font-medium text-text-2">
-          Why this one? <span className="font-normal text-text-muted">(optional)</span>
-        </label>
-        <CaptionCount id="mix-caption-edit-count" length={length} />
-      </div>
-      <textarea
-        ref={boxRef}
-        id="mix-caption-edit"
-        name="caption"
-        rows={3}
-        value={caption}
-        onChange={(event) => setCaption(event.target.value)}
-        aria-describedby="mix-caption-edit-count"
-        className={TEXTAREA}
-      />
-      <p aria-live="polite" className="text-sm font-medium text-rose-tint-text empty:hidden">
-        {state.error}
-      </p>
-      <div className="mt-1 grid grid-cols-2 gap-2">
-        <button type="button" onClick={onDone} className={SECONDARY_BUTTON}>
-          Cancel
-        </button>
-        <button type="submit" disabled={pending} className={PRIMARY_BUTTON}>
-          {pending ? "One moment…" : "Save caption"}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-const TEXTAREA =
-  "resize-none rounded-[14px] border border-line-strong bg-surface px-4 py-2.5 text-base text-text outline-none transition placeholder:text-text-muted focus:border-focus focus:ring-2 focus:ring-lilac/20";
-
-// "N / 150", counted the way the server and database count (an emoji is
-// one), turning rose past the limit.
-function CaptionCount({ id, length }: { id: string; length: number }) {
-  return (
-    <p
-      id={id}
-      className={`text-xs ${length > MAX_CAPTION_LENGTH ? "font-semibold text-rose-tint-text" : "text-text-muted"}`}
-    >
-      {length} / {MAX_CAPTION_LENGTH}
-    </p>
-  );
 }

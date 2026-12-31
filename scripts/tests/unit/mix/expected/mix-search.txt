@@ -1,0 +1,32 @@
+<div class="flex flex-1 flex-col min-h-0" data-view="answering">
+  <div class="flex flex-1 flex-col min-h-0">
+    <section class="bg-mix-card mb-1 mx-4 p-4 relative rounded-[18px] select-none shrink-0 touch-none" data-drag-handle="true" data-part="prompt">
+      <span aria-hidden="true" class="-top-1.5 absolute bg-tape h-4 pointer-events-none right-6 rotate-[4deg] shadow-black/30 shadow-sm w-14" style="backgroundImage: linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent 55%); clipPath: polygon(1.5% 0, 35% 2%, 70% 0, 98.5% 2%, 100% 30%, 98.6% 55%, 100% 80%, 98.8% 100%, 65% 98%, 30% 100%, 1.2% 98%, 0 72%, 1.6% 45%, 0 20%)">
+      <p class="font-semibold text-[11px] text-mix-label tracking-[1px] uppercase"> "This week’s prompt"
+      <p class="break-words font-semibold leading-tight mt-1.5 text-[21px] text-balance"> "A song for driving home at 2am"
+      <p class="flex font-semibold gap-1.5 items-center mt-2 text-mix-accent text-sm" data-part="deadline">
+        <svg aria-hidden="true" class="shrink-0 size-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9">
+          <path d="M12 7v5l3.5 2">
+        "Submissions close Friday night 11:59pm"
+    <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-4 px-4" data-pull-scroll="true">
+      <div class="mt-5">
+        <label class="block font-semibold text-[11px] text-lilac tracking-[1px] uppercase" for="mix-search"> "Your answer"
+        <div class="mt-2 relative">
+          <svg aria-hidden="true" class="-translate-y-1/2 absolute left-4 pointer-events-none size-5 text-text-muted top-1/2" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="6.5">
+            <path d="M16 16l4.5 4.5">
+          <input autocapitalize="none" autocomplete="off" autocorrect="off" class="[&::-webkit-search-cancel-button]:hidden bg-surface border border-line-strong focus:border-focus focus:ring-2 focus:ring-lilac/20 min-h-12 outline-none pl-11 placeholder:text-text-muted pr-12 px-4 py-2.5 rounded-[14px] text-base text-text transition w-full" enterkeyhint="search" id="mix-search" placeholder="Song or artist" spellcheck="false" type="search" value="">
+        <p aria-live="polite" class="min-h-5 mt-3 px-1 text-sm text-text-muted">
+    <form action="(a function)" class="border-divider border-t flex flex-col gap-1.5 pb-3 pt-3 px-4 shrink-0">
+      <input name="promptId" type="hidden" value="5b0c6a3e-1f2d-4c3b-9a8e-7d6c5b4a3f21">
+      <input name="trackId" type="hidden" value="">
+      <div class="flex gap-3 items-baseline justify-between">
+        <label class="font-medium text-sm text-text-2" for="mix-caption">
+          "Why this one? "
+          <span class="font-normal text-text-muted"> "(optional)"
+        <p class="text-text-muted text-xs" id="mix-caption-count"> "0 / 150"
+      <textarea aria-describedby="mix-caption-count" class="bg-surface border border-line-strong focus:border-focus focus:ring-2 focus:ring-lilac/20 outline-none placeholder:text-text-muted px-4 py-2.5 resize-none rounded-[14px] text-base text-text transition" id="mix-caption" name="caption" rows="2">
+      <p aria-live="polite" class="empty:hidden font-medium text-rose-tint-text text-sm">
+      <button class="bg-lilac disabled:opacity-60 flex focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:bg-lilac-hover items-center justify-center min-h-12 mt-1 px-5 rounded-full text-center text-on-lilac transition" disabled="" type="submit"> "Submit · this one’s final"
+      <p class="text-center text-text-muted text-xs"> "You can still edit your caption afterwards."

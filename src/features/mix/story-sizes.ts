@@ -11,7 +11,7 @@
 // - On a shorter screen the cover shrinks first, down to its floor
 //   (ART_FLOOR), keeping the GAPs; then the GAPs shrink, down to GAP_MIN.
 //   Only past that does the story scroll with no comments. (Flexbox does
-//   this: see player-view.tsx.)
+//   this: see story-stage.tsx.)
 // - The floor is ART_MIN when the story has at least TALL_STORY of height
 //   (STORY_HEIGHT: an iPhone 14 to 16 or bigger from the Home Screen),
 //   easing down to ART_MIN_SHORT when it has SHORT_STORY or less (an iPhone

@@ -1,0 +1,19 @@
+<div class="flex flex-1 flex-col min-h-0" data-view="answer">
+  <section class="bg-mix-card mb-1 mx-4 p-4 relative rounded-[18px] select-none shrink-0 touch-none" data-drag-handle="true" data-part="prompt">
+    <span aria-hidden="true" class="-top-1.5 absolute bg-tape h-4 pointer-events-none right-6 rotate-[4deg] shadow-black/30 shadow-sm w-14" style="backgroundImage: linear-gradient(180deg, rgb(255 255 255 / 0.2), transparent 55%); clipPath: polygon(1.5% 0, 35% 2%, 70% 0, 98.5% 2%, 100% 30%, 98.6% 55%, 100% 80%, 98.8% 100%, 65% 98%, 30% 100%, 1.2% 98%, 0 72%, 1.6% 45%, 0 20%)">
+    <p class="font-semibold text-[11px] text-mix-label tracking-[1px] uppercase"> "This week’s prompt"
+    <p class="break-words font-semibold leading-tight mt-1.5 text-[21px] text-balance"> "A song for driving home at 2am"
+    <p class="flex font-semibold gap-1.5 items-center mt-2 text-mix-accent text-sm" data-part="deadline">
+      <svg aria-hidden="true" class="shrink-0 size-4" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9">
+        <path d="M12 7v5l3.5 2">
+      "Submissions close Friday night 11:59pm"
+  <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-4 px-4" data-pull-scroll="true">
+    <ul class="gap-x-3 gap-y-5 grid grid-cols-3 mt-3">
+      <li class="min-w-0">
+        <button class="active:scale-95 active:translate-y-0 block duration-150 ease-out focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-4 group hover:-translate-y-0.5 motion-reduce:transition-none text-left transition-transform w-full" data-part="add-yours" type="button">
+          <span aria-hidden="true" class="aspect-square bg-surface border-2 border-dashed border-text-muted/60 grid motion-safe:animate-mix-pulse place-items-center rounded-full text-lilac w-full">
+            <svg class="size-2/5" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2.5" viewBox="0 0 24 24">
+              <path d="M12 4v16M4 12h16">
+          <span class="block font-semibold leading-tight mt-2 text-[13px]"> "Add yours"
+    <p class="mt-6 text-center text-sm text-text-muted" role="status"> "Couldn’t load the answers. Close the mix and try again."

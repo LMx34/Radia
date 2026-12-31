@@ -1,3 +1,6 @@
+import type { AnswerDetails } from "./load-rack";
+import type { RackAnswer } from "./rack";
+
 // Tapping through the Midweek Mix's player, like stories: the right half goes
 // on, the left half goes back.
 
@@ -12,4 +15,9 @@ export function tapSide(x: number, left: number, width: number): "back" | "next"
 export function stepFrom(index: number, length: number, side: "back" | "next"): number | "rack" {
   if (side === "back") return Math.max(0, index - 1);
   return index + 1 >= length ? "rack" : index + 1;
+}
+
+// What the stories play for an answer.
+export function sourcesFor(answer: RackAnswer | undefined, details: Record<string, AnswerDetails>): string[] {
+  return answer ? (details[answer.id]?.previewSources ?? []) : [];
 }
