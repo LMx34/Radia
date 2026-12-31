@@ -50,6 +50,15 @@ const CODE_FORMAT = /^[A-HJKMNP-Z2-9]{8}$/;
 const COLOURS = ["coral", "tangerine", "amber", "lime", "mint", "sky", "blue", "pink"];
 const runId = randomBytes(3).toString("hex");
 
+// Some checks file their records under an old year, picked by the run's id.
+// They take Brisbane to be UTC+10 all year, so they skip the years when
+// Queensland had daylight saving.
+const DAYLIGHT_SAVING_YEARS = [1917, 1942, 1943, 1944, 1971, 1972, 1989, 1990, 1991, 1992];
+function oldYear(first, span) {
+  const years = Array.from({ length: span }, (_, n) => first + n).filter((year) => !DAYLIGHT_SAVING_YEARS.includes(year));
+  return years[parseInt(runId, 16) % years.length];
+}
+
 const noSession = { persistSession: false, autoRefreshToken: false };
 const admin = createClient(SUPABASE_URL, SECRET_KEY, { auth: noSession });
 const loggedOut = createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
@@ -3376,7 +3385,7 @@ async function gifCommentCounts(seeing, figures) {
 async function gifCommentCountsChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
   const COUNTS = "admin_gif_comment_counts";
   const TOTAL = "admin_gif_comment_total";
-  const Y = 1900 + (parseInt(runId, 16) % 50);
+  const Y = oldYear(1900, 50);
   const day = (n) => `${Y}-03-0${n}`;
 
   // --- Refused for everyone but admins ------------------------------------------------------
@@ -3556,7 +3565,7 @@ async function adminChurnChecks({ sam, friend, groupMate: mate, stranger }, { bo
   const iso = (time) => new Date(time).toISOString();
   // A Brisbane calendar date (UTC+10), e.g. "2001-07-15".
   const brisbaneDay = (time) => new Date(time + 10 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const Y = 1990 + (parseInt(runId, 16) % 30);
+  const Y = oldYear(1990, 30);
   // R0: the first Sunday from 15 July, at 1pm in Brisbane (03:00 UTC).
   let r0 = Date.UTC(Y, 6, 15, 3);
   while (new Date(r0).getUTCDay() !== 0) r0 += DAY;
@@ -3920,7 +3929,7 @@ async function adminRetentionChecks({ sam, friend, groupMate: mate, stranger }, 
   const WEEK = 7 * DAY;
   const iso = (time) => new Date(time).toISOString();
   const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
-  const Y = 1990 + (parseInt(runId, 16) % 30);
+  const Y = oldYear(1990, 30);
   // R(0): the first Sunday from 15 March, at 1pm in Brisbane (03:00 UTC).
   let r0 = Date.UTC(Y, 2, 15, 3);
   while (new Date(r0).getUTCDay() !== 0) r0 += DAY;
@@ -4186,7 +4195,7 @@ async function adminUserRetentionChecks({ sam, friend, groupMate: mate, stranger
     "tracked_opened",
     "reveals_since_pick",
   ];
-  const Y = 1990 + (parseInt(runId, 16) % 30);
+  const Y = oldYear(1990, 30);
   // R(0): the first Sunday from 15 March, at 1pm in Brisbane (03:00 UTC).
   let r0 = Date.UTC(Y, 2, 15, 3);
   while (new Date(r0).getUTCDay() !== 0) r0 += DAY;
@@ -7980,7 +7989,7 @@ async function playbacks({ sam, friend, groupMate: mate, stranger }, { boss, lat
   const HOUR = 60 * 60 * 1000;
   // A Brisbane calendar date (UTC+10, no daylight saving), e.g. "2026-12-06".
   const brisbaneDay = (time) => new Date(time + 10 * HOUR).toISOString().slice(0, 10);
-  const Y = 1950 + (parseInt(runId, 16) % 40);
+  const Y = oldYear(1950, 40);
   const N = Y + 1;
   const others = [
     ["a friend", friend],
@@ -8301,7 +8310,7 @@ async function spotifyOpens({ sam, friend, groupMate: mate, stranger }, { boss, 
   const HOUR = 60 * 60 * 1000;
   // A Brisbane calendar date (UTC+10, no daylight saving), e.g. "2026-12-06".
   const brisbaneDay = (time) => new Date(time + 10 * HOUR).toISOString().slice(0, 10);
-  const Y = 1950 + (parseInt(runId, 16) % 40);
+  const Y = oldYear(1950, 40);
   const N = Y + 1;
   const others = [
     ["a friend", friend],
@@ -8680,7 +8689,7 @@ async function suggestionFriends({ sam, friend, groupMate: mate, stranger }, { b
   const MINUTE = 60 * 1000;
   const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
   const refused = (error) => Boolean(error) && !NOT_THERE.includes(error.code);
-  const Y = 1950 + (parseInt(runId, 16) % 40);
+  const Y = oldYear(1950, 40);
   const N = Y + 1;
 
   const pat = await createTestPerson("SfrPat");
