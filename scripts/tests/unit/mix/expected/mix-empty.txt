@@ -1,0 +1,3 @@
+<div class="flex flex-1 flex-col min-h-0" data-view="empty">
+  <div class="flex flex-1 flex-col justify-center justify-center-safe min-h-0 overflow-y-auto overscroll-contain pb-4 px-4" data-pull-scroll="true">
+    <p class="bg-mix-card font-semibold leading-snug p-4 rounded-[18px] text-[19px] text-balance text-center"> "The first Midweek Mix drops on Tuesday"

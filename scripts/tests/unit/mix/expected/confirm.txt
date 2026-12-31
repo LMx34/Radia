@@ -1,0 +1,35 @@
+<div class="pt-1">
+  <button class="font-semibold hover:underline min-h-11 text-lilac text-sm" type="button"> "← Back to search"
+  <div class="bg-surface-raised border border-line-strong flex gap-3 items-center mt-3 p-2 rounded-[14px]">
+    <img alt="Album cover for Olivia Rodrigo’s album" class="bg-surface-raised object-cover rounded-lg shrink-0 size-12" data-unoptimized="true" height="48" src="https://i.scdn.co/image/T-VAMPIRE" width="48">
+    <div class="min-w-0">
+      <h2 class="flex font-semibold gap-1.5 items-center min-w-0">
+        <span class="truncate"> "vampire"
+        <span class="bg-lilac-tint font-bold inline-flex items-center justify-center leading-none rounded-[4px] shrink-0 size-4 text-[10px] text-lilac-tint-text" title="Explicit">
+          <span aria-hidden="true"> "E"
+          <span class="sr-only"> "Explicit"
+      <span class="block text-sm text-text-muted truncate"> "Olivia Rodrigo · Olivia Rodrigo’s album"
+    <span class="flex gap-2 items-center ml-auto shrink-0">
+      <span class="inline-flex shrink-0">
+        <audio preload="none">
+        <button aria-label="Play a 30-second preview of vampire by Olivia Rodrigo" class="bg-lilac focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 grid hover:bg-lilac-hover place-items-center relative rounded-full shadow-black/40 shadow-lg size-11 text-on-lilac transition" type="button">
+          <svg aria-hidden="true" class="-rotate-90 absolute inset-0 size-full" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" fill="none" r="46" stroke="currentColor" stroke-opacity="0.12" stroke-width="6">
+            <circle class="duration-300 ease-linear transition-[stroke-dashoffset]" cx="50" cy="50" fill="none" r="46" stroke="currentColor" stroke-dasharray="289.02652413026095" stroke-dashoffset="289.02652413026095" stroke-linecap="round" stroke-opacity="0" stroke-width="6">
+          <svg aria-hidden="true" class="size-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z">
+      <svg aria-hidden="true" class="ml-auto shrink-0 size-6 text-lilac" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewBox="0 0 24 24">
+        <path d="M5 12.5l4.5 4.5L19 7.5">
+  <a class="font-semibold hover:underline inline-flex items-center min-h-11 mt-1 px-1 text-lilac text-sm" href="https://open.spotify.com/track/T-VAMPIRE" rel="noopener noreferrer" target="_blank"> "Listen on Spotify ↗"
+  <form action="(a function)" class="-mx-4 bg-surface border-line border-t flex flex-col gap-2 mt-4 pb-6 pt-2.5 px-4 rounded-t-[24px]">
+    <span aria-hidden="true" class="bg-line-strong h-1.5 mb-2 mx-auto rounded-full w-10">
+    <input name="trackId" type="hidden" value="T-VAMPIRE">
+    <label class="font-medium text-sm text-text-2" for="caption">
+      "Caption "
+      <span class="font-normal text-text-muted"> "(optional)"
+    <textarea aria-describedby="caption-count" class="bg-surface border border-line-strong focus:border-focus focus:ring-2 focus:ring-lilac/20 outline-none placeholder:text-text-muted px-4 py-3 resize-none rounded-[14px] text-base text-text transition" id="caption" name="caption" placeholder="Why this song?" rows="3">
+    <p class="text-right text-text-muted text-xs" id="caption-count"> "0 / 150"
+    <p aria-live="polite" class="font-medium min-h-5 text-rose-tint-text text-sm">
+    <div class="flex flex-col">
+      <button class="bg-lilac disabled:opacity-60 flex focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:bg-lilac-hover items-center justify-center min-h-12 px-5 rounded-full text-center text-on-lilac transition" type="submit"> "Save pick"
+    <p class="mt-2 text-balance text-center text-text-muted text-xs"> "It’s revealed on Sunday at 1pm. You can change it until then."
