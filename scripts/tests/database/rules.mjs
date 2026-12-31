@@ -969,6 +969,7 @@ async function run() {
   } else {
     await adminRetention(seeing, figures);
     await adminUserRetention(seeing, figures);
+    await reportingHidden(seeing);
   }
   await adminNotificationStats(seeing, figures);
   // Before adminPerformance(), which takes Boss out of admins at the end.
@@ -3742,6 +3743,20 @@ async function adminChurnChecks({ sam, friend, groupMate: mate, stranger }, { bo
 // everyone, so each is checked as the change from what the function gave
 // before. app_settings.reveal_tracking_started_at moves into that time for a
 // moment, and is put back afterwards (and in cleanUp, if it stops early).
+// The reporting schema (anonymous figures for the weekly report) is only for
+// the radia_reporter login, never for the app's API, whoever asks.
+async function reportingHidden({ sam }) {
+  console.log("\nReporting views");
+  for (const [who, client] of [
+    ["Logged-out visitors", loggedOut],
+    ["Signed-in people", sam.client],
+    ["The secret key", admin],
+  ]) {
+    const { data, error } = await client.schema("reporting").from("people").select("person").limit(1);
+    check(`${who} can't read the reporting views through the API`, Boolean(error) && !data, "it answered");
+  }
+}
+
 async function adminRetention(seeing, figures) {
   console.log("\nThe admin centre: retention");
   try {

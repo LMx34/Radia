@@ -20,7 +20,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - Ask for a fresh run only with a reason, such as a database check that failed oddly.
   - If the tools aren't there, tell the person and fall back to npm.
   - Details: `.claude/rules/test-server.md`.
-- **Test project only.** Collaborators use the test Supabase project (`.env.development.local`). Never use live keys, `--live` commands or the live database.
+- **Test project only.** Collaborators use the test Supabase project (`.env.development.local`). Never use live keys, `--live` commands or the live database. (The one exception is a co-owner's read-only reporting login, see "Privacy and security".)
 - **Secrets.** Never commit `.env` files, and never print keys.
 - **Privacy is enforced in the database** (row-level security), never only in page code (see "Privacy and security").
 - **Never delete real data.** The live database holds real people's accounts and picks.
@@ -71,6 +71,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **When checking the live database,** print counts only. Never print anyone's email, or picks for a reveal that hasn't happened yet.
 - **Test changes to the rules** with strangers, friends and group-mates. `npm run test:db` does this.
 - **Previews are public** (Vercel's login is off), so treat anything on the test project as public too.
+- **The reporting login** (`radia_reporter`) is for reading the `reporting` views only: anonymous IDs, dates and counts, never names, emails, songs, text or anything about an upcoming reveal. It's the one way Claude may read the live database, for a co-owner's weekly report, and only with `select`. Its password stays on the co-owner's own computer.
 - **The admin centre** (`/admin`) opens only for accounts in the `admins` table, and shows "not found" to everyone else. Admins see names, counts and timings, never email addresses, songs or anyone's upcoming pick. Visits, timings and reveal opens are written only for the caller, and nobody reads them directly, their own included. The plan is `docs/specs/admin-centre.md`.
 
 ## Tech stack
