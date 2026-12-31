@@ -21,6 +21,11 @@ const COLUMNS: { key: UserSortColumn; label: string }[] = [
   { key: "friends", label: "Friends" },
   { key: "groups", label: "Groups" },
   { key: "picks", label: "Picks" },
+  { key: "pickRate", label: "Pick rate" },
+  { key: "lastFour", label: "Last 4 reveals" },
+  { key: "streak", label: "Streak" },
+  { key: "firstReveal", label: "First reveal" },
+  { key: "revealOpenRate", label: "Reveals opened" },
   { key: "likes", label: "Likes" },
   { key: "comments", label: "Comments" },
   { key: "playbacks", label: "Playbacks" },
@@ -29,7 +34,9 @@ const COLUMNS: { key: UserSortColumn; label: string }[] = [
   { key: "mixListens", label: "Mix previews" },
 ];
 
-const NUMBER_COLUMNS = ["visits7d", "visits30d", "friends", "groups", "picks", "likes", "comments", "playbacks", "spotifyOpens", "mixAnswers", "mixListens"] as const;
+// The plain counts, before and after the retention columns.
+const COUNTS_BEFORE = ["visits7d", "visits30d", "friends", "groups", "picks"] as const;
+const COUNTS_AFTER = ["likes", "comments", "playbacks", "spotifyOpens", "mixAnswers", "mixListens"] as const;
 
 const NO_FILTERS: UserFilters = { query: "", signUpMethod: "all", activity: "any", picks: "any" };
 const ZONE = "Australia/Brisbane";
@@ -46,6 +53,11 @@ const DATE_TIME = new Intl.DateTimeFormat("en-GB", {
 
 // Scores are stored to one decimal place (0–100).
 const SCORE = new Intl.NumberFormat("en-GB", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+// Shown when there's nothing to measure yet.
+const NOTHING = "–";
+const FIRST_REVEAL = { picked: "Picked", missed: "Missed" };
+const percent = (share: number | null) => (share === null ? NOTHING : `${Math.round(share)}%`);
 
 const METHOD_NAMES: Record<string, string> = { email: "Email", google: "Google" };
 
@@ -118,6 +130,7 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
             <option value="any">Any</option>
             <option value="has-picked">Has picked</option>
             <option value="never-picked">Never picked</option>
+            <option value="slipping">Slipping</option>
           </select>
         </label>
         {filtering && (
@@ -138,7 +151,7 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
         <p className="rounded-lg border border-admin-border bg-admin-card p-5 text-admin-text-2">No one matches these filters.</p>
       ) : (
         <div className="max-h-[calc(100dvh-15rem)] min-h-80 overflow-auto rounded-lg border border-admin-border bg-admin-card">
-          <table className="w-full min-w-[78rem] border-separate border-spacing-0 text-center text-sm tabular-nums">
+          <table className="w-full min-w-[112rem] border-separate border-spacing-0 text-center text-sm tabular-nums">
             <thead>
               <tr>
                 {COLUMNS.map(({ key, label }) => {
@@ -188,7 +201,17 @@ export function UsersView({ users }: { users: AdminUserRow[] }) {
                     {user.lastSeenAt ? DATE_TIME.format(Date.parse(user.lastSeenAt)) : <span className="text-admin-text-2">Never</span>}
                   </Cell>
                   <Cell muted={user.activityScore === 0}>{SCORE.format(user.activityScore)}</Cell>
-                  {NUMBER_COLUMNS.map((key) => (
+                  {COUNTS_BEFORE.map((key) => (
+                    <Cell key={key} muted={user[key] === 0}>{user[key]}</Cell>
+                  ))}
+                  <Cell muted={!user.pickRate}>{percent(user.pickRate)}</Cell>
+                  <Cell muted={!user.lastFour?.picked}>
+                    {user.lastFour ? `${user.lastFour.picked}/${user.lastFour.reveals}` : NOTHING}
+                  </Cell>
+                  <Cell muted={!user.streak}>{user.streak ?? NOTHING}</Cell>
+                  <Cell muted={user.firstReveal !== "picked"}>{user.firstReveal ? FIRST_REVEAL[user.firstReveal] : NOTHING}</Cell>
+                  <Cell muted={!user.revealOpenRate}>{percent(user.revealOpenRate)}</Cell>
+                  {COUNTS_AFTER.map((key) => (
                     <Cell key={key} muted={user[key] === 0}>{user[key]}</Cell>
                   ))}
                 </tr>
