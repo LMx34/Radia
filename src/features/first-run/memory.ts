@@ -45,6 +45,7 @@ export function markHomeScreenAdded() {
   } catch {
     // Not kept; they'll see the setup again next time.
   }
+  noteJustAdded();
 }
 
 // Whether `step` was put off recently. A device only ever needs one of the
@@ -71,7 +72,7 @@ export function snooze() {
 // this visit. (Kept apart from the app itself, which may share this storage.)
 const JUST_ADDED_KEY = "radia:setup:just-added";
 
-export function noteJustAdded() {
+function noteJustAdded() {
   try {
     sessionStorage.setItem(JUST_ADDED_KEY, "1");
   } catch {
@@ -82,6 +83,26 @@ export function noteJustAdded() {
 export function justAdded(): boolean {
   try {
     return !isRunningAsApp() && sessionStorage.getItem(JUST_ADDED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+// The account whose onboarding is known to be over, so this device doesn't
+// ask the server again each time Home opens.
+const ONBOARDED_KEY = "radia:onboarded";
+
+export function noteOnboarded(accountId: string) {
+  try {
+    localStorage.setItem(ONBOARDED_KEY, accountId);
+  } catch {
+    // Not kept; it's asked again next time.
+  }
+}
+
+export function isOnboarded(accountId: string): boolean {
+  try {
+    return localStorage.getItem(ONBOARDED_KEY) === accountId;
   } catch {
     return false;
   }
@@ -155,6 +176,7 @@ export const INSTALL_OFFER_SCRIPT = `(function () {
   window.addEventListener("appinstalled", function () {
     window.__radiaInstallOffer = null;
     try { localStorage.setItem(${JSON.stringify(ADDED_KEY)}, "added"); } catch (error) {}
+    try { sessionStorage.setItem(${JSON.stringify(JUST_ADDED_KEY)}, "1"); } catch (error) {}
     window.dispatchEvent(new Event(${JSON.stringify(OFFER_EVENT)}));
   });
 })();`;

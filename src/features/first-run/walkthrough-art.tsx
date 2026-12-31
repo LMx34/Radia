@@ -26,10 +26,9 @@ export function PickArt() {
   return (
     <div className="flex flex-col gap-3">
       <div className="relative mx-auto w-[222px]">
-        <StereoPicture>
-          <LiveCountdown />
-        </StereoPicture>
-        <TapHere className="top-[76%] left-[55%]" />
+        <LiveStereo />
+        {/* On the oval, the part that opens the picker, clear of the digits. */}
+        <TapHere className="top-[76%] left-[36%] size-7" />
       </div>
       <div className="rounded-[14px] border border-line-strong bg-surface px-3.5 py-2 text-sm text-text">moth sea</div>
       <SongRow title="Moth Season" artist="Juno Vale" cover="tide" playing />
@@ -73,7 +72,7 @@ export function AnswerArt() {
       <div className="flex items-center justify-between">
         <span className="relative">
           <MixCdPicture state="open" />
-          <TapHere className="top-[62%] left-[62%]" />
+          <TapHere className="top-[62%] left-[62%] size-9" />
         </span>
         <span className="font-script text-[30px] leading-normal text-wordmark">Radia</span>
         <Initial className="size-11">Y</Initial>
@@ -88,16 +87,24 @@ export function AnswerArt() {
   );
 }
 
-// The real countdown to the next reveal, ticking as it does on Home.
-function LiveCountdown() {
+// Home's stereo as it is right now, counting down to the next reveal.
+function LiveStereo() {
   const [openedAt] = useState(() => Date.now());
   const now = useNow(openedAt);
-  const { next } = weeklyTimesAround(now, REVEAL_SCHEDULE);
+  const { previous, next } = weeklyTimesAround(now, REVEAL_SCHEDULE);
+  const secondsLeft = Math.ceil((next - now) / 1000);
   return (
-    <CountdownFace
-      secondsLeft={Math.ceil((next - now) / 1000)}
-      days={describeDaysLeft(now, next, REVEAL_SCHEDULE.timeZone)}
-    />
+    <StereoPicture
+      live={{
+        weekDone: (now - previous) / (next - previous),
+        second: Math.floor(now / 1000),
+        minute: Math.floor(now / 60_000),
+        onAir: false,
+        urgent: secondsLeft <= 60,
+      }}
+    >
+      <CountdownFace secondsLeft={secondsLeft} days={describeDaysLeft(now, next, REVEAL_SCHEDULE.timeZone)} />
+    </StereoPicture>
   );
 }
 
@@ -197,8 +204,8 @@ function Play({ className }: { className: string }) {
 // Where to tap: a fingertip's ring.
 function TapHere({ className }: { className: string }) {
   return (
-    <span className={`absolute grid size-9 place-items-center rounded-full border-2 border-lilac bg-lilac/25 ${className}`}>
-      <span className="size-3.5 rounded-full bg-lilac" />
+    <span className={`absolute grid place-items-center rounded-full border-2 border-lilac bg-lilac/25 ${className}`}>
+      <span className="size-2/5 rounded-full bg-lilac" />
     </span>
   );
 }

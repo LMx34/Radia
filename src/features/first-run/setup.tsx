@@ -12,10 +12,11 @@ import { androidBrowserOf, appleDeviceName, inAppBrowserOf, iosBrowserOf, platfo
 import {
   forgetShowAgain,
   homeScreenAdded,
+  isOnboarded,
   isRunningAsApp,
   justAdded,
   markHomeScreenAdded,
-  noteJustAdded,
+  noteOnboarded,
   showAgainRequested,
   snooze,
   snoozedNow,
@@ -54,10 +55,15 @@ const HOUR = 60 * 60 * 1000;
 // "Show the setup again" does (the Feed's notifications pill uses it), and
 // `onClose` hears when it has closed, or if there turned out to be nothing
 // to show.
-export function FirstRunSetup({ force = false, onClose }: { force?: boolean; onClose?: () => void } = {}) {
+// `accountId` lets this device remember whose onboarding is over.
+export function FirstRunSetup({
+  force = false,
+  accountId,
+  onClose,
+}: { force?: boolean; accountId?: string; onClose?: () => void } = {}) {
   return (
     <SkipIfBroken onSkip={onClose}>
-      <Setup force={force} onClose={onClose} />
+      <Setup force={force} accountId={accountId} onClose={onClose} />
     </SkipIfBroken>
   );
 }
@@ -69,7 +75,7 @@ type View =
   | { kind: "walkthrough"; replay: boolean; onboarding: Onboarding | null }
   | { kind: "first-song"; revealLabel: string };
 
-function Setup({ force, onClose }: { force: boolean; onClose?: () => void }) {
+function Setup({ force, accountId, onClose }: { force: boolean; accountId?: string; onClose?: () => void }) {
   const [view, setView] = useState<View | null>(null);
   // The latest onClose, without choosing the view again when it changes.
   const closed = useRef(onClose);
@@ -82,11 +88,11 @@ function Setup({ force, onClose }: { force: boolean; onClose?: () => void }) {
 
   useEffect(() => {
     let cancelled = false;
-    chooseView(force)
+    chooseView(force, accountId)
       .then(({ view: chosen, thenOnboarding }) => {
         if (cancelled) return;
         if (thenOnboarding) {
-          const next: NonNullable<typeof following.current> = { asked: loadOnboarding(), ready: null };
+          const next: NonNullable<typeof following.current> = { asked: askOnboarding(accountId), ready: null };
           following.current = next;
           next.asked.then(
             (onboarding) => {
@@ -107,7 +113,7 @@ function Setup({ force, onClose }: { force: boolean; onClose?: () => void }) {
       cancelled = true;
       following.current = null;
     };
-  }, [force]);
+  }, [force, accountId]);
 
   function show(next: View | null) {
     setView(next);
@@ -119,7 +125,6 @@ function Setup({ force, onClose }: { force: boolean; onClose?: () => void }) {
   function afterStep({ added }: { added: boolean }) {
     const next = following.current;
     following.current = null;
-    if (added) noteJustAdded();
     if (added || !next) return show(null);
     if (next.ready) return show(viewFor(next.ready));
     setView(null);
@@ -166,13 +171,20 @@ function remember(progress: "first-song" | "done") {
   void saveOnboarding(progress).catch(() => {});
 }
 
+// Which part of onboarding the account is up to, remembering when it's over.
+async function askOnboarding(accountId?: string): Promise<Onboarding> {
+  const onboarding = await loadOnboarding();
+  if (onboarding.over && accountId) noteOnboarded(accountId);
+  return onboarding;
+}
+
 // What to show when Home opens, and whether onboarding follows it.
-async function chooseView(force: boolean): Promise<{ view: View | null; thenOnboarding: boolean }> {
+async function chooseView(force: boolean, accountId?: string): Promise<{ view: View | null; thenOnboarding: boolean }> {
   if (!force && walkthroughRequested()) {
     return { view: { kind: "walkthrough", replay: true, onboarding: null }, thenOnboarding: false };
   }
   const showAgain = force || showAgainRequested(); // "Show the setup again", from Settings
-  const onboards = !showAgain && !justAdded();
+  const onboards = !showAgain && !justAdded() && !(accountId && isOnboarded(accountId));
   let step: Step | null = null;
   try {
     step = await chooseStep(showAgain);
@@ -181,7 +193,7 @@ async function chooseView(force: boolean): Promise<{ view: View | null; thenOnbo
     console.info("The first-run setup's step was skipped:", error);
   }
   if (step || !onboards) return { view: step, thenOnboarding: onboards };
-  return { view: viewFor(await loadOnboarding()), thenOnboarding: false };
+  return { view: viewFor(await askOnboarding(accountId)), thenOnboarding: false };
 }
 
 // The part of onboarding the account is up to, if any.

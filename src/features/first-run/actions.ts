@@ -68,8 +68,15 @@ export async function loadPreferences(): Promise<Preferences> {
 // first-song question or nothing ("done", also when logged out or on any
 // error, so it never gets in the way). With it, whether they already have a
 // pick for the upcoming reveal (null if that wasn't or couldn't be checked)
-// and that reveal's time, in the picker's words.
-export async function loadOnboarding(): Promise<{ step: OnboardingStep; hasPick: boolean | null; revealLabel: string }> {
+// and that reveal's time, in the picker's words. `over` says onboarding is
+// certainly finished (or was never for this account), so there's no need to
+// ask again.
+export async function loadOnboarding(): Promise<{
+  step: OnboardingStep;
+  hasPick: boolean | null;
+  revealLabel: string;
+  over?: boolean;
+}> {
   const nothing = { step: "done", hasPick: null, revealLabel: "" } as const;
   try {
     const user = await getCurrentUser();
@@ -86,7 +93,9 @@ export async function loadOnboarding(): Promise<{ step: OnboardingStep; hasPick:
     }
     const account = { createdAt: profile.data?.created_at ?? null, preferences: readPreferences(saved.data) };
     // Most accounts have nothing left to see, so their pick isn't looked up.
-    if (onboardingStep({ ...account, hasPick: false }) === "done") return nothing;
+    if (onboardingStep({ ...account, hasPick: false }) === "done") {
+      return { ...nothing, over: account.createdAt !== null };
+    }
 
     const { next } = await getRevealTimes();
     const { data: pick, error } = await supabase

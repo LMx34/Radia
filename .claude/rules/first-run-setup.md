@@ -69,7 +69,7 @@ A device only ever needs one step at a time.
 
 ## Progress
 
-- **localStorage:** `radia:setup:home-screen` ("added"), per device.
+- **localStorage:** `radia:setup:home-screen` ("added"), per device, and `radia:onboarded`, the account whose onboarding is over, so Home doesn't ask the server again each visit.
 - **sessionStorage:** `radia:setup:snoozed` ("Not now" / "Maybe later") and `radia:setup:just-added` (onboarding waits for the app), per device.
 - **Notifications:** whether they're on is read from the device's push subscription. The account's answer to step 2 is in `profiles.preferences`.
 
