@@ -4,7 +4,8 @@ import { mixState } from "./state";
 // - "empty": no prompt has opened yet;
 // - "answered": you've answered (open or closed): your song, and your caption
 //   to edit;
-// - "answer": it's open and you haven't answered: who has, and the search;
+// - "answer": it's open and you haven't answered: the rack, with a blank CD
+//   first that opens the song search;
 // - "missed": it has closed and you didn't answer.
 export type MixView = "empty" | "answer" | "answered" | "missed";
 

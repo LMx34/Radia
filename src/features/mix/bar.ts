@@ -2,20 +2,18 @@
 // on it and in what order, what "Your mix" is, and where each CD leads.
 // Nothing here imports anything, so it can run anywhere.
 
-// One of your people who has answered the current prompt. `answerId` is
-// null while you can't see the answers yet (it's open and you haven't
-// answered): then only who has answered is known, never what.
+// One of your people who has answered the current prompt.
 export type BarPerson = {
   userId: string;
   name: string;
   photo: string | null;
-  answerId: string | null;
+  answerId: string;
   viewed: boolean; // you've been shown their answer in the stories
 };
 
 // The first CD, "Your mix":
 // - "answer": it's open and you haven't answered (a dashed outline with a
-//   "+"), which opens answering;
+//   "+"), which opens the song search;
 // - "yours": you've answered (your CD), which opens the stories at yours;
 // - "missed": it has closed and you didn't answer (an empty silver CD),
 //   which opens the rack.
@@ -41,33 +39,26 @@ export function mixHref(person?: string): string {
   return person ? `/mix?${PERSON_PARAM}=${encodeURIComponent(person)}` : "/mix";
 }
 
-// Where tapping someone on the bar leads: answering while it's open and you
-// haven't answered, otherwise the stories at their answer.
-// Stub for /feature mix-see-first: replaced by the implementation.
-// (Only the ID will be needed: the other two go.)
-export function personHref(userId: string, open = false, answered = false): string {
-  return open && !answered ? mixHref() : mixHref(userId);
+// Where tapping someone on the bar leads: the stories at their answer,
+// whether or not you've answered.
+export function personHref(userId: string): string {
+  return mixHref(userId);
 }
 
-// Stub for /feature mix-see-first: replaced by the implementation.
-export const ADD_PARAM: string = "";
+// The pop-out's address, opened straight at the song search
+// (`/mix?add=1`), for when you haven't answered yet.
+export const ADD_PARAM = "add";
 
-// Stub for /feature mix-see-first: replaced by the implementation.
 export function addHref(): string {
-  return "";
-}
-
-// Stub for /feature mix-see-first: replaced by the implementation.
-export function addParam(value: string | string[] | undefined): boolean {
-  void value;
-  return false;
+  return `/mix?${ADD_PARAM}=1`;
 }
 
 // Where "Your mix" leads: the stories at your answer once you've answered,
-// otherwise the pop-out as it opens by itself (answering while it's open,
-// the rack once it has closed).
+// the song search while it's open and you haven't, and the rack once it has
+// closed.
 export function yourMixHref(you: string, mix: YourMix): string {
-  return mix === "yours" ? mixHref(you) : mixHref();
+  if (mix === "yours") return mixHref(you);
+  return mix === "answer" ? addHref() : mixHref();
 }
 
 // The person a pop-out address opens the stories at, if any: the value of
@@ -75,4 +66,10 @@ export function yourMixHref(you: string, mix: YourMix): string {
 export function personParam(value: string | string[] | undefined): string | null {
   const first = Array.isArray(value) ? value[0] : value;
   return first ? first : null;
+}
+
+// Whether a pop-out address opens at the song search: only for ?add=1 (the
+// first value, if it's there twice).
+export function addParam(value: string | string[] | undefined): boolean {
+  return (Array.isArray(value) ? value[0] : value) === "1";
 }

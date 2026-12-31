@@ -1,11 +1,10 @@
 import "server-only";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { getCurrentMixPrompt, listMixAnswerers, listMixAnswers, listMixViewedIds } from "@/lib/db";
+import { getCurrentMixPrompt, listMixAnswers, listMixViewedIds } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
 import type { BarPerson } from "./bar";
 import { readClock } from "./home-cd";
-import { mixState } from "./state";
 
 // What the Feed's story bar needs, read as the signed-in person (so the
 // database's rules decide what's readable):
@@ -24,9 +23,8 @@ export type LoadedBar =
       now: number;
     };
 
-// Once you can see the answers (you've answered, or it has closed), each
-// person comes with their answer and whether you've viewed it. Before that,
-// only who has answered (names and photos, never songs), all unviewed.
+// Each person comes with their answer and whether you've viewed it, whether
+// or not you've answered yourself.
 // Reads the request's cookies and the clock, so render it inside <Suspense>.
 export async function loadStoryBar(): Promise<LoadedBar> {
   const user = await getCurrentUser();
@@ -40,26 +38,15 @@ export async function loadStoryBar(): Promise<LoadedBar> {
     const [rows, now] = await Promise.all([listMixAnswers(db, prompt.id), readClock()]);
     const answered = rows.some((row) => row.user_id === user.id);
 
-    let people: BarPerson[];
-    if (answered || mixState(prompt, now) !== "open") {
-      const theirs = rows.filter((row) => row.user_id !== user.id);
-      const viewed = new Set(await listMixViewedIds(db, theirs.map((row) => row.id)));
-      people = theirs.map((row) => ({
-        userId: row.user_id,
-        name: row.author?.display_name ?? "Someone",
-        photo: row.author?.avatar_url ?? null,
-        answerId: row.id,
-        viewed: viewed.has(row.id),
-      }));
-    } else {
-      people = (await listMixAnswerers(db, prompt.id)).map((person) => ({
-        userId: person.person_id,
-        name: person.person_name,
-        photo: person.person_photo,
-        answerId: null,
-        viewed: false,
-      }));
-    }
+    const theirs = rows.filter((row) => row.user_id !== user.id);
+    const viewed = new Set(await listMixViewedIds(db, theirs.map((row) => row.id)));
+    const people = theirs.map((row): BarPerson => ({
+      userId: row.user_id,
+      name: row.author?.display_name ?? "Someone",
+      photo: row.author?.avatar_url ?? null,
+      answerId: row.id,
+      viewed: viewed.has(row.id),
+    }));
 
     return {
       status: "ready",

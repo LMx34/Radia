@@ -14,11 +14,10 @@ export {
   addMixComment,
   getCurrentMixPrompt,
   getMyMixAnswer,
-  listMixAnswerers,
   listMixAnswers,
   listMixComments,
   listMixLikes,
   listMixViewedIds,
   recordMixView,
 } from "./mix";
-export type { MixAnswerer, MixAnswerRow, MixCommentRow, MixLikeRow } from "./mix";
+export type { MixAnswerRow, MixCommentRow, MixLikeRow } from "./mix";

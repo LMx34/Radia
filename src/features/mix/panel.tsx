@@ -1,27 +1,22 @@
 "use client";
 
 import { useActionState, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
-import { Avatar } from "@/components/avatar";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
 import { ExplicitBadge } from "@/components/explicit-badge";
-import { requestRefresh } from "@/components/pull-to-refresh";
 import { captionLength, MAX_CAPTION_LENGTH } from "@/features/pick/rules";
 import { Cover, SongResults, SongSearchBox, useSongSearch } from "@/features/pick/search";
 import { recordMixOpen } from "@/features/analytics/mix-events";
 import { useNow } from "@/features/reveal/clock";
-import type { MixAnswerer } from "@/lib/db/mix";
 import type { Row } from "@/lib/db/types";
 import { isExplicitPick } from "@/lib/music/schema";
 import type { SongSummary } from "@/lib/music/service";
 import { saveMixCaption, submitMixAnswer, type MixFormState } from "./actions";
-import { answerersLine } from "./answerers";
 import { useMixBack } from "./back";
 import type { LoadedMix } from "./load";
 import type { AnswerDetails, LoadedRack } from "./load-rack";
 import { PlayerView, sourcesFor } from "./player-view";
 import { buildRack, playQueue, playQueueAt, type RackAnswer } from "./rack";
-import { RackSection, UNLOADED } from "./rack-view";
+import { RackSection, RackUnloaded } from "./rack-view";
 import { markMixViewed } from "./view-actions";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "./messages";
 import { noteSeen } from "./seen";
@@ -52,26 +47,27 @@ const RACK_SOON = "Everyone’s answers will show here soon.";
 //   search on a phone), and mixView decides between
 //   "answer", "answered" and "missed" from your answer and the clock, which
 //   starts at the server's (mix.now) and keeps ticking, so the view changes
-//   by itself when the mix closes.
+//   by itself when the mix closes. In "answer" (the rack, with a blank CD
+//   first), tapping the blank CD opens the song search: "answering".
 //
-// `rack` is everyone's answers (loadRack), shown in the "answered" and
-// "missed" views; without it those views keep a line saying they're coming
-// (and the panel asks the page to load them). `details` is what the player
+// `rack` is everyone's answers (loadRack); without it, "answered" and
+// "missed" keep a line saying they're coming. `details` is what the player
 // needs about each answer (caption, previews, Spotify link). `person` (a
 // user ID, from /mix?person=…, as the Feed's story bar links) opens the
 // stories at that person's answer straight away, if it can be seen; back
-// from there is the rack.
+// from there is the rack. `add` (/mix?add=1, from the bar's "Your mix") opens
+// at the song search, while it's open and you haven't answered.
 export function MixPanel({
   mix,
   rack,
   details = {},
   person = null,
+  add = false,
 }: {
   mix: LoadedMix;
   rack?: LoadedRack;
   details?: Record<string, AnswerDetails>;
   person?: string | null;
-  // Stub for /feature mix-see-first: replaced by the implementation.
   add?: boolean;
 }) {
   // Opening the pop-out while the prompt is taking answers counts as opening
@@ -107,28 +103,28 @@ export function MixPanel({
       </div>
     );
   }
-  return <ReadyPanel mix={mix} rack={rack} details={details} person={person} />;
+  return <ReadyPanel mix={mix} rack={rack} details={details} person={person} add={add} />;
 }
 
-// What the pop-out is showing in the "answered" and "missed" views: the rack,
-// or the stories at one of their answers (its comments are underneath).
-type Mode = { kind: "rack" } | { kind: "player"; queue: RackAnswer[]; index: number };
+// What the pop-out is showing: the rack, the stories at one of its answers
+// (its comments are underneath), or the song search (only in "answer").
+type Mode = { kind: "rack" } | { kind: "answering" } | { kind: "player"; queue: RackAnswer[]; index: number };
 
 function ReadyPanel({
   mix,
   rack,
   details,
   person,
+  add,
 }: {
   mix: Ready;
   rack?: LoadedRack;
   details: Record<string, AnswerDetails>;
   person: string | null;
+  add: boolean;
 }) {
   const now = useNow(mix.now);
-  const router = useRouter();
   const view = mixView(mix.prompt, mix.answer !== null, now);
-  const inRack = view === "answered" || view === "missed";
   const ready = rack?.status === "ready" ? rack : null;
   // Submit's result is kept here, above the views: when the database refuses
   // an answer because the mix has closed or you'd already answered, the page
@@ -140,12 +136,18 @@ function ReadyPanel({
   // Opened at someone's answer (`person`): the stories start there, with
   // that answer's preview.
   const [opening] = useState(() => {
-    const at = person && inRack && ready ? playQueueAt(buildRack(ready.answers), person) : null;
+    const at = person && ready ? playQueueAt(buildRack(ready.answers), person) : null;
     if (!at) return null;
     const mode: Mode = { kind: "player", queue: at.queue, index: at.start };
     return { mode, sources: sourcesFor(at.queue[at.start], details) };
   });
-  const [mode, setMode] = useState<Mode>(opening?.mode ?? { kind: "rack" });
+  const [mode, setMode] = useState<Mode>(opening?.mode ?? { kind: add && view === "answer" ? "answering" : "rack" });
+  // Choosing your song. Once opened, the search stays (hidden) behind the
+  // rack and the stories, so a song, caption or search you've started is
+  // still there when you come back to it.
+  const answering = view === "answer" && mode.kind === "answering";
+  const [begun, setBegun] = useState(answering);
+  const [drafted, setDrafted] = useState(false);
   // The rack's CDs deal in the first time it shows, not again when you come
   // back to it from the stories.
   const [dealt, setDealt] = useState(false);
@@ -163,16 +165,6 @@ function ReadyPanel({
     [ready, seen],
   );
   const cds = useMemo(() => buildRack(answers), [answers]);
-
-  // The mix closed while you were on the answering view: its answers were
-  // never loaded, so ask the page for them (once).
-  const asked = useRef(false);
-  useEffect(() => {
-    if (!rack && view !== "answer" && !asked.current) {
-      asked.current = true;
-      requestRefresh(() => router.refresh());
-    }
-  }, [rack, view, router]);
 
   // Opened at someone's answer: its preview starts as the pop-out opens (the
   // tap on the Feed's bar readied the sound for it, see story-audio.ts).
@@ -204,19 +196,25 @@ function ReadyPanel({
     setMode({ kind: "player", queue, index: start });
   }
 
-  const stage = inRack && ready && mode.kind !== "rack" ? mode : null;
-  const open = mixState(mix.prompt, now) === "open";
-  const racked = inRack && rack;
+  // The blank CD: the song search.
+  function openSearch() {
+    setDealt(true);
+    setBegun(true);
+    setMode({ kind: "answering" });
+  }
 
-  // In the stories, the pop-out's back arrow (and Esc) steps back to the
-  // rack rather than closing the pop-out.
+  const stage = ready && mode.kind === "player" ? mode : null;
+  const open = mixState(mix.prompt, now) === "open";
+
+  // In the stories and the song search, the pop-out's back arrow (and Esc)
+  // steps back to the rack rather than closing the pop-out.
   const { stop } = audio;
   const toRack = useCallback(() => {
     stop();
     setMode({ kind: "rack" });
     return true;
   }, [stop]);
-  useMixBack(stage ? toRack : null);
+  useMixBack(stage || answering ? toRack : null);
   // Whenever the stories go away (back to the rack, or a refresh that
   // couldn't load the answers), so does their sound.
   const inStories = stage !== null;
@@ -224,20 +222,40 @@ function ReadyPanel({
     if (!inStories) stop();
   }, [inStories, stop]);
 
+  const rackOrError = rack && (
+    <RackOrError
+      rack={rack}
+      cds={cds}
+      answers={answers}
+      open={open}
+      deal={!dealt}
+      onOpen={openPlayer}
+      onAdd={view === "answer" ? openSearch : undefined}
+    />
+  );
+
   return (
-    <div data-view={view} className={PANEL}>
-      {/* Answering pins its own, as it steps aside while you search. */}
-      {stage || view === "answer" ? null : <PromptCard prompt={mix.prompt} now={now} />}
-      {view === "answer" ? (
+    // While there's an answer started, swiping down closes the pop-out from
+    // nowhere but the top bar, so it isn't thrown away (see popout.tsx).
+    <div
+      data-view={answering ? "answering" : view}
+      data-keep-open={view === "answer" && drafted ? "" : undefined}
+      className={PANEL}
+    >
+      {/* The search pins its own, as it steps aside while you search. */}
+      {stage || answering ? null : <PromptCard prompt={mix.prompt} now={now} />}
+      {view === "answer" && begun && (
         <Answering
           prompt={mix.prompt}
           now={now}
-          answerers={mix.answerers ?? []}
+          showing={answering}
+          onDraft={setDrafted}
           error={submitted.error}
           submit={submit}
           submitting={submitting}
         />
-      ) : stage && ready ? (
+      )}
+      {answering ? null : stage && ready ? (
         <PlayerView
           queue={stage.queue}
           index={stage.index}
@@ -257,38 +275,20 @@ function ReadyPanel({
           <YourAnswer
             answer={mix.answer}
             notice={submitted.error === ALREADY_ANSWERED ? submitted.error : undefined}
-            placeholder={!racked}
-            above={
-              racked && (
-                <RackOrError
-                  rack={rack}
-                  cds={cds}
-                  answers={answers}
-                  open={open}
-                  deal={!dealt}
-                  onOpen={openPlayer}
-                />
-              )
-            }
+            placeholder={!rack}
+            above={rackOrError}
           />
         </>
+      ) : view === "answer" ? (
+        <div data-pull-scroll className={SCROLL}>
+          {rackOrError}
+        </div>
       ) : (
         <>
           <div data-pull-scroll className={SCROLL}>
             <Notice text={submitted.error === MIX_CLOSED ? submitted.error : undefined} />
             <p className="mt-8 text-center text-[17px] font-semibold">You missed this one.</p>
-            {racked ? (
-              <RackOrError
-                rack={rack}
-                cds={cds}
-                answers={answers}
-                open={open}
-                deal={!dealt}
-                onOpen={openPlayer}
-              />
-            ) : (
-              <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>
-            )}
+            {rackOrError ?? <p className="mt-2 text-center text-sm text-text-muted">{RACK_SOON}</p>}
           </div>
         </>
       )}
@@ -304,6 +304,7 @@ function RackOrError({
   open,
   deal,
   onOpen,
+  onAdd,
 }: {
   rack: LoadedRack;
   cds: ReturnType<typeof buildRack>;
@@ -311,15 +312,10 @@ function RackOrError({
   open: boolean;
   deal: boolean;
   onOpen: (key: string) => void;
+  onAdd?: () => void; // there's a blank CD, which opens the song search
 }) {
-  if (rack.status === "error") {
-    return (
-      <p role="status" className="mt-6 text-center text-sm text-text-muted">
-        {UNLOADED}
-      </p>
-    );
-  }
-  return <RackSection cds={cds} answers={answers} open={open} deal={deal} onOpen={onOpen} />;
+  if (rack.status === "error") return <RackUnloaded onAdd={onAdd} />;
+  return <RackSection cds={cds} answers={answers} open={open} deal={deal} onOpen={onOpen} onAdd={onAdd} />;
 }
 
 // Why your answer wasn't saved, once the view has moved on from answering.
@@ -332,20 +328,23 @@ function Notice({ text }: { text?: string }) {
   );
 }
 
-// Open, and you haven't answered: the prompt (pinned at the top), who has
-// answered, the search, and (pinned at the bottom) the caption and Submit.
-// Two taps: a result, then Submit.
+// Choosing your song: the prompt (pinned at the top), the search, and (pinned
+// at the bottom) the caption and Submit. Two taps: a result, then Submit.
+// While it isn't `showing` it's hidden but keeps what you've started, and
+// `onDraft` says whether there's anything to keep.
 function Answering({
   prompt,
   now,
-  answerers,
+  showing,
+  onDraft,
   error,
   submit,
   submitting,
 }: {
   prompt: Row<"mix_prompts">;
   now: number;
-  answerers: MixAnswerer[];
+  showing: boolean;
+  onDraft: (started: boolean) => void;
   error?: string;
   submit: (formData: FormData) => void;
   submitting: boolean;
@@ -367,9 +366,11 @@ function Answering({
   const search = useSongSearch({ onQueryChange: () => setSelected(null) });
   const makingRoom = searchMakesRoom({ phone, focused, query: search.query, settled });
   const length = captionLength(caption);
+  const started = selected !== null || length > 0 || search.query.trim() !== "";
+  useEffect(() => onDraft(started), [onDraft, started]);
 
   // On a phone, keeps the chosen song in view whenever the part it scrolls
-  // in changes size: when the prompt, who has answered and the caption and
+  // in changes size: when the prompt and the caption and
   // Submit come back above and below it, the keyboard going, or the keyboard
   // coming up for the caption. (On a computer nothing moves.)
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -390,9 +391,9 @@ function Answering({
     return () => observer.disconnect();
   }, [phone, selected, makingRoom]);
 
-  // Making room takes who has answered away from above the search box, and
-  // iPhones don't adjust the scroll for that, so the list goes back to the
-  // top: the box sits under the top bar.
+  // Making room moves the search box up, and iPhones don't adjust the scroll
+  // for that, so the list goes back to the top: the box sits under the top
+  // bar.
   useLayoutEffect(() => {
     if (makingRoom) scrollRef.current?.scrollTo({ top: 0 });
   }, [makingRoom]);
@@ -428,7 +429,7 @@ function Answering({
   }
 
   return (
-    <>
+    <div className={showing ? PANEL : "hidden"}>
       {!makingRoom && <PromptCard prompt={prompt} now={now} />}
       {/* Swiping down from its top closes the pop-out (popout.tsx), but not
           once you've searched, chosen a song or written a caption, so none
@@ -436,10 +437,9 @@ function Answering({
       <div
         ref={scrollRef}
         data-pull-scroll
-        data-keep-open={selected || length > 0 || search.query.trim() ? "" : undefined}
+        data-keep-open={started ? "" : undefined}
         className={SCROLL}
       >
-        {!makingRoom && <Answerers people={answerers} />}
         <div className={makingRoom ? "mt-1" : "mt-5"}>
           <SongSearchBox
             search={search}
@@ -450,7 +450,8 @@ function Answering({
             onBlur={stopTyping}
           />
         </div>
-        <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} previews />
+        {/* Taken away while hidden, so a preview playing there stops. */}
+        {showing && <SongResults search={search} onChoose={choose} selectedId={selected?.id ?? null} previews />}
       </div>
 
       <form
@@ -482,26 +483,6 @@ function Answering({
         </button>
         <p className="text-center text-xs text-text-muted">You can still edit your caption afterwards.</p>
       </form>
-    </>
-  );
-}
-
-// Your people who have answered (up to five avatars, overlapping, earliest
-// first), and the line naming them. Never what they chose.
-function Answerers({ people }: { people: MixAnswerer[] }) {
-  const shown = people.slice(0, 5);
-  return (
-    <div className="mt-3 flex items-center gap-3">
-      {shown.length > 0 && (
-        <div className="flex shrink-0 -space-x-2.5">
-          {shown.map((person) => (
-            <span key={person.person_id} className="rounded-full ring-2 ring-mix-bg">
-              <Avatar name={person.person_name} photo={person.person_photo} size="sm" />
-            </span>
-          ))}
-        </div>
-      )}
-      <p className="text-sm leading-snug text-text-2">{answerersLine(people.map((person) => person.person_name))}</p>
     </div>
   );
 }

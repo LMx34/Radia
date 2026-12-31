@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { useNow, usePrefersReducedMotion } from "@/features/reveal/clock";
 import { useRevealPlaying } from "@/features/reveal/playing";
-import { orderBar, personHref, yourMix, yourMixHref, type BarPerson, type YourMix } from "./bar";
+import { orderBar, PERSON_PARAM, personHref, yourMix, yourMixHref, type BarPerson, type YourMix } from "./bar";
 import { FaceDisc, PlainDisc } from "./disc";
 import type { LoadedBar } from "./load-bar";
 import { useSeenAnswers } from "./seen";
@@ -64,7 +64,7 @@ export function StoryBar({ bar, reveal }: { bar: ReadyBar; reveal: boolean }) {
         </li>
         {people.map((person) => (
           <li key={person.userId} className="shrink-0">
-            <PersonCd person={person} href={personHref(person.userId, open, answered)} />
+            <PersonCd person={person} href={personHref(person.userId)} />
           </li>
         ))}
       </ul>
@@ -81,7 +81,7 @@ const NAME = "max-w-full truncate px-0.5 text-xs leading-tight";
 
 // A tap that goes straight to the stories readies their sound (see
 // story-audio.ts).
-const readiesSound = (href: string) => (href === "/mix" ? undefined : primeStoryAudio);
+const readiesSound = (href: string) => (href.includes(`${PERSON_PARAM}=`) ? primeStoryAudio : undefined);
 
 const YOUR_MIX_WORDS: Record<YourMix, string> = {
   answer: "answer this week’s prompt",

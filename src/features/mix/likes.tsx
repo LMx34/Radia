@@ -70,7 +70,8 @@ export function MixLikes({ answer, likes, you }: { answer: RackAnswer; likes: Ra
     // behind them (the space under the cover, or on a short screen the
     // cover's bottom edge), so the story's layout is exactly as it was.
     // -ml-2.5: the heart (24px in its 44px button) lines up with the title's
-    // first letter.
+    // first letter. The number sits at the left of its own 44px button, so
+    // it's about 6px from the heart.
     <div data-part="likes" className="relative z-10 h-0 shrink-0">
       <div className="absolute bottom-0 left-0 -ml-2.5 flex items-center whitespace-nowrap">
         <button
@@ -103,7 +104,7 @@ export function MixLikes({ answer, likes, you }: { answer: RackAnswer; likes: Ra
             data-part="like-count"
             aria-label={`${shown.length} ${shown.length === 1 ? "like" : "likes"}: see who`}
             onClick={() => setOpen(true)}
-            className="-ml-1.5 grid min-h-11 min-w-11 place-items-center rounded-full px-1.5 text-sm font-semibold text-text-2 tabular-nums [text-shadow:0_1px_3px_rgb(0_0_0/0.6)] transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
+            className="-ml-1.5 flex min-h-11 min-w-11 items-center rounded-full pr-1.5 pl-0.5 text-sm font-semibold text-text-2 tabular-nums [text-shadow:0_1px_3px_rgb(0_0_0/0.6)] transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
           >
             {shown.length}
           </button>
