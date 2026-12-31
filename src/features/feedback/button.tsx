@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BottomSheet, useCloseSheet } from "@/components/bottom-sheet";
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from "@/components/buttons";
@@ -28,6 +28,22 @@ export function FeedbackButton({ look }: { look: "prompt" | "settings" }) {
   const [status, setStatus] = useState<"answering" | "sending" | "sent">("answering");
   const [error, setError] = useState<string>();
   const isOpen = useRef(false); // `open` as it is now, for a send that's still going
+  const refreshDue = useRef(false); // sent, but the page hasn't been fetched again yet
+
+  // Leaving the page with the thank-you still open (the phone's back gesture,
+  // say) counts as closing it, or the page you land on would keep its button.
+  // Next.js keeps a page you leave, hidden, so this runs then too.
+  useEffect(
+    () => () => {
+      if (!refreshDue.current) return;
+      refreshDue.current = false;
+      isOpen.current = false;
+      setOpen(false);
+      setStatus("answering");
+      router.refresh();
+    },
+    [router],
+  );
 
   function show(next: boolean) {
     isOpen.current = next;
@@ -35,6 +51,7 @@ export function FeedbackButton({ look }: { look: "prompt" | "settings" }) {
   }
 
   function startAfresh() {
+    refreshDue.current = false;
     setStatus("answering");
     router.refresh();
   }
@@ -52,8 +69,12 @@ export function FeedbackButton({ look }: { look: "prompt" | "settings" }) {
       return;
     }
     setAnswers(NO_ANSWERS);
-    if (isOpen.current) setStatus("sent");
-    else startAfresh(); // closed while it was sending, so there's no thank-you to wait for
+    if (isOpen.current) {
+      refreshDue.current = true;
+      setStatus("sent");
+    } else {
+      startAfresh(); // closed while it was sending, so there's no thank-you to wait for
+    }
   }
 
   function onClose() {
