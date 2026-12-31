@@ -19,7 +19,9 @@ export type LoadedMix =
       status: "ready";
       prompt: Row<"mix_prompts">;
       answer: Row<"mix_answers"> | null;
-      answerers: MixAnswerer[];
+      // Stub for /feature mix-see-first: replaced by the implementation.
+      // (Optional for now: it goes.)
+      answerers?: MixAnswerer[];
       now: number;
     };
 

@@ -10,7 +10,16 @@ import { mixState } from "./state";
 // shows with a placeholder the size of the prompt card. `person` is the user
 // ID in /mix?person=… (the Feed's story bar links there), whose answer the
 // stories open at.
-export function MixScreen({ direct = false, person }: { direct?: boolean; person: Promise<string | null> }) {
+export function MixScreen({
+  direct = false,
+  person,
+}: {
+  direct?: boolean;
+  person: Promise<string | null>;
+  // Stub for /feature mix-see-first: replaced by the implementation.
+  // (Optional until the pages pass it.)
+  add?: Promise<boolean>;
+}) {
   return (
     <MixPopout direct={direct}>
       <Suspense fallback={<div aria-hidden="true" className="mx-4 h-[7.5rem] shrink-0 rounded-[18px] bg-mix-card" />}>

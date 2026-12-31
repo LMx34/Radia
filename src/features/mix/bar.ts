@@ -43,8 +43,24 @@ export function mixHref(person?: string): string {
 
 // Where tapping someone on the bar leads: answering while it's open and you
 // haven't answered, otherwise the stories at their answer.
-export function personHref(userId: string, open: boolean, answered: boolean): string {
+// Stub for /feature mix-see-first: replaced by the implementation.
+// (Only the ID will be needed: the other two go.)
+export function personHref(userId: string, open = false, answered = false): string {
   return open && !answered ? mixHref() : mixHref(userId);
+}
+
+// Stub for /feature mix-see-first: replaced by the implementation.
+export const ADD_PARAM: string = "";
+
+// Stub for /feature mix-see-first: replaced by the implementation.
+export function addHref(): string {
+  return "";
+}
+
+// Stub for /feature mix-see-first: replaced by the implementation.
+export function addParam(value: string | string[] | undefined): boolean {
+  void value;
+  return false;
 }
 
 // Where "Your mix" leads: the stories at your answer once you've answered,

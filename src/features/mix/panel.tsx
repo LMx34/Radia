@@ -71,6 +71,8 @@ export function MixPanel({
   rack?: LoadedRack;
   details?: Record<string, AnswerDetails>;
   person?: string | null;
+  // Stub for /feature mix-see-first: replaced by the implementation.
+  add?: boolean;
 }) {
   // Opening the pop-out while the prompt is taking answers counts as opening
   // the mix, for the admin centre (the database keeps the first per prompt).
@@ -230,7 +232,7 @@ function ReadyPanel({
         <Answering
           prompt={mix.prompt}
           now={now}
-          answerers={mix.answerers}
+          answerers={mix.answerers ?? []}
           error={submitted.error}
           submit={submit}
           submitting={submitting}

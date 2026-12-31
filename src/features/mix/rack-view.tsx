@@ -26,6 +26,8 @@ export function RackSection({
   answers: RackAnswer[];
   open: boolean; // the mix is still open
   onOpen: (key: string) => void;
+  // Stub for /feature mix-see-first: replaced by the implementation.
+  onAdd?: () => void;
   deal?: boolean; // the CDs arrive one after another (not under reduced motion)
 }) {
   const onlyYours = answers.length > 0 && answers.every((answer) => answer.mine);
