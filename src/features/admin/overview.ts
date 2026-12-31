@@ -1,9 +1,10 @@
-// The share of eligible accounts that have picked, as a whole-number
-// percentage, or null when nobody was eligible (shown as "–").
-export function pickPercent(picked: number, eligible: number): number | null {
-  if (eligible <= 0) return null;
-  return Math.round((picked / eligible) * 100);
-}
+import { sum } from "./numbers";
+
+// The Overview's sums. Pure, so they can be tested without a database.
+
+// The share of eligible accounts that have picked: a percentage like any other.
+export { percentOf as pickPercent } from "./numbers";
+export { shiftDay } from "./dates";
 
 export type ChangeTone = "better" | "worse" | "neutral";
 
@@ -17,11 +18,6 @@ export function describeChange(difference: number, unit = ""): { text: string; t
     : { text: `▼ ${-difference}${unit}`, tone: "worse" };
 }
 
-// A Brisbane day ("2026-12-07") moved by a number of days.
-export function shiftDay(day: string, days: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
-}
-
 // How many of `days` (Brisbane days) fall between `from` and `to`, inclusive.
 export function countBetween(days: string[], from: string, to: string): number {
   return days.filter((day) => day >= from && day <= to).length;
@@ -32,7 +28,7 @@ export function countBetween(days: string[], from: string, to: string): number {
 export function sumWindow(values: number[], back: number, count: number): number | null {
   const end = values.length - back;
   if (end - count < 0) return null;
-  return values.slice(end - count, end).reduce((sum, value) => sum + value, 0);
+  return sum(values.slice(end - count, end));
 }
 
 // The running total at the end of each of `chartDays`: how many of `days`

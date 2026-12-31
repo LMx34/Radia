@@ -1,11 +1,12 @@
-import { REVEAL_SCHEDULE } from "@/config";
+import { ZONE } from "./dates";
+import { NOTHING } from "./numbers";
 
 // How the admin centre writes times, days and counts. Pure, so both the
 // server pages and the charts in the browser use them.
 
 // A duration: "420ms", "1.4s", "12s"; "–" when there's nothing to show.
 export function describeMs(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "–";
+  if (value === null || value === undefined) return NOTHING;
   const rounded = Math.round(value);
   return rounded >= 1000 ? `${(rounded / 1000).toFixed(rounded >= 10_000 ? 0 : 1)}s` : `${rounded}ms`;
 }
@@ -22,7 +23,7 @@ export function describeDay(day: string, withWeekday = false): string {
 }
 
 // A reveal (or any moment) as its day, "13 Dec", in the reveal's time zone.
-const REVEAL_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: REVEAL_SCHEDULE.timeZone });
+const REVEAL_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: ZONE });
 export function describeRevealDay(instant: number): string {
   return REVEAL_DAY.format(instant);
 }
