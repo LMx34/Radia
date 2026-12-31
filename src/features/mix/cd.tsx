@@ -70,6 +70,27 @@ export function MixCd({ state }: { state: MixState }) {
       }`}
       style={{ width: px(CD.size), height: px(CD.size), boxShadow: SHADOW[state] }}
     >
+      <CdDrawing state={state} />
+    </Link>
+  );
+}
+
+// The same CD as a picture, for the walkthrough.
+export function MixCdPicture({ state }: { state: MixState }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative block shrink-0 rounded-full"
+      style={{ width: px(CD.size), height: px(CD.size), boxShadow: SHADOW[state] }}
+    >
+      <CdDrawing state={state} />
+    </span>
+  );
+}
+
+function CdDrawing({ state }: { state: MixState }) {
+  return (
+    <>
       {/* The face, with the hole and the plastic ring cut out of it. */}
       <span
         aria-hidden="true"
@@ -142,6 +163,6 @@ export function MixCd({ state }: { state: MixState }) {
           </span>
         </span>
       </span>
-    </Link>
+    </>
   );
 }

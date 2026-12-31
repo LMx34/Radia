@@ -97,6 +97,16 @@ async function Settings() {
         </Link>
       </Card>
       <Card>
+        <h2 className="text-lg font-semibold">How Radia works</h2>
+        <p className="mt-1 text-sm text-balance text-text-muted">
+          Your song of the week, the Feed and the Midweek Mix, in four quick cards.
+        </p>
+        {/* Opens Home with the walkthrough's cards. */}
+        <Link href="/?walkthrough=1" data-show-walkthrough className={`mt-4 ${SECONDARY_BUTTON}`}>
+          Show the walkthrough
+        </Link>
+      </Card>
+      <Card>
         <p className="text-sm text-text-muted">Logged in as</p>
         <p className="font-semibold break-all">{user.email}</p>
         <form action={logOut} className="mt-5">

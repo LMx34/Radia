@@ -66,10 +66,35 @@ export function snooze() {
   }
 }
 
-// "Show the setup again" (in Settings) opens Home with ?setup=1.
-export function showAgainRequested(): boolean {
+// Once Radia has just been added to the Home Screen, the rest of onboarding
+// waits for them to open it there, so nothing more shows in this browser on
+// this visit. (Kept apart from the app itself, which may share this storage.)
+const JUST_ADDED_KEY = "radia:setup:just-added";
+
+export function noteJustAdded() {
   try {
-    return new URL(window.location.href).searchParams.get("setup") === "1";
+    sessionStorage.setItem(JUST_ADDED_KEY, "1");
+  } catch {
+    // Not kept; onboarding may carry on here instead.
+  }
+}
+
+export function justAdded(): boolean {
+  try {
+    return !isRunningAsApp() && sessionStorage.getItem(JUST_ADDED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+// Settings opens Home with ?setup=1 ("Show the setup again") or
+// ?walkthrough=1 ("Show the walkthrough").
+export const showAgainRequested = () => requested("setup");
+export const walkthroughRequested = () => requested("walkthrough");
+
+function requested(name: "setup" | "walkthrough"): boolean {
+  try {
+    return new URL(window.location.href).searchParams.get(name) === "1";
   } catch {
     return false;
   }
@@ -79,11 +104,12 @@ export function showAgainRequested(): boolean {
 export function forgetShowAgain() {
   try {
     const url = new URL(window.location.href);
-    if (!url.searchParams.has("setup")) return;
+    if (!url.searchParams.has("setup") && !url.searchParams.has("walkthrough")) return;
     url.searchParams.delete("setup");
+    url.searchParams.delete("walkthrough");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   } catch {
-    // The address keeps ?setup=1; harmless.
+    // The address keeps it; harmless.
   }
 }
 
