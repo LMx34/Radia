@@ -103,6 +103,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"feedback": {
+                  Row: {
+                    "ease": number | null,"enjoyment": number | null,"id": string,"improvement": string | null,"problem": string | null,"recommend": number | null,"sent_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ease"?: number | null,"enjoyment"?: number | null,"id"?: string,"improvement"?: string | null,"problem"?: string | null,"recommend"?: number | null,"sent_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "ease"?: number | null,"enjoyment"?: number | null,"id"?: string,"improvement"?: string | null,"problem"?: string | null,"recommend"?: number | null,"sent_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "feedback_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"friend_requests": {
                   Row: {
                     "created_at": string,"from_id": string,"to_id": string
@@ -753,6 +773,16 @@ isOneToOne: false
               "accepted": number,"day": string,"requests": number
             }[]
                            },
+"admin_feedback":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "display_name": string,"ease": number,"enjoyment": number,"id": string,"improvement": string,"problem": string,"recommend": number,"sent_at": string,"user_id": string
+            }[]
+                           },
+"admin_feedback_summary":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "ease_average": number,"ease_count": number,"enjoyment_average": number,"enjoyment_count": number,"recommend_average": number,"recommend_count": number,"responses": number
+            }[]
+                           },
 "admin_gif_comment_counts":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "day": string,"gif_comments": number
@@ -877,6 +907,9 @@ isOneToOne: false
 "group_streak":
 { Args: { "latest": string,"p_group": string,"step"?: string }; Returns: number
                            },
+"has_sent_feedback":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -990,6 +1023,9 @@ isOneToOne: false
 { Args: { "p_query": string }; Returns: {
               "connected": boolean,"person_id": string,"person_name": string,"person_photo": string,"relation": string
             }[]
+                           },
+"send_feedback":
+{ Args: { "p_ease"?: number,"p_enjoyment"?: number,"p_improvement"?: string,"p_problem"?: string,"p_recommend"?: number }; Returns: undefined
                            },
 "send_friend_request":
 { Args: { "p_person_id": string }; Returns: string

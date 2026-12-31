@@ -72,7 +72,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **Test changes to the rules** with strangers, friends and group-mates. `npm run test:db` does this.
 - **Previews are public** (Vercel's login is off), so treat anything on the test project as public too.
 - **The reporting login** (`radia_reporter`) is for reading the `reporting` views only: anonymous IDs, dates and counts, never names, emails, songs, text or anything about an upcoming reveal. It's the one way Claude may read the live database, for a co-owner's weekly report, and only with `select`. Its password stays on the co-owner's own computer.
-- **The admin centre** (`/admin`) opens only for accounts in the `admins` table, and shows "not found" to everyone else. Admins see names, counts and timings, never email addresses, songs or anyone's upcoming pick. Visits, timings and reveal opens are written only for the caller, and nobody reads them directly, their own included. The plan is `docs/specs/admin-centre.md`.
+- **The admin centre** (`/admin`) opens only for accounts in the `admins` table, and shows "not found" to everyone else. Admins see names, counts and timings, never email addresses, songs or anyone's upcoming pick. The one place they read what someone wrote is the feedback survey, which tells people so. Visits, timings and reveal opens are written only for the caller, and nobody reads them directly, their own included. The plan is `docs/specs/admin-centre.md`.
 
 ## Tech stack
 
@@ -97,7 +97,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 
 - **`src/app/`** holds routes only: pages, layouts and API routes.
 - **`src/features/<area>/`** holds everything for one area: its components, its logic and its server actions (`actions.ts`).
-  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `reactions` (likes and comments, shared by posts and the Midweek Mix), `previews` (playing 30-second previews, shared by the play buttons and the Midweek Mix's stories), `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run`, `settings`, `mix` (the Midweek Mix), `suggestions` (friend suggestions), `gifs` (GIF comments), `analytics` (recording visits and timings) and `admin` (the admin centre).
+  - The areas are `auth`, `navigation`, `stereo`, `reveal`, `pick`, `posts`, `reactions` (likes and comments, shared by posts and the Midweek Mix), `previews` (playing 30-second previews, shared by the play buttons and the Midweek Mix's stories), `streaks`, `people`, `codes`, `first-friends`, `notifications`, `first-run`, `settings`, `mix` (the Midweek Mix), `suggestions` (friend suggestions), `gifs` (GIF comments), `analytics` (recording visits and timings), `feedback` (the "Leave feedback" survey) and `admin` (the admin centre).
   - File names don't repeat the folder's name, so it's `features/posts/card.tsx`, not `post-card.tsx`.
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`). `src/lib/db/` is a typed data layer (`getPick`, `listComments`, `callRpc`…): each function takes the client to use, so row-level security still applies, and throws `DbError` on errors.
@@ -119,6 +119,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 2. **Home.**
    - Its own header: the Midweek Mix CD on the left (rainbow and glowing while the mix is open, Tuesday to Friday; silver otherwise), "Radia" in the middle (tap it to go back to the top or refresh) and your photo on the right.
    - A retro SVG stereo with a live rose countdown to the reveal, how many of your friends have locked in, and your current pick. Tapping the oval opens the picker.
+   - "Leave feedback" at the bottom (also under the Feed's picks count), with a dark red outline used for nothing else, until the account has sent some. It opens a five-question survey in a sheet, every question optional.
 3. **Song picker.** Spotify search as you type, then a confirm screen with an optional caption (up to 150 characters). Explicit songs have a small "E" beside the title, here and on posts, as clean and explicit versions otherwise look the same.
 4. **Feed.**
    - At the top, the Midweek Mix story bar: "Midweek Mix" with the prompt underneath, "Your mix" (pulsing while the mix is open and you haven't answered), then a CD for each of your people who has answered (rainbow until you've viewed it, then silver). It scrolls away with the Feed, and hides during the reveal animation and before the first prompt.
@@ -138,7 +139,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - A grid of past picks.
    - "✓ Friends" (which offers Remove friend) or "Add friend".
    - Settings and Log out on your own profile.
-9. **Settings.** Photo, name, notification switches, "Set up this device", "Show the walkthrough", and log out.
+9. **Settings.** Photo, name, notification switches, "Set up this device", "Show the walkthrough", "Leave feedback" (always there), and log out.
 10. **First-run setup.** On each device, a full-screen window on Home: (1) add Radia to the Home Screen, then (2) turn on notifications.
     - New accounts (from 1 January 2027) then get a four-card walkthrough, which can be skipped, and "Pick your first song" for the upcoming reveal, once per account.
 

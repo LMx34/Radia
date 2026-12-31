@@ -7,6 +7,7 @@ import { Card } from "@/components/card";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { Countdown, CountdownFace } from "@/features/stereo/countdown";
 import { Decorated } from "@/features/festive/decorated";
+import { FeedbackPrompt } from "@/features/feedback/prompt";
 import { FestiveBackdrop } from "@/features/festive/backdrop";
 import { FirstFriends } from "@/features/first-friends/card";
 import { FirstRunSetup } from "@/features/first-run/setup";
@@ -85,6 +86,8 @@ export default function HomePage() {
         }
       >
         <YourPick />
+        {/* "Leave feedback", until you've sent some. */}
+        <FeedbackPrompt />
       </Suspense>
     </div>
   );

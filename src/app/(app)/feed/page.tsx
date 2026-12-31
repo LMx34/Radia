@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CAPS_LABEL, PRIMARY_BUTTON } from "@/components/buttons";
 import { Card } from "@/components/card";
+import { FeedbackPrompt } from "@/features/feedback/prompt";
 import { FestiveBackdrop } from "@/features/festive/backdrop";
 import { FirstFriends } from "@/features/first-friends/card";
 import { FeedMixBar } from "@/features/mix/feed-bar";
@@ -94,11 +95,14 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   // how many have played each post's preview, for the "4 listens" pill.
   // And the account's answer about notifications, for the pills (preferences
   // that can't be loaded come back as {}, which counts as no answer).
-  const [streaks, songCounts, listenCounts, preferences] = await Promise.all([
+  // "Leave feedback" is loaded here too, so it arrives with the posts and
+  // never pushes them down.
+  const [streaks, songCounts, listenCounts, preferences, feedbackPrompt] = await Promise.all([
     getStreaks(rows.map((row) => row.user_id)),
     getSongCounts(rows.map((row) => row.id)),
     getListenCounts(rows.map((row) => row.id)),
     loadPreferences(),
+    FeedbackPrompt(),
   ]);
   const viewer = { id: user.id, name: user.displayName, photo: user.photo };
   const posts: Post[] = rows.map((row) => ({
@@ -143,6 +147,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
         </p>
         <h1 className="mt-1 text-2xl font-semibold tracking-[-0.3px]">This week’s picks</h1>
         <p className="mt-0.5 text-sm text-text-muted">{posts.length === 1 ? "1 pick" : `${posts.length} picks`}</p>
+        {feedbackPrompt && <div className="mt-3">{feedbackPrompt}</div>}
       </header>
       <FeedPlaceKeeper revealAt={previous} fromRevealLink={reveal} />
       {/* A fresh start when switching between /feed and /feed?reveal=1

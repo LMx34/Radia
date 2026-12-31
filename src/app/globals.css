@@ -24,6 +24,9 @@
   --color-icon-idle: #8f8292; /* inactive bottom-bar icons */
   --color-wordmark: #e4cdd6; /* the "Radia" name */
 
+  /* The outline of "Leave feedback" on Home and the Feed, and nothing else. */
+  --color-feedback-line: #c2384f;
+
   /* Lilac: do something */
   --color-lilac: #d0c0ee;
   --color-on-lilac: #1f1530; /* text on lilac */
