@@ -50,6 +50,16 @@ export function scrollToShow(scroller: HTMLElement, part: HTMLElement, first: HT
   else if (above > 0) scroller.scrollTop -= above;
 }
 
+// Runs `show` now, and again whenever `scroller` changes size (the keyboard
+// coming or going, or something beside it stepping aside), so what it shows
+// stays in view. Returns how to stop.
+export function keepShowing(scroller: HTMLElement, show: () => void): () => void {
+  show();
+  const observer = new ResizeObserver(show);
+  observer.observe(scroller);
+  return () => observer.disconnect();
+}
+
 // Room left between it and the edge, in px.
 const SPACE = 8;
 

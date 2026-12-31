@@ -23,7 +23,7 @@ import type { RackAnswer } from "./rack";
 //   (and your own), or every like on your own answer.
 // - Nobody is notified.
 // The heart and the number are buttons, so tapping them never moves the
-// story on (see the story's tap in player-view.tsx). Render it with
+// story on (see the story's tap in use-story-steps.ts). Render it with
 // key={answer.id}, so each answer starts afresh.
 
 export function MixLikes({ answer, likes, you }: { answer: RackAnswer; likes: RackLike[]; you: Person }) {
