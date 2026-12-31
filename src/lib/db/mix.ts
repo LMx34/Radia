@@ -1,5 +1,6 @@
+import { commentColumns, type NewComment, type RepliedRow } from "./comments";
 import { done, many, one } from "./errors";
-import type { Db, Row } from "./types";
+import type { Author, Db, Row } from "./types";
 
 // The current Midweek Mix prompt: the readable one with the latest opens_at,
 // or null if none has opened yet. The database never lets anyone read a
@@ -23,9 +24,7 @@ export async function getMyMixAnswer(db: Db, promptId: string, userId: string): 
   );
 }
 
-// An answer or a comment with who wrote it: their name and photo (null if the
-// database doesn't let you see them).
-type Author = { display_name: string; avatar_url: string | null } | null;
+// An answer, a comment or a like with who it's from.
 export type MixAnswerRow = Row<"mix_answers"> & { author: Author };
 export type MixCommentRow = Row<"mix_comments"> & { author: Author };
 
@@ -84,21 +83,41 @@ export async function listMixLikes(db: Db, answerIds: string[]): Promise<MixLike
   );
 }
 
+// Whose answer it is, or null if you can't see it.
+export async function getMixAnswerOwner(db: Db, answerId: string): Promise<string | null> {
+  const row = one<{ user_id: string }>(
+    "Finding whose Midweek Mix answer it is",
+    await db.from("mix_answers").select("user_id").eq("id", answerId).maybeSingle(),
+  );
+  return row?.user_id ?? null;
+}
+
+// One of an answer's comments, or null if it's gone (or you can't see it).
+export async function getMixComment(db: Db, answerId: string, id: string): Promise<RepliedRow | null> {
+  return one(
+    "Finding a Midweek Mix comment",
+    await db.from("mix_comments").select("id, user_id, parent_id").eq("id", id).eq("answer_id", answerId).maybeSingle(),
+  );
+}
+
+// Saves a comment on an answer, and gives its ID.
 export async function addMixComment(
   db: Db,
-  comment: {
-    answerId: string;
-    userId: string;
-    body: string;
-    gif?: { gif_id: string; gif_title: string | null; gif_width: number; gif_height: number } | null;
-  },
-): Promise<void> {
-  done(
+  { answerId, ...comment }: NewComment & { answerId: string },
+): Promise<string | null> {
+  const row = one<{ id: string }>(
     "Adding a Midweek Mix comment",
-    await db
-      .from("mix_comments")
-      .insert({ answer_id: comment.answerId, user_id: comment.userId, body: comment.body, ...(comment.gif ?? {}) }),
+    await db.from("mix_comments").insert({ answer_id: answerId, ...commentColumns(comment) }).select("id").single(),
   );
+  return row?.id ?? null;
+}
+
+export async function likeMixAnswer(db: Db, answerId: string, userId: string): Promise<void> {
+  done("Liking a Midweek Mix answer", await db.from("mix_likes").insert({ answer_id: answerId, user_id: userId }));
+}
+
+export async function unlikeMixAnswer(db: Db, answerId: string, userId: string): Promise<void> {
+  done("Unliking a Midweek Mix answer", await db.from("mix_likes").delete().eq("answer_id", answerId).eq("user_id", userId));
 }
 
 // Notes that you've been shown an answer. Already noted is fine.

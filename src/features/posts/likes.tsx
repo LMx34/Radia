@@ -1,14 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import {
   createContext,
-  startTransition,
   useCallback,
   useContext,
   useEffect,
   useId,
-  useOptimistic,
   useRef,
   useState,
   type CSSProperties,
@@ -19,6 +16,11 @@ import { setLike } from "@/features/posts/actions";
 import { Avatar } from "@/components/avatar";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { SantaHeart } from "@/features/festive/santa";
+import { HeartIcon } from "@/features/reactions/heart";
+import { HEART } from "@/features/reactions/heart-shape";
+import { LikersList } from "@/features/reactions/likers-list";
+import type { Person } from "@/features/reactions/types";
+import { LIKE_NOT_SAVED, useInstantLikes, type InstantLikes } from "@/features/reactions/use-likes";
 
 // Likes on a post: double-tap the cover or tap the heart, then "Liked by Sam
 // and 3 others" (tap it for the full list). You can't like your own post.
@@ -26,34 +28,19 @@ import { SantaHeart } from "@/features/festive/santa";
 // Liking is instant on screen and saved in the background; if saving fails,
 // the heart goes back and a short note says so. The database decides which
 // likes you see: only those from people you're connected to (and your own),
-// or every like on your own post.
+// or every like on your own post. What it shares with the Midweek Mix's likes
+// is in src/features/reactions.
 
 // Someone who liked a post. `name` is null for someone whose profile you
 // can no longer see (only on your own post, after they've unfriended you).
-export type Liker = { id: string; name: string | null; photo: string | null };
+export type Liker = Person;
 
-type Likes = {
-  likers: Liker[]; // newest first, as shown now (including a like still saving)
-  you: Liker;
-  liked: boolean;
-  canLike: boolean;
-  author: string;
-  pops: number; // how many times you've liked it here, to replay the heart's pop
-  failed: boolean; // the last like or unlike couldn't be saved
-  setLiked: (liked: boolean) => void;
-};
+type Likes = InstantLikes & { you: Liker; canLike: boolean; author: string };
 
 const LikesContext = createContext<Likes | null>(null);
 
 // A double tap is two taps within this long (ms).
 const DOUBLE_TAP_MS = 320;
-
-// The heart's shape (also the Midweek Mix's, src/features/mix/likes.tsx).
-export const HEART =
-  "M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z";
-
-// A small sparkle in the dip at the top of the heart (New Year only).
-const SPARKLE = "M12 0.4L12.7 2.6L14.9 3.3L12.7 4L12 6.2L11.3 4L9.1 3.3L11.3 2.6Z";
 
 export function PostLikes({
   pickId,
@@ -70,47 +57,8 @@ export function PostLikes({
   canLike: boolean;
   children: ReactNode;
 }) {
-  // While a like is saving, show it as done. Once saved, the page's fresh
-  // data takes over; if it couldn't be saved, this falls back by itself.
-  const [shown, showLike] = useOptimistic(likers, (current: Liker[], liked: boolean) =>
-    liked
-      ? [you, ...current.filter((person) => person.id !== you.id)]
-      : current.filter((person) => person.id !== you.id),
-  );
-  const [pops, setPops] = useState(0);
-  const [failed, setFailed] = useState(false);
-  const liked = shown.some((person) => person.id === you.id);
-
-  useEffect(() => {
-    if (!failed) return;
-    const timer = setTimeout(() => setFailed(false), 4000);
-    return () => clearTimeout(timer);
-  }, [failed]);
-
-  const setLiked = useCallback(
-    (next: boolean) => {
-      if (!canLike) return;
-      if (next) setPops((count) => count + 1);
-      setFailed(false);
-      startTransition(async () => {
-        showLike(next);
-        let ok = false;
-        try {
-          ok = (await setLike(pickId, next)).ok;
-        } catch {
-          // Offline, say: the heart goes back.
-        }
-        if (!ok) setFailed(true);
-      });
-    },
-    [canLike, pickId, showLike],
-  );
-
-  return (
-    <LikesContext value={{ likers: shown, you, liked, canLike, author, pops, failed, setLiked }}>
-      {children}
-    </LikesContext>
-  );
+  const likes = useInstantLikes({ likers, you, canLike, save: (liked) => setLike(pickId, liked) });
+  return <LikesContext value={{ ...likes, you, canLike, author }}>{children}</LikesContext>;
 }
 
 // Around the album cover: a double tap likes the post (it never unlikes,
@@ -196,7 +144,6 @@ function HeartBurst({ burstKey, onDone }: { burstKey: number; onDone: (key: numb
 // shown on your own post.
 export function LikeButton() {
   const likes = useContext(LikesContext);
-  const santaClip = useId();
   if (!likes?.canLike) return null;
   const { liked, pops, setLiked, author } = likes;
   return (
@@ -208,31 +155,7 @@ export function LikeButton() {
       onClick={() => setLiked(!liked)}
       className="grid size-11 place-items-center rounded-full transition active:scale-90"
     >
-      <svg
-        key={liked ? `on-${pops}` : "off"}
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        className={`size-6 ${liked ? `text-rose new-year:text-champagne ${pops > 0 ? "motion-safe:animate-heart-pop" : ""}` : "text-text hover:text-lilac-hover"}`}
-      >
-        <path
-          d={HEART}
-          fill={liked ? "currentColor" : "none"}
-          stroke="currentColor"
-          strokeWidth={liked ? 0 : 1.8}
-          strokeLinejoin="round"
-          className={liked ? "christmas:hidden" : undefined}
-        />
-        {/* At Christmas, a liked heart is filled with a red Santa. At New
-            Year it's champagne gold, with a sparkle twinkling above it. */}
-        {liked && <SantaHeart heart={HEART} clipId={santaClip} className="hidden christmas:inline" />}
-        {liked && (
-          <path
-            d={SPARKLE}
-            fill="currentColor"
-            className="hidden origin-center motion-safe:animate-twinkle new-year:inline"
-          />
-        )}
-      </svg>
+      <HeartIcon liked={liked} pops={pops} festive />
     </button>
   );
 }
@@ -255,7 +178,7 @@ export function LikedBy() {
     <>
       {failed && (
         <p role="status" className="mt-0.5 text-xs text-rose-tint-text">
-          Couldn’t save that. Please try again.
+          {LIKE_NOT_SAVED}
         </p>
       )}
       {named && (
@@ -285,36 +208,7 @@ export function LikedBy() {
       )}
       {open && (
         <BottomSheet title="Likes" onClose={() => setOpen(false)}>
-          <ul data-likers className="flex flex-col">
-            {likers.map((person) => {
-              const row = (
-                <>
-                  <Avatar name={person.name ?? "?"} photo={person.photo} size="md" />
-                  <span className="min-w-0 truncate font-semibold">{person.name ?? "Someone"}</span>
-                  {person.id === you.id && (
-                    <span className="shrink-0 rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
-                      You
-                    </span>
-                  )}
-                </>
-              );
-              return (
-                <li key={person.id}>
-                  {person.name === null ? (
-                    <div className="flex items-center gap-3 px-2 py-2 text-text-muted">{row}</div>
-                  ) : (
-                    <Link
-                      href={`/people/${person.id}`}
-                      onClick={() => setOpen(false)}
-                      className="flex items-center gap-3 rounded-[14px] px-2 py-2 transition hover:bg-surface-raised active:bg-lilac-tint"
-                    >
-                      {row}
-                    </Link>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <LikersList likers={likers} you={you} onOpenProfile={() => setOpen(false)} />
         </BottomSheet>
       )}
     </>

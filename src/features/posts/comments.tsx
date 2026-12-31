@@ -2,34 +2,19 @@
 
 import Link from "next/link";
 import { CAPS_LABEL } from "@/components/buttons";
-import {
-  createContext,
-  startTransition,
-  useContext,
-  useId,
-  useLayoutEffect,
-  useOptimistic,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { postComment, removeComment } from "@/features/posts/actions";
 import { Avatar } from "@/components/avatar";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { ConfirmSheet } from "@/components/confirm-sheet";
-import type { Liker as Person } from "@/features/posts/likes";
-import { REVEAL_SCHEDULE } from "@/config";
-import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
-import { typedLimit } from "@/lib/text-length";
-import { describeAgo } from "@/features/reveal/weekly-time";
-import { RepliesList, ReplyButton, ReplyingBar, ViewRepliesButton } from "@/components/comment-replies";
-import { threadComments } from "@/lib/comment-threads";
-import type { CommentGif } from "@/lib/gifs";
-import { AttachedGif, CommentGifImage, GifLabel, GifPill } from "@/features/gifs/comment-gif";
-import { GifPicker } from "@/features/gifs/picker";
-import { rememberGif } from "@/features/gifs/recent";
+import { CommentGifImage, GifLabel } from "@/features/gifs/comment-gif";
+import { CommentBox } from "@/features/reactions/comment-box";
+import { CommentThreads, postedAgo } from "@/features/reactions/comment-threads";
+import { EMPTY_DRAFT, restoreDraft, threadOf, type CommentDraft } from "@/features/reactions/draft";
+import { ReplyButton } from "@/features/reactions/replies";
+import type { Comment, Person } from "@/features/reactions/types";
+import { useInstantComments, useOpenThreads, type OpenThreads } from "@/features/reactions/use-comments";
 
 // Comments on a post. On the Feed they open in a sheet that slides up over
 // it (the comment button, "View all N comments" and "Add a comment…" all
@@ -50,20 +35,11 @@ import { rememberGif } from "@/features/gifs/recent";
 // GIFs (Lewis, 21 December 2026): the "GIF" pill in the box opens the GIF
 // picker; the GIF chosen goes with the words, or on its own, and shows under
 // them. The Feed's preview shows a "GIF" label rather than the picture.
+//
+// What it shares with the Midweek Mix's comments (saving in the background,
+// threads, the box) is in src/features/reactions.
 
-export type PostComment = {
-  id: string;
-  authorId: string;
-  name: string | null; // null: someone whose profile you can't see
-  photo: string | null;
-  body: string;
-  postedAt: number;
-  parentId: string | null; // the original comment it replies to (null for an original comment)
-  gif: CommentGif | null; // its GIF, if it has one
-  pending?: boolean; // still being saved
-};
-
-type Change = { add: PostComment } | { remove: string };
+export type PostComment = Comment;
 
 type Comments = {
   comments: PostComment[]; // oldest first, as shown now
@@ -78,11 +54,10 @@ type Comments = {
   replying: PostComment | null; // the comment or reply the box is answering
   replyTo: (comment: PostComment) => void;
   stopReplying: () => void;
-  openThreads: ReadonlySet<string>; // original comments whose replies are showing
-  toggleThread: (commentId: string) => void;
+  threads: OpenThreads; // which replies are showing
   open: (withKeyboard: boolean) => void;
   close: () => void;
-  post: (text: string, gif: CommentGif | null, onFail: (error: string) => void) => void;
+  post: (draft: CommentDraft, onFail: (error: string) => void) => void;
   remove: (comment: PostComment) => void;
 };
 
@@ -109,14 +84,12 @@ export function PostComments({
   inline?: boolean; // on the post's own page, rather than the Feed
   children: ReactNode;
 }) {
-  const [shown, change] = useOptimistic(comments, (current: PostComment[], next: Change) =>
-    "add" in next ? [...current, next.add] : current.filter((comment) => comment.id !== next.remove),
-  );
+  const { shown, ...saving } = useInstantComments(comments, you);
+  const threads = useOpenThreads();
   const [sheet, setSheet] = useState<"read" | "write" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<PostComment | null>(null); // asking "Delete this comment?"
   const [replying, setReplying] = useState<PostComment | null>(null);
-  const [openThreads, setOpenThreads] = useState<ReadonlySet<string>>(new Set());
   const boxId = useId();
 
   function open(withKeyboard: boolean) {
@@ -140,18 +113,6 @@ export function PostComments({
     setReplying(null);
   }
 
-  function showThread(commentId: string) {
-    setOpenThreads((current) => (current.has(commentId) ? current : new Set([...current, commentId])));
-  }
-
-  function toggleThread(commentId: string) {
-    setOpenThreads((current) => {
-      const next = new Set(current);
-      if (!next.delete(commentId)) next.add(commentId);
-      return next;
-    });
-  }
-
   // Reply mode, with the box ready to write in.
   function replyTo(comment: PostComment) {
     setReplying(comment);
@@ -162,57 +123,27 @@ export function PostComments({
     }
   }
 
-  function post(text: string, gif: CommentGif | null, onFail: (error: string) => void) {
-    const target = replying;
-    const parentId = target ? (target.parentId ?? target.id) : null;
-    const pending: PostComment = {
-      id: `pending-${Date.now()}`,
-      authorId: you.id,
-      name: you.name,
-      photo: you.photo,
-      body: text.trim(),
-      postedAt: Date.now(),
-      parentId,
-      gif,
-      pending: true,
-    };
+  function post(draft: CommentDraft, onFail: (error: string) => void) {
+    const target = draft.replyTo;
     setNote(null);
     setReplying(null);
-    if (parentId) showThread(parentId);
-    startTransition(async () => {
-      change({ add: pending });
-      let error: string | undefined;
-      try {
-        ({ error } = gif
-          ? await postComment(pickId, text, target?.id, gif)
-          : target
-            ? await postComment(pickId, text, target.id)
-            : await postComment(pickId, text));
-      } catch {
-        error = "We couldn’t post your comment. Please check your connection and try again.";
-      }
-      if (error) {
+    if (target) threads.show(threadOf(target));
+    saving.post(draft, {
+      place: (comment) => comment,
+      save: (...sent) => postComment(pickId, ...sent),
+      onFail: (error) => {
         // Back to replying, with your words (onFail) and the note.
         if (target) setReplying(target);
         onFail(error);
-      } else if (gif) {
-        // Recent is the GIFs you've posted, so only once it's saved.
-        rememberGif(gif);
-      }
+      },
     });
   }
 
   function remove(comment: PostComment) {
     setNote(null);
-    startTransition(async () => {
-      change({ remove: comment.id });
-      let ok = false;
-      try {
-        ({ ok } = await removeComment(comment.id));
-      } catch {
-        // Offline, say: it comes back.
-      }
-      if (!ok) setNote("We couldn’t delete that comment. Please try again.");
+    saving.remove(comment.id, {
+      save: () => removeComment(comment.id),
+      onFail: () => setNote("We couldn’t delete that comment. Please try again."),
     });
   }
 
@@ -231,8 +162,7 @@ export function PostComments({
         replying,
         replyTo,
         stopReplying: () => setReplying(null),
-        openThreads,
-        toggleThread,
+        threads,
         open,
         close: closeSheet,
         post,
@@ -247,7 +177,7 @@ export function PostComments({
           tall
           onClose={closeSheet}
           focusOnOpen={sheet === "write" ? "textarea" : undefined}
-          footer={canComment ? <CommentBox /> : undefined}
+          footer={canComment ? <PostCommentBox /> : undefined}
         >
           <CommentList />
         </BottomSheet>
@@ -337,7 +267,7 @@ export function CommentsSection() {
       <CommentList />
       {comments.canComment && (
         <div className="mt-4">
-          <CommentBox />
+          <PostCommentBox />
         </div>
       )}
     </section>
@@ -371,28 +301,15 @@ function CommentList() {
           {comments.canComment ? "No comments yet. Start the conversation!" : "Comments open once it’s revealed."}
         </p>
       ) : (
-        <ul ref={listRef} data-comments className="flex flex-col gap-4 py-3">
-          {threadComments(comments.comments).map(({ comment, replies }) => {
-            const open = comments.openThreads.has(comment.id);
-            return (
-              <li key={comment.id} data-thread>
-                <CommentItem comment={comment} />
-                {replies.length > 0 && (
-                  <div className="pl-11">
-                    <ViewRepliesButton count={replies.length} open={open} onToggle={() => comments.toggleThread(comment.id)} />
-                    {open && (
-                      <RepliesList to={comment.name ?? "Someone"}>
-                        {replies.map((reply) => (
-                          <CommentItem key={reply.id} comment={reply} />
-                        ))}
-                      </RepliesList>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <CommentThreads
+          ref={listRef}
+          comments={comments.comments}
+          threads={comments.threads}
+          indent="pl-11"
+          className="flex flex-col gap-4 py-3"
+        >
+          {(comment) => <CommentItem comment={comment} />}
+        </CommentThreads>
       )}
     </>
   );
@@ -428,7 +345,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
               "posting…"
             ) : (
               <time dateTime={new Date(comment.postedAt).toISOString()}>
-                {describeAgo(comment.postedAt, Math.max(comments.now, comment.postedAt), REVEAL_SCHEDULE.timeZone)}
+                {postedAgo(comment.postedAt, comments.now)}
               </time>
             )}
           </span>
@@ -468,85 +385,27 @@ function CommentItem({ comment }: { comment: PostComment }) {
 
 // The box for writing a comment. It clears as soon as you post (the comment
 // appears straight away); if saving fails, your words come back with a note.
-function CommentBox() {
+function PostCommentBox() {
   const comments = useContext(CommentsContext);
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [gif, setGif] = useState<CommentGif | null>(null);
-  const [picking, setPicking] = useState(false);
+  const [draft, setDraft] = useState(EMPTY_DRAFT);
   if (!comments) return null;
-  const empty = text.trim() === "" && !gif;
+  // Reply mode is the whole post's, as "Reply" is outside the box.
+  const whole = { ...draft, replyTo: comments.replying };
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (empty || !comments) return;
-    const body = text;
-    const sent = gif;
-    setText("");
-    setGif(null);
-    setError(null);
-    comments.post(body, sent, (message) => {
-      // Back in the box: your words and your GIF.
-      setText((current) => current || body);
-      if (sent) setGif((current) => current ?? sent);
-      setError(message);
-    });
+  function post() {
+    setDraft(EMPTY_DRAFT);
+    comments?.post(whole, (error) => setDraft((current) => restoreDraft(current, whole, error)));
   }
 
   return (
-    <>
-      <form onSubmit={submit} data-comment-box>
-        {comments.replying && (
-          <ReplyingBar name={comments.replying.name ?? "Someone"} onCancel={comments.stopReplying} />
-        )}
-        <label htmlFor={comments.boxId} className="sr-only">
-          Add a comment
-        </label>
-        {gif && <AttachedGif gif={gif} onRemove={() => setGif(null)} />}
-        <div className="flex items-end gap-2">
-          <div className="flex min-h-11 min-w-0 flex-1 items-end rounded-[22px] border border-line-strong bg-surface pr-3 transition focus-within:border-focus">
-            <textarea
-              id={comments.boxId}
-              name="body"
-              rows={1}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              maxLength={typedLimit(MAX_COMMENT_LENGTH)}
-              placeholder={comments.replying ? "Add a reply…" : "Add a comment…"}
-              className="max-h-32 min-h-11 min-w-0 flex-1 resize-none bg-transparent py-2.5 pl-4 text-base text-text outline-none field-sizing-content placeholder:text-text-muted"
-            />
-            <span className="flex h-11 items-center pl-2">
-              <GifPill onClick={() => setPicking(true)} />
-            </span>
-          </div>
-          <button
-            type="submit"
-            disabled={empty}
-            aria-label="Post comment"
-            className="grid size-11 shrink-0 place-items-center rounded-full bg-lilac text-on-lilac transition hover:bg-lilac-hover active:scale-95 disabled:opacity-40"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              className="size-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M12 19V5M5.5 11.5L12 5l6.5 6.5" />
-            </svg>
-          </button>
-        </div>
-        {error && (
-          <p role="alert" className="mt-1 px-2 text-sm text-rose-tint-text">
-            {error}
-          </p>
-        )}
-      </form>
-      {picking && <GifPicker onChoose={setGif} onClose={() => setPicking(false)} />}
-    </>
+    <CommentBox
+      id={comments.boxId}
+      draft={whole}
+      onText={(text) => setDraft((current) => ({ ...current, text }))}
+      onGif={(gif) => setDraft((current) => ({ ...current, gif }))}
+      onStopReplying={comments.stopReplying}
+      onPost={post}
+    />
   );
 }
 

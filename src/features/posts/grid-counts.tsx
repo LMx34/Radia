@@ -3,6 +3,8 @@
 // missing one) isn't shown, and with nothing to show there's no strip at all.
 // The totals come from the post_counts database function (getPostCounts).
 
+import { HEART } from "@/features/reactions/heart-shape";
+
 export type PostCounts = { likes: number; listeners: number; comments: number };
 
 type Stat = { kind: "likes" | "listens" | "comments"; count: number };
@@ -30,9 +32,6 @@ export function gridCountsLabel(counts: PostCounts | undefined): string {
     .map(({ kind, count }) => `${count} ${WORDS[kind][count === 1 ? 0 : 1]}`)
     .join(", ");
 }
-
-const HEART =
-  "M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z";
 
 function StatIcon({ kind }: { kind: Stat["kind"] }) {
   const common = { viewBox: "0 0 24 24", "aria-hidden": true, className: "size-3 shrink-0" } as const;

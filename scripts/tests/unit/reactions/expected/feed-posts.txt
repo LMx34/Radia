@@ -1,0 +1,219 @@
+<article aria-label="Jordan’s pick" class="border-b border-divider isolate overflow-hidden relative rounded-t-[18px]" data-post="ffffffff-ffff-4fff-8fff-ffffffffffff" data-tint="#1b2f53" style="background-image:linear-gradient(180deg, #1b2f53 0%, #1b2f53cc 40%, transparent 85%)">
+  <header class="pb-2.5 pt-3 px-3.5">
+    <a class="flex gap-2.5 hover:text-lilac-hover items-center max-w-full pr-2 rounded-2xl w-fit" href="/people/33333333-3333-4333-8333-333333333333">
+      <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm" data-unoptimized="true" height="32" loading="eager" src="/api/avatars/jordan/face.jpg" width="32">
+      <span class="flex flex-wrap gap-x-2 gap-y-1 items-center min-w-0">
+        <span class="font-semibold min-w-0 text-[0.9375rem] truncate"> "Jordan"
+  <div class="[-webkit-touch-callout:none] relative select-none touch-manipulation" data-cover="true">
+    <div class="mx-auto relative w-[68%]">
+      <img alt="" aria-hidden="true" class="-z-10 absolute blur-2xl inset-0 object-cover opacity-55 pointer-events-none saturate-150 scale-110 size-full" height="640" loading="eager" sizes="(max-width: 448px) calc(68vw - 1.5rem), 280px" src="https://i.scdn.co/image/cover" width="640">
+      <img alt="Album cover for DAMN." class="aspect-square bg-surface-raised object-cover rounded-[16px] shadow-black/40 shadow-lg w-full" data-preload="true" height="640" sizes="(max-width: 448px) calc(68vw - 1.5rem), 280px" src="https://i.scdn.co/image/cover" width="640">
+      <span aria-hidden="true" class="-inset-1 absolute border-[1.5px] border-bulb-wire christmas:block hidden pointer-events-none z-10" data-festive-lights="true" style="border-radius:20px">
+        <span class="absolute size-0 text-bulb-red" style="left:16.666666666666664%;top:0">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(-18deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:0s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-gold" style="left:33.33333333333333%;top:0">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(18deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-0.37s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-pine" style="left:50%;top:0">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(-18deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-0.74s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-blue" style="left:66.66666666666666%;top:0">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(18deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.11s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-pink" style="left:83.33333333333334%;top:0">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(-18deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.48s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-red" style="left:100%;top:16.666666666666664%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(108deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.85s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-gold" style="left:100%;top:33.33333333333333%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(72deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-0.32s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-pine" style="left:100%;top:50%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(108deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-0.69s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-blue" style="left:100%;top:66.66666666666666%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(72deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.06s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-pink" style="left:100%;top:83.33333333333334%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(108deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.43s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-red" style="left:83.33333333333334%;top:100%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(-100deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.8s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-gold" style="left:66.66666666666666%;top:100%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(100deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-0.27s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-pine" style="left:50%;top:100%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(-100deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-0.64s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-blue" style="left:33.33333333333333%;top:100%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(100deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.01s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-pink" style="left:16.666666666666664%;top:100%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(-100deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.38s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-red" style="left:0;top:83.33333333333334%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(288deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.75s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-gold" style="left:0;top:66.66666666666666%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(252deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-0.22s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-pine" style="left:0;top:50%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(288deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-0.59s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-blue" style="left:0;top:33.33333333333333%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(252deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-0.96s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+        <span class="absolute size-0 text-bulb-pink" style="left:0;top:16.666666666666664%">
+          <span class="absolute block bottom-0 left-0 origin-bottom" style="transform:translateX(-50%) rotate(288deg)">
+            <span class="bg-current block h-[10px] motion-safe:animate-twinkle rounded-[50%_50%_45%_45%/60%_60%_40%_40%] shadow-[0_0_7px_1px_currentColor] w-[7px]" style="animation-delay:-1.33s">
+            <span class="bg-bulb-wire block h-[3px] mx-auto rounded-b-[1px] w-[5px]">
+      <span aria-hidden="true" class="-top-[14px] absolute christmas:block drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)] h-[18px] hidden inset-x-3 pointer-events-none z-20" data-festive-snow="true">
+        <svg class="block size-full" focusable="false" preserveAspectRatio="none" viewBox="0 0 100 26">
+          <path d="M0 20V14C4 10 8 9 13 10C17 6 24 5 29 8C34 4 42 3 48 7C53 5 58 6 62 9C67 6 74 5 79 8C84 6 90 7 94 10C97 10 99 12 100 14V20H86C85 23 83 24 82 20H42C41 24 38 25 37 20H18C17 22 15 22 15 20Z" fill="var(--color-snow)">
+          <rect fill="var(--color-snow-shade)" height="2" opacity="0.7" width="100" x="0" y="18">
+      <span aria-hidden="true" class="-inset-1 absolute border-[2.5px] border-champagne border-dotted hidden new-year:block pointer-events-none shadow-[0_0_10px_-1px_var(--color-champagne-deep)] z-10" data-festive-tinsel="true" style="border-radius:20px">
+        <svg class="-translate-x-1/2 -translate-y-1/2 absolute drop-shadow-[0_0_3px_var(--color-champagne)] motion-safe:animate-twinkle size-3 text-champagne" style="left:12%;top:0%;animation-delay:0s" viewBox="0 0 10 10">
+          <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="currentColor">
+        <svg class="-translate-x-1/2 -translate-y-1/2 absolute drop-shadow-[0_0_3px_var(--color-champagne)] motion-safe:animate-twinkle size-3 text-champagne" style="left:47%;top:0%;animation-delay:-0.43s" viewBox="0 0 10 10">
+          <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="currentColor">
+        <svg class="-translate-x-1/2 -translate-y-1/2 absolute drop-shadow-[0_0_3px_var(--color-champagne)] motion-safe:animate-twinkle size-3 text-champagne" style="left:83%;top:0%;animation-delay:-0.86s" viewBox="0 0 10 10">
+          <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="currentColor">
+        <svg class="-translate-x-1/2 -translate-y-1/2 absolute drop-shadow-[0_0_3px_var(--color-champagne)] motion-safe:animate-twinkle size-3 text-champagne" style="left:100%;top:30%;animation-delay:-1.29s" viewBox="0 0 10 10">
+          <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="currentColor">
+        <svg class="-translate-x-1/2 -translate-y-1/2 absolute drop-shadow-[0_0_3px_var(--color-champagne)] motion-safe:animate-twinkle size-3 text-champagne" style="left:100%;top:74%;animation-delay:-1.72s" viewBox="0 0 10 10">
+          <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="currentColor">
+        <svg class="-translate-x-1/2 -translate-y-1/2 absolute drop-shadow-[0_0_3px_var(--color-champagne)] motion-safe:animate-twinkle size-3 text-champagne" style="left:70%;top:100%;animation-delay:-0.25s" viewBox="0 0 10 10">
+          <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="currentColor">
+        <svg class="-translate-x-1/2 -translate-y-1/2 absolute drop-shadow-[0_0_3px_var(--color-champagne)] motion-safe:animate-twinkle size-3 text-champagne" style="left:28%;top:100%;animation-delay:-0.68s" viewBox="0 0 10 10">
+          <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="currentColor">
+        <svg class="-translate-x-1/2 -translate-y-1/2 absolute drop-shadow-[0_0_3px_var(--color-champagne)] motion-safe:animate-twinkle size-3 text-champagne" style="left:0%;top:62%;animation-delay:-1.11s" viewBox="0 0 10 10">
+          <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="currentColor">
+        <svg class="-translate-x-1/2 -translate-y-1/2 absolute drop-shadow-[0_0_3px_var(--color-champagne)] motion-safe:animate-twinkle size-3 text-champagne" style="left:0%;top:18%;animation-delay:-1.54s" viewBox="0 0 10 10">
+          <path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="currentColor">
+      <span aria-hidden="true" class="-top-2 absolute h-5 hidden inset-x-1 new-year:block pointer-events-none z-20" data-festive-streamers="true">
+        <svg class="absolute inset-0 overflow-visible size-full" preserveAspectRatio="none" viewBox="0 0 100 20">
+          <path d="M0 3C8 15 17 15 25 6S42 -1 50 7S67 16 75 7S92 0 100 4" fill="none" stroke="var(--color-champagne)" stroke-linecap="round" stroke-width="2.5" vector-effect="non-scaling-stroke">
+          <path d="M0 7C10 17 21 14 33 8S54 3 66 10S88 16 100 8" fill="none" stroke="var(--color-lilac)" stroke-linecap="round" stroke-width="2" vector-effect="non-scaling-stroke">
+        <span class="absolute bg-champagne block h-[3px] rounded-[1px] w-[6px]" style="left:6%;top:2px;transform:rotate(20deg)">
+        <span class="absolute bg-lilac block h-[3px] rounded-[1px] w-[6px]" style="left:17%;top:12px;transform:rotate(-35deg)">
+        <span class="absolute bg-rose block h-[3px] rounded-[1px] w-[6px]" style="left:29%;top:4px;transform:rotate(50deg)">
+        <span class="absolute bg-shimmer-sky block h-[3px] rounded-[1px] w-[6px]" style="left:41%;top:15px;transform:rotate(10deg)">
+        <span class="absolute bg-champagne block h-[3px] rounded-[1px] w-[6px]" style="left:54%;top:3px;transform:rotate(-25deg)">
+        <span class="absolute bg-rose block h-[3px] rounded-[1px] w-[6px]" style="left:63%;top:13px;transform:rotate(70deg)">
+        <span class="absolute bg-lilac block h-[3px] rounded-[1px] w-[6px]" style="left:75%;top:5px;transform:rotate(15deg)">
+        <span class="absolute bg-champagne block h-[3px] rounded-[1px] w-[6px]" style="left:88%;top:14px;transform:rotate(-60deg)">
+        <span class="absolute bg-shimmer-sky block h-[3px] rounded-[1px] w-[6px]" style="left:95%;top:3px;transform:rotate(35deg)">
+  <div class="pb-3.5 pt-2.5 px-3.5">
+    <div class="text-center">
+      <h2 class="break-words font-semibold leading-snug text-[17px] text-balance"> "HUMBLE."
+      <p class="text-balance text-sm text-text-muted"> "Kendrick Lamar"
+    <div class="-ml-2 flex items-center mt-1.5">
+      <button aria-label="Like Jordan’s pick" aria-pressed="true" class="active:scale-90 grid place-items-center rounded-full size-11 transition" data-action="like" type="button">
+        <svg aria-hidden="true" class="new-year:text-champagne size-6 text-rose" viewBox="0 0 24 24">
+          <path class="christmas:hidden" d="M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z" fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width="0">
+          <g class="christmas:inline hidden" data-santa="true">
+            <defs>
+              <clipPath id="made-up-1">
+                <path d="M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z">
+            <g clip-path="url(#made-up-1)">
+              <path d="M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z" fill="var(--color-santa-red)">
+              <circle cx="17.2" cy="6.4" fill="var(--color-snow)" r="1.5">
+              <ellipse cx="12" cy="13.4" fill="var(--color-santa-skin)" rx="3.7" ry="2.9">
+              <path d="M6.6 13.1C7 18.6 9.6 21 12 21s5-2.4 5.4-7.9c-1 1.9-2.9 3.1-5.4 3.1s-4.4-1.2-5.4-3.1Z" fill="var(--color-snow)">
+              <path d="M9.4 15.1c.9-.9 1.9-.9 2.6-.2.7-.7 1.7-.7 2.6.2-.9.6-1.8.6-2.6.1-.8.5-1.7.5-2.6-.1Z" fill="var(--color-snow)">
+              <circle cx="10.6" cy="12.9" fill="var(--color-tape-ink)" r=".55">
+              <circle cx="13.4" cy="12.9" fill="var(--color-tape-ink)" r=".55">
+              <rect fill="var(--color-snow)" height="2.8" rx="1.4" width="16" x="4" y="8.6">
+          <path class="hidden motion-safe:animate-twinkle new-year:inline origin-center" d="M12 0.4L12.7 2.6L14.9 3.3L12.7 4L12 6.2L11.3 4L9.1 3.3L11.3 2.6Z" fill="currentColor">
+      <button aria-label="Comment on Jordan’s pick" class="active:scale-90 grid hover:text-lilac-hover place-items-center rounded-full size-11 text-text transition" data-action="comments" type="button">
+        <svg aria-hidden="true" class="size-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z">
+      <a class="active:scale-95 border border-line-strong font-medium gap-1.5 h-11 hover:bg-surface-raised hover:border-focus inline-flex items-center ml-auto pl-1.5 pr-3 rounded-full shrink-0 text-[0.8125rem] text-text transition" data-action="spotify" href="https://open.spotify.com/track/x" rel="noopener noreferrer" target="_blank">
+        <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" fill="#1ed760" r="12">
+          <g fill="none" stroke="#000" stroke-linecap="round">
+            <path d="M5.6 9.3c4-1.2 9-.8 12.8 1.4" stroke-width="2.2">
+            <path d="M6.4 12.6c3.4-.9 7.6-.6 10.6 1.2" stroke-width="1.9">
+            <path d="M7.3 15.8c2.8-.7 6-.5 8.6 1" stroke-width="1.6">
+        "Open in Spotify"
+        <span class="sr-only"> ": HUMBLE. by Kendrick Lamar"
+    <button class="flex gap-2 hover:text-text items-center max-w-full mt-0.5 rounded-full text-left text-sm text-text-2" data-liked-by="true" type="button">
+      <span class="-space-x-1.5 flex shrink-0">
+        <span class="ring-2 ring-bg rounded-full">
+          <span aria-hidden="true" class="bg-avatar font-semibold grid place-items-center ring-1 ring-line-strong rounded-full shrink-0 size-5 text-[0.625rem] text-text"> "?"
+        <span class="ring-2 ring-bg rounded-full">
+          <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-5 text-[0.625rem]" data-unoptimized="true" height="20" loading="eager" src="/api/avatars/you/me.jpg" width="20">
+        <span class="ring-2 ring-bg rounded-full">
+          <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-5 text-[0.625rem]" data-unoptimized="true" height="20" loading="eager" src="/api/avatars/sam/face.jpg" width="20">
+      <span class="min-w-0">
+        "Liked by "
+        <span class="font-semibold"> "someone"
+        " and "
+        <span class="font-semibold"> "2 others"
+    <p class="break-words leading-snug mt-1.5 text-[0.9375rem] text-text" data-caption="true">
+      <span class="font-semibold"> "Jordan"
+      " "
+      <span> "On repeat"
+    <button class="block leading-snug mt-2 space-y-1 text-[0.8125rem] text-left w-full" data-comments-preview="true" type="button">
+      <span class="break-words line-clamp-2 text-text-muted">
+        <span class="font-semibold text-lilac"> "Alex"
+        " Another odd GIF"
+      <span class="break-words line-clamp-2 text-text-muted">
+        <span class="font-semibold text-lilac"> "Test Person"
+        " "
+        <span class="align-middle border border-line-strong font-bold inline-block leading-tight ml-1 px-1 rounded text-[0.625rem] text-text-muted tracking-wide" data-part="gif-label"> "GIF"
+      <span class="block text-text-muted"> "View all 6 comments"
+<article aria-label="Someone’s pick" class="border-b border-divider isolate overflow-hidden relative rounded-t-[18px]" data-post="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" data-tint="#1b2f53" style="background-image:linear-gradient(180deg, #1b2f53 0%, #1b2f53cc 40%, transparent 85%)">
+  <header class="pb-2.5 pt-3 px-3.5">
+    <a class="flex gap-2.5 hover:text-lilac-hover items-center max-w-full pr-2 rounded-2xl w-fit" href="/people/abababab-abab-4bab-8bab-abababababab">
+      <span aria-hidden="true" class="bg-avatar font-semibold grid place-items-center ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm text-text"> "S"
+      <span class="flex flex-wrap gap-x-2 gap-y-1 items-center min-w-0">
+        <span class="font-semibold min-w-0 text-[0.9375rem] truncate"> "Someone"
+  <div class="[-webkit-touch-callout:none] relative select-none touch-manipulation" data-cover="true">
+    <div class="mx-auto relative w-[68%]">
+      <img alt="" aria-hidden="true" class="-z-10 absolute blur-2xl inset-0 object-cover opacity-55 pointer-events-none saturate-150 scale-110 size-full" height="640" sizes="(max-width: 448px) calc(68vw - 1.5rem), 280px" src="https://i.scdn.co/image/cover" width="640">
+      <img alt="Album cover for DAMN." class="aspect-square bg-surface-raised object-cover rounded-[16px] shadow-black/40 shadow-lg w-full" height="640" sizes="(max-width: 448px) calc(68vw - 1.5rem), 280px" src="https://i.scdn.co/image/cover" width="640">
+  <div class="pb-3.5 pt-2.5 px-3.5">
+    <div class="text-center">
+      <h2 class="break-words font-semibold leading-snug text-[17px] text-balance"> "HUMBLE."
+      <p class="text-balance text-sm text-text-muted"> "Kendrick Lamar"
+    <div class="-ml-2 flex items-center mt-1.5">
+      <button aria-label="Like Someone’s pick" aria-pressed="false" class="active:scale-90 grid place-items-center rounded-full size-11 transition" data-action="like" type="button">
+        <svg aria-hidden="true" class="hover:text-lilac-hover size-6 text-text" viewBox="0 0 24 24">
+          <path d="M12 20.6c-.3 0-.6-.1-.8-.3C6.4 16.1 3 13.1 3 9.3 3 6.6 5.1 4.5 7.7 4.5c1.7 0 3.2.8 4.3 2.2 1.1-1.4 2.6-2.2 4.3-2.2 2.6 0 4.7 2.1 4.7 4.8 0 3.8-3.4 6.8-8.2 11-.2.2-.5.3-.8.3z" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8">
+      <button aria-label="Comment on Someone’s pick" class="active:scale-90 grid hover:text-lilac-hover place-items-center rounded-full size-11 text-text transition" data-action="comments" type="button">
+        <svg aria-hidden="true" class="size-6" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24">
+          <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z">
+      <a class="active:scale-95 border border-line-strong font-medium gap-1.5 h-11 hover:bg-surface-raised hover:border-focus inline-flex items-center ml-auto pl-1.5 pr-3 rounded-full shrink-0 text-[0.8125rem] text-text transition" data-action="spotify" href="https://open.spotify.com/track/x" rel="noopener noreferrer" target="_blank">
+        <svg aria-hidden="true" class="size-5" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" fill="#1ed760" r="12">
+          <g fill="none" stroke="#000" stroke-linecap="round">
+            <path d="M5.6 9.3c4-1.2 9-.8 12.8 1.4" stroke-width="2.2">
+            <path d="M6.4 12.6c3.4-.9 7.6-.6 10.6 1.2" stroke-width="1.9">
+            <path d="M7.3 15.8c2.8-.7 6-.5 8.6 1" stroke-width="1.6">
+        "Open in Spotify"
+        <span class="sr-only"> ": HUMBLE. by Kendrick Lamar"
+    <button class="block leading-snug mt-2 space-y-1 text-[0.8125rem] text-left w-full" data-comments-preview="true" type="button">
+      <span class="block text-text-muted/80"> "Add a comment…"

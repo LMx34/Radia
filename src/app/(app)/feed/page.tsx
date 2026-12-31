@@ -8,6 +8,8 @@ import { FestiveBackdrop } from "@/features/festive/backdrop";
 import { FirstFriends } from "@/features/first-friends/card";
 import { FeedMixBar } from "@/features/mix/feed-bar";
 import { PostCard, type Post } from "@/features/posts/card";
+import { toPost } from "@/features/posts/to-post";
+import { toComment } from "@/features/reactions/rows";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/features/reveal/refresh-at";
 import { NothingToReveal, RevealSequence } from "@/features/reveal/sequence";
@@ -26,8 +28,7 @@ import { getSongCounts } from "@/features/posts/load-song-counts";
 import { getListenCounts } from "@/features/posts/load-listen-counts";
 import { withLatestWeek } from "@/features/posts/song-counts";
 import { createClient } from "@/lib/supabase/server";
-import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
-import { gifFromColumns } from "@/lib/gifs";
+import { countRevealedPicks, listFeedPosts, orElse } from "@/lib/db";
 
 export const metadata: Metadata = { title: "Feed" };
 
@@ -71,24 +72,12 @@ async function Feed({ play }: { play: Promise<boolean> }) {
 
   const { now, previous, next } = await getRevealTimes();
   const supabase = await createClient();
-  const [{ data, error }, sharedGroups] = await Promise.all([
-    supabase
-      .from("picks")
-      .select(
-        "id, user_id, track_name, artist_name, album_name, album_art_url, album_colour, spotify_url, preview_url, music, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, parent_id, body, gif_id, gif_title, gif_width, gif_height, created_at, author:profiles(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
-      )
-      .eq("reveal_at", new Date(previous).toISOString())
-      .order("created_at", { ascending: true }) // in the order people first picked
-      // Each post's comments, oldest first (the database only shows the ones
-      // from people you're connected to). There are only a week's worth.
-      .order("created_at", { referencedTable: "comments", ascending: true })
-      // Every like you're allowed to see, newest first.
-      .order("created_at", { referencedTable: "likes", ascending: false }),
+  const [rows, sharedGroups] = await Promise.all([
+    listFeedPosts(supabase, new Date(previous)).catch(orElse(null)),
     getSharedGroupsByPerson(),
   ]);
 
-  if (error) {
-    console.error("Loading the Feed failed:", error.code, error.message);
+  if (!rows) {
     // Nothing will be revealed here, so the story bar needn't wait for it.
     return (
       <>
@@ -106,65 +95,30 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   // And the account's answer about notifications, for the pills (preferences
   // that can't be loaded come back as {}, which counts as no answer).
   const [streaks, songCounts, listenCounts, preferences] = await Promise.all([
-    getStreaks((data ?? []).map((row) => row.user_id)),
-    getSongCounts((data ?? []).map((row) => row.id)),
-    getListenCounts((data ?? []).map((row) => row.id)),
+    getStreaks(rows.map((row) => row.user_id)),
+    getSongCounts(rows.map((row) => row.id)),
+    getListenCounts(rows.map((row) => row.id)),
     loadPreferences(),
   ]);
-  const posts: Post[] = (data ?? []).map((row) => ({
-    id: row.id,
-    authorId: row.user_id,
-    authorName: row.author?.display_name ?? "Someone",
-    authorPhoto: row.author?.avatar_url ?? null,
-    isYou: row.user_id === user.id,
+  const viewer = { id: user.id, name: user.displayName, photo: user.photo };
+  const posts: Post[] = rows.map((row) => ({
+    ...toPost(row, viewer),
     streak: streaks.get(row.user_id),
     groups: sharedGroups.get(row.user_id),
-    trackName: row.track_name,
-    explicit: isExplicitPick(row),
-    artistName: row.artist_name,
-    albumName: row.album_name,
-    albumArtUrl: row.album_art_url,
-    albumColour: row.album_colour,
-    spotifyUrl: row.spotify_url,
-    previewSources: previewSourcesForPick(row),
-    caption: row.caption,
     songCounts: withLatestWeek(songCounts.get(row.id), true),
     listeners: listenCounts.get(row.id),
-    viewer: { id: user.id, name: user.displayName, photo: user.photo },
-    likes: {
-      likers: row.likes.map((like) => ({
-        id: like.user_id,
-        name: like.liker?.display_name ?? null,
-        photo: like.liker?.avatar_url ?? null,
-      })),
-    },
-    comments: {
-      list: row.comments.map((comment) => ({
-        id: comment.id,
-        authorId: comment.user_id,
-        name: comment.author?.display_name ?? null,
-        photo: comment.author?.avatar_url ?? null,
-        body: comment.body,
-        postedAt: Date.parse(comment.created_at),
-        parentId: comment.parent_id,
-        gif: gifFromColumns(comment),
-      })),
-      now,
-    },
+    comments: { list: row.comments.map(toComment), now },
   }));
 
   if (posts.length === 0) {
     // Have any of your people's picks ever been revealed? If not, the first
     // reveal is still to come (for you).
-    const { count } = await supabase
-      .from("picks")
-      .select("id", { count: "exact", head: true })
-      .lte("reveal_at", new Date(now).toISOString());
+    const revealed = await countRevealedPicks(supabase, new Date(now)).catch(orElse(0));
     return (
       <>
         <RefreshAt time={next} />
         <NothingToReveal />
-        <EmptyFeed firstReveal={!count} nextReveal={describeRevealTime(next)} />
+        <EmptyFeed firstReveal={revealed === 0} nextReveal={describeRevealTime(next)} />
       </>
     );
   }

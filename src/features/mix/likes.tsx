@@ -1,10 +1,12 @@
 "use client";
 
-import { startTransition, useEffect, useOptimistic, useState, type SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
-import { Avatar } from "@/components/avatar";
 import { BottomSheet } from "@/components/bottom-sheet";
-import { HEART } from "@/features/posts/likes";
+import { HeartIcon } from "@/features/reactions/heart";
+import { LikersList } from "@/features/reactions/likers-list";
+import type { Person } from "@/features/reactions/types";
+import { LIKE_NOT_SAVED, useInstantLikes } from "@/features/reactions/use-likes";
 import { setMixLike } from "./actions";
 import type { RackLike } from "./load-rack";
 import type { RackAnswer } from "./rack";
@@ -24,45 +26,17 @@ import type { RackAnswer } from "./rack";
 // story on (see the story's tap in player-view.tsx). Render it with
 // key={answer.id}, so each answer starts afresh.
 
-type You = { id: string; name: string; photo: string | null };
-
-export function MixLikes({ answer, likes, you }: { answer: RackAnswer; likes: RackLike[]; you: You }) {
-  const mine = likes.filter((like) => like.answerId === answer.id);
-  // While a like is saving, show it as done. Once saved, the page's fresh
-  // data takes over; if it couldn't be saved, this falls back by itself.
-  const [shown, showLike] = useOptimistic(mine, (current: RackLike[], liked: boolean) => {
-    const others = current.filter((like) => like.userId !== you.id);
-    if (!liked) return others;
-    return [{ answerId: answer.id, userId: you.id, name: you.name, photo: you.photo, likedAt: Date.now() }, ...others];
-  });
-  const [pops, setPops] = useState(0);
-  const [failed, setFailed] = useState(false);
+export function MixLikes({ answer, likes, you }: { answer: RackAnswer; likes: RackLike[]; you: Person }) {
   const [open, setOpen] = useState(false);
-  const liked = shown.some((like) => like.userId === you.id);
   const canLike = !answer.mine;
-
-  useEffect(() => {
-    if (!failed) return;
-    const timer = setTimeout(() => setFailed(false), 4000);
-    return () => clearTimeout(timer);
-  }, [failed]);
-
-  function toggle() {
-    if (!canLike) return;
-    const next = !liked;
-    if (next) setPops((count) => count + 1);
-    setFailed(false);
-    startTransition(async () => {
-      showLike(next);
-      let ok = false;
-      try {
-        ok = (await setMixLike(answer.id, next)).ok;
-      } catch {
-        // Offline, say: the heart goes back.
-      }
-      if (!ok) setFailed(true);
-    });
-  }
+  const { likers, liked, pops, failed, setLiked } = useInstantLikes({
+    likers: likes
+      .filter((like) => like.answerId === answer.id)
+      .map(({ userId, name, photo }) => ({ id: userId, name, photo })),
+    you,
+    canLike,
+    save: (next) => setMixLike(answer.id, next),
+  });
 
   return (
     // It floats (Lewis, 20 December 2026): a zero-height anchor just above
@@ -80,42 +54,34 @@ export function MixLikes({ answer, likes, you }: { answer: RackAnswer; likes: Ra
           aria-pressed={liked}
           aria-label={canLike ? `Like ${answer.name}’s answer` : "Likes on your answer"}
           disabled={!canLike}
-          onClick={toggle}
+          onClick={() => setLiked(!liked)}
           className="grid size-11 place-items-center rounded-full transition enabled:active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac motion-reduce:transition-none"
         >
-          <svg
-            key={liked ? `on-${pops}` : "off"}
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            className={`size-6 drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)] ${liked ? `text-rose ${pops > 0 ? "motion-safe:animate-heart-pop" : ""}` : canLike ? "text-text hover:text-lilac-hover" : "text-text-muted"}`}
-          >
-            <path
-              d={HEART}
-              fill={liked ? "currentColor" : "none"}
-              stroke="currentColor"
-              strokeWidth={liked ? 0 : 1.8}
-              strokeLinejoin="round"
-            />
-          </svg>
+          <HeartIcon
+            liked={liked}
+            pops={pops}
+            idle={canLike ? "text-text hover:text-lilac-hover" : "text-text-muted"}
+            className="drop-shadow-[0_1px_3px_rgb(0_0_0/0.6)]"
+          />
         </button>
-        {shown.length > 0 && (
+        {likers.length > 0 && (
           <button
             type="button"
             data-part="like-count"
-            aria-label={`${shown.length} ${shown.length === 1 ? "like" : "likes"}: see who`}
+            aria-label={`${likers.length} ${likers.length === 1 ? "like" : "likes"}: see who`}
             onClick={() => setOpen(true)}
             className="-ml-1.5 flex min-h-11 min-w-11 items-center rounded-full pr-1.5 pl-0.5 text-sm font-semibold text-text-2 tabular-nums [text-shadow:0_1px_3px_rgb(0_0_0/0.6)] transition hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac"
           >
-            {shown.length}
+            {likers.length}
           </button>
         )}
         {failed && (
           <p role="status" className="ml-1 text-xs text-rose-tint-text">
-            Couldn’t save that. Please try again.
+            {LIKE_NOT_SAVED}
           </p>
         )}
       </div>
-      {open && <LikesSheet likes={shown} you={you} onClose={() => setOpen(false)} />}
+      {open && <LikesSheet likers={likers} you={you} onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -127,26 +93,11 @@ const keep = (event: SyntheticEvent) => event.stopPropagation();
 // Everyone who liked the answer, newest first. It's put straight into the
 // page (outside the pop-out), so the pop-out's own swipes and scrolling never
 // see it. Names aren't links: the stories stay open underneath.
-function LikesSheet({ likes, you, onClose }: { likes: RackLike[]; you: You; onClose: () => void }) {
+function LikesSheet({ likers, you, onClose }: { likers: Person[]; you: Person; onClose: () => void }) {
   return createPortal(
     <div onClick={keep} onPointerDown={keep} onTouchStart={keep}>
       <BottomSheet title="Likes" onClose={onClose}>
-        <ul data-likers className="flex flex-col">
-          {likes.map((like) => (
-            <li
-              key={like.userId}
-              className={`flex items-center gap-3 px-2 py-2 ${like.name === null ? "text-text-muted" : ""}`}
-            >
-              <Avatar name={like.name ?? "?"} photo={like.photo} size="md" />
-              <span className="min-w-0 truncate font-semibold">{like.name ?? "Someone"}</span>
-              {like.userId === you.id && (
-                <span className="shrink-0 rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
-                  You
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        <LikersList likers={likers} you={you} />
       </BottomSheet>
     </div>,
     document.body,

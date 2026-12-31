@@ -12,6 +12,10 @@ export type Row<T extends TableName> = Tables[T]["Row"];
 export type Insert<T extends TableName> = Tables[T]["Insert"];
 export type Update<T extends TableName> = Tables[T]["Update"];
 
+// Who made something, as embedded in its row: their name and photo (null if
+// the database doesn't let you see them).
+export type Author = { display_name: string; avatar_url: string | null } | null;
+
 // A reveal is identified by its timestamp. Accepts a Date or any ISO string
 // and gives the form the database compares against. A string that isn't a
 // date throws a RangeError before any query is sent.

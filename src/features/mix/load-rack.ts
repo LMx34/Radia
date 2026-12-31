@@ -2,23 +2,15 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { getProfile, listMixAnswers, listMixComments, listMixLikes, listMixViewedIds } from "@/lib/db";
+import { toAuthor, toComment, toPerson } from "@/features/reactions/rows";
+import type { Comment } from "@/features/reactions/types";
 import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
 import { createClient } from "@/lib/supabase/server";
 import { readClock } from "./home-cd";
 import type { RackAnswer } from "./rack";
-import { gifFromColumns, type CommentGif } from "@/lib/gifs";
 
-export type RackComment = {
-  id: string;
-  answerId: string;
-  authorId: string;
-  name: string | null; // null: someone whose profile you can't see
-  photo: string | null;
-  body: string;
-  postedAt: number; // milliseconds since 1970
-  parentId: string | null; // the original comment it replies to (null for an original comment)
-  gif: CommentGif | null; // its GIF, if it has one
-};
+// A comment on one of the answers.
+export type RackComment = Comment & { answerId: string };
 
 // A like on an answer, as the heart and the "Likes" sheet show it. `name`
 // is null for someone whose profile you can no longer see (only on your own
@@ -94,8 +86,7 @@ export async function loadRackAndDetails(
         answers: rows.map((row) => ({
           id: row.id,
           userId: row.user_id,
-          name: row.author?.display_name ?? "Someone",
-          photo: row.author?.avatar_url ?? null,
+          ...toAuthor(row.author),
           trackId: row.spotify_track_id,
           title: row.track_name,
           artist: row.artist_name,
@@ -105,25 +96,12 @@ export async function loadRackAndDetails(
           mine: row.user_id === user.id,
           viewed: seen.has(row.id),
         })),
-        comments: comments.map((comment) => ({
-          id: comment.id,
-          answerId: comment.answer_id,
-          authorId: comment.user_id,
-          name: comment.author?.display_name ?? null,
-          photo: comment.author?.avatar_url ?? null,
-          body: comment.body,
-          postedAt: Date.parse(comment.created_at),
-          parentId: comment.parent_id,
-          gif: gifFromColumns(comment),
-        })),
+        comments: comments.map((comment) => ({ ...toComment(comment), answerId: comment.answer_id })),
         likes: likes
-          .map((like) => ({
-            answerId: like.answer_id,
-            userId: like.user_id,
-            name: like.author?.display_name ?? null,
-            photo: like.author?.avatar_url ?? null,
-            likedAt: Date.parse(like.created_at),
-          }))
+          .map((like) => {
+            const { id: userId, name, photo } = toPerson(like.user_id, like.author);
+            return { answerId: like.answer_id, userId, name, photo, likedAt: Date.parse(like.created_at) };
+          })
           .sort((a, b) => b.likedAt - a.likedAt),
         you: {
           id: user.id,

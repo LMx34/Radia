@@ -4,6 +4,7 @@ paths:
   - "src/app/(app)/posts/**"
   - "src/app/(app)/people/**"
   - "src/features/posts/**"
+  - "src/features/reactions/**"
   - "src/features/streaks/**"
   - "src/components/bottom-sheet.tsx"
   - "src/features/reveal/sequence.tsx"
@@ -41,6 +42,24 @@ paths:
   - It hides while the reveal is unveiling posts, and comes back once you're at the top of the page afterwards (`src/features/reveal/playing.ts`, set by `RevealSequence`, or by `NothingToReveal` when there are no posts or they couldn't load). It also hides when no prompt has opened.
   - Tapping someone opens `/mix?person=<user ID>` (the stories at their answer). The tap readies the stories' sound for iPhones (`primeStoryAudio` in `src/features/mix/story-audio.ts`).
 
+## Shared code for likes and comments
+
+Posts and Midweek Mix answers share one set of code, in `src/features/reactions/`. Change something there and both change.
+
+- **`targets.ts`** has the `CommentTarget` and `LikeTarget` interfaces: how one kind of thing finds, saves and refuses a comment or a like, and who is told. Posts have one (`src/features/posts/target.ts`) and the mix has one (`src/features/mix/target.ts`). Something new to like or comment on needs its own, plus server actions that call `saveComment` and `saveLike` (`save.ts`).
+- **On screen:** `use-likes.ts` and `use-comments.ts` (instant changes that go back if saving fails), `heart.tsx`, `likers-list.tsx`, `comment-threads.tsx`, `comment-box.tsx` and `draft.ts` (what's in a comment box).
+- **`rows.ts`** turns database rows into people and comments. The queries are in `src/lib/db/`.
+- **Kept different on purpose:**
+
+| | Posts | Midweek Mix answers |
+|---|---|---|
+| Your own | no heart | a heart that does nothing |
+| Festive hearts | yes | no |
+| Names | link to profiles | not links |
+| Deleting comments | yours, and any on your post | never |
+| Told about a comment | the owner and the person replied to | only the person replied to |
+| Comment box | one for the post | a draft for each answer |
+
 ## Likes
 
 - **Liking.** Double-tap the cover (a heart bursts out), or tap the heart. Tapping the heart again unlikes; double-tapping never unlikes.
@@ -60,7 +79,7 @@ paths:
 - **The sheet** lists every comment oldest first, scrolled to the newest, with the box pinned at the bottom. With the iPhone keyboard up, it fits the space above the keyboard.
 - **Posting** keeps you in the sheet: the comment appears straight away, the box clears, and the post's inline comments update. If it fails, it disappears and the words go back in the box with a note.
 - **Deleting** (your own comments, or any on your own post) asks first, and works the same way. Deleting a comment deletes its replies (the database does it), and the sheet adds "Its reply will be deleted too." or "Its N replies will be deleted too.".
-- **Replies** (Lewis, 20 December 2026), Instagram's look without @mentions, the same on posts and in the Midweek Mix (shared parts in `src/components/comment-replies.tsx`, threading in `src/lib/comment-threads.ts`):
+- **Replies** (Lewis, 20 December 2026), Instagram's look without @mentions, the same on posts and in the Midweek Mix (shared parts in `src/features/reactions/replies.tsx`, threading in `src/lib/comment-threads.ts`):
   - A small "Reply" under every comment and reply puts the box into reply mode: a "Replying to Sam ×" bar above it, with nothing added to the words. × leaves reply mode and keeps the words.
   - One level deep: replying to a reply joins the same thread, under the original comment (`parent_id` is always an original comment).
   - Replies are collapsed under their comment as "View N replies" (counting only the ones you can see), which shows them oldest first, indented with a ↳ (hidden from screen readers, which hear "Reply to Sam"), and becomes "Hide replies". Your new reply opens its thread; if it can't be saved, the words and reply mode come back with the note. Replying to a comment that's gone says "That comment has been deleted.".

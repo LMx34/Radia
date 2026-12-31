@@ -4,19 +4,15 @@ import Image from "next/image";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Avatar } from "@/components/avatar";
 import { ExplicitBadge } from "@/components/explicit-badge";
-import { REVEAL_SCHEDULE } from "@/config";
 import { recordMixListen } from "@/features/analytics/mix-events";
 import { SpotifyPill } from "@/features/posts/spotify-pill";
-import { describeAgo } from "@/features/reveal/weekly-time";
+import { CommentBox } from "@/features/reactions/comment-box";
+import { postedAgo } from "@/features/reactions/comment-threads";
+import { EMPTY_DRAFT, restoreDraft, threadOf, type CommentDraft } from "@/features/reactions/draft";
+import type { Comment } from "@/features/reactions/types";
+import { useInstantComments, useOpenThreads } from "@/features/reactions/use-comments";
 import type { Row } from "@/lib/db/types";
-import {
-  EMPTY_DRAFT,
-  MixCommentBox,
-  MixCommentList,
-  useMixComments,
-  type CommentDraft,
-  type ShownComment,
-} from "./comments-view";
+import { MixCommentList } from "./comments-view";
 import { RecordDisc } from "./disc";
 import type { AnswerDetails, RackComment, RackLike } from "./load-rack";
 import { MixLikes } from "./likes";
@@ -25,6 +21,7 @@ import { PromptCard } from "./prompt-card";
 import type { RackAnswer } from "./rack";
 import type { StoryAudio } from "./story-audio";
 import { ART_FLOOR, ART_LIMIT, STORY, STORY_HEIGHT, STORY_HEIGHT_WITH_COMMENTS } from "./story-sizes";
+import { postMixComment } from "./view-actions";
 
 // The stories: one answer at a time, tapped through. Tapping the right half
 // of the story goes on, the left half goes back, and after the last answer
@@ -90,14 +87,14 @@ export function PlayerView({
   const root = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const commentsRef = useRef<HTMLElement>(null);
-  const { shown, post } = useMixComments(comments, you);
+  const { shown, post } = useInstantComments(comments, you);
   const theirs = answer ? shown.filter((comment) => comment.answerId === answer.id) : [];
   const last = theirs.at(-1);
   // Each answer's comment box keeps its own words, so a draft (or a comment
   // that couldn't be posted) stays with the answer it was written for.
   const [drafts, setDrafts] = useState<Record<string, CommentDraft>>({});
   // The comments whose replies are showing ("View N replies").
-  const [openThreads, setOpenThreads] = useState<ReadonlySet<string>>(new Set());
+  const threads = useOpenThreads();
   // Whether you were typing when the story was pressed (by the time the tap
   // arrives, the press has already taken the focus away).
   const typingAtPress = useRef(false);
@@ -180,7 +177,7 @@ export function PlayerView({
   if (!answer) return null;
   const detail = details[answer.id] ?? NO_DETAILS;
   const spotify = detail.spotifyUrl || `https://open.spotify.com/track/${answer.trackId}`;
-  const ago = describeAgo(answer.createdAt, Math.max(now, answer.createdAt), REVEAL_SCHEDULE.timeZone);
+  const ago = postedAgo(answer.createdAt, now);
   const song = `${answer.title} by ${answer.artist}`;
 
   // "N comments": down to the comments (only the story's own scrolling part
@@ -196,48 +193,28 @@ export function PlayerView({
     list.focus({ preventScroll: true });
   }
 
+  // This answer's comment box.
+  const draft = drafts[answer.id] ?? EMPTY_DRAFT;
   function changeDraft(id: string, change: (draft: CommentDraft) => CommentDraft) {
     setDrafts((all) => ({ ...all, [id]: change(all[id] ?? EMPTY_DRAFT) }));
   }
 
-  function postComment(text: string) {
+  function postComment() {
     const id = answer.id;
-    const replyTo = drafts[id]?.replyTo ?? null;
-    const gif = drafts[id]?.gif ?? null;
     changeDraft(id, () => EMPTY_DRAFT);
     // A reply opens its thread, so it shows straight away.
-    if (replyTo) showThread(replyTo.parentId ?? replyTo.id);
-    post(
-      id,
-      text,
-      // Back to replying, with your words, your GIF and why.
-      (error) =>
-        changeDraft(id, (draft) => ({
-          text: draft.text || text,
-          error,
-          replyTo: draft.replyTo ?? replyTo,
-          gif: draft.gif ?? gif,
-        })),
-      replyTo,
-      gif,
-    );
-  }
-
-  function showThread(commentId: string) {
-    setOpenThreads((current) => (current.has(commentId) ? current : new Set([...current, commentId])));
-  }
-
-  function toggleThread(commentId: string) {
-    setOpenThreads((current) => {
-      const next = new Set(current);
-      if (!next.delete(commentId)) next.add(commentId);
-      return next;
+    if (draft.replyTo) threads.show(threadOf(draft.replyTo));
+    post(draft, {
+      place: (comment) => ({ ...comment, answerId: id }),
+      save: (...sent) => postMixComment(id, ...sent),
+      // Back in that answer's box, even if you've moved on.
+      onFail: (error) => changeDraft(id, (current) => restoreDraft(current, draft, error)),
     });
   }
 
   // Reply mode for this answer's box, ready to write in.
-  function replyTo(comment: ShownComment) {
-    changeDraft(answer.id, (draft) => ({ ...draft, replyTo: comment }));
+  function replyTo(comment: Comment) {
+    changeDraft(answer.id, (current) => ({ ...current, replyTo: comment }));
     if (typeof document !== "undefined") document.getElementById("mix-comment")?.focus();
   }
 
@@ -284,7 +261,7 @@ export function PlayerView({
       <div
         ref={scroller}
         data-pull-scroll
-        data-keep-open={drafts[answer.id]?.text.trim() || drafts[answer.id]?.gif ? "" : undefined}
+        data-keep-open={draft.text.trim() || draft.gif ? "" : undefined}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain"
       >
         {/* The story, filling the screen down to the comment box. The cover
@@ -407,18 +384,22 @@ export function PlayerView({
           ref={commentsRef}
           comments={theirs}
           now={now}
-          openThreads={openThreads}
-          onToggleThread={toggleThread}
+          threads={threads}
           onReply={replyTo}
         />
       </div>
 
-      <MixCommentBox
-        draft={drafts[answer.id] ?? EMPTY_DRAFT}
-        onType={(text) => changeDraft(answer.id, (draft) => ({ ...draft, text }))}
+      {/* Pinned at the bottom with a thin line above it. Its words belong to
+          this answer, so they never follow you to another one. */}
+      <CommentBox
+        id="mix-comment"
+        size="sm"
+        className="shrink-0 border-t border-divider px-4 pt-2 pb-2"
+        draft={draft}
+        onText={(text) => changeDraft(answer.id, (current) => ({ ...current, text }))}
+        onGif={(gif) => changeDraft(answer.id, (current) => ({ ...current, gif }))}
+        onStopReplying={() => changeDraft(answer.id, (current) => ({ ...current, replyTo: null }))}
         onPost={postComment}
-        onStopReplying={() => changeDraft(answer.id, (draft) => ({ ...draft, replyTo: null }))}
-        onChooseGif={(gif) => changeDraft(answer.id, (draft) => ({ ...draft, gif }))}
       />
     </div>
   );

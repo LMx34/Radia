@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { ExplicitBadge } from "@/components/explicit-badge";
+import { YouPill } from "@/components/you-pill";
 import { GroupTags } from "@/features/people/group-tag";
 import {
   CommentButton,
@@ -134,11 +135,7 @@ function PostBody({ post, first, lights }: { post: Post; first: boolean; lights:
             <span className="min-w-0 truncate text-[0.9375rem] font-semibold">{post.authorName}</span>
             <StreakFlame weeks={post.streak} />
             <ListenPill listeners={post.listeners} />
-            {post.isYou && (
-              <span className="shrink-0 rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text">
-                You
-              </span>
-            )}
+            {post.isYou && <YouPill />}
             {groups.length > 0 && <GroupTags groups={groups} />}
           </span>
         </Link>
