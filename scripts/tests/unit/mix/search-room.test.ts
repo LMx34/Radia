@@ -1,6 +1,6 @@
 // Room for the Midweek Mix's search results above a phone's keyboard
 // (Lewis, 15 December 2026: you couldn't see the results while typing).
-// On a phone, while you search, the pinned prompt, the "have answered" line
+// On a phone, while you search, the pinned prompt
 // and the caption and Submit step aside, so the search box sits under the top
 // bar and about four results show. Nothing comes back until the search is
 // settled (you chose a song, or the keyboard went with one still chosen), as
@@ -17,7 +17,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { LoadedMix } from "@/features/mix/load";
 import { MixPanel } from "@/features/mix/panel";
 import { searchMakesRoom } from "@/features/mix/search-room";
-import { answerer, PROMPT, WEDNESDAY_NOON } from "./answer-kit";
+import { PROMPT, WEDNESDAY_NOON } from "./answer-kit";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => createElement("a", { href, ...rest }, children),
@@ -74,10 +74,9 @@ describe("the answering view as it opens", () => {
     status: "ready",
     prompt: PROMPT,
     answer: null,
-    answerers: [answerer(1, "Alex")],
     now: WEDNESDAY_NOON,
   };
-  const markup = renderToStaticMarkup(createElement(MixPanel, { mix }));
+  const markup = renderToStaticMarkup(createElement(MixPanel, { mix, add: true }));
   const promptCard = markup.match(/<section[^>]*data-part="prompt"[^>]*>/)?.[0];
 
   it("still pins the prompt above the scrolling part, where swiping down on it closes the pop-out", () => {
@@ -95,10 +94,9 @@ describe("the answering view as it opens", () => {
     expect(promptCard).not.toMatch(/data-\[keyboard\]/);
   });
 
-  it("shows who has answered, the search, then the caption and Submit", () => {
+  it("shows the search, then the caption and Submit", () => {
     const at = (text: string) => markup.indexOf(text);
-    expect(at("Alex has answered.")).toBeGreaterThan(at('data-part="prompt"'));
-    expect(at('type="search"')).toBeGreaterThan(at("Alex has answered."));
+    expect(at('type="search"')).toBeGreaterThan(at('data-part="prompt"'));
     expect(at('id="mix-caption"')).toBeGreaterThan(at('type="search"'));
   });
 });

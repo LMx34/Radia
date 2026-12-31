@@ -60,7 +60,7 @@ const LIKES: RackLike[] = [
 
 // The stories, opened at one person's answer.
 function storyAt(person: string, { likes = LIKES, now = WEDNESDAY_NOON } = {}) {
-  const mix: LoadedMix = { status: "ready", prompt: PROMPT, answer: answerRow(), answerers: [], now };
+  const mix: LoadedMix = { status: "ready", prompt: PROMPT, answer: answerRow(), now };
   const rack: LoadedRack = { status: "ready", answers: [YOURS, SAM, ALEX], comments: [], likes, you: YOU, now };
   const markup = renderToStaticMarkup(createElement(MixPanel, { mix, rack, person }));
   expect(markup.indexOf('data-part="player"'), "the stories are showing").toBeGreaterThan(-1);
@@ -201,6 +201,14 @@ describe("the like count beside the heart", () => {
     const count = part(storyAt(testUser.id), "like-count");
     expect(count?.tag).toBe("button");
     expect(words(count?.whole ?? "")).toBe("2");
+  });
+
+  // (The gap to the heart, about 6px, is measured by hand in a browser.)
+  it("keeps a tap area of at least 44 by 44px, and so does the heart", () => {
+    const markup = storyAt("user-sam");
+    const classes = (name: string) => (attr(part(markup, name)?.open, "class") ?? "").split(/\s+/);
+    expect(classes("like-count")).toEqual(expect.arrayContaining(["min-h-11", "min-w-11"]));
+    expect(classes("like")).toContain("size-11");
   });
 
   it("shows a count above 99 in full", () => {

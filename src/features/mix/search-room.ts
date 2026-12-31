@@ -1,8 +1,7 @@
 // Whether the Midweek Mix's answering view makes room for the search's
 // results above a phone's keyboard (Lewis, 15 December 2026: with the
-// keyboard up, only one result showed). While it does, the prompt, who has
-// answered, and the caption and Submit all step aside, so the search box
-// sits under the top bar and about four results show.
+// keyboard up, only one result showed). While it does, the prompt, and the
+// caption and Submit, all step aside, so the search box sits under the top bar and about four results show.
 //
 // It starts the moment the search box has the keyboard, and lasts until the
 // search is settled: you chose a song, or the keyboard went with a song still

@@ -116,7 +116,6 @@ const ready = (changes: Partial<Ready> = {}): LoadedMix => ({
   status: "ready",
   prompt: PROMPT,
   answer: null,
-  answerers: [],
   now: WEDNESDAY_NOON,
   ...changes,
 });

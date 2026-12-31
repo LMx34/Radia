@@ -3036,7 +3036,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_answers" (
 ALTER TABLE "public"."mix_answers" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. While the prompt is open, only people who have answered it can read their connections'' answers.';
+COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. Once the prompt has opened, the person''s own connections can read their answer, whether or not they have answered it.';
 
 
 

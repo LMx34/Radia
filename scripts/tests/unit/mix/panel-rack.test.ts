@@ -4,7 +4,8 @@
 // a meta line (the count), then a CD for each song (a button that names the
 // song, who chose it and whether it's yours or new). There's no play button
 // (Lewis, 15 December 2026), and when it closes is only on the prompt card.
-// The other views show no rack. Looks, taps and the player are checked by
+// "empty" and "error" show no rack, and the rack before you've answered is in
+// see-first-panel.test.ts. Looks, taps and the player are checked by
 // hand in a browser.
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -45,14 +46,12 @@ const ready = (changes: Partial<Ready> = {}): LoadedMix => ({
   status: "ready",
   prompt: PROMPT,
   answer: null,
-  answerers: [],
   now: WEDNESDAY_NOON,
   ...changes,
 });
 const answeredOpen = ready({ answer: answerRow() });
 const answeredClosed = ready({ answer: answerRow(), now: SATURDAY_MORNING });
 const missed = ready({ now: SATURDAY_MORNING });
-const answering = ready();
 
 const render = (mix: LoadedMix, rack?: LoadedRack) => renderToStaticMarkup(createElement(MixPanel, { mix, rack }));
 
@@ -143,7 +142,6 @@ describe("which views show the rack", () => {
   });
 
   it.each([
-    ["answering", answering],
     ["empty", { status: "empty" } as LoadedMix],
     ["error", { status: "error" } as LoadedMix],
   ] as const)("%s: shows no rack, nor anything from it", (name, mix) => {

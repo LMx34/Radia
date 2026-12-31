@@ -56,7 +56,7 @@ const ON_SAM = [
 ];
 
 function storyAt(person: string, comments: RackComment[]) {
-  const mix: LoadedMix = { status: "ready", prompt: PROMPT, answer: answerRow(), answerers: [], now: WEDNESDAY_NOON };
+  const mix: LoadedMix = { status: "ready", prompt: PROMPT, answer: answerRow(), now: WEDNESDAY_NOON };
   const rack: LoadedRack = { status: "ready", answers: [YOURS, SAM, ALEX], comments, likes: [], you: YOU, now: WEDNESDAY_NOON };
   const markup = renderToStaticMarkup(createElement(MixPanel, { mix, rack, person }));
   expect(markup.indexOf('data-part="player"'), "the stories are showing").toBeGreaterThan(-1);

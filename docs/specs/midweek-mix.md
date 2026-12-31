@@ -8,7 +8,7 @@ Agreed with Lewis on 10 December 2026. Visual mock-ups (you may not be able to o
 
 Every week there is one prompt for everyone on Radia, such as "A song for driving home at 2am". People answer it with one song and an optional caption. It is a shared, group activity, separate from song of the week, which stays the main feature. The mix must never pull attention away from song of the week.
 
-- **Answer to see.** While the mix is open you only see friends' answers after you have submitted your own.
+- **See before you answer** (Lewis, 31 December 2026, in place of "answer to see"). As soon as the mix opens you can see, play, like and comment on your people's answers, whether or not you've submitted your own, so their songs can inspire yours.
 - **Visibility.** The usual Radia rule applies everywhere: you only see answers, comments, names and photos of people you are connected to (friends, or members of a group you share). Enforce this in the database with row-level security, like picks.
 - Use British English in all text users see.
 
@@ -40,9 +40,9 @@ Suggested tables (adjust names to the project's conventions, and explain any cha
 Who can read an answer:
 
 - the person who wrote it, always;
-- a connected person, if they have answered the same prompt **or** the prompt has closed.
+- a connected person, once the prompt has opened, whether or not they've answered it.
 
-People who haven't answered yet still need to see **who** among their connections has answered (names and photos only, never the songs). Provide this through a database function that returns only those fields.
+Answers to a prompt that hasn't opened stay hidden. (The `mix_answerers` function, which said only who had answered, is no longer used by the site.)
 
 Matching answers (the same Spotify track from more than one person) are grouped in the interface by `spotify_track_id`. No extra table is needed.
 
@@ -82,11 +82,11 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 ## The pop-out
 
 - The mix opens as a pop-out that fills the whole screen, with no rounded edges and nothing of the page behind showing, so it looks like a page of its own (Lewis, 15 December 2026, as the framed sheet felt cramped). It's still a pop-out over the page it was opened from, which stays where it was underneath (so the Feed doesn't move, and the stories' sound still starts on an iPhone). On a computer, its contents sit in the middle, as narrow as the rest of Radia.
-- **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories to the rack, and from the rack to Home. Swiping down closes the whole pop-out at once, straight to Home, sliding it away over the dimmed page.
+- **Going back is one layer at a time:** Home > rack > stories. The back arrow at the top left (and Esc, and Android's back button) goes from the stories or the song search to the rack, and from the rack to Home. Swiping down closes the whole pop-out at once, straight to Home, sliding it away over the dimmed page.
 - **Swiping down closes it, like an Instagram story** (Lewis, 15 December 2026):
   - from the parts that never scroll (the top bar, and the pinned prompt card in the rack and answering) wherever the finger starts on them;
   - anywhere else only when that part is already scrolled to its very top as your finger goes down, and the first movement is downward. So scrolling back up through a story's comments never closes anything, and neither does a sideways swipe;
-  - never from the comment box or the search box, while the keyboard is up, on a story whose comment box has words in it, on the answer page once you've searched, chosen a song or written a caption, or while your caption is being edited, so nothing you've typed or chosen is thrown away (the top bar still closes it);
+  - never from the comment box or the search box, while the keyboard is up, on a story whose comment box has words in it, once you've searched, chosen a song or written a caption (on the rack too, as it's kept for when you come back), or while your caption is being edited, so nothing you've typed or chosen is thrown away (the top bar still closes it);
   - a short pull springs back.
   - The pop-out has no pull to refresh, as that gesture now closes it. Other people's new answers and comments show the next time you open it.
 - Give it its own address, so the phone's back gesture closes it and links work.
@@ -95,13 +95,18 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - **The deadline on the card** is spelt out so nobody misses it (Lewis, 15 December 2026): "Submissions close Friday night 11:59pm", in the mix's accent and semibold with a small clock, while it's open ("night" only from 6pm, for test prompts with other times). Once it closes, a quiet grey "Closed". It's the only place the deadline is shown.
 - Comments are part of the stories, under each answer on the same screen. Never open a second pop-out or a separate comments screen.
 
-### Answering (open, and you haven't answered)
+### Open, and you haven't answered
 
-- **The prompt card**, then who has answered:
-  - "Alex, Sam and 4 others have answered. Answer to see their picks.", with overlapping avatars;
-  - with no answers yet: "Be the first to answer.".
+- **The rack**, with a blank CD in the first slot, where yours will sit (Lewis, 31 December 2026): a dashed outline, a large lilac "+", no photo and "Add yours" underneath, pulsing like "Your mix" on the Feed. No other button or banner.
+  - It's the same whether or not anyone else has answered. With no answers it's the only thing there, with no count line.
+  - If the answers can't be loaded, it still works.
+  - It goes once you've answered, or the mix closes.
+
+### Answering (from "Add yours", or "Your mix" on the Feed)
+
+- **The prompt card**, then the search. Back goes to the rack, and keeps your song, caption and search until the pop-out closes.
 - **Song search**, reusing the existing song picker's search and results.
-  - On a phone, while you search, the prompt, who has answered, and the caption and Submit step aside, so about four results show above the keyboard instead of one (Lewis, 15 December 2026). Once you've chosen a song, they all come back, with the chosen song kept in view.
+  - On a phone, while you search, the prompt, and the caption and Submit step aside, so about four results show above the keyboard instead of one (Lewis, 15 December 2026). Once you've chosen a song, they all come back, with the chosen song kept in view.
 - **Two taps:**
   1. Tapping a result selects it (highlighted, with a tick).
   2. "Submit · this one's final" sends it. Under the button: "You can still edit your caption afterwards."
@@ -166,13 +171,11 @@ Use the app's existing mauve dusk colours, Outfit for the interface and Damion f
 - **The lines above the CDs:** "Midweek Mix" in handwriting (lilac-pink), then the prompt in Outfit on the line below, whole, wrapping onto more lines if it's long (Lewis, 15 December 2026: it used to share the first line and be cut off with "…", which hid most of a typical prompt).
 - **The CDs:** about 66px, with the person's photo in the middle. A rainbow rim means unviewed, a silver rim means viewed, and the name sits underneath. The row scrolls sideways.
 - **First CD, "Your mix":**
-  - open and you haven't answered: a dashed outline with a "+", which opens answering. It pulses gently (a lilac ring rippling out) until you answer or the mix closes, unless the phone asks for reduced motion (Lewis, 15 December 2026);
+  - open and you haven't answered: a dashed outline with a "+", which opens the song search straight away (`/mix?add=1`). It pulses gently (a lilac ring rippling out) until you answer or the mix closes, unless the phone asks for reduced motion (Lewis, 15 December 2026);
   - you've answered: your CD, which opens the player at yours;
   - closed and you didn't answer: an empty silver CD, which opens the rack.
 - **Then everyone else:** unviewed first, then earliest answer first.
-- **Tapping someone:**
-  - while it's open and you haven't answered, it opens answering;
-  - otherwise it opens the player at that person.
+- **Tapping someone** opens the player at that person, whether or not you've answered.
 - **Hide the bar while the Sunday reveal animation is playing.**
 - Hide it entirely if no prompt has opened yet.
 - **As built (run 5, 12 December 2026):**

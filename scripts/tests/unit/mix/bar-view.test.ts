@@ -2,7 +2,8 @@
 // rendered to markup: the handwritten label and the prompt, "Your mix" in
 // its three states, everyone else (unviewed first) with where each leads,
 // and stepping aside while the reveal plays. Looks, scrolling sideways and
-// taps are checked by hand in a browser.
+// taps are checked by hand in a browser. (The bar before you've answered is
+// also in see-first-bar.test.ts.)
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -26,11 +27,11 @@ const ALEX = "00000001-0000-4000-8000-000000000001";
 const SAM = "00000002-0000-4000-8000-000000000002";
 const RILEY = "00000003-0000-4000-8000-000000000003";
 
-const person = (userId: string, name: string, viewed: boolean, answerId: string | null = `answer-${name}`): BarPerson => ({
+const person = (userId: string, name: string, viewed: boolean): BarPerson => ({
   userId,
   name,
   photo: `${userId}/face.jpg`,
-  answerId,
+  answerId: `answer-${name}`,
   viewed,
 });
 
@@ -81,9 +82,10 @@ describe("the line above the CDs", () => {
 });
 
 describe("\"Your mix\", the first CD", () => {
-  it("while it's open and you haven't answered: a dashed outline with a \"+\", opening answering", () => {
+  // (Where it leads is in see-first-bar.test.ts.)
+  it("while it's open and you haven't answered: a dashed outline with a \"+\"", () => {
     const [first] = links(render(bar()));
-    expect(first).toMatchObject({ part: "your-mix", state: "answer", href: "/mix" });
+    expect(first).toMatchObject({ part: "your-mix", state: "answer" });
     expect(first.text).toBe("+ Your mix : answer this week’s prompt");
   });
 
@@ -110,7 +112,7 @@ describe("\"Your mix\", the first CD", () => {
     [...markup.matchAll(/class="([^"]*)"/g)].flatMap(([, classes]) => classes.split(/\s+/)).filter((name) => /animate-/.test(name));
 
   it("pulses while it's open and you haven't answered, unless the phone asks for reduced motion", () => {
-    const people = [person(ALEX, "Alex", false, null)];
+    const people = [person(ALEX, "Alex", false)];
     expect(animations(render(bar({ people })))).toEqual(["motion-safe:animate-mix-pulse"]);
   });
 
@@ -154,15 +156,6 @@ describe("everyone else", () => {
   it("opens the stories at that person once it has closed, even if you didn't answer", () => {
     const shown = links(render(bar({ now: SATURDAY_MORNING, people }))).slice(1);
     expect(shown.map((link) => link.href)).toEqual([`/mix?person=${SAM}`, `/mix?person=${RILEY}`, `/mix?person=${ALEX}`]);
-  });
-
-  it("opens answering while it's open and you haven't answered (and all are new: you can't have viewed them)", () => {
-    const waiting = [person(ALEX, "Alex", false, null), person(SAM, "Sam", false, null)];
-    const shown = links(render(bar({ people: waiting }))).slice(1);
-    expect(shown).toEqual([
-      { part: "person", state: "new", href: "/mix", text: "Alex , new" },
-      { part: "person", state: "new", href: "/mix", text: "Sam , new" },
-    ]);
   });
 });
 

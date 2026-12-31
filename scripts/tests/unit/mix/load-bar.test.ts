@@ -1,14 +1,13 @@
 // Loading the Feed's story bar (loadStoryBar in src/features/mix/load-bar.ts),
 // as the signed-in person: the current prompt, whether you've answered, and
-// your people who have answered. Once the answers can be seen (you've
-// answered, or it has closed) each person comes with their answer and whether
-// you've viewed it; before that, only who they are, from mix_answerers.
-// "hidden" with no prompt, or when anything can't be read.
+// your people who have answered, each with their answer and whether you've
+// viewed it. "hidden" with no prompt, or when anything can't be read. (While
+// it's open and you haven't answered: see-first-load.test.ts.)
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadStoryBar } from "@/features/mix/load-bar";
 import { fake } from "../support/fake-supabase";
 import { signOut, testUser } from "../support/user";
-import { answerer, answerLikeSupabase, SATURDAY_MORNING, PROMPT, rejection, WEDNESDAY_NOON } from "./answer-kit";
+import { answerLikeSupabase, SATURDAY_MORNING, PROMPT, rejection, WEDNESDAY_NOON } from "./answer-kit";
 import { answerWithAuthor } from "./rack-kit";
 
 const PROMPTS = "table:mix_prompts";
@@ -77,32 +76,6 @@ describe("loadStoryBar", () => {
     expect(fake().callsFor(ANSWERERS)).toEqual([]);
   });
 
-  it("while it's open and you haven't answered, names who has answered, all unviewed and without their answers", async () => {
-    fake().answer(ANSWERS, { data: [] });
-    fake().answer(ANSWERERS, { data: [answerer(1, "Alex"), answerer(2, "Sam", false)] });
-
-    expect(await loadStoryBar()).toEqual({
-      status: "ready",
-      prompt: PROMPT_PART,
-      you: { ...YOU, answered: false },
-      people: [
-        {
-          userId: answerer(1, "Alex").person_id,
-          name: "Alex",
-          photo: answerer(1, "Alex").person_photo,
-          answerId: null,
-          viewed: false,
-        },
-        { userId: answerer(2, "Sam").person_id, name: "Sam", photo: null, answerId: null, viewed: false },
-      ],
-      now: WEDNESDAY_NOON,
-    });
-    expect(fake().callsFor(VIEWS)).toEqual([]);
-    expect(fake().callsFor(ANSWERERS).filter((call) => call.method === "rpc").map((call) => call.args)).toEqual([
-      [{ p_prompt_id: PROMPT.id }],
-    ]);
-  });
-
   it("once it has closed, lists the answers even if you didn't answer", async () => {
     vi.setSystemTime(SATURDAY_MORNING);
     fake().answer(ANSWERS, { data: [samAnswer] });
@@ -123,16 +96,12 @@ describe("loadStoryBar", () => {
     expect(await loadStoryBar()).toEqual({ status: "hidden" });
   });
 
-  it("is \"hidden\" when the answers, the views or who has answered can't be read", async () => {
+  it("is \"hidden\" when the answers or the views can't be read", async () => {
     fake().answer(ANSWERS, { error: FAILURE });
     expect(await loadStoryBar()).toEqual({ status: "hidden" });
 
     fake().answer(ANSWERS, { data: [samAnswer, yourAnswer] });
     fake().answer(VIEWS, { error: FAILURE });
-    expect(await loadStoryBar()).toEqual({ status: "hidden" });
-
-    fake().answer(ANSWERS, { data: [] });
-    fake().answer(ANSWERERS, { error: FAILURE });
     expect(await loadStoryBar()).toEqual({ status: "hidden" });
   });
 });

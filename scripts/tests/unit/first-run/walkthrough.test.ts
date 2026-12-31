@@ -55,7 +55,7 @@ const CARDS = [
   ],
   [
     "How to answer the mix",
-    "Tap the CD at the top of Home, choose a song and submit it. That one’s final. Then you can hear what your friends chose.",
+    "Tap the CD at the top of Home to hear what your friends chose. When you’re ready, tap “Add yours”, choose a song and submit it. That one’s final.",
   ],
 ] as const;
 

@@ -37,6 +37,22 @@ export function bringSearchToTop(input: HTMLElement | null) {
   });
 }
 
+// For a part inside a scrolling area (the Midweek Mix pop-out's, which
+// shrinks to fit above the keyboard): scrolls that area just enough to show
+// all of `part`. If there isn't room for all of it, `first` (the box you're
+// typing in) stays in view at the top.
+export function scrollToShow(scroller: HTMLElement, part: HTMLElement, first: HTMLElement = part) {
+  const room = scroller.getBoundingClientRect();
+  const box = part.getBoundingClientRect();
+  const below = box.bottom - (room.bottom - SPACE);
+  const above = room.top + SPACE - first.getBoundingClientRect().top;
+  if (below > 0) scroller.scrollTop += Math.min(below, -above);
+  else if (above > 0) scroller.scrollTop -= above;
+}
+
+// Room left between it and the edge, in px.
+const SPACE = 8;
+
 function scrollerOf(element: HTMLElement): Element | Window {
   return element.closest("[data-keyboard-scroller]") ?? window;
 }

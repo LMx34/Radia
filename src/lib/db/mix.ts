@@ -1,5 +1,4 @@
 import { done, many, one } from "./errors";
-import { callRpc } from "./rpc";
 import type { Db, Row } from "./types";
 
 // The current Midweek Mix prompt: the readable one with the latest opens_at,
@@ -14,10 +13,6 @@ export async function getCurrentMixPrompt(db: Db): Promise<Row<"mix_prompts"> | 
   );
 }
 
-// Someone connected to you who has answered a prompt: who they are, and
-// nothing about what they chose.
-export type MixAnswerer = { person_id: string; person_name: string; person_photo: string | null };
-
 // One person's answer to one prompt, or null if they haven't answered it.
 // With the signed-in person's client, the database only gives back answers
 // they may read, so this is for their own.
@@ -28,15 +23,6 @@ export async function getMyMixAnswer(db: Db, promptId: string, userId: string): 
   );
 }
 
-// Your people who have answered a prompt, earliest answer first: ID, name and
-// photo only (the mix_answerers database function, which never gives out
-// songs or captions, and works before you've answered).
-export async function listMixAnswerers(db: Db, promptId: string): Promise<MixAnswerer[]> {
-  // (The generated types call the photo a string; it's null for people
-  // without one.)
-  return (await callRpc(db, "mix_answerers", { p_prompt_id: promptId })) ?? [];
-}
-
 // An answer or a comment with who wrote it: their name and photo (null if the
 // database doesn't let you see them).
 type Author = { display_name: string; avatar_url: string | null } | null;
@@ -45,8 +31,8 @@ export type MixCommentRow = Row<"mix_comments"> & { author: Author };
 
 // Everything readable of a prompt's answers, oldest first, each with its
 // author's name and photo. With the signed-in person's client the database
-// decides what's readable: yours always, your people's once you've answered
-// or the prompt has closed.
+// decides what's readable: yours always, your people's once the prompt has
+// opened.
 export async function listMixAnswers(db: Db, promptId: string): Promise<MixAnswerRow[]> {
   return many(
     "Loading the Midweek Mix answers",

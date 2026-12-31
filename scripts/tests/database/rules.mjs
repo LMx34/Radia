@@ -1249,9 +1249,9 @@ async function whoCanSeeWhat() {
 }
 
 // Midweek Mix (mix_prompts, mix_answers, mix_comments, mix_views and
-// mix_answerers): one prompt a week for everyone, answered with one song. The
-// heart of it is "answer to see": while a prompt is open, you see your
-// people's answers only once you've answered it yourself.
+// mix_answerers): one prompt a week for everyone, answered with one song. Once
+// a prompt has opened you see your people's answers to it, and can comment on
+// them, whether or not you've answered it yourself ("see before you answer").
 //
 // It reuses whoCanSeeWhat()'s Sam, Sam's friend, Sam's group-mate (not
 // connected to the friend) and a stranger to Sam, plus one new account (a
@@ -1583,16 +1583,21 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
     );
   }
   check("While it's open, the person who answered reads their own answer", await canRead(sam.client, samsEarly.id));
-  check("...but a friend who hasn't answered can't", await hiddenFrom(friend.client, samsEarly.id));
-  check("...nor a group-mate who hasn't answered", await hiddenFrom(mate.client, samsEarly.id));
-  check("...nor a stranger", await hiddenFrom(stranger.client, samsEarly.id));
+  check("...and so does a friend who hasn't answered", await canRead(friend.client, samsEarly.id));
+  check("...and a group-mate who hasn't answered", await canRead(mate.client, samsEarly.id));
+  check("...but not a stranger", await hiddenFrom(stranger.client, samsEarly.id));
   check("...nor a logged-out visitor", await hiddenFrom(loggedOut, samsEarly.id));
   {
-    const { count, error } = await friend.client
-      .from("mix_answers")
-      .select("id", { count: "exact" })
-      .eq("prompt_id", early.id);
-    check("...and a friend who hasn't answered can't even count the answers", !error && count === 0, error ? why(error) : `counted ${count}`);
+    const counted = async (person) =>
+      person.client.from("mix_answers").select("id", { count: "exact" }).eq("prompt_id", early.id);
+    const friends = await counted(friend);
+    check(
+      "Listing the prompt's answers gives a friend who hasn't answered Sam's",
+      !friends.error && friends.count === 1 && friends.data[0]?.id === samsEarly.id,
+      friends.error ? why(friends.error) : `counted ${friends.count}`,
+    );
+    const strangers = await counted(stranger);
+    check("...and a stranger can't even count them", !strangers.error && strangers.count === 0, strangers.error ? why(strangers.error) : `counted ${strangers.count}`);
   }
 
   // Who has answered, while it's open.
@@ -1635,24 +1640,21 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
       why(samsOwnComment.error),
     );
   }
-  for (const [who, person] of [
-    ["A friend who hasn't answered", friend],
-    ["A group-mate who hasn't answered", mate],
-    ["A stranger", stranger],
-  ]) {
-    const error = await tryToComment(person, samsEarly.id, "Let me in");
+  // (Commenting and viewing before you answer: see "See before you answer".)
+  check(
+    "A friend and a group-mate who haven't answered read Sam's comment while it's open",
+    (await canReadComment(friend.client, samsOwnComment.id)) && (await canReadComment(mate.client, samsOwnComment.id)),
+  );
+  {
+    const error = await tryToComment(stranger, samsEarly.id, "Let me in");
     check(
-      `${who} can't comment on an answer while the prompt is open`,
-      refused(error) && (await commentsBy(person, samsEarly.id))?.length === 0,
+      "A stranger can't comment on an answer while the prompt is open",
+      refused(error) && (await commentsBy(stranger, samsEarly.id))?.length === 0,
       why(error),
     );
-    check("...or read the comments on it", await commentHiddenFrom(person.client, samsOwnComment.id));
-    const viewError = await view(person, samsEarly.id);
-    check(
-      "...or record a view of it",
-      refused(viewError) && (await storedViews(person, samsEarly.id))?.length === 0,
-      why(viewError),
-    );
+    check("...or read the comments on it", await commentHiddenFrom(stranger.client, samsOwnComment.id));
+    const viewError = await view(stranger, samsEarly.id);
+    check("...or record a view of it", refused(viewError) && (await storedViews(stranger, samsEarly.id))?.length === 0, why(viewError));
   }
 
   // --- The same prompt, closed ---------------------------------------------------------
@@ -1867,7 +1869,59 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
     check("...and saving over it doesn't change it either", Boolean(rows?.length) && sameJson(after, rows), JSON.stringify(after));
   }
 
-  // --- Answer to see -------------------------------------------------------------------
+  // --- See before you answer -----------------------------------------------------------
+  // A prompt only Sam answers, for what a friend and a group-mate (who aren't
+  // connected to each other) can do on an answer before answering. Likes are
+  // in mixLikes(), and listens and Spotify opens in mixMetrics().
+  {
+    const first = await addOpenPrompt("see first");
+    const samsFirst = await answer(sam, first.id, { caption: "Have a listen" });
+    const samsFirstComment = await comment(sam, samsFirst.id, "What do you think?");
+    check("(Set-up) Sam answers another open prompt, and comments", Boolean(samsFirst.id && samsFirstComment.id), why(samsFirst.error ?? samsFirstComment.error));
+    const written = {};
+    for (const [who, person] of [
+      ["friend", friend],
+      ["group-mate", mate],
+    ]) {
+      const commentError = await tryToComment(person, samsFirst.id, `From the ${who}`);
+      const original = (await commentsBy(person, samsFirst.id))?.[0]?.id;
+      check(`A ${who} who hasn't answered can comment on Sam's answer while it's open`, !commentError && Boolean(original), why(commentError));
+      const replyError = await tryToComment(person, samsFirst.id, `Reply from the ${who}`, { parent_id: samsFirstComment.id });
+      const { data: replies } = await admin
+        .from("mix_comments")
+        .select("id, user_id")
+        .eq("answer_id", samsFirst.id)
+        .eq("parent_id", samsFirstComment.id)
+        .eq("user_id", person.id);
+      check(`...and reply to Sam's comment on it (${who})`, !replyError && replies?.length === 1, why(replyError));
+      check(
+        `...and read Sam's comment and their own (${who})`,
+        (await canReadComment(person.client, samsFirstComment.id)) &&
+          Boolean(original) &&
+          (await canReadComment(person.client, original)) &&
+          Boolean(replies?.[0]) &&
+          (await canReadComment(person.client, replies[0].id)),
+      );
+      const viewError = await view(person, samsFirst.id);
+      check(`...and record a view of it (${who})`, !viewError && (await storedViews(person, samsFirst.id))?.length === 1, why(viewError));
+      check(`...all without having answered it (${who})`, Boolean(original) && (await storedAnswers(first.id, person))?.length === 0);
+      written[who] = [original, replies?.[0]?.id];
+    }
+    check(
+      "The friend's and the group-mate's comments and replies stay hidden from each other, as they aren't connected",
+      (await commentHiddenFrom(friend.client, written["group-mate"][0])) &&
+        (await commentHiddenFrom(friend.client, written["group-mate"][1])) &&
+        (await commentHiddenFrom(mate.client, written.friend[0])) &&
+        (await commentHiddenFrom(mate.client, written.friend[1])),
+    );
+    const strangersReply = await tryToComment(stranger, samsFirst.id, "Hello stranger", { parent_id: samsFirstComment.id });
+    check(
+      "A stranger still can't reply to a comment on Sam's answer",
+      refused(strangersReply) && (await commentsBy(stranger, samsFirst.id))?.length === 0,
+      why(strangersReply),
+    );
+  }
+
   // The friend and the group-mate answer the other prompt first, the friend
   // before the group-mate.
   const samsMainComment = await comment(sam, samsMain.id, "On repeat");
@@ -1877,27 +1931,19 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
     const row = await storedAnswer(friendsOther.id);
     check("An answer doesn't need a caption", !friendsOther.error && Boolean(row) && row.caption === null, why(friendsOther.error));
   }
+  check("(Set-up) The group-mate answers the other prompt too", Boolean(matesOther.id), why(matesOther.error));
   check(
-    "Having answered a different prompt doesn't show a friend the answers to this one",
-    Boolean(friendsOther.id) && (await hiddenFrom(friend.client, samsMain.id)),
-  );
-  check("...or a group-mate", Boolean(matesOther.id) && (await hiddenFrom(mate.client, samsMain.id)));
-  check(
-    "...or the comments on them",
-    (await commentHiddenFrom(friend.client, samsMainComment.id)) && (await commentHiddenFrom(mate.client, samsMainComment.id)),
+    "Sam, who hasn't answered the other prompt, reads their friend's and group-mate's answers to it",
+    (await canRead(sam.client, friendsOther.id)) && (await canRead(sam.client, matesOther.id)),
   );
   check(
-    "Sam, who hasn't answered the other prompt, can't see their friend's or group-mate's answers to it",
-    (await hiddenFrom(sam.client, friendsOther.id)) && (await hiddenFrom(sam.client, matesOther.id)),
-  );
-  check(
-    "...but sees who has answered it, earliest first (the friend, then the group-mate)",
+    "...and sees who has answered it, earliest first (the friend, then the group-mate)",
     await answerersAre(sam, other.id, [friend, mate]),
     JSON.stringify((await answerers(sam.client, other.id)).rows.map((row) => row.person_name)),
   );
   const samsOther = await answer(sam, other.id);
   check(
-    "Once Sam answers it too, Sam sees both of theirs",
+    "Once Sam answers it too, Sam still reads both of theirs",
     Boolean(samsOther.id) && (await canRead(sam.client, friendsOther.id)) && (await canRead(sam.client, matesOther.id)),
     why(samsOther.error),
   );
@@ -1953,10 +1999,11 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
   // Now they answer the main prompt: the group-mate first this time, then the
   // friend, with the same song as Sam.
   const matesMain = await answer(mate, main.id, song(`Mix${runId}Mate`));
-  check("Once a group-mate has answered, they can read Sam's answer", Boolean(matesMain.id) && (await canRead(mate.client, samsMain.id)), why(matesMain.error));
-  check("...while a friend who hasn't still can't", await hiddenFrom(friend.client, samsMain.id));
+  check("Once a group-mate has answered, they can still read Sam's answer", Boolean(matesMain.id) && (await canRead(mate.client, samsMain.id)), why(matesMain.error));
+  check("...and so can a friend who hasn't", await canRead(friend.client, samsMain.id));
+  check("...but not the group-mate's, as they aren't connected", await hiddenFrom(friend.client, matesMain.id));
   const friendsMain = await answer(friend, main.id);
-  check("Once the friend has answered, they can read it too", Boolean(friendsMain.id) && (await canRead(friend.client, samsMain.id)), why(friendsMain.error));
+  check("Once the friend has answered, they can still read it", Boolean(friendsMain.id) && (await canRead(friend.client, samsMain.id)), why(friendsMain.error));
   {
     const [samsRow, friendsRow] = [await storedAnswer(samsMain.id), await storedAnswer(friendsMain.id)];
     check(
@@ -1990,15 +2037,52 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
   );
   check("The stranger, having answered, sees nobody there", Boolean(strangersMain.id) && (await answerersAre(stranger, main.id, [])));
 
-  // --- Who has answered a prompt that hasn't opened ------------------------------------
+  // --- A prompt that hasn't opened, and its answers ------------------------------------
   {
-    // Opened for a moment so that someone can answer it, then not open again.
+    // Opened for a moment so that Sam and the friend can answer it, then not
+    // open again.
     await changePrompt(later.id, { opens_at: iso(tuesdayMidnight(laterDate)), closes_at: tomorrow() });
     const { ids } = await promptsSeen(stranger.client, "id", later.id);
     check("Once a prompt opens, anyone signed in can read it", Boolean(later.id) && ids.length === 1);
     const friendsLater = await answer(friend, later.id);
+    const samsLater = await answer(sam, later.id);
+    const samsLaterComment = await comment(sam, samsLater.id, "Too soon");
     const whileOpen = await answerersAre(sam, later.id, [friend]);
-    await changePrompt(later.id, unopened);
+    const backError = await changePrompt(later.id, unopened);
+    check(
+      "(Set-up) Sam and the friend have answered a prompt that isn't open any more",
+      !backError && Boolean(friendsLater.id && samsLater.id && samsLaterComment.id) && Date.parse((await storedPrompt(later.id))?.opens_at) > serverNow(),
+      why(backError ?? friendsLater.error ?? samsLater.error ?? samsLaterComment.error),
+    );
+    check(
+      "Answers to a prompt that hasn't opened stay hidden, even between two friends who have both answered it",
+      (await hiddenFrom(friend.client, samsLater.id)) && (await hiddenFrom(sam.client, friendsLater.id)),
+    );
+    check(
+      "...and from a group-mate, a stranger and a logged-out visitor",
+      (await hiddenFrom(mate.client, samsLater.id)) && (await hiddenFrom(stranger.client, samsLater.id)) && (await hiddenFrom(loggedOut, samsLater.id)),
+    );
+    check(
+      "...and so do the comments on them",
+      (await commentHiddenFrom(friend.client, samsLaterComment.id)) &&
+        (await commentHiddenFrom(mate.client, samsLaterComment.id)) &&
+        (await commentHiddenFrom(stranger.client, samsLaterComment.id)),
+    );
+    for (const [who, person] of [
+      ["the friend, who answered it", friend],
+      ["a group-mate, who didn't", mate],
+    ]) {
+      const commentError = await tryToComment(person, samsLater.id, "Too soon for me");
+      const viewError = await view(person, samsLater.id);
+      check(
+        `Nobody can comment on an answer to it, or record a view (${who})`,
+        refused(commentError) &&
+          refused(viewError) &&
+          (await commentsBy(person, samsLater.id))?.length === 0 &&
+          (await storedViews(person, samsLater.id))?.length === 0,
+        `${why(commentError)}; ${why(viewError)}`,
+      );
+    }
     const { rows, error } = await answerers(sam.client, later.id);
     check(
       "Nobody is listed for a prompt that hasn't opened",
@@ -2079,7 +2163,7 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
   const matesMainComment = await comment(mate, samsMain.id, "New to me");
   const samOnFriends = await comment(sam, friendsMain.id, "Snap to you too");
   check(
-    "While the prompt is open, people who have answered can comment on the answers they can read",
+    "While the prompt is open, people who have answered can comment on their people's answers",
     Boolean(
       (await storedComment(friendsMainComment.id)) &&
         (await storedComment(matesMainComment.id)) &&
@@ -2088,7 +2172,7 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
     why(friendsMainComment.error ?? matesMainComment.error ?? samOnFriends.error),
   );
   check(
-    "...and now read Sam's comment on Sam's answer",
+    "...and read Sam's comment on Sam's answer",
     (await canReadComment(friend.client, samsMainComment.id)) && (await canReadComment(mate.client, samsMainComment.id)),
   );
   check(
@@ -2424,8 +2508,8 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
 
 // Midweek Mix likes (mix_likes: answer_id, user_id, created_at; one per
 // person per answer). You see a like only if you can see the answer (the
-// mix_answers rules: your own, or your people's once you've answered or the
-// prompt has closed), and either it's on your own answer (every like on it,
+// mix_answers rules: your own, or your people's once the prompt has opened,
+// whether or not you've answered it), and either it's on your own answer (every like on it,
 // connected or not) or the liker is you or one of your people. You like only
 // as yourself, only an answer you can see, and never your own; you unlike
 // only your own likes, and likes can't be changed. An answer or account that
@@ -2684,8 +2768,8 @@ async function mixRepliesChecks({ sam, friend, groupMate: mate, stranger }) {
     if (error || !data) throw new Error(`${person.label} couldn't answer a test prompt: ${replyWhy(error)}`);
     return data.id;
   };
-  // Everyone answers, so the friend and group-mate may read Sam's answer,
-  // and the stranger is turned away only for not being connected.
+  // Everyone answers, so the stranger is turned away only for not being
+  // connected.
   const samsAnswer = await answer(sam);
   const friendsAnswer = await answer(friend);
   await answer(mate);
@@ -3145,8 +3229,8 @@ async function gifTestPrompt(label, fromYear) {
 
 async function mixGifCommentsChecks({ sam, friend, groupMate: mate, stranger }) {
   const { answer } = await gifTestPrompt("MixGif", 2002);
-  // Everyone answers, so the friend and group-mate may read Sam's answer,
-  // and the stranger is turned away only for not being connected.
+  // Everyone answers, so the stranger is turned away only for not being
+  // connected.
   const samsAnswer = await answer(sam);
   await answer(friend);
   await answer(mate);
@@ -4681,17 +4765,48 @@ async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
   const open = await addOpenPrompt("open");
   const samsAnswer = await answer(sam, open);
 
-  // --- Before you may read the answer (open, and you haven't answered) -----------------------
+  // --- Before you answer (while it's open) ----------------------------------------------------
+  // (Each like is taken away again, so the checks below start from none.)
   for (const [who, person] of [
     ["A friend", friend],
     ["A group-mate", mate],
-    ["A stranger", stranger],
   ]) {
     const error = await like(person, samsAnswer);
+    check(`${who} who hasn't answered an open prompt can like Sam's answer to it`, !error && countIs(await likesBy(person, samsAnswer), 1), why(error));
+    const { ok, seen } = await seesExactly(person, samsAnswer, [person]);
+    check(`...and sees their like on it (${who.toLowerCase()})`, ok, JSON.stringify(seen));
+    const before = await likesBy(person, samsAnswer);
+    const { error: unlikeError } = await person.client.from("mix_likes").delete().eq("answer_id", samsAnswer).eq("user_id", person.id);
     check(
-      `${who} who hasn't answered an open prompt can't like Sam's answer to it`,
-      refused(error) && countIs(await likesBy(person, samsAnswer), 0),
+      `...and can take it away again (${who.toLowerCase()})`,
+      !unlikeError && countIs(before, 1) && countIs(await likesBy(person, samsAnswer), 0),
+      why(unlikeError),
+    );
+  }
+  {
+    const error = await like(stranger, samsAnswer);
+    check(
+      "A stranger who hasn't answered an open prompt can't like Sam's answer to it",
+      refused(error) && countIs(await likesBy(stranger, samsAnswer), 0),
       why(error),
+    );
+  }
+  // An answer to a prompt that hasn't opened (opened for a moment so that Sam
+  // and the friend can answer it, then not open again).
+  {
+    const later = await addOpenPrompt("not opened");
+    const samsLater = await answer(sam, later);
+    await answer(friend, later);
+    const { error: moveError } = await admin
+      .from("mix_prompts")
+      .update({ opens_at: "2090-01-02T14:00:00Z", closes_at: "2090-01-05T13:59:59Z" })
+      .eq("id", later);
+    if (moveError) throw new Error(`Couldn't move a test prompt to 2090: ${why(moveError)}`);
+    const errors = [await like(friend, samsLater), await like(mate, samsLater)];
+    check(
+      "Nobody can like an answer to a prompt that hasn't opened, not even a friend who answered it too",
+      errors.every(refused) && countIs(await storedLikes({ answer_id: samsLater }), 0),
+      errors.map(why).join("; "),
     );
   }
 
@@ -4780,11 +4895,10 @@ async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
   }
   {
     const error = await like(both, samsAnswer);
-    check(
-      "A friend who hasn't answered can't like it either, even one connected to the likers",
-      refused(error) && countIs(await likesBy(both, samsAnswer), 0),
-      why(error),
-    );
+    const liked = await likesBy(both, samsAnswer);
+    check("Another friend, connected to a liker, can like it without having answered", !error && countIs(liked, 1), why(error));
+    // Taken away again, so the checks below know who likes it.
+    await both.client.from("mix_likes").delete().eq("answer_id", samsAnswer).eq("user_id", both.id);
   }
   {
     const error = await like(friend, matesAnswer, { user_id: stranger.id });
@@ -4836,9 +4950,9 @@ async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
     );
   }
   {
-    const { ok, seen } = await seesExactly(both, samsAnswer, []);
+    const { ok, seen } = await seesExactly(both, samsAnswer, [friend]);
     check(
-      "A friend of Sam and of the liker who hasn't answered the open prompt sees no likes on Sam's answer",
+      "A friend of Sam and of one liker who hasn't answered the open prompt sees that liker's like on Sam's answer, and nobody else's",
       ok,
       JSON.stringify(seen),
     );
@@ -4920,7 +5034,7 @@ async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
   {
     const { ok, seen } = await seesExactly(both, samsAnswer, [friend]);
     check(
-      "Once it's closed, a friend who never answered sees the likes from their own people on Sam's answer",
+      "Once it's closed, a friend who never answered still sees the likes from their own people on Sam's answer",
       ok,
       JSON.stringify(seen),
     );
@@ -4928,7 +5042,7 @@ async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
   {
     const error = await like(both, samsAnswer);
     check(
-      "...and can like it now",
+      "...and can still like it",
       !error && countIs(await likesBy(both, samsAnswer), 1),
       why(error),
     );
@@ -9187,24 +9301,86 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
     const rows = await listensOf(sam, samsAnswerId);
     check("Listening to your own answer records nothing, without an error", !error && nothingUseful(data) && none(rows), error ? why(error) : JSON.stringify(rows));
   }
-  for (const [who, person] of others) {
-    const { error } = await recordListen(person.client, samsAnswerId);
-    const rows = await listensOf(person, samsAnswerId);
+  // Before answering, on another open prompt that only Sam and the stranger
+  // answer.
+  {
+    const openTooDate = nextTuesday();
+    const openToo = await addPrompt({
+      opens_on: openTooDate,
+      prompt: text("open too"),
+      opens_at: iso(at(openTooDate, 0, "00:00")),
+      closes_at: iso(serverNow() + DAY),
+    });
+    const { data: samsOther, error: samsOtherError } = await sam.client
+      .from("mix_answers")
+      .insert({ prompt_id: openToo.id, ...song(`MixM${runId}SamToo`) })
+      .select("id")
+      .maybeSingle();
+    const strangers = await stranger.client.from("mix_answers").insert({ prompt_id: openToo.id, ...song(`MixM${runId}Stranger`) });
+    check("(Set-up) Sam and the stranger answer another open prompt", !samsOtherError && Boolean(samsOther?.id) && !strangers.error, why(samsOtherError ?? strangers.error));
+    const samsOtherId = samsOther?.id ?? randomUUID();
+    for (const [who, person] of [
+      ["a friend", friend],
+      ["a group-mate", mate],
+    ]) {
+      const listen = await recordListen(person.client, samsOtherId);
+      const listens = await listensOf(person, samsOtherId);
+      check(
+        `While it's open, ${who} who hasn't answered has their listen of Sam's answer counted`,
+        !listen.error && one(listens),
+        listen.error ? why(listen.error) : JSON.stringify(listens),
+      );
+      const spotify = await recordSpotify(person.client, samsOtherId);
+      const spotifyRows = await spotifyOf(person, openToo.id);
+      check(
+        `...and a Spotify open from it (${who})`,
+        !spotify.error && one(spotifyRows) && spotifyRows[0].opens === 1,
+        spotify.error ? why(spotify.error) : JSON.stringify(spotifyRows),
+      );
+    }
+    for (const [how, answerId, promptId] of [
+      ["who hasn't answered", samsAnswerId, open.id],
+      ["who has answered", samsOtherId, openToo.id],
+    ]) {
+      const listen = await recordListen(stranger.client, answerId);
+      const spotify = await recordSpotify(stranger.client, answerId);
+      check(
+        `While it's open, a stranger ${how} can't record a listen of Sam's answer, or a Spotify open from it (no error, nothing stored)`,
+        !listen.error && !spotify.error && none(await listensOf(stranger, answerId)) && none(await spotifyOf(stranger, promptId)),
+        why(listen.error ?? spotify.error),
+      );
+    }
+  }
+  // An answer to a prompt that hasn't opened (written with the secret key),
+  // for a friend who has answered it too.
+  {
+    const { data: rows, error: setError } = await admin
+      .from("mix_answers")
+      .insert([
+        { user_id: sam.id, prompt_id: future.id, ...song(`MixM${runId}SamSoon`) },
+        { user_id: friend.id, prompt_id: future.id, ...song(`MixM${runId}FriendSoon`) },
+      ])
+      .select("id, user_id");
+    const samsSoon = rows?.find((row) => row.user_id === sam.id)?.id;
+    check("(Set-up) Sam and the friend have answers to a prompt that hasn't opened", !setError && Boolean(samsSoon), why(setError));
+    const answerId = samsSoon ?? randomUUID();
+    const results = [];
+    for (const person of [friend, mate]) results.push(await recordListen(person.client, answerId), await recordSpotify(person.client, answerId));
     check(
-      `While it's open, ${who} who hasn't answered can't record a listen of Sam's answer (no error, nothing stored)`,
-      !error && none(rows),
-      error ? why(error) : JSON.stringify(rows),
+      "Listens and Spotify opens of an answer to a prompt that hasn't opened aren't counted (no error, nothing stored)",
+      Boolean(samsSoon) &&
+        results.every((result) => !result.error) &&
+        none(await stored("mix_listens", { answer_id: answerId })) &&
+        none(await stored("mix_spotify_open_days", { prompt_id: future.id })),
+      why(results.find((result) => result.error)?.error),
     );
-    const spotify = await recordSpotify(person.client, samsAnswerId);
-    const spotifyRows = await spotifyOf(person, open.id);
-    check(`...or a Spotify open from it (${who})`, !spotify.error && none(spotifyRows), spotify.error ? why(spotify.error) : JSON.stringify(spotifyRows));
   }
   {
     const { data, error } = await recordListen(friend.client, randomUUID());
     check("A listen of an answer that doesn't exist records nothing, without an error", !error && nothingUseful(data), why(error));
   }
 
-  // The friend answers too, so may now read Sam's answer.
+  // The friend answers too. (What's counted before that is above.)
   {
     const { error } = await friend.client.from("mix_answers").insert({ prompt_id: open.id, ...song(`MixM${runId}Friend`) });
     check("(Set-up) The friend answers the open prompt", !error, why(error));

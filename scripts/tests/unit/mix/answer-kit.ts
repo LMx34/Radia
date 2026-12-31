@@ -1,7 +1,5 @@
 // Shared by the tests for answering the Midweek Mix (run 3): Brisbane times,
-// a prompt, an answer, people who have answered, and a way to make the
-// pretend Supabase client answer a query the way Supabase would.
-import type { MixAnswerer } from "@/lib/db/mix";
+// a prompt, an answer, and a way to make the pretend Supabase client answer a query the way Supabase would.
 import type { Row } from "@/lib/db/types";
 import type { SongDetailsData } from "@/lib/music/schema";
 import type { FakeSupabase } from "../support/fake-supabase";
@@ -71,14 +69,6 @@ export const answerRow = (changes: Partial<Row<"mix_answers">> = {}): Row<"mix_a
   created_at: "2026-12-16T01:00:00+00:00",
   updated_at: "2026-12-16T01:00:00+00:00",
   ...changes,
-});
-
-// Someone who has answered, as mix_answerers gives them. Photos are named
-// face-N.jpg, so a test can find each one in the markup.
-export const answerer = (n: number, name: string, photo = true): MixAnswerer => ({
-  person_id: `0000000${n}-0000-4000-8000-00000000000${n}`,
-  person_name: name,
-  person_photo: photo ? `0000000${n}-0000-4000-8000-00000000000${n}/face-${n}.jpg` : null,
 });
 
 // Makes the pretend client answer each table query the way Supabase does for

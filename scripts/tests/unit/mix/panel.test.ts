@@ -3,8 +3,11 @@
 // - "error" and "empty" show one line and nothing else;
 // - otherwise the prompt is pinned at the top (data-part="prompt"), with when
 //   it closes, and mixView picks the view from the prompt, your answer and
-//   mix.now: "answer" (who has answered, search, the caption box and Submit),
-//   "answered" (your song and caption) or "missed".
+//   mix.now: "answer", "answered" (your song and caption) or "missed".
+//   While it's open and you haven't answered, `add` (from /mix?add=1) opens
+//   the search, the caption box and Submit, "answering" below. (What "answer"
+//   shows without it, the rack with the blank CD, is in
+//   see-first-panel.test.ts.)
 // Gestures, sizes, the keyboard and the clock ticking over are checked by
 // hand in a browser; these check what the markup shows.
 import { createElement, type ReactNode } from "react";
@@ -13,7 +16,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LoadedMix } from "@/features/mix/load";
 import { MixPanel } from "@/features/mix/panel";
 import {
-  answerer,
   answerRow,
   COVER,
   SATURDAY_MORNING,
@@ -46,27 +48,16 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const render = (mix: LoadedMix) => renderToStaticMarkup(createElement(MixPanel, { mix }));
+const render = (mix: LoadedMix, add = false) => renderToStaticMarkup(createElement(MixPanel, { mix, add }));
 
 type Ready = Extract<LoadedMix, { status: "ready" }>;
 const ready = (changes: Partial<Ready> = {}): LoadedMix => ({
   status: "ready",
   prompt: PROMPT,
   answer: null,
-  answerers: [],
   now: WEDNESDAY_NOON,
   ...changes,
 });
-
-// Six of your people, earliest answer first, each with a photo (face-N.jpg).
-const SIX = [
-  answerer(1, "Alex"),
-  answerer(2, "Sam"),
-  answerer(3, "Riley"),
-  answerer(4, "Jordan"),
-  answerer(5, "Casey"),
-  answerer(6, "Morgan"),
-];
 
 const SUBMIT = "Submit · this one’s final";
 const AFTERWARDS = "You can still edit your caption afterwards.";
@@ -75,25 +66,23 @@ const RACK = "Everyone’s answers will show here soon.";
 const MISSED = "You missed this one.";
 const EMPTY = "The first Midweek Mix drops on Tuesday";
 const ERROR = "Couldn’t load the Midweek Mix. Close it and try again.";
-const FIRST = "Be the first to answer.";
-const SIX_LINE = "Alex, Sam and 4 others have answered. Answer to see their picks.";
 
-// Every kind of loaded mix, by name.
+// Every kind of loaded mix, by name. "answering" is the search.
 const VIEWS = {
   error: { status: "error" },
   empty: { status: "empty" },
-  answer: ready({ answerers: SIX }),
-  "answer, nobody yet": ready(),
-  "answered, open": ready({ answer: answerRow(), answerers: SIX }),
-  "answered, no caption": ready({ answer: answerRow({ caption: null }), answerers: SIX }),
-  "answered, closed": ready({ answer: answerRow(), answerers: SIX, now: SATURDAY_MORNING }),
-  missed: ready({ answerers: SIX, now: SATURDAY_MORNING }),
+  answering: ready(),
+  "answered, open": ready({ answer: answerRow() }),
+  "answered, no caption": ready({ answer: answerRow({ caption: null }) }),
+  "answered, closed": ready({ answer: answerRow(), now: SATURDAY_MORNING }),
+  missed: ready({ now: SATURDAY_MORNING }),
 } satisfies Record<string, LoadedMix>;
 type ViewName = keyof typeof VIEWS;
 const ALL = Object.keys(VIEWS) as ViewName[];
-const ANSWERING: ViewName[] = ["answer", "answer, nobody yet"];
+const ANSWERING: ViewName[] = ["answering"];
 const ANSWERED: ViewName[] = ["answered, open", "answered, no caption", "answered, closed"];
 const READY: ViewName[] = [...ANSWERING, ...ANSWERED, "missed"];
+const show = (name: ViewName) => render(VIEWS[name], name === "answering");
 const except = (...names: ViewName[]) => ALL.filter((name) => !names.includes(name));
 
 // --- Reading the markup -----------------------------------------------------
@@ -200,14 +189,12 @@ describe("the view", () => {
   it.each([
     ["error", "error"],
     ["empty", "empty"],
-    ["answer", "answer"],
-    ["answer, nobody yet", "answer"],
     ["answered, open", "answered"],
     ["answered, no caption", "answered"],
     ["answered, closed", "answered"],
     ["missed", "missed"],
   ] as const)("%s: is named \"%s\" by data-view on the panel's outermost element", (name, view) => {
-    expect(viewOf(render(VIEWS[name]))).toBe(view);
+    expect(viewOf(show(name))).toBe(view);
   });
 
   it("is chosen by mix.now (the server's clock), not the device's own clock, when first shown", () => {
@@ -242,12 +229,11 @@ describe("the empty state (no prompt yet)", () => {
     expect(words(markup)).toBe(EMPTY);
   });
 
-  it("has no prompt card, no search, no \"Be the first to answer.\" and no \"You missed this one.\"", () => {
+  it("has no prompt card, no search and no \"You missed this one.\"", () => {
     const markup = render(VIEWS.empty);
     expect(viewOf(markup)).toBe("empty");
     expect(promptParts(markup)).toEqual([]);
     expect(searchBoxes(markup)).toEqual([]);
-    expect(words(markup)).not.toContain(FIRST);
     expect(words(markup)).not.toContain(MISSED);
     expect(words(markup)).not.toContain(ERROR);
   });
@@ -255,14 +241,13 @@ describe("the empty state (no prompt yet)", () => {
 
 describe("the pinned prompt", () => {
   it.each([
-    ["answer", "Submissions close Friday night 11:59pm"],
-    ["answer, nobody yet", "Submissions close Friday night 11:59pm"],
+    ["answering", "Submissions close Friday night 11:59pm"],
     ["answered, open", "Submissions close Friday night 11:59pm"],
     ["answered, no caption", "Submissions close Friday night 11:59pm"],
     ["answered, closed", "Closed"],
     ["missed", "Closed"],
   ] as const)("%s: is one data-part=\"prompt\" element holding the prompt and \"%s\"", (name, closes) => {
-    const markup = render(VIEWS[name]);
+    const markup = show(name);
     const parts = promptParts(markup);
     expect(parts).toHaveLength(1);
     const text = parts[0] ? textOf(markup, parts[0]) : "";
@@ -271,10 +256,10 @@ describe("the pinned prompt", () => {
     expect(text).not.toContain(closes === "Closed" ? "Submissions close" : "Closed");
   });
 
-  it.each(["answer", "answer, nobody yet", "answered, open", "answered, no caption"] as const)(
+  it.each(["answering", "answered, open", "answered, no caption"] as const)(
     "%s: makes the deadline stand out while it's open: the mix's accent and semibold, with a clock",
     (name) => {
-      const markup = render(VIEWS[name]);
+      const markup = show(name);
       const deadline = markup.match(/<p data-part="deadline" class="([^"]*)">([\s\S]*?)<\/p>/);
       expect(deadline, "the deadline line").not.toBeNull();
       expect(deadline?.[1].split(/\s+/)).toEqual(expect.arrayContaining(["text-mix-accent", "font-semibold"]));
@@ -284,11 +269,11 @@ describe("the pinned prompt", () => {
   );
 
   it.each(["answered, closed", "missed"] as const)("%s: says a quiet \"Closed\" once it has closed, with no deadline line", (name) => {
-    expect(render(VIEWS[name])).not.toContain('data-part="deadline"');
+    expect(show(name)).not.toContain('data-part="deadline"');
   });
 
   it.each(READY)("%s: has the caps label \"This week’s prompt\" above the prompt", (name) => {
-    const text = words(render(VIEWS[name]));
+    const text = words(show(name));
     expect(text).toContain("This week’s prompt");
     expect(text.indexOf("This week’s prompt")).toBeLessThan(text.indexOf(PROMPT.prompt));
   });
@@ -312,10 +297,8 @@ describe("each text appears in its own views only", () => {
   const rows: [text: string, shownIn: ViewName[], notIn: ViewName[]][] = [
     ["This week’s prompt", READY, ["error", "empty"]],
     [PROMPT.prompt, READY, ["error", "empty"]],
-    ["Submissions close Friday night 11:59pm", ["answer", "answer, nobody yet", "answered, open", "answered, no caption"], except("answer", "answer, nobody yet", "answered, open", "answered, no caption")],
+    ["Submissions close Friday night 11:59pm", ["answering", "answered, open", "answered, no caption"], except("answering", "answered, open", "answered, no caption")],
     ["Closed", ["answered, closed", "missed"], except("answered, closed", "missed")],
-    [SIX_LINE, ["answer"], except("answer")],
-    [FIRST, ["answer, nobody yet"], except("answer, nobody yet")],
     [CAPTION_LABEL, ANSWERING, ["missed", "error", "empty"]],
     [SUBMIT, ANSWERING, except(...ANSWERING)],
     [AFTERWARDS, ANSWERING, except(...ANSWERING)],
@@ -328,44 +311,14 @@ describe("each text appears in its own views only", () => {
   ];
 
   it.each(rows)("%s", (text, shownIn, notIn) => {
-    for (const name of shownIn) expect(shows(render(VIEWS[name]), text), `shown in ${name}`).toBe(true);
-    for (const name of notIn) expect(shows(render(VIEWS[name]), text), `not shown in ${name}`).toBe(false);
+    for (const name of shownIn) expect(shows(show(name), text), `shown in ${name}`).toBe(true);
+    for (const name of notIn) expect(shows(show(name), text), `not shown in ${name}`).toBe(false);
   });
 });
 
-describe("answering (open, and you haven't answered)", () => {
-  it("names who has answered, under the prompt: one, three, or the first two and how many more", () => {
-    const cases: [ReturnType<typeof answerer>[], string][] = [
-      [SIX.slice(0, 1), "Alex has answered. Answer to see their pick."],
-      [SIX.slice(0, 3), "Alex, Sam and Riley have answered. Answer to see their picks."],
-      [SIX, SIX_LINE],
-    ];
-    for (const [answerers, line] of cases) {
-      const markup = render(ready({ answerers }));
-      const text = words(markup);
-      expect(text, line).toContain(line);
-      expect(text.indexOf(PROMPT.prompt)).toBeLessThan(text.indexOf(line));
-    }
-  });
-
-  it("shows at most five avatars, earliest answer first", () => {
-    const markup = render(VIEWS.answer);
-    const positions = [1, 2, 3, 4, 5].map((n) => decode(markup).indexOf(`face-${n}.jpg`));
-    for (const [index, position] of positions.entries()) expect(position, `face-${index + 1}.jpg`).toBeGreaterThan(-1);
-    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    expect(decode(markup)).not.toContain("face-6.jpg");
-  });
-
-  it("shows someone with no photo without a broken picture", () => {
-    const markup = render(ready({ answerers: [answerer(1, "Alex"), answerer(2, "Sam", false)] }));
-    expect(words(markup)).toContain("Alex and Sam have answered. Answer to see their picks.");
-    expect(decode(markup)).toContain("face-1.jpg");
-    expect(markup).not.toMatch(/\/api\/avatars\/(null|undefined)\b/);
-    expect(markup).not.toContain('src=""');
-  });
-
+describe("the search (open, and you haven't answered)", () => {
   it("has one search box, labelled \"Your answer\", with \"Song or artist\" inside it", () => {
-    const markup = render(VIEWS.answer);
+    const markup = show("answering");
     const boxes = searchBoxes(markup);
     expect(boxes).toHaveLength(1);
     const box = boxes[0];
@@ -375,7 +328,7 @@ describe("answering (open, and you haven't answered)", () => {
   });
 
   it("has the caption box, Submit and the line under it at the bottom, after the search", () => {
-    const markup = render(VIEWS.answer);
+    const markup = show("answering");
     const text = words(markup);
     const search = searchBoxes(markup)[0];
     const caption = typingBoxes(markup).find((box) => nameOf(markup, box) === CAPTION_LABEL);
@@ -384,24 +337,22 @@ describe("answering (open, and you haven't answered)", () => {
     expect(caption, `a text box labelled "${CAPTION_LABEL}"`).toBeDefined();
     expect(submit, "the Submit button").toBeDefined();
     if (!search || !caption || !submit) return;
-    expect(text).toContain(SIX_LINE);
     expect(text).toContain(AFTERWARDS);
     expect(search.start).toBeLessThan(caption.start);
     expect(caption.start).toBeLessThan(submit.start);
     expect(wordsBefore(markup, submit)).toBeLessThan(text.indexOf(AFTERWARDS));
-    expect(text.indexOf(SIX_LINE)).toBeLessThan(wordsBefore(markup, search));
   });
 
   it("can't be submitted until a song is selected: Submit starts disabled", () => {
-    const markup = render(VIEWS.answer);
+    const markup = show("answering");
     const submit = buttonsNamed(markup, SUBMIT);
     expect(submit).toHaveLength(1);
     expect(submit[0]?.attrs).toHaveProperty("disabled");
   });
 
   it("is the only view with a search box", () => {
-    for (const name of ANSWERING) expect(searchBoxes(render(VIEWS[name])), name).toHaveLength(1);
-    for (const name of except(...ANSWERING)) expect(searchBoxes(render(VIEWS[name])), name).toEqual([]);
+    for (const name of ANSWERING) expect(searchBoxes(show(name)), name).toHaveLength(1);
+    for (const name of except(...ANSWERING)) expect(searchBoxes(show(name)), name).toEqual([]);
   });
 });
 
@@ -441,7 +392,7 @@ describe("your answer (you've answered, open or closed)", () => {
 
   it("offers \"Edit caption\" as a button when you wrote a caption, even after the mix has closed", () => {
     for (const name of ["answered, open", "answered, closed"] as const) {
-      const markup = render(VIEWS[name]);
+      const markup = show(name);
       expect(buttonsNamed(markup, "Edit caption"), name).toHaveLength(1);
       expect(buttonsNamed(markup, "Add caption"), name).toEqual([]);
     }
@@ -456,7 +407,7 @@ describe("your answer (you've answered, open or closed)", () => {
 
   it("has no search, no Submit and no way to change the song", () => {
     for (const name of ANSWERED) {
-      const markup = render(VIEWS[name]);
+      const markup = show(name);
       expect(viewOf(markup), name).toBe("answered");
       expect(searchBoxes(markup), name).toEqual([]);
       expect(buttonsNamed(markup, SUBMIT), name).toEqual([]);

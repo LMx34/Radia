@@ -53,7 +53,7 @@ export type LoadedRack =
 export type AnswerDetails = { caption: string | null; previewSources: string[]; spotifyUrl: string };
 
 // Reads as the signed-in person, so the database decides what's readable
-// (your people's answers only once you've answered or it has closed). Render
+// (your people's answers, once the prompt has opened). Render
 // it inside <Suspense>.
 export async function loadRack(promptId: string): Promise<LoadedRack> {
   return (await loadRackAndDetails(promptId)).rack;
