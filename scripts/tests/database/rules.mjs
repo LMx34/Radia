@@ -4042,7 +4042,7 @@ async function usageHeatmapChecks({ sam, friend, groupMate: mate, stranger }, { 
     }
     check(
       "...with only counts and the first recorded visit date, never names, IDs or songs",
-      Array.isArray(rows) && rows.length > 0 && rows.every((one) => Object.keys(one).sort().join() === "hour,mix_answerers,pickers,visits_since,visitors,weekday"),
+      Array.isArray(rows) && rows.length > 0 && rows.every((one) => Object.keys(one).sort().join() === "hour,mix_answerers,pickers,visitors,visits_since,weekday"),
       JSON.stringify(Array.isArray(rows) ? rows[0] : rows),
     );
     check(
