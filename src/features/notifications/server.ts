@@ -26,9 +26,14 @@ export type PushMessage = {
   tag: string; // a newer notification with the same tag replaces the older one
 };
 
+// Stub for /feature social-reminders: replaced by the implementation.
+export type FriendsPicked = { count: number; names: string[] };
+
 // What each notification says (Lewis's words).
 export const MESSAGES = {
-  reminder: (revealAt: number): PushMessage => ({
+  // Stub for /feature social-reminders: replaced by the implementation.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  reminder: (revealAt: number, friends?: FriendsPicked): PushMessage => ({
     title: "Radia",
     body: `Don’t forget to submit your song of the week before ${describeClock(revealAt, REVEAL_SCHEDULE.timeZone)} today :)`,
     url: "/pick",
@@ -77,7 +82,9 @@ export const MESSAGES = {
   }),
   // The last call (Ben, 26 December 2026): 24 hours before the reveal, to
   // people who haven't picked. Under the reminder switch.
-  lastCall: (): PushMessage => ({
+  // Stub for /feature social-reminders: replaced by the implementation.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  lastCall: (friends?: FriendsPicked): PushMessage => ({
     title: "Radia",
     body: "There are less than 24 hours left until the final reveal. Get your picks in now.",
     url: "/pick",
