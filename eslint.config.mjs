@@ -12,7 +12,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // The design-taste-frontend skill: installed by each person, not Radia's code (see CLAUDE.md).
+    // The design-taste-frontend skill: installed by each person, not Radia's code (see .claude/rules/design-skill.md).
     ".claude/skills/design-taste-frontend/**",
     ".agents/**",
     ".taste-skill/**",
