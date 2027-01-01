@@ -231,6 +231,18 @@ export const MIX = {
     { hour: "2026-12-07T15:00:00+00:00", opens: 4, answers: 2 },
     { hour: "2026-12-07T16:00:00+00:00", opens: 0, answers: 1 },
   ],
+  // This week (the last prompt above) and the next 8, all confirmed, so the
+  // page has no warnings.
+  admin_mix_schedule: Array.from({ length: 9 }, (_, index) => {
+    const opens = Date.parse("2026-12-15T00:00:00+10:00") + index * WEEK;
+    return {
+      opens_on: iso(opens + 10 * 3_600_000).slice(0, 10),
+      opens_at: iso(opens),
+      closes_at: iso(opens + 4 * DAY - 1000),
+      prompt: index === 0 ? "A song for a long drive" : `Planned prompt ${index}`,
+      confirmed: true,
+    };
+  }),
 };
 
 // --- Notifications ----------------------------------------------------------------------

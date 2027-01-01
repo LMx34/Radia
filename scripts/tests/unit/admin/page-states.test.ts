@@ -11,6 +11,7 @@ import { database } from "./database";
 import { drawPage } from "./draw-page";
 import { activityOf, gifsOf, MIX, NOTIFICATIONS, NOW, opensOf, OVERVIEW, PERFORMANCE, playbacksOf, PROMPT_IDS, suggestionsOf, userRow } from "./figures";
 import { all, hasClass, outline, section, textsOf, wordsOf, type Node } from "./outline";
+import { withoutSchedule } from "./schedule";
 
 const requireAdmin = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => vi.fn());
@@ -125,14 +126,15 @@ describe("a page whose figures can't be loaded", () => {
     },
   ])("shows only its heading and its own message: $name", async ({ Page, fails, heading, message }) => {
     database.fail(fails, DOWN);
-    const page = await drawPage(Page);
+    // The Midweek Mix's prompt schedule still shows (mix-schedule-page.test.ts).
+    const page = withoutSchedule(await drawPage(Page));
     expect(textsOf(page)).toEqual([...heading, message]);
     expect(lastLine(page)).toBe(`<div class="${MESSAGE_BOX}"> "${message}"`);
   });
 
   it("keeps the Midweek Mix's drop-down filled in, with the prompt chosen, when only its timeline fails", async () => {
     database.fail("admin_mix_timeline", DOWN);
-    const page = await drawPage(MixPage, { prompt: PROMPT_IDS[2] });
+    const page = withoutSchedule(await drawPage(MixPage, { prompt: PROMPT_IDS[2] }));
     expect(optionsOf(page)).toEqual([
       { value: "all", label: "All prompts", chosen: false },
       { value: PROMPT_IDS[3], label: "Tue 15 Dec · A song for a long drive", chosen: false },
@@ -211,6 +213,7 @@ describe("a chart with nothing to draw", () => {
   const NOTHING = {
     admin_mix_prompts: [{ ...MIX.admin_mix_prompts[0], eligible: 0, answers: 0, answers_day_1: null, answers_day_2: null, answers_day_3: null, answers_day_4: null }],
     admin_mix_timeline: [],
+    admin_mix_schedule: MIX.admin_mix_schedule,
   };
   const mixMessages = (page: Node, titles: string[]) => titles.map((title) => emptyMessage(page, title));
   const ALL_PROMPTS = ["Submission rate per prompt", "Open rate vs completion rate", "Answers by day"];
