@@ -140,7 +140,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
 10. **First-run setup.** On each device, a full-screen window on Home: (1) add Radia to the Home Screen, then (2) turn on notifications.
     - New accounts (from 1 January 2027) then get a four-card walkthrough, which can be skipped, and "Pick your first song" for the upcoming reveal, once per account.
 
-**Visual style and the design skill** are in `.claude/rules/visual-style.md`. Read it before any task that touches how Radia looks. Never commit the design skill's folders (`.agents/` or `.claude/skills/design-taste-frontend/`).
+**Visual style and the design skill** are in `.claude/rules/visual-style.md` and `.claude/rules/design-skill.md`. Read both before any task that touches how Radia looks. Never commit the design skill's folders (`.agents/` or `.claude/skills/design-taste-frontend/`), and if `skills-lock.json` changes in a branch that isn't about the skill, leave the change out.
 
 ## Working together
 
@@ -235,7 +235,8 @@ These load automatically when you work on matching files. Read one directly if a
 | `.claude/rules/feed-and-posts.md` | The Feed, likes, comments, the slide-up sheet, the reveal |
 | `.claude/rules/notifications.md` | The kinds, timing, Cron and Vault |
 | `.claude/rules/first-run-setup.md` | The Home Screen and notifications setup on each device |
-| `.claude/rules/visual-style.md` | Colours, fonts, shared looks, the festive looks and the design skill |
+| `.claude/rules/visual-style.md` | Colours, fonts, shared looks and the festive looks |
+| `.claude/rules/design-skill.md` | The `design-taste-frontend` skill: installing it, and what to take from it |
 | `.claude/rules/phone-behaviour.md` | Picking up where you left off, the keyboard, gestures |
 | `.claude/rules/test-first.md` | `/feature` and `/refactor`: the spec, the test lock, red-check and recovering a run |
 | `.claude/rules/testing.md` | The test scripts |
