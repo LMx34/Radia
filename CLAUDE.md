@@ -49,7 +49,8 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - **Groups** have their own invite code and `/join/CODE` link, and each gets its own colour. The creator can remove members and replace the code. A person can be in several groups.
   - **The owner account** (Lewis) is set in the one-row `app_settings` table. While its switch is on, every new account automatically becomes Lewis's friend.
 - **Social.** Posts have likes and comments. Both follow the visibility rule, except that a post's owner sees every like on it.
-- **Notifications.** Web Push notifications: the Saturday 1pm last call and the Sunday 10am reminder (both only if you haven't picked, and both say how many of your friends have and name up to three, closest first), the 1pm reveal, the Midweek Mix opening and closing, friend requests, accepted requests and comments on your song. Each kind has a switch (the two reminders share one, as do the two Midweek Mix ones).
+- **Golden records** (from the reveal on 3 January 2027). Each week, each person gives one to their favourite of the songs other people picked, and can move it or take it back until the next reveal. The post turns gold for them, everyone who sees the post sees how many it has, and the person who picked the song is told who gave it. Names show only to people connected to the giver, and to the pick's owner.
+- **Notifications.** Web Push notifications: the Saturday 1pm last call and the Sunday 10am reminder (both only if you haven't picked, and both say how many of your friends have and name up to three, closest first), the 1pm reveal, the Midweek Mix opening and closing, friend requests, accepted requests, comments on your song and golden records given to it. Each kind has a switch (the two reminders share one, as do the two Midweek Mix ones).
 - **Phone-first.** Designed for a phone screen about 390px wide, and installable on the Home Screen like an app, with a first-run setup on each device. It should still look fine on desktop.
 
 ## Privacy and security
@@ -123,7 +124,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - The latest revealed week, as compact, Instagram-style posts.
    - "People you might know" at the bottom (hidden while the reveal animation plays).
    - A notifications pill after every 5th post ("Never miss the reveal"), which opens the setup, on devices without notifications, until the account says "Don’t ask me again". "Already done" checks the device.
-   - Likes, and comments in a slide-up sheet.
+   - Likes, golden records, and comments in a slide-up sheet. "Meet the golden record" shows once per account over the Feed, and the reveal waits for it.
    - A reveal animation on the first visit after a reveal.
    - Coming back from a post, a profile or Home returns to the same post.
 5. **Post.** One pick on its own page, with its likes and comments.
@@ -133,7 +134,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - Buttons to create or join a group and to add a friend.
 7. **Group page.** "7/12 locked in" with a bar in the group's colour, members (a jade ring around the photo of each one who's picked), the invite code, the creator's controls and "Leave group".
 8. **Profile.**
-   - A grid of past picks.
+   - A grid of past picks, with a small gold record on each one that was given a golden record.
    - "✓ Friends" (which offers Remove friend) or "Add friend".
    - Settings and Log out on your own profile.
 9. **Settings.** Photo, name, notification switches, "Set up this device", "Show the walkthrough", "Leave feedback" (always there), and log out.
@@ -232,7 +233,7 @@ These load automatically when you work on matching files. Read one directly if a
 | `.claude/rules/database.md` | Tables, row-level security details, writing and rolling out migrations |
 | `.claude/rules/friends-and-groups.md` | Codes, requests, groups, the owner account, invite links, sign-up |
 | `.claude/rules/home-and-picker.md` | The stereo countdown, the song picker, the music service (Spotify, iTunes, Deezer) |
-| `.claude/rules/feed-and-posts.md` | The Feed, likes, comments, the slide-up sheet, the reveal |
+| `.claude/rules/feed-and-posts.md` | The Feed, likes, golden records, comments, the slide-up sheet, the reveal |
 | `.claude/rules/notifications.md` | The kinds, timing, Cron and Vault |
 | `.claude/rules/first-run-setup.md` | The Home Screen and notifications setup on each device |
 | `.claude/rules/visual-style.md` | Colours, fonts, shared looks and the festive looks |

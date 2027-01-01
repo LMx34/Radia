@@ -48,19 +48,25 @@ export async function saveNotificationsAnswer(answer: unknown): Promise<{ saved:
 // The signed-in person's preferences, or {} (logged out, or on any error),
 // which means the setup asks as usual.
 export async function loadPreferences(): Promise<Preferences> {
+  return (await loadPreferencesIfKnown()) ?? {};
+}
+
+// The same, but null when they aren't known (logged out, or on any error), for
+// what should rather stay away than show twice.
+export async function loadPreferencesIfKnown(): Promise<Preferences | null> {
   try {
     const user = await getCurrentUser();
-    if (!user) return {};
+    if (!user) return null;
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("my_preferences");
     if (error) {
       console.error("Loading preferences failed:", error.code, error.message);
-      return {};
+      return null;
     }
     return readPreferences(data);
   } catch (error) {
     console.error("Loading preferences failed:", error);
-    return {};
+    return null;
   }
 }
 

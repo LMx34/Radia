@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { BackLink } from "@/features/navigation/back-link";
+import { GoldenRecordChoice } from "@/features/golden-record/choice";
+import { getGoldenWeek } from "@/features/golden-record/load";
 import { PostCard } from "@/features/posts/card";
 import { CommentsSection, PostComments } from "@/features/posts/comments";
 import { toPost } from "@/features/posts/to-post";
@@ -42,9 +44,19 @@ async function Post({ id }: { id: string }) {
 
   const { now, previous } = await getRevealTimes();
   const supabase = await createClient();
-  const [row, comments, sharedGroups, songCounts, listenCounts] = await Promise.all([
+  const [{ row, golden }, comments, sharedGroups, songCounts, listenCounts] = await Promise.all([
     // A post that can't be loaded is "not found", as one you can't see is.
-    getPost(supabase, id).catch(orElse(null)),
+    // With it, its week's golden records (nothing until it's revealed).
+    getPost(supabase, id)
+      .catch(orElse(null))
+      .then(async (row) => {
+        const revealAt = row ? Date.parse(row.reveal_at) : Number.NaN;
+        const golden =
+          revealAt <= now
+            ? await getGoldenWeek({ revealAt, latestReveal: previous, pickIds: [id], viewerId: user.id })
+            : null;
+        return { row, golden };
+      }),
     // Without its comments, the post still shows.
     listComments(supabase, id).catch(orElse([])),
     getSharedGroupsByPerson(),
@@ -79,18 +91,21 @@ async function Post({ id }: { id: string }) {
         now={now}
         inline
       >
-        <PostCard
-          first
-          post={{
-            ...post,
-            groups: sharedGroups.get(row.user_id),
-            // "this week" on the latest revealed week, "that week" on an older one.
-            songCounts: withLatestWeek(songCounts.get(row.id), revealAt === previous),
-            listeners: listenCounts.get(row.id),
-            // Likes open once it's revealed.
-            likes: revealed ? post.likes : undefined,
-          }}
-        />
+        <GoldenRecordChoice current={golden?.current ?? null}>
+          <PostCard
+            first
+            post={{
+              ...post,
+              groups: sharedGroups.get(row.user_id),
+              // "this week" on the latest revealed week, "that week" on an older one.
+              songCounts: withLatestWeek(songCounts.get(row.id), revealAt === previous),
+              listeners: listenCounts.get(row.id),
+              // Likes open once it's revealed.
+              likes: revealed ? post.likes : undefined,
+              golden: golden?.posts.get(row.id),
+            }}
+          />
+        </GoldenRecordChoice>
         <CommentsSection />
       </PostComments>
     </>

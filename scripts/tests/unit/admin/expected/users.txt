@@ -103,6 +103,14 @@
             "Comments"
             <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
         <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by golden records given" type="button">
+            "Golden records given"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
+          <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by golden records received" type="button">
+            "Golden records received"
+            <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
+        <th aria-sort="none" class="bg-admin-raised border-admin-axis border-b font-semibold p-0 sticky text-xs top-0 z-10" scope="col">
           <button class="flex focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-admin-accent gap-1.5 group hover:text-admin-text items-center justify-center min-h-11 px-3 text-admin-text-2 w-full whitespace-nowrap" title="Sort by playbacks" type="button">
             "Playbacks"
             <span aria-hidden="true" class="group-hover:text-admin-text-2 text-[11px] text-admin-axis w-3"> "⇅"
@@ -137,6 +145,8 @@
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "33%"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "1234"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "11"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "9"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "13"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "19"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "4"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "8"
@@ -163,6 +173,8 @@
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
       <tr class="group">
         <th class="bg-admin-card border-admin-border/60 border-t font-semibold group-hover:bg-admin-raised left-0 px-3 py-2.5 sticky whitespace-nowrap z-[5]" scope="row"> "Cy"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 whitespace-nowrap"> "apple"
@@ -180,6 +192,8 @@
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "–"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "–"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "–"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
+        <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"
         <td class="border-admin-border/60 border-t group-hover:bg-admin-raised px-3 py-2.5 text-admin-text-2 whitespace-nowrap"> "0"

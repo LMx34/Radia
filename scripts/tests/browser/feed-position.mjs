@@ -29,6 +29,14 @@ const near = (a, b, tol = 3) => typeof a === "number" && Math.abs(a - b) <= tol;
 await withBrowser({}, async (k) => {
   const { admin, viewer, evaluate, waitFor, tap } = k;
 
+  // New accounts get the walkthrough over Home and "Meet the golden record"
+  // over the Feed, which would take the taps below.
+  const { error: seenError } = await admin
+    .from("profiles")
+    .update({ preferences: { onboarding: "done", goldenRecordIntro: "seen" } })
+    .eq("id", viewer.id);
+  if (seenError) throw new Error(`preferences: ${seenError.message}`);
+
   // Seed: 8 friends, each with a pick for the latest reveal.
   const captions = ["Short", "A much longer caption that wraps onto a second line on a phone screen, for height", null, "Mid-length caption here", "x".repeat(140), null, "Another", "Last one"];
   const picks = [];

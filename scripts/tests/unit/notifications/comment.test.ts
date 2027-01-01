@@ -103,7 +103,9 @@ describe("the comment notification", () => {
 
 describe("the comment switch", () => {
   it("comments are a kind of notification of their own, after the other four", () => {
-    expect(NOTIFICATION_KINDS).toEqual(["reminder", "reveal", "friend_request", "request_accepted", "comment", "mix"]);
+    // (Golden records, which came later, have their own test in golden-record.test.ts.)
+    const kinds = NOTIFICATION_KINDS.filter((kind) => String(kind) !== "golden_record");
+    expect(kinds).toEqual(["reminder", "reveal", "friend_request", "request_accepted", "comment", "mix"]);
   });
 
   it("turning it off leaves you out of comment notifications, asking about that switch only", async () => {
@@ -131,14 +133,8 @@ describe("the comment switch", () => {
 });
 
 describe("Settings", () => {
-  const allOn: NotificationSwitches = {
-    reminder: true,
-    reveal: true,
-    friend_request: true,
-    request_accepted: true,
-    comment: true,
-    mix: true,
-  };
+  const all = (on: boolean) => Object.fromEntries(NOTIFICATION_KINDS.map((kind) => [kind, on])) as NotificationSwitches;
+  const allOn = all(true);
 
   // Every switch in Settings' notifications section, in order: what a screen
   // reader calls it, its hint, and whether it's on.
@@ -167,7 +163,7 @@ describe("Settings", () => {
 
   it("has a fifth switch, “Comments on your song”, with its hint, after the other four", () => {
     const shown = shownSwitches(allOn);
-    expect(shown).toHaveLength(6);
+    expect(shown).toHaveLength(7);
     expect(shown[4]).toEqual({ name: "Comments on your song", hint: "When someone comments on your song", on: true });
   });
 
@@ -180,14 +176,16 @@ describe("Settings", () => {
       [expect.any(String), true],
       ["Comments on your song", false],
       [expect.any(String), true],
+      [expect.any(String), true],
     ]);
-    const onAlone = shownSwitches({ reminder: false, reveal: false, friend_request: false, request_accepted: false, comment: true, mix: false });
+    const onAlone = shownSwitches({ ...all(false), comment: true });
     expect(onAlone.map((shown) => [shown.name, shown.on])).toEqual([
       [expect.any(String), false],
       [expect.any(String), false],
       [expect.any(String), false],
       [expect.any(String), false],
       ["Comments on your song", true],
+      [expect.any(String), false],
       [expect.any(String), false],
     ]);
   });

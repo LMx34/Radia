@@ -36,6 +36,8 @@ const COLUMNS: [heading: string, column: UserSortColumn][] = [
   ["Reveals opened", "revealOpenRate"],
   ["Likes", "likes"],
   ["Comments", "comments"],
+  ["Golden records given", "goldenGiven"],
+  ["Golden records received", "goldenReceived"],
   ["Playbacks", "playbacks"],
   ["Spotify opens", "spotifyOpens"],
   ["Mix answers", "mixAnswers"],
@@ -62,6 +64,8 @@ const PEOPLE = NAMES.map((name, p): AdminUserRow => {
     picks: value(2, 3),
     likes: value(3, 2),
     comments: value(4, 3),
+    goldenGiven: value(5, 5),
+    goldenReceived: value(6, 2),
     playbacks: value(5, 2),
     spotifyOpens: value(6, 3),
     mixAnswers: value(1, 5),
@@ -108,6 +112,7 @@ describe("sorting the Users table by its headings", () => {
     const table = open(PEOPLE);
     const first = column === "name" ? "asc" : "desc";
     for (const direction of [first, first === "asc" ? "desc" : "asc"] as const) {
+      expect(table.headings().map(({ words }) => words)).toContain(heading);
       table.tap(heading);
       expect(table.names()).toEqual(byColumn(column, direction));
       expect(table.headings()).toEqual(

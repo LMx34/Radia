@@ -221,6 +221,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"golden_record_notifications": {
+                  Row: {
+                    "claimed_at": string,"giver_id": string,"pick_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "claimed_at"?: string,"giver_id": string,"pick_id": string
+                  }
+                  Update: {
+                    "claimed_at"?: string,"giver_id"?: string,"pick_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "golden_record_notifications_giver_id_fkey"
+      columns: ["giver_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "golden_record_notifications_pick_id_fkey"
+      columns: ["pick_id"]
+isOneToOne: false
+      referencedRelation: "picks"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"golden_records": {
+                  Row: {
+                    "chosen_at": string,"first_given_at": string,"pick_id": string,"reveal_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "chosen_at"?: string,"first_given_at"?: string,"pick_id": string,"reveal_at": string,"user_id": string
+                  }
+                  Update: {
+                    "chosen_at"?: string,"first_given_at"?: string,"pick_id"?: string,"reveal_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "golden_records_pick_id_fkey"
+      columns: ["pick_id"]
+isOneToOne: false
+      referencedRelation: "picks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "golden_records_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"group_members": {
                   Row: {
                     "group_id": string,"joined_at": string,"user_id": string
@@ -497,14 +549,14 @@ isOneToOne: false
                   ]
                 },"notification_settings": {
                   Row: {
-                    "comment": boolean,"friend_request": boolean,"mix": boolean,"reminder": boolean,"request_accepted": boolean,"reveal": boolean,"updated_at": string,"user_id": string
+                    "comment": boolean,"friend_request": boolean,"golden_record": boolean,"mix": boolean,"reminder": boolean,"request_accepted": boolean,"reveal": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "comment"?: boolean,"friend_request"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id": string
+                    "comment"?: boolean,"friend_request"?: boolean,"golden_record"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "comment"?: boolean,"friend_request"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "comment"?: boolean,"friend_request"?: boolean,"golden_record"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -781,6 +833,11 @@ isOneToOne: false
               "active_users": number,"day": string,"visits": number
             }[]
                            },
+"admin_daily_golden_records":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "day": string,"golden_records": number
+            }[]
+                           },
 "admin_daily_playbacks":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "day": string,"plays": number
@@ -814,6 +871,16 @@ isOneToOne: false
 "admin_gif_comment_total":
 { Args: Record<PropertyKey, never>; Returns: {
               "gif_comments": number
+            }[]
+                           },
+"admin_golden_record_months":
+{ Args: { "p_today": string }; Returns: {
+              "last_month": number,"this_month": number
+            }[]
+                           },
+"admin_golden_record_weeks":
+{ Args: { "p_latest": string,"p_weeks": number }; Returns: {
+              "eligible": number,"gave": number,"reveal_at": string
             }[]
                            },
 "admin_mix_prompts":
@@ -894,7 +961,7 @@ isOneToOne: false
                            },
 "admin_users":
 { Args: { "p_latest"?: string }; Returns: {
-              "activity_score": number,"comments": number,"created_at": string,"display_name": string,"eligible_picked": number,"eligible_reveals": number,"first_reveal_picked": boolean,"friends": number,"groups": number,"last_seen_at": string,"likes": number,"mix_answers": number,"mix_listens": number,"picks": number,"playbacks": number,"recent_picked": number,"recent_reveals": number,"reveals_since_pick": number,"sign_up_method": string,"spotify_opens": number,"streak": number,"tracked_opened": number,"tracked_picks": number,"user_id": string,"visits_30d": number,"visits_7d": number
+              "activity_score": number,"comments": number,"created_at": string,"display_name": string,"eligible_picked": number,"eligible_reveals": number,"first_reveal_picked": boolean,"friends": number,"golden_given": number,"golden_received": number,"groups": number,"last_seen_at": string,"likes": number,"mix_answers": number,"mix_listens": number,"picks": number,"playbacks": number,"recent_picked": number,"recent_reveals": number,"reveals_since_pick": number,"sign_up_method": string,"spotify_opens": number,"streak": number,"tracked_opened": number,"tracked_picks": number,"user_id": string,"visits_30d": number,"visits_7d": number
             }[]
                            },
 "before_user_created":
@@ -906,6 +973,11 @@ isOneToOne: false
 "check_code":
 { Args: { "p_code": string }; Returns: {
               "kind": string,"member_count": number,"status": string,"target_id": string,"target_name": string
+            }[]
+                           },
+"claim_golden_record_notifications":
+{ Args: { "p_now": string }; Returns: {
+              "giver_id": string,"giver_name": string,"owner_id": string,"pick_id": string
             }[]
                            },
 "confirm_my_name":
@@ -936,6 +1008,14 @@ isOneToOne: false
 "friend_suggestions":
 { Args: { "max_count"?: number }; Returns: {
               "avatar_url": string,"display_name": string,"mutual_count": number,"user_id": string
+            }[]
+                           },
+"give_golden_record":
+{ Args: { "p_pick_id": string }; Returns: undefined
+                           },
+"golden_record_counts":
+{ Args: { "pick_ids": (string)[] }; Returns: {
+              "golden_records": number,"pick_id": string
             }[]
                            },
 "group_lock_ins":
@@ -1043,6 +1123,9 @@ isOneToOne: false
 "refresh_activity_scores":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"release_golden_record_notifications":
+{ Args: { "p_giver_ids": (string)[],"p_pick_ids": (string)[] }; Returns: undefined
+                           },
 "reminder_friends":
 { Args: { "p_people": (string)[],"p_reveal_at": string }; Returns: {
               "friends_picked": number,"names": (string)[],"user_id": string
@@ -1087,6 +1170,9 @@ isOneToOne: false
 { Args: { "pick_ids": (string)[] }; Returns: {
               "before": number,"pick_id": string,"this_week": number
             }[]
+                           },
+"take_back_golden_record":
+{ Args: { "p_pick_id": string }; Returns: undefined
                            }
           }
           Enums: {

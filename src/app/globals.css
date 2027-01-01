@@ -44,6 +44,14 @@
   --color-rose-tint-text: #f5bccb;
   --color-rose-tint-line: #57374a;
 
+  /* Gold: golden records, and nothing else (your choice's border, the record
+     icon and its number, a profile's badges, the introduction). New Year's
+     gold is champagne, below. */
+  --color-gold: #e9b949;
+  --color-gold-light: #ffe09a; /* text and highlights */
+  --color-gold-deep: #a8741a; /* the metal's shaded side */
+  --color-on-gold: #3a2506; /* a gold record's label and grooves */
+
   /* The Midweek Mix CD (src/features/mix/cd.tsx): a rainbow shimmer while the
      mix is open, plain silver once it's closed, and its masking tape with
      dark marker ink. */
@@ -179,6 +187,23 @@
    the stereo. */
 @utility bg-sky {
   background-image: linear-gradient(180deg, #221a24 0%, #161217 45%, #121015 100%);
+}
+/* The metal of a gold record, as a 2px line round an element's edge: a
+   gradient with its middle masked out, so nothing under it moves. */
+@utility gold-edge {
+  border: 2px solid transparent;
+  background: linear-gradient(
+      135deg,
+      var(--color-gold-light),
+      var(--color-gold) 30%,
+      var(--color-gold-deep) 55%,
+      var(--color-gold) 75%,
+      var(--color-gold-light)
+    )
+    border-box;
+  mask:
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0);
 }
 @utility bg-stereo-glow {
   background-image: radial-gradient(ellipse, rgb(208 192 238 / 0.16) 0%, transparent 70%);

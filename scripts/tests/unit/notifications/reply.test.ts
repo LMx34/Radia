@@ -23,7 +23,9 @@ describe("the reply notification", () => {
       tag: `reply-${REPLY}`,
     });
     // No switch of its own: it goes under "comment", still the fifth kind.
-    expect(NOTIFICATION_KINDS).toEqual(["reminder", "reveal", "friend_request", "request_accepted", "comment", "mix"]);
+    // (Golden records, which came later, have their own test in golden-record.test.ts.)
+    const kinds = NOTIFICATION_KINDS.filter((kind) => String(kind) !== "golden_record");
+    expect(kinds).toEqual(["reminder", "reveal", "friend_request", "request_accepted", "comment", "mix"]);
   });
 
   it("can open the Midweek Mix stories at an answer", () => {

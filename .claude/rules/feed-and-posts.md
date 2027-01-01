@@ -5,6 +5,7 @@ paths:
   - "src/app/(app)/people/**"
   - "src/features/posts/**"
   - "src/features/reactions/**"
+  - "src/features/golden-record/**"
   - "src/features/streaks/**"
   - "src/components/bottom-sheet.tsx"
   - "src/features/reveal/sequence.tsx"
@@ -25,7 +26,7 @@ paths:
   1. the name and avatar at the top, with small coloured tags for the groups you share;
   2. the album cover, about two-thirds of the width, with its colours glowing softly behind it and a button to play the 30-second preview;
   3. the song title and artist, with a small "E" badge (muted lilac, `src/components/explicit-badge.tsx`) beside the title when Spotify marks the song explicit;
-  4. an action row: a heart, comments, and a small "Open in Spotify" pill with Spotify's logo;
+  4. an action row: a heart, comments, the golden record with its number, and a small "Open in Spotify" pill with Spotify's logo;
   5. "Liked by Sam and 3 others", with up to three small faces;
   6. the caption, after the person's name in bold, with no quotation marks, in white and a little larger than the comments;
   7. the latest two original comments (never replies), smaller and muted, with names in lilac, each cut off after two lines;
@@ -87,6 +88,19 @@ Every 30-second preview is played by the `PreviewPlayer` class in `src/features/
   - None: nothing.
   - It names someone else if anyone else liked it, otherwise "you".
 - **The list.** Tapping "Liked by…" opens the slide-up sheet, listing everyone who liked it, newest first. Names open profiles.
+
+## Golden records
+
+Each week, each person gives one golden record to their favourite of the songs other people picked (Ben, 1 January 2027). The code is in `src/features/golden-record/`, and the database's rules are in `database.md`.
+
+- **When.** From the reveal on 3 January 2027 (`GOLDEN_RECORD_FROM` in `src/config.ts`). Earlier weeks' posts show nothing about them, and ask the database nothing.
+- **Giving one.** Tap the record after the comment button, on the Feed or a post's page. Tapping another post's moves it ("Your golden record moved here from Theo’s pick.", for a few seconds), and tapping the same one takes it back. It changes at once and saves in the background, like a like. It can change until the next reveal, and is final after that.
+- **`GoldenRecordChoice`** goes round all the posts that share one choice, because giving one changes two posts.
+- **The gold border** is only on your own choice, and only you see it. It's drawn over the post's edge (`gold-edge` in `globals.css`), so nothing moves.
+- **The number** is everyone's total, the same for everybody who sees the post. Tapping it opens "Golden records": the people you're connected to, newest first, then "and 2 people you’re not connected to".
+- **Your own post, or one from an earlier week,** has nothing to tap: a gold record and the number, if it has any. On your own, the sheet names everyone.
+- **On a profile,** a pick that got one has a small gold record in the cover's top-right corner, with the number from two up.
+- **"Meet the golden record"** (`intro.tsx`, `intro-gate.tsx`) shows over the Feed once per account, the first time there's someone else's song on it. The reveal waits until it's closed (`src/features/reveal/held.ts`). Closing it saves `goldenRecordIntro: "seen"` in the account's preferences, and notes it on the device (localStorage `radia:golden-record-intro:<user ID>`) in case that fails. "New this week" shows in the first week only.
 
 ## Comments
 

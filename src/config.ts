@@ -56,3 +56,8 @@ export const FESTIVE_TIME_ZONE = "Australia/Brisbane";
 // accounts made from this moment on (midnight, Brisbane time). Anyone can see
 // the walkthrough from Settings.
 export const ONBOARDING_FROM: string = "2027-01-01T00:00:00+10:00";
+
+// The first reveal with golden records (Sunday 3 January 2027, 1pm in
+// Brisbane). Earlier weeks' posts show nothing about them, and the
+// introduction waits for it.
+export const GOLDEN_RECORD_FROM: string = "2027-01-03T13:00:00+10:00";

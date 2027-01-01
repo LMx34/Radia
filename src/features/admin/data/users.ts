@@ -24,6 +24,8 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     picks: row.picks,
     likes: row.likes,
     comments: row.comments,
+    goldenGiven: row.golden_given,
+    goldenReceived: row.golden_received,
     playbacks: row.playbacks,
     spotifyOpens: row.spotify_opens,
     mixAnswers: row.mix_answers,

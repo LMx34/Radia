@@ -19,6 +19,7 @@ const SWITCHES: { kind: NotificationKind; label: string; hint: (times: Times) =>
   { kind: "friend_request", label: "Friend requests", hint: () => "When someone sends you a friend request" },
   { kind: "request_accepted", label: "Accepted requests", hint: () => "When someone accepts your friend request" },
   { kind: "comment", label: "Comments on your song", hint: () => "When someone comments on your song" },
+  { kind: "golden_record", label: "Golden records", hint: () => "When someone makes your song their golden record" },
   { kind: "mix", label: "Midweek Mix", hint: () => "When the Midweek Mix opens and closes" },
 ];
 

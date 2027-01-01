@@ -25,6 +25,8 @@ const person = (changes: Partial<AdminUserRow> = {}): AdminUserRow => {
     picks: 0,
     likes: 0,
     comments: 0,
+    goldenGiven: 0,
+    goldenReceived: 0,
     playbacks: 0,
     spotifyOpens: 0,
     mixAnswers: 0,
@@ -89,6 +91,8 @@ describe("sortUsers", () => {
       picks: 1,
       likes: 1,
       comments: 1,
+      goldenGiven: 1,
+      goldenReceived: 1,
       playbacks: 1,
       spotifyOpens: 1,
     });
@@ -105,10 +109,12 @@ describe("sortUsers", () => {
       picks: 4,
       likes: 25,
       comments: 8,
+      goldenGiven: 5,
+      goldenReceived: 9,
       playbacks: 40,
       spotifyOpens: 17,
     });
-    for (const column of ["signUpMethod", "lastSeenAt", "activityScore", "visits30d", "friends", "groups", "likes", "comments", "playbacks", "spotifyOpens"] as const) {
+    for (const column of ["signUpMethod", "lastSeenAt", "activityScore", "visits30d", "friends", "groups", "likes", "comments", "goldenGiven", "goldenReceived", "playbacks", "spotifyOpens"] as const) {
       expect(names(sortUsers([low, high], column, "desc")), column).toEqual(["High", "Low"]);
       expect(names(sortUsers([high, low], column, "asc")), column).toEqual(["Low", "High"]);
     }

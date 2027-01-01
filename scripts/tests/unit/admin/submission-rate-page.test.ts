@@ -78,7 +78,8 @@ describe("the Overview's submission rate per week chart", () => {
   it("comes second, then the three retention charts, Playbacks per day and the rest as they were", async () => {
     loadOverview.mockResolvedValue(overview([]));
     const markup = await renderPage();
-    const order = [...markup.matchAll(/data-test-chart="([^"]*)"/g)].map((found) => found[1]);
+    // The golden record charts (from 3 January 2027) are in golden-records-page.test.ts.
+    const order = [...markup.matchAll(/data-test-chart="([^"]*)"/g)].map((found) => found[1]).filter((title) => !title.startsWith("Golden record"));
     expect(order).toEqual([
       "Daily active users",
       "Submission rate per week",

@@ -34,6 +34,8 @@ const userRow = (id: string, name: string, playbacks: number, createdAt: string)
   picks: 0,
   likes: 0,
   comments: 0,
+  golden_given: 0,
+  golden_received: 0,
   playbacks,
 });
 

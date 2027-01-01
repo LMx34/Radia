@@ -1,19 +1,23 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { GOLDEN_RECORD_FROM } from "@/config";
 import { requireAdmin } from "@/features/admin/access";
 import { describeChurnChange } from "@/features/admin/churn";
 import { CohortTable } from "@/features/admin/cohort-table";
 import {
   CHART_WEEKS,
+  loadGoldenRecords,
   loadOverview,
   loadRetention,
   loadUsageHeatmap,
   parseActivityRange,
   type ActivityRange,
+  type GoldenRecords,
   type Overview,
   type Retention,
   type UsageHeatmap,
 } from "@/features/admin/data";
+import { WEEK_MS } from "@/features/admin/dates";
 import { describeCount, describeRevealDay } from "@/features/admin/format";
 import { loadOrNull } from "@/features/admin/load-or-null";
 import { describePercent, orNothing, percentOf, sum } from "@/features/admin/numbers";
@@ -53,11 +57,14 @@ const RANGE_WORDS: Record<ActivityRange, string> = {
 async function OverviewContent({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   await requireAdmin();
   const range = parseActivityRange((await searchParams).range);
-  const [overview, retention, heatmap] = await Promise.all([
+  const [overview, retention, heatmap, goldenRecords] = await Promise.all([
     loadOrNull(() => loadOverview(range)),
     loadOrNull(() => loadRetention(range)),
     loadOrNull(() => loadUsageHeatmap(range)),
+    loadOrNull(() => loadGoldenRecords(range)),
   ]);
+  // Nothing about golden records until their first reveal.
+  const goldenStarted = overview !== null && overview.churn.revealAt >= Date.parse(GOLDEN_RECORD_FROM);
 
   return (
     <>
@@ -66,8 +73,14 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       </PageHeader>
       {overview ? (
         <>
-          <Cards overview={overview} period={RANGE_WORDS[range]} />
-          <Charts overview={overview} retention={retention} heatmap={heatmap} range={range} />
+          <Cards overview={overview} goldenRecords={goldenStarted ? goldenRecords : null} period={RANGE_WORDS[range]} />
+          <Charts
+            overview={overview}
+            retention={retention}
+            heatmap={heatmap}
+            goldenRecords={goldenStarted ? (goldenRecords ?? "failed") : null}
+            range={range}
+          />
           <Latency latency={overview.latency} />
         </>
       ) : (
@@ -79,7 +92,15 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
 
 // --- KPI cards ----------------------------------------------------------------------
 
-function Cards({ overview, period }: { overview: Overview; period: string }) {
+function Cards({
+  overview,
+  goldenRecords,
+  period,
+}: {
+  overview: Overview;
+  goldenRecords: GoldenRecords | null;
+  period: string;
+}) {
   const { totals, activity, thisWeek, lastWeek, pickHistory, playbacks, spotifyOpens, suggestionFriends, gifComments, churn } = overview;
   const thisPercent = percentOf(thisWeek.picked, thisWeek.eligible);
   const lastPercent = percentOf(lastWeek.picked, lastWeek.eligible);
@@ -181,7 +202,54 @@ function Cards({ overview, period }: { overview: Overview; period: string }) {
         detail={`${describeCount(gifComments.total)} all time · Feed and Midweek Mix, replies included`}
         trend={{ values: gifComments.daily.map((day) => day.gifComments), label: `GIF comments per day over ${period}` }}
       />
+
+      {goldenRecords && <GoldenRecordCards goldenRecords={goldenRecords} latestReveal={overview.churn.revealAt} period={period} />}
     </div>
+  );
+}
+
+// Golden records: who gave one this week, out of those who could (they'd a
+// connection's song to choose), and how many were given.
+function GoldenRecordCards({
+  goldenRecords,
+  latestReveal,
+  period,
+}: {
+  goldenRecords: GoldenRecords;
+  latestReveal: number;
+  period: string;
+}) {
+  const { weeks, daily, thisMonth, lastMonth } = goldenRecords;
+  const weekOf = (revealAt: number) => weeks.find((week) => week.revealAt === revealAt) ?? { count: 0, outOf: 0 };
+  const thisWeek = weekOf(latestReveal);
+  const lastWeek = weekOf(latestReveal - WEEK_MS);
+  const thisPercent = percentOf(thisWeek.count, thisWeek.outOf);
+  const lastPercent = percentOf(lastWeek.count, lastWeek.outOf);
+  const change = changeAgainst(thisPercent, lastPercent, `so far, vs last week’s final ${lastPercent}%`, " pts");
+  return (
+    <>
+      <KpiCard
+        label="Gave a golden record this week"
+        value={describePercent(thisPercent)}
+        unit={`${thisWeek.count} of ${thisWeek.outOf}`}
+        // Grey, as the week is still running (see "Picked this week").
+        change={change && { ...change, tone: "neutral" }}
+        detail="Of the people who had a song they could choose"
+        trend={{
+          values: weeks.map((week) => percentOf(week.count, week.outOf) ?? 0),
+          label: `Share who gave a golden record, week by week over ${period}`,
+        }}
+      >
+        <Meter percent={thisPercent ?? 0} label="Share of people who have given a golden record this week" />
+      </KpiCard>
+      <WeeklyTotalCard
+        name="Golden records given"
+        days={daily.map((day) => day.goldenRecords)}
+        missingDaysAreZero
+        period={period}
+        detail={`${describeCount(thisMonth)} this month · ${describeCount(lastMonth)} in all of last month`}
+      />
+    </>
   );
 }
 
@@ -191,11 +259,13 @@ function Charts({
   overview,
   retention,
   heatmap,
+  goldenRecords,
   range,
 }: {
   overview: Overview;
   retention: Retention | null;
   heatmap: UsageHeatmap | null;
+  goldenRecords: GoldenRecords | "failed" | null; // null: not started yet
   range: ActivityRange;
 }) {
   const { activity, weeklyPicks, playbacks, spotifyOpens, suggestionFriends, gifComments } = overview;
@@ -286,6 +356,26 @@ function Charts({
           emptyText="No GIF comments yet"
           days={gifComments.daily.map((day) => ({ day: day.day, value: day.gifComments }))}
         />
+        {goldenRecords === "failed" && <LoadFailed what="the golden record figures" />}
+        {goldenRecords !== null && goldenRecords !== "failed" && (
+          <>
+            <WeeklyPanel
+              title="Golden record rate per week"
+              subtitle={`How many people gave one, and the share of those who had a song they could choose · ${weeksShown}`}
+              countLabel="People who gave one"
+              rateLabel="Share who gave one"
+              weeks={goldenRecords.weeks}
+              emptyText="No golden records in this period yet"
+            />
+            <DailyPanel
+              title="Golden records per day"
+              subtitle={`Golden records given, by the day they were first given · ${totalOver(goldenRecords.daily.map((day) => day.goldenRecords))}`}
+              valueName="golden records"
+              emptyText="No golden records yet"
+              days={goldenRecords.daily.map((day) => ({ day: day.day, value: day.goldenRecords }))}
+            />
+          </>
+        )}
       </div>
 
       {heatmap ? (

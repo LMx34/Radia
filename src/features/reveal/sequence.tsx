@@ -1,9 +1,10 @@
 "use client";
 
-import { Children, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { recordRevealOpenWhenSeen } from "@/features/analytics/reveal-opens";
 import { Burst } from "@/features/reveal/burst";
 import { markRevealSeen, usePrefersReducedMotion } from "@/features/reveal/clock";
+import { RevealHeld } from "@/features/reveal/held";
 import { setNothingToReveal, setRevealPlaying } from "@/features/reveal/playing";
 import { saveRevealProgress, useRevealProgress } from "@/features/reveal/progress";
 
@@ -34,6 +35,8 @@ export function RevealSequence({
 }) {
   const posts = Children.toArray(children);
   const reduced = usePrefersReducedMotion();
+  // Something's open over the Feed (the golden record's introduction).
+  const held = useContext(RevealHeld);
   // Posts unveiled on this visit, and before it on this device: those stay
   // unveiled. The burst only follows the last post unveiling on this visit.
   const [unveiled, setUnveiled] = useState(play ? 0 : posts.length);
@@ -49,7 +52,7 @@ export function RevealSequence({
   // Unveil the next post once it's on screen (or has been scrolled past).
   useEffect(() => {
     const card = cards.current[shown];
-    if (shown >= posts.length || !card) return;
+    if (held || shown >= posts.length || !card) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -68,7 +71,7 @@ export function RevealSequence({
       observer.disconnect();
       clearTimeout(timer);
     };
-  }, [shown, posts.length, round, play, revealAt]);
+  }, [held, shown, posts.length, round, play, revealAt]);
 
   const animating = play && !reduced;
   const finished = shown >= posts.length;
@@ -114,8 +117,9 @@ export function RevealSequence({
               data-state={sealed ? "sealed" : "shown"}
               className="group/reveal relative"
             >
-              {/* The frame keeps the blur inside the card's rounded edges. */}
-              <div className="overflow-hidden rounded-t-[18px]">
+              {/* The frame keeps the blur inside the card's rounded edges.
+                  Once it's shown, your golden record's glow may spill out. */}
+              <div className="overflow-hidden rounded-t-[18px] group-data-[state=shown]/reveal:has-data-golden:overflow-visible">
                 <div
                   inert={sealed}
                   className={`transition duration-700 ease-out group-data-[state=sealed]/reveal:scale-105 group-data-[state=sealed]/reveal:blur-xl group-data-[state=sealed]/reveal:saturate-50 motion-reduce:transition-none ${restored ? "transition-none!" : ""}`}
