@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { YouPill } from "@/components/you-pill";
@@ -9,7 +10,18 @@ const ROW = "flex items-center gap-3 px-2 py-2";
 // `onOpenProfile`, names lead to profiles (it's called as one is opened);
 // without it, they're just names. Someone you can't see is "Someone", muted,
 // and never a link.
-export function LikersList({ likers, you, onOpenProfile }: { likers: Person[]; you: Person; onOpenProfile?: () => void }) {
+// `mark` is drawn at the end of every row (a golden record's sheet).
+export function LikersList({
+  likers,
+  you,
+  onOpenProfile,
+  mark,
+}: {
+  likers: Person[];
+  you: Person;
+  onOpenProfile?: () => void;
+  mark?: ReactNode;
+}) {
   return (
     <ul data-likers className="flex flex-col">
       {likers.map((person) => {
@@ -19,6 +31,7 @@ export function LikersList({ likers, you, onOpenProfile }: { likers: Person[]; y
             <Avatar name={person.name ?? "?"} photo={person.photo} size="md" />
             <span className="min-w-0 truncate font-semibold">{person.name ?? "Someone"}</span>
             {person.id === you.id && <YouPill />}
+            {mark && <span className="ml-auto shrink-0">{mark}</span>}
           </>
         );
         if (!onOpenProfile) {

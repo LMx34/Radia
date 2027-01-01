@@ -86,6 +86,8 @@ const COLUMNS: UserColumn[] = [
   share("revealOpenRate", "Reveals opened"),
   count("likes", "Likes"),
   count("comments", "Comments"),
+  count("goldenGiven", "Golden records given"),
+  count("goldenReceived", "Golden records received"),
   count("playbacks", "Playbacks"),
   count("spotifyOpens", "Spotify opens"),
   count("mixAnswers", "Mix answers"),

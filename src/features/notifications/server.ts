@@ -18,7 +18,7 @@ import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time"
 
 // The kinds people can switch on and off (Settings). "test" is the button
 // in Settings, which ignores the switches.
-export const NOTIFICATION_KINDS = ["reminder", "reveal", "friend_request", "request_accepted", "comment", "mix"] as const;
+export const NOTIFICATION_KINDS = ["reminder", "reveal", "friend_request", "request_accepted", "comment", "golden_record", "mix"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export type PushMessage = {
@@ -125,13 +125,14 @@ export const MESSAGES = {
     url: "/mix",
     tag: "mix-closed",
   }),
-  // Stub for /feature golden-record: replaced by the implementation.
-  goldenRecord: (name: string, pickId: string, giverId: string): PushMessage => {
-    void name;
-    void pickId;
-    void giverId;
-    return { title: "", body: "", url: "", tag: "" };
-  },
+  // Someone gave your song their golden record (Ben, 1 January 2027). Each
+  // giver has their own tag, so several stack.
+  goldenRecord: (name: string, pickId: string, giverId: string): PushMessage => ({
+    title: "Radia",
+    body: `${name} made your song their golden record`,
+    url: `/posts/${pickId}`,
+    tag: `golden-record-${pickId}-${giverId}`,
+  }),
 };
 
 // The one-off announcement (sendAnnouncement), in Lewis's words: an app
@@ -227,11 +228,12 @@ export async function sendNotifications(
 // The same, but if notifications can't be sent at all (not set up, or the
 // devices or switches couldn't be read) it throws, so the weekly ones can be
 // tried again at the next check instead of being recorded as sent. The
-// message can be a function of the person, when each gets their own words.
+// message can be a function of the person, when each gets their own words (or
+// several messages each).
 async function sendOrThrow(
   people: string[] | "everyone",
   kind: NotificationKind | "test" | "announcement",
-  message: PushMessage | ((userId: string) => PushMessage),
+  message: PushMessage | ((userId: string) => PushMessage | PushMessage[]),
   { timeToLiveSeconds = TIME_TO_LIVE_SECONDS }: { timeToLiveSeconds?: number } = {},
 ): Promise<number> {
   if (people !== "everyone" && people.length === 0) return 0;
@@ -256,13 +258,15 @@ async function sendOrThrow(
     switchedOff = new Set(settings.map((row) => row.user_id));
   }
 
-  const payloadFor = (userId: string) => JSON.stringify(typeof message === "function" ? message(userId) : message);
-  const targets = devices.filter((device) => !switchedOff.has(device.user_id));
+  const messagesFor = (userId: string) => [typeof message === "function" ? message(userId) : message].flat();
+  const deliveries = devices
+    .filter((device) => !switchedOff.has(device.user_id))
+    .flatMap((device) => messagesFor(device.user_id).map((one) => ({ device, payload: JSON.stringify(one) })));
   const outcomes = await Promise.all(
-    targets.map((device) => deliver(device, payloadFor(device.user_id), found, timeToLiveSeconds)),
+    deliveries.map(({ device, payload }) => deliver(device, payload, found, timeToLiveSeconds)),
   );
 
-  const gone = targets.filter((_, index) => outcomes[index] === "gone").map((device) => device.endpoint);
+  const gone = [...new Set(deliveries.filter((_, index) => outcomes[index] === "gone").map(({ device }) => device.endpoint))];
   if (gone.length > 0) {
     const { error: removeError } = await admin.from("push_subscriptions").delete().in("endpoint", gone);
     if (removeError) console.error("Forgetting old devices failed:", removeError.code, removeError.message);
@@ -317,7 +321,8 @@ async function deliver(
 //   - the last call, from 24 hours before the reveal until the reminder takes
 //     over, to the same people (lastCallDue);
 //   - the Midweek Mix's "out", the morning after it opens, and "closed", as
-//     it closes (mixNotificationsDue), to everyone.
+//     it closes (mixNotificationsDue), to everyone;
+//   - golden records that have stood for 15 minutes, to each song's owner.
 // The hour leaves room for a missed check or two. `onlyFor` is for tests.
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -329,6 +334,7 @@ export type ScheduledResult = {
   lastCall?: number | "already sent";
   mixOpen?: number | "already sent";
   mixClosed?: number | "already sent";
+  goldenRecords?: number; // only when some were due
 };
 
 // The last call (`next`, the reveal it's about) is due from 24 hours before
@@ -453,7 +459,49 @@ export async function sendScheduledNotifications(now: number, onlyFor?: string[]
       sendOrThrow(onlyFor ?? "everyone", "mix", MESSAGES.mixClosed()),
     );
   }
+
+  // Last, so nothing above ever waits for, or is stopped by, golden records.
+  const goldenRecords = await sendGoldenRecords(now, onlyFor);
+  if (goldenRecords !== undefined) result.goldenRecords = goldenRecords;
   return result;
+}
+
+// Tells each song's owner who gave it their golden record. The database says
+// which are due (claim_golden_record_notifications: chosen 15 minutes to 12
+// hours ago, and never announced before) and records them as announced in the
+// same step, so two checks at once can't both send one. If sending can't
+// start, they're given back for the next check. Undefined when none were due,
+// or they couldn't be checked (logged; the next check tries again).
+async function sendGoldenRecords(now: number, onlyFor?: string[]): Promise<number | undefined> {
+  const admin = createAdminClient();
+  const claimed = await callRpc(admin, "claim_golden_record_notifications", { p_now: new Date(now).toISOString() }).then(
+    (rows) => rows ?? [],
+    (error: unknown) => {
+      logError(error, "Checking for golden records to announce failed:");
+      return [];
+    },
+  );
+  const release = async (rows: typeof claimed) => {
+    if (rows.length === 0) return;
+    await callRpc(admin, "release_golden_record_notifications", {
+      p_pick_ids: rows.map((row) => row.pick_id),
+      p_giver_ids: rows.map((row) => row.giver_id),
+    }).catch((error: unknown) => logError(error, "Giving golden records back for the next check failed:"));
+  };
+
+  const due = claimed.filter((row) => !onlyFor || onlyFor.includes(row.owner_id));
+  await release(claimed.filter((row) => !due.includes(row)));
+  if (due.length === 0) return undefined;
+  try {
+    return await sendOrThrow([...new Set(due.map((row) => row.owner_id))], "golden_record", (userId) =>
+      due
+        .filter((row) => row.owner_id === userId)
+        .map((row) => MESSAGES.goldenRecord(row.giver_name, row.pick_id, row.giver_id)),
+    );
+  } catch (problem) {
+    await release(due);
+    throw problem;
+  }
 }
 
 // The last call and the Sunday reminder: to everyone who hasn't picked for

@@ -22,7 +22,7 @@ const openSettings = () => {
   return mount(
     createElement(NotificationSettings, {
       publicKey: "B".repeat(87),
-      switches: { reminder: true, reveal: true, friend_request: true, request_accepted: true, comment: true, mix: true },
+      switches: { reminder: true, reveal: true, friend_request: true, request_accepted: true, comment: true, golden_record: true, mix: true },
       times: { lastCall: "Saturday 1pm", reminder: "Sunday 10am", reveal: "Sunday 1pm" },
     }),
   );

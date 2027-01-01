@@ -46,7 +46,7 @@ async function Settings() {
     getNotificationKeys(),
     supabase
       .from("notification_settings")
-      .select("reminder, reveal, friend_request, request_accepted, comment, mix")
+      .select("reminder, reveal, friend_request, request_accepted, comment, golden_record, mix")
       .eq("user_id", user.id)
       .maybeSingle(),
     getRevealTimes(),
@@ -74,6 +74,7 @@ async function Settings() {
             friend_request: settings?.friend_request ?? true,
             request_accepted: settings?.request_accepted ?? true,
             comment: settings?.comment ?? true,
+            golden_record: settings?.golden_record ?? true,
             mix: settings?.mix ?? true,
           }}
           times={{

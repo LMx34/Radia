@@ -7,6 +7,10 @@ import { Card } from "@/components/card";
 import { FeedbackPrompt } from "@/features/feedback/prompt";
 import { FestiveBackdrop } from "@/features/festive/backdrop";
 import { FirstFriends } from "@/features/first-friends/card";
+import { GoldenRecordChoice } from "@/features/golden-record/choice";
+import { GoldenIntroGate } from "@/features/golden-record/intro-gate";
+import { getGoldenWeek } from "@/features/golden-record/load";
+import { isFirstGoldenWeek, shouldShowGoldenIntro } from "@/features/golden-record/rules";
 import { FeedMixBar } from "@/features/mix/feed-bar";
 import { PostCard, type Post } from "@/features/posts/card";
 import { toPost } from "@/features/posts/to-post";
@@ -97,12 +101,14 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   // that can't be loaded come back as {}, which counts as no answer).
   // "Leave feedback" is loaded here too, so it arrives with the posts and
   // never pushes them down.
-  const [streaks, songCounts, listenCounts, preferences, feedbackPrompt] = await Promise.all([
+  // And the week's golden records (none before the first week).
+  const [streaks, songCounts, listenCounts, preferences, feedbackPrompt, golden] = await Promise.all([
     getStreaks(rows.map((row) => row.user_id)),
     getSongCounts(rows.map((row) => row.id)),
     getListenCounts(rows.map((row) => row.id)),
     loadPreferences(),
     FeedbackPrompt(),
+    getGoldenWeek({ revealAt: previous, latestReveal: previous, pickIds: rows.map((row) => row.id), viewerId: user.id }),
   ]);
   const viewer = { id: user.id, name: user.displayName, photo: user.photo };
   const posts: Post[] = rows.map((row) => ({
@@ -112,6 +118,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     songCounts: withLatestWeek(songCounts.get(row.id), true),
     listeners: listenCounts.get(row.id),
     comments: { list: row.comments.map(toComment), now },
+    golden: golden?.posts.get(row.id),
   }));
 
   if (posts.length === 0) {
@@ -158,11 +165,24 @@ async function Feed({ play }: { play: Promise<boolean> }) {
       <FeedPlaceKeeper revealAt={previous} fromRevealLink={reveal} />
       {/* A fresh start when switching between /feed and /feed?reveal=1
           (Radia keeps one Feed page for both). */}
-      <RevealSequence key={String(reveal)} revealAt={previous} play={reveal} after={pills}>
-        {posts.map((post, index) => (
-          <PostCard key={post.id} post={post} first={index === 0} lights={index % 2 === 0} />
-        ))}
-      </RevealSequence>
+      <GoldenRecordChoice current={golden?.current ?? null}>
+        {/* "Meet the golden record", which the reveal waits for. */}
+        <GoldenIntroGate
+          show={shouldShowGoldenIntro({
+            preferences,
+            latestReveal: previous,
+            othersPosts: posts.filter((post) => !post.isYou).length,
+          })}
+          firstWeek={isFirstGoldenWeek(previous)}
+          userId={user.id}
+        >
+          <RevealSequence key={String(reveal)} revealAt={previous} play={reveal} after={pills}>
+            {posts.map((post, index) => (
+              <PostCard key={post.id} post={post} first={index === 0} lights={index % 2 === 0} />
+            ))}
+          </RevealSequence>
+        </GoldenIntroGate>
+      </GoldenRecordChoice>
       <p className="mt-8 text-center text-sm text-balance text-text-muted">
         You’re all caught up. Next reveal: {describeRevealTime(next)}.{" "}
         <Link href="/pick" className="font-semibold text-lilac hover:underline">

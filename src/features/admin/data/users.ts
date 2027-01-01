@@ -24,9 +24,8 @@ export async function loadAdminUsers(): Promise<AdminUserRow[]> {
     picks: row.picks,
     likes: row.likes,
     comments: row.comments,
-    // Stub for /feature golden-record: replaced by the implementation.
-    goldenGiven: 0,
-    goldenReceived: 0,
+    goldenGiven: row.golden_given,
+    goldenReceived: row.golden_received,
     playbacks: row.playbacks,
     spotifyOpens: row.spotify_opens,
     mixAnswers: row.mix_answers,

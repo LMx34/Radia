@@ -13,9 +13,11 @@ import {
 import { FairyLights } from "@/features/festive/lights";
 import { Streamers, Tinsel } from "@/features/festive/new-year";
 import { SnowDrift } from "@/features/festive/snow";
+import { GoldenCard, GoldenRecordButton, GoldenRecordNote } from "@/features/golden-record/choice";
 import { LikeButton, LikeableCover, LikedBy, PostLikes, type Liker } from "@/features/posts/likes";
 import { PreviewButton } from "@/features/pick/preview-button";
 import { StreakFlame } from "@/features/streaks/flame";
+import { POST_FRAME } from "@/features/posts/frame";
 import { postTint } from "@/features/pick/album-colour";
 import type { GroupSummary } from "@/features/people/groups";
 import { songCountLine, type SongCounts } from "@/features/posts/song-counts";
@@ -59,14 +61,16 @@ export type Post = {
   // How many different people (not the poster) have played its preview in
   // Radia, for the "4 listens" pill. Missing or 0: no pill.
   listeners?: number;
-  // Stub for /feature golden-record: replaced by the implementation.
+  // Its golden records: everyone's total, and who gave one, newest first (only
+  // those you may see). `canChange` until the next reveal. Missing (before the
+  // first week with them): the post shows nothing about them.
   golden?: { count: number; givers: Liker[]; canChange: boolean };
 };
 
 // One post, Instagram-style: who picked it (and the groups you share with
 // them), the album cover (double-tap it to like; a "0:30 PREVIEW" pill and
 // the play button sit on it), the song, a row of actions (like, comments,
-// and "Open in Spotify"), who liked it, the caption after the person's name,
+// golden record and "Open in Spotify"), who liked it, the caption after the person's name,
 // and on the Feed the latest comments. The cover is kept smaller than the
 // screen, so the next post peeks in below. Posts are separated by a thin
 // divider. Like Spotify, each is tinted with a dark, gentle version of the
@@ -105,17 +109,31 @@ export function PostCard({ post, first = false, lights = false }: { post: Post; 
     );
   }
   const tint = postTint(post.albumColour);
+  const style = tint
+    ? { backgroundImage: `linear-gradient(180deg, ${tint} 0%, ${tint}cc 40%, transparent 85%)` }
+    : undefined;
+  if (post.golden) {
+    return (
+      <GoldenCard
+        pickId={post.id}
+        author={post.authorName}
+        isYours={post.isYou}
+        you={post.viewer}
+        golden={post.golden}
+        tint={tint ?? undefined}
+        style={style}
+      >
+        {content}
+      </GoldenCard>
+    );
+  }
   return (
     <article
       aria-label={`${post.authorName}’s pick`}
       data-post={post.id}
       data-tint={tint ?? undefined}
-      className="relative isolate overflow-hidden rounded-t-[18px] border-b border-divider"
-      style={
-        tint
-          ? { backgroundImage: `linear-gradient(180deg, ${tint} 0%, ${tint}cc 40%, transparent 85%)` }
-          : undefined
-      }
+      className={POST_FRAME}
+      style={style}
     >
       {content}
     </article>
@@ -157,12 +175,16 @@ function PostBody({ post, first, lights }: { post: Post; first: boolean; lights:
           <SongCountsLine counts={post.songCounts} />
         </div>
 
-        <div className="mt-1.5 -ml-2 flex items-center">
+        {/* With four things in it, a narrow phone's row runs into the card's
+            padding rather than squeezing any of them. */}
+        <div className={`mt-1.5 -ml-2 flex items-center${post.golden ? " max-[374px]:-mr-2.5" : ""}`}>
           <LikeButton />
           <CommentButton />
+          {post.golden && <GoldenRecordButton />}
           <SpotifyPill href={post.spotifyUrl} song={`${post.trackName} by ${post.artistName}`} />
         </div>
 
+        {post.golden && <GoldenRecordNote />}
         <LikedBy />
 
         {post.caption && (

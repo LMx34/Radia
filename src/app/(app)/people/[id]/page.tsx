@@ -11,6 +11,9 @@ import { CAPS_LABEL, SECONDARY_BUTTON } from "@/components/buttons";
 import { REVEAL_SCHEDULE } from "@/config";
 import { describeShortDate } from "@/features/reveal/weekly-time";
 import { Card } from "@/components/card";
+import { GoldenGridBadge } from "@/features/golden-record/grid-badge";
+import { getGoldenRecordCounts } from "@/features/golden-record/load";
+import { goldenRecordsLabel, hasGoldenRecords } from "@/features/golden-record/rules";
 import { FriendButtons } from "@/features/people/friend-buttons";
 import { GroupTags } from "@/features/people/group-tag";
 import { ConfirmButton } from "@/features/people/forms";
@@ -33,7 +36,8 @@ export const metadata: Metadata = { title: "Profile" };
 // you share, and a grid of their revealed picks, newest first. Your own
 // profile also has Settings and Log out; a friend's has "Remove friend"; a
 // group-mate's has "Add friend" (or the friend request between you). Each
-// cover shows its likes, listens and comments along the bottom. The
+// cover shows its likes, listens and comments along the bottom, and a gold
+// record in its corner if anyone gave it theirs. The
 // database only shows profiles of people you're connected to (friends, or in
 // a group with you), so anyone else's is "not found".
 export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
@@ -61,7 +65,7 @@ async function Profile({ id }: { id: string }) {
   // Their streak (none if you can't see their picks).
   const streaks = getStreaks([id]);
   const groupStreaks = getMyGroupStreaks();
-  const [{ data: profile }, { picks, error, postCounts }, { data: friendship }, { data: memberships }, { data: requests }] =
+  const [{ data: profile }, { picks, error, postCounts, goldenCounts }, { data: friendship }, { data: memberships }, { data: requests }] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -77,11 +81,16 @@ async function Profile({ id }: { id: string }) {
         .order("reveal_at", { ascending: false })
         // Then each one's likes, listens and comments (everyone's totals,
         // numbers only), without waiting for the rest of the page's data.
-        .then(async ({ data, error }) => ({
-          picks: data,
-          error,
-          postCounts: await getPostCounts((data ?? []).map((pick) => pick.id)),
-        })),
+        // And its golden records, from the first week that has them.
+        .then(async ({ data, error }) => {
+          const picks = data ?? [];
+          const golden = picks.filter((pick) => hasGoldenRecords(Date.parse(pick.reveal_at)));
+          const [postCounts, goldenCounts] = await Promise.all([
+            getPostCounts(picks.map((pick) => pick.id)),
+            getGoldenRecordCounts(golden.map((pick) => pick.id)),
+          ]);
+          return { picks: data, error, postCounts, goldenCounts };
+        }),
       supabase
         .from("friendships")
         .select("friend_id")
@@ -206,7 +215,8 @@ async function Profile({ id }: { id: string }) {
         <ul className="grid grid-cols-3 gap-1.5">
           {picks?.map((pick, index) => {
             const counts = postCounts.get(pick.id);
-            const countsLabel = gridCountsLabel(counts);
+            const golden = goldenCounts.get(pick.id);
+            const countsLabel = [gridCountsLabel(counts), goldenRecordsLabel(golden ?? 0)].filter(Boolean).join(", ");
             return (
               <li key={pick.id}>
                 <Link
@@ -235,6 +245,7 @@ async function Profile({ id }: { id: string }) {
                   >
                     {describeShortDate(Date.parse(pick.reveal_at), REVEAL_SCHEDULE.timeZone)}
                   </span>
+                  <GoldenGridBadge count={golden} />
                   <GridCounts counts={counts} />
                   <span className="sr-only">
                     {pick.track_name} by {pick.artist_name}
