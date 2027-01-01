@@ -3,7 +3,17 @@ import Link from "next/link";
 import { requireAdmin } from "@/features/admin/access";
 import { describeChurnChange } from "@/features/admin/churn";
 import { CohortTable } from "@/features/admin/cohort-table";
-import { CHART_WEEKS, loadOverview, loadRetention, parseActivityRange, type ActivityRange, type Overview, type Retention } from "@/features/admin/data";
+import {
+  CHART_WEEKS,
+  loadOverview,
+  loadRetention,
+  loadUsageHeatmap,
+  parseActivityRange,
+  type ActivityRange,
+  type Overview,
+  type Retention,
+  type UsageHeatmap,
+} from "@/features/admin/data";
 import { describeCount, describeRevealDay } from "@/features/admin/format";
 import { loadOrNull } from "@/features/admin/load-or-null";
 import { describePercent, orNothing, percentOf, sum } from "@/features/admin/numbers";
@@ -14,11 +24,12 @@ import { PeriodLinks } from "@/features/admin/period-links";
 import { LATENCY_ACTION_NAMES, RatingBadge } from "@/features/admin/rating";
 import { LatencyScoreCard } from "@/features/admin/score-card";
 import { CARD_GRID, KpiCard, LoadFailed, LoadingBlock, Meter, PageHeader, Panel, PANEL_GRID } from "@/features/admin/ui";
+import { UsageHeatmapPanel } from "@/features/admin/usage-heatmap";
 import { describeRevealTime } from "@/features/reveal/times";
 
 // The admin centre's Overview: KPI cards (users, who has picked this week,
-// daily active users, preview playbacks), the weekly and daily charts, picks
-// by join week, and how fast Radia feels (admins only, checked here and in the layout).
+// daily active users, preview playbacks), the weekly and daily charts, when
+// people use Radia, picks by join week, and how fast Radia feels (admins only, checked here and in the layout).
 export default function AdminOverviewPage({ searchParams }: PageProps<"/admin">) {
   return (
     <Suspense fallback={<LoadingBlock />}>
@@ -42,7 +53,11 @@ const RANGE_WORDS: Record<ActivityRange, string> = {
 async function OverviewContent({ searchParams }: { searchParams: PageProps<"/admin">["searchParams"] }) {
   await requireAdmin();
   const range = parseActivityRange((await searchParams).range);
-  const [overview, retention] = await Promise.all([loadOrNull(() => loadOverview(range)), loadOrNull(() => loadRetention(range))]);
+  const [overview, retention, heatmap] = await Promise.all([
+    loadOrNull(() => loadOverview(range)),
+    loadOrNull(() => loadRetention(range)),
+    loadOrNull(() => loadUsageHeatmap(range)),
+  ]);
 
   return (
     <>
@@ -52,7 +67,7 @@ async function OverviewContent({ searchParams }: { searchParams: PageProps<"/adm
       {overview ? (
         <>
           <Cards overview={overview} period={RANGE_WORDS[range]} />
-          <Charts overview={overview} retention={retention} range={range} />
+          <Charts overview={overview} retention={retention} heatmap={heatmap} range={range} />
           <Latency latency={overview.latency} />
         </>
       ) : (
@@ -172,7 +187,17 @@ function Cards({ overview, period }: { overview: Overview; period: string }) {
 
 // --- Charts ---------------------------------------------------------------------------
 
-function Charts({ overview, retention, range }: { overview: Overview; retention: Retention | null; range: ActivityRange }) {
+function Charts({
+  overview,
+  retention,
+  heatmap,
+  range,
+}: {
+  overview: Overview;
+  retention: Retention | null;
+  heatmap: UsageHeatmap | null;
+  range: ActivityRange;
+}) {
   const { activity, weeklyPicks, playbacks, spotifyOpens, suggestionFriends, gifComments } = overview;
   const weeksShown = `revealed weeks over ${RANGE_WORDS[range]}${range === "all" ? `, the last ${CHART_WEEKS} at most` : ""}`;
   const totalOver = (values: number[]) => `${describeCount(sum(values))} over ${RANGE_WORDS[range]}`;
@@ -262,6 +287,14 @@ function Charts({ overview, retention, range }: { overview: Overview; retention:
           days={gifComments.daily.map((day) => ({ day: day.day, value: day.gifComments }))}
         />
       </div>
+
+      {heatmap ? (
+        <UsageHeatmapPanel heatmap={heatmap} period={RANGE_WORDS[range]} />
+      ) : (
+        <div className="mt-4">
+          <LoadFailed what="the usage heatmap" />
+        </div>
+      )}
 
       {retention && (
         <Panel
