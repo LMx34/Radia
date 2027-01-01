@@ -66,6 +66,7 @@ export const PROMPT: Row<"mix_prompts"> = {
   opens_on: "2026-12-15",
   opens_at: "2026-12-14T14:00:00+00:00",
   closes_at: "2026-12-18T13:59:59+00:00",
+  confirmed: true,
   created_at: "2026-12-10T01:00:00+00:00",
 };
 

@@ -22,6 +22,47 @@ ALTER SCHEMA "public" OWNER TO "pg_database_owner";
 COMMENT ON SCHEMA "public" IS 'standard public schema';
 
 
+SET default_tablespace = '';
+
+SET default_table_access_method = "heap";
+
+
+CREATE TABLE IF NOT EXISTS "public"."mix_prompts" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "opens_on" "date" NOT NULL,
+    "prompt" "text" NOT NULL,
+    "opens_at" timestamp with time zone,
+    "closes_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "confirmed" boolean DEFAULT true NOT NULL,
+    CONSTRAINT "mix_prompts_closes_after_it_opens" CHECK ((("opens_at" IS NOT NULL) AND ("closes_at" IS NOT NULL) AND ("closes_at" > "opens_at"))),
+    CONSTRAINT "mix_prompts_opens_on_is_a_tuesday" CHECK (("isfinite"("opens_on") AND (EXTRACT("isodow" FROM "opens_on") = (2)::numeric))),
+    CONSTRAINT "mix_prompts_prompt_length" CHECK ((("char_length"("prompt") <= 200) AND ("prompt" ~ '\S'::"text")))
+);
+
+
+ALTER TABLE "public"."mix_prompts" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."mix_prompts" IS 'Midweek Mix prompts, one per week. Planned on the admin centre''s Midweek Mix page. To add one by hand, fill in only opens_on (a Tuesday) and prompt. Hidden from everyone until opens_at, and for good while it''s a draft.';
+
+
+
+COMMENT ON COLUMN "public"."mix_prompts"."opens_on" IS 'The Tuesday it opens, Brisbane time.';
+
+
+
+COMMENT ON COLUMN "public"."mix_prompts"."opens_at" IS 'Leave empty: worked out from opens_on (Tuesday 00:00:00, Brisbane time).';
+
+
+
+COMMENT ON COLUMN "public"."mix_prompts"."closes_at" IS 'Leave empty: worked out from opens_on (Friday 23:59:59, Brisbane time). Answers are refused from this moment.';
+
+
+
+COMMENT ON COLUMN "public"."mix_prompts"."confirmed" IS 'Whether it will be released. A draft (false) never is, whatever its date. Admins change it on the admin centre''s Midweek Mix page.';
+
+
 
 CREATE OR REPLACE FUNCTION "public"."accept_friend_request"("p_person_id" "uuid") RETURNS "text"
     LANGUAGE "plpgsql" SECURITY DEFINER
@@ -177,6 +218,43 @@ ALTER FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_
 
 
 COMMENT ON FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) IS 'Admins only: per join week and revealed week since, the accounts that joined and how many picked. Counts only, never who or what.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_confirm_mix_prompt"("p_opens_on" "date", "p_prompt" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  current_prompt public.mix_prompts := private.mix_prompt_to_change(p_opens_on);
+  words text := private.tidy_mix_prompt(p_prompt);
+begin
+  if words = '' then
+    raise exception 'Write a prompt first' using errcode = '22023';
+  end if;
+  if current_prompt.confirmed then
+    if current_prompt.prompt = words then
+      return; -- confirmed twice: nothing to change
+    end if;
+    raise exception 'That week is already confirmed' using errcode = '55000';
+  end if;
+  if now() >= coalesce(current_prompt.closes_at, (select times.closes_at from private.mix_week_times(p_opens_on) as times)) then
+    raise exception 'That week has closed' using errcode = '55000';
+  end if;
+
+  if current_prompt.id is null then
+    insert into public.mix_prompts (opens_on, prompt, confirmed) values (p_opens_on, words, true);
+  else
+    update public.mix_prompts set prompt = words, confirmed = true where mix_prompts.id = current_prompt.id;
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_confirm_mix_prompt"("p_opens_on" "date", "p_prompt" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_confirm_mix_prompt"("p_opens_on" "date", "p_prompt" "text") IS 'Admins only: saves these words as a week''s prompt and confirms it. If its Tuesday has started it opens at once. Refuses a date off the schedule, a blank prompt or over 200 characters (22023), and a week that''s confirmed with other words or has closed (55000).';
 
 
 
@@ -588,7 +666,7 @@ begin
       from public.mix_prompts as prompts
       join figures on figures.id = prompts.id
       left join reach on reach.prompt_id = prompts.id
-      where prompts.opens_at <= now()
+      where prompts.confirmed and prompts.opens_at <= now()
       order by prompts.opens_at, prompts.id;
 end;
 $$;
@@ -598,6 +676,34 @@ ALTER FUNCTION "public"."admin_mix_prompts"() OWNER TO "postgres";
 
 
 COMMENT ON FUNCTION "public"."admin_mix_prompts"() IS 'Admins only: one row per opened Midweek Mix prompt with its counts and rates. Never songs, captions, comment text or who did what.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_mix_schedule"() RETURNS TABLE("opens_on" "date", "opens_at" timestamp with time zone, "closes_at" timestamp with time zone, "prompt" "text", "confirmed" boolean)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_admin();
+  return query
+    select weeks.tuesday,
+           coalesce(prompts.opens_at, usual.opens_at),
+           coalesce(prompts.closes_at, usual.closes_at),
+           prompts.prompt,
+           coalesce(prompts.confirmed, false)
+      from (select private.mix_this_tuesday() + 7 * step as tuesday from generate_series(0, 8) as step) as weeks
+      cross join lateral private.mix_week_times(weeks.tuesday) as usual
+      left join public.mix_prompts as prompts on prompts.opens_on = weeks.tuesday
+      order by weeks.tuesday;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_mix_schedule"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_mix_schedule"() IS 'Admins only: this week''s Midweek Mix and the next 8, each with its times, its prompt (null if nobody has written one) and whether it''s confirmed.';
 
 
 
@@ -624,7 +730,7 @@ begin
     hours as (
       select generate_series(date_trunc('hour', prompts.opens_at), prompts.closes_at, interval '1 hour') as starts
         from public.mix_prompts as prompts
-        where prompts.id = p_prompt_id
+        where prompts.id = p_prompt_id and prompts.confirmed
     )
     select hours.starts,
            (select count(*) from firsts
@@ -825,6 +931,40 @@ COMMENT ON FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with t
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_save_mix_draft"("p_opens_on" "date", "p_prompt" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  current_prompt public.mix_prompts := private.mix_prompt_to_change(p_opens_on);
+  words text := private.tidy_mix_prompt(p_prompt);
+begin
+  if current_prompt.confirmed then
+    raise exception 'That week is already confirmed' using errcode = '55000';
+  end if;
+  if now() >= coalesce(current_prompt.closes_at, (select times.closes_at from private.mix_week_times(p_opens_on) as times)) then
+    raise exception 'That week has closed' using errcode = '55000';
+  end if;
+
+  if words = '' then
+    -- Never a prompt anyone has seen: only a draft gets this far.
+    delete from public.mix_prompts where mix_prompts.id = current_prompt.id;
+  elsif current_prompt.id is null then
+    insert into public.mix_prompts (opens_on, prompt, confirmed) values (p_opens_on, words, false);
+  else
+    update public.mix_prompts set prompt = words where mix_prompts.id = current_prompt.id;
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_save_mix_draft"("p_opens_on" "date", "p_prompt" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_save_mix_draft"("p_opens_on" "date", "p_prompt" "text") IS 'Admins only: saves a week''s draft prompt, or clears it if the words are blank. Refuses a date off the schedule or over 200 characters (22023), and a week that''s confirmed or has closed (55000).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_spotify_open_months"("p_today" "date") RETURNS TABLE("this_month" integer, "last_month" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -975,6 +1115,31 @@ ALTER FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zon
 
 
 COMMENT ON FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) IS 'Admins only: per timing kind since a time, successful samples, failures and rounded p50/p90/p95/p99.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_unconfirm_mix_prompt"("p_opens_on" "date") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  current_prompt public.mix_prompts := private.mix_prompt_to_change(p_opens_on);
+begin
+  if current_prompt.id is null or not current_prompt.confirmed then
+    return; -- already a draft
+  end if;
+  if now() >= current_prompt.opens_at then
+    raise exception 'That prompt has already opened' using errcode = '55000';
+  end if;
+  update public.mix_prompts set confirmed = false where mix_prompts.id = current_prompt.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_unconfirm_mix_prompt"("p_opens_on" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_unconfirm_mix_prompt"("p_opens_on" "date") IS 'Admins only: moves a confirmed prompt back to draft, keeping its words. Refuses one that has opened (55000) and a date off the schedule (22023).';
 
 
 
@@ -2071,6 +2236,7 @@ begin
     select me, prompts.id
       from public.mix_prompts as prompts
       where prompts.id = p_prompt_id
+        and prompts.confirmed
         and prompts.opens_at <= now()
         and prompts.closes_at > now()
     on conflict (user_id, prompt_id) do nothing;
@@ -2870,10 +3036,6 @@ ALTER FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) OWNER TO "postgr
 COMMENT ON FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) IS 'For each revealed pick the caller can see (at most 200 IDs): how many different people on Radia picked the same Spotify track that week, and in earlier weeks. Numbers only, never who; never counts an upcoming pick.';
 
 
-SET default_tablespace = '';
-
-SET default_table_access_method = "heap";
-
 
 CREATE TABLE IF NOT EXISTS "public"."groups" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
@@ -3175,7 +3337,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_answers" (
 ALTER TABLE "public"."mix_answers" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. Once the prompt has opened, the person''s own connections can read their answer, whether or not they have answered it.';
+COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. While the prompt is open, only people who have answered it can read their connections'' answers.';
 
 
 
@@ -3265,38 +3427,6 @@ ALTER TABLE "public"."mix_opens" OWNER TO "postgres";
 
 
 COMMENT ON TABLE "public"."mix_opens" IS 'The first time each person opened the Midweek Mix while a prompt was taking answers. Written only by record_mix_open().';
-
-
-
-CREATE TABLE IF NOT EXISTS "public"."mix_prompts" (
-    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
-    "opens_on" "date" NOT NULL,
-    "prompt" "text" NOT NULL,
-    "opens_at" timestamp with time zone,
-    "closes_at" timestamp with time zone,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    CONSTRAINT "mix_prompts_closes_after_it_opens" CHECK ((("opens_at" IS NOT NULL) AND ("closes_at" IS NOT NULL) AND ("closes_at" > "opens_at"))),
-    CONSTRAINT "mix_prompts_opens_on_is_a_tuesday" CHECK (("isfinite"("opens_on") AND (EXTRACT("isodow" FROM "opens_on") = (2)::numeric))),
-    CONSTRAINT "mix_prompts_prompt_length" CHECK ((("char_length"("prompt") <= 200) AND ("prompt" ~ '\S'::"text")))
-);
-
-
-ALTER TABLE "public"."mix_prompts" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."mix_prompts" IS 'Midweek Mix prompts, one per week. To add one, fill in only opens_on (a Tuesday) and prompt. Hidden from everyone until opens_at.';
-
-
-
-COMMENT ON COLUMN "public"."mix_prompts"."opens_on" IS 'The Tuesday it opens, Brisbane time.';
-
-
-
-COMMENT ON COLUMN "public"."mix_prompts"."opens_at" IS 'Leave empty: worked out from opens_on (Tuesday 00:00:00, Brisbane time).';
-
-
-
-COMMENT ON COLUMN "public"."mix_prompts"."closes_at" IS 'Leave empty: worked out from opens_on (Friday 23:59:59, Brisbane time). Answers are refused from this moment.';
 
 
 
@@ -4256,7 +4386,7 @@ CREATE POLICY "See only your own views" ON "public"."mix_views" FOR SELECT TO "a
 
 
 
-CREATE POLICY "See prompts once they've opened" ON "public"."mix_prompts" FOR SELECT TO "authenticated" USING (("opens_at" <= "now"()));
+CREATE POLICY "See prompts once they've opened" ON "public"."mix_prompts" FOR SELECT TO "authenticated" USING (("confirmed" AND ("opens_at" <= "now"())));
 
 
 
@@ -4436,6 +4566,11 @@ GRANT USAGE ON SCHEMA "public" TO "supabase_auth_admin";
 
 
 
+GRANT ALL ON TABLE "public"."mix_prompts" TO "service_role";
+GRANT SELECT ON TABLE "public"."mix_prompts" TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."accept_friend_request"("p_person_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."accept_friend_request"("p_person_id" "uuid") TO "authenticated";
 
@@ -4453,6 +4588,11 @@ GRANT ALL ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time z
 
 REVOKE ALL ON FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_confirm_mix_prompt"("p_opens_on" "date", "p_prompt" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_confirm_mix_prompt"("p_opens_on" "date", "p_prompt" "text") TO "authenticated";
 
 
 
@@ -4501,6 +4641,11 @@ GRANT ALL ON FUNCTION "public"."admin_mix_prompts"() TO "authenticated";
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_mix_schedule"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_mix_schedule"() TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_mix_timeline"("p_prompt_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_mix_timeline"("p_prompt_id" "uuid") TO "authenticated";
 
@@ -4526,6 +4671,11 @@ GRANT ALL ON FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_save_mix_draft"("p_opens_on" "date", "p_prompt" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_save_mix_draft"("p_opens_on" "date", "p_prompt" "text") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") TO "authenticated";
 
@@ -4548,6 +4698,11 @@ GRANT ALL ON FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_from" "d
 
 REVOKE ALL ON FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_unconfirm_mix_prompt"("p_opens_on" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_unconfirm_mix_prompt"("p_opens_on" "date") TO "authenticated";
 
 
 
@@ -5012,11 +5167,6 @@ GRANT ALL ON TABLE "public"."mix_listens" TO "service_role";
 
 
 GRANT ALL ON TABLE "public"."mix_opens" TO "service_role";
-
-
-
-GRANT ALL ON TABLE "public"."mix_prompts" TO "service_role";
-GRANT SELECT ON TABLE "public"."mix_prompts" TO "authenticated";
 
 
 
