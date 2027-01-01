@@ -55,6 +55,12 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
 
 - **Notifications page** (`/admin/notifications`): a pie chart of where everyone stands (Confirmed, Maybe later, Don’t ask again, No answer yet), people with notifications on, people who've lost them, registered devices by service, and the kinds switched off. Totals only, from `admin_notification_stats()`.
 
+## Later: golden records (1 January 2027)
+
+- **On the Overview,** from the reveal on 3 January 2027: two cards ("Gave a golden record this week" and "Golden records given · last 7 days") and two charts ("Golden record rate per week" and "Golden records per day", by the day each was first given).
+- **On Users:** "Golden records given" and "Golden records received" (all time), after "Comments".
+- Counts only, from `admin_golden_record_weeks()`, `admin_daily_golden_records()` and `admin_golden_record_months()`. They're loaded apart from the rest (`data/golden-records.ts`), so if they fail, the Overview says so and still shows everything else.
+
 ## Later: retention on the Overview (`admin-retention-charts`, 31 December 2026)
 
 - **Weekly charts** with people as columns and a percentage as a line on a second axis: the submission rate, last week's pickers who picked again, new accounts that picked in their first reveal, and the reveal open rate (pickers who opened the Feed within 24 hours of the reveal). They follow the period, up to 26 weeks.

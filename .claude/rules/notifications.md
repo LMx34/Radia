@@ -24,6 +24,7 @@ Web Push, with the `web-push` library.
 | Friend request | When one is sent | "Sam sent you a friend request" | People |
 | Request accepted | When one is accepted | "Sam accepted your friend request" | The friend's profile |
 | Comment | When someone comments on your song, to its owner only (never about your own comments) | "Sam commented on your song: [the start of the comment]" | The post's page |
+| Golden record | 15 to 30 minutes after someone gives your song theirs, if it's still there, to the song's owner only | "Sam made your song their golden record" | The post's page |
 | Midweek Mix out | From 8am Brisbane the morning after the prompt opens (Tuesday 8am) until it closes, never between midnight and 8am, once per prompt, to everyone | "Midweek Mix is out! Submit your answer to the prompt: “[the prompt]”" | `/mix` |
 | Midweek Mix closed | As it closes (Friday 23:59:59 Brisbane, so about midnight), or up to 12 hours later if a check is missed, once per prompt, to everyone | Headed "Midweek Mix": "Submissions have closed. Check out what your friends answered." | `/mix` |
 | Reply (under the comments switch) | When someone replies to your comment, on a post or a Midweek Mix answer (never about your own replies) | "Sam replied to your comment: [the start of the reply]" | The post's page, or the answer's story (`/mix?person=…`) |
@@ -56,6 +57,16 @@ The last call and the Sunday reminder say how many of the person's friends have 
 - **GIF comments** (21 December 2026). A comment or reply with only a GIF reads "…: GIF" ("Sam commented on your song: GIF"); with words, the words show as usual.
 - **Privacy.** The pick's owner is looked up with the commenter's own login, so row-level security still applies. Comments are only possible after the reveal, so this never points at an unrevealed pick.
 - **The switch** is "Comments on your song" (it covers replies too) (Lewis's wording, 7 December 2026), `notification_settings.comment`.
+
+## Golden records
+
+(Ben, 1 January 2027.)
+
+- **When.** The timer sends them (`sendGoldenRecords`), last, so a problem with them never stops the weekly or Midweek Mix ones. `claim_golden_record_notifications(p_now)` in the database gives the choices that have stood for 15 minutes to 12 hours, so one moved or taken back before then tells nobody.
+- **Once per giver per song, for good,** however often they move it away and back. The person who loses one is never told.
+- **Claimed first, then sent.** The claim records them in `golden_record_notifications`. If sending can't start, `release_golden_record_notifications` gives them back for the next check.
+- **Stacking.** Each giver has their own tag (`golden-record-<pick id>-<giver id>`).
+- **The switch** is "Golden records" (`notification_settings.golden_record`).
 
 ## Announcements
 
