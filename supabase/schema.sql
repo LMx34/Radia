@@ -299,6 +299,50 @@ COMMENT ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "dat
 
 
 
+CREATE OR REPLACE FUNCTION "public"."admin_daily_golden_records"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "golden_records" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+declare
+  first_day date := p_from;
+begin
+  perform private.require_admin();
+  if p_to is null then
+    raise exception 'An end date is needed' using errcode = '22023';
+  end if;
+  if first_day is null then
+    select greatest(coalesce(least(min(given.first_given_at at time zone 'Australia/Brisbane')::date, p_to), p_to), p_to - 999)
+      into first_day
+      from public.golden_records as given;
+  end if;
+  if p_to < first_day or p_to - first_day > 3660 then
+    raise exception 'The range must run forwards, over at most 3660 days' using errcode = '22023';
+  end if;
+
+  return query
+    with per_day as (
+      select (given.first_given_at at time zone 'Australia/Brisbane')::date as day, count(*)::integer as n
+        from public.golden_records as given
+        where given.first_given_at >= (first_day::timestamp at time zone 'Australia/Brisbane')
+          and given.first_given_at < ((p_to + 1)::timestamp at time zone 'Australia/Brisbane')
+        group by 1
+    )
+    select dates.day::date, coalesce(per_day.n, 0)
+      from generate_series(first_day, p_to, interval '1 day') as dates (day)
+      left join per_day on per_day.day = dates.day::date
+      order by dates.day;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_daily_golden_records"("p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_daily_golden_records"("p_from" "date", "p_to" "date") IS 'Admins only: golden records per Brisbane day, by when each was first given. Counts only.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") RETURNS TABLE("day" "date", "plays" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -561,6 +605,90 @@ ALTER FUNCTION "public"."admin_gif_comment_total"() OWNER TO "postgres";
 
 
 COMMENT ON FUNCTION "public"."admin_gif_comment_total"() IS 'Admins only: every GIF comment and reply, Feed and Midweek Mix together, all time, as a count.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_golden_record_months"("p_today" "date") RETURNS TABLE("this_month" integer, "last_month" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  month_start date;
+  last_month_start date;
+begin
+  perform private.require_admin();
+  if p_today is null then
+    raise exception 'A date is needed' using errcode = '22023';
+  end if;
+  month_start := date_trunc('month', p_today)::date;
+  last_month_start := (month_start - interval '1 month')::date;
+
+  return query
+    select (count(*) filter (where given.day >= month_start))::integer,
+           (count(*) filter (where given.day < month_start))::integer
+      from (
+        select (golden_records.first_given_at at time zone 'Australia/Brisbane')::date as day
+          from public.golden_records
+      ) as given
+      where given.day >= last_month_start and given.day <= p_today;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_golden_record_months"("p_today" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_golden_record_months"("p_today" "date") IS 'Admins only: golden records this calendar month so far and in all of last month, by when each was first given. Counts only.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."admin_golden_record_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) RETURNS TABLE("reveal_at" timestamp with time zone, "eligible" integer, "gave" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+#variable_conflict use_column
+begin
+  perform private.require_revealed_weeks(p_latest, p_weeks);
+
+  return query
+    with reveals as (
+      select p_latest - back * interval '7 days' as at
+        from generate_series(0, p_weeks - 1) as back
+    ),
+    connections as (
+      select friendships.user_id as person, friendships.friend_id as other from public.friendships
+      union
+      select one.user_id, other.user_id
+        from public.group_members as one
+        join public.group_members as other on other.group_id = one.group_id and other.user_id <> one.user_id
+    ),
+    givers as (
+      select given.reveal_at as at, given.user_id as person
+        from public.golden_records as given
+        join reveals on reveals.at = given.reveal_at
+    ),
+    able as (
+      select reveals.at, connections.person
+        from reveals
+        join public.picks as pick on pick.reveal_at = reveals.at
+        join connections on connections.other = pick.user_id
+        join public.profiles as profile on profile.id = connections.person and profile.created_at <= reveals.at
+      union
+      select givers.at, givers.person from givers
+    )
+    select reveals.at,
+           (select count(*) from able where able.at = reveals.at)::integer,
+           (select count(*) from givers where givers.at = reveals.at)::integer
+      from reveals
+      order by reveals.at;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."admin_golden_record_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."admin_golden_record_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) IS 'Admins only: for each of the p_weeks reveals up to p_latest (which must have happened), how many people gave a golden record and how many could have. Counts only.';
 
 
 
@@ -1231,7 +1359,7 @@ COMMENT ON FUNCTION "public"."admin_user_totals"() IS 'Admins only: every accoun
 
 
 
-CREATE OR REPLACE FUNCTION "public"."admin_users"("p_latest" timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "activity_score" numeric, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "playbacks" integer, "spotify_opens" integer, "mix_answers" integer, "mix_listens" integer, "eligible_reveals" integer, "eligible_picked" integer, "recent_reveals" integer, "recent_picked" integer, "streak" integer, "first_reveal_picked" boolean, "tracked_picks" integer, "tracked_opened" integer, "reveals_since_pick" integer)
+CREATE OR REPLACE FUNCTION "public"."admin_users"("p_latest" timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS TABLE("user_id" "uuid", "display_name" "text", "sign_up_method" "text", "created_at" timestamp with time zone, "last_seen_at" timestamp with time zone, "activity_score" numeric, "visits_7d" integer, "visits_30d" integer, "friends" integer, "groups" integer, "picks" integer, "likes" integer, "comments" integer, "golden_given" integer, "golden_received" integer, "playbacks" integer, "spotify_opens" integer, "mix_answers" integer, "mix_listens" integer, "eligible_reveals" integer, "eligible_picked" integer, "recent_reveals" integer, "recent_picked" integer, "streak" integer, "first_reveal_picked" boolean, "tracked_picks" integer, "tracked_opened" integer, "reveals_since_pick" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
@@ -1305,6 +1433,10 @@ begin
              where pick.user_id = profiles.id and pick.reveal_at <= now())::integer,
            (select count(*) from public.likes as liked where liked.user_id = profiles.id)::integer,
            (select count(*) from public.comments as written where written.user_id = profiles.id)::integer,
+           (select count(*) from public.golden_records as given where given.user_id = profiles.id)::integer,
+           (select count(*) from public.golden_records as received
+             join public.picks as pick on pick.id = received.pick_id
+             where pick.user_id = profiles.id)::integer,
            (select coalesce(sum(played.plays), 0) from public.playback_days as played
              where played.user_id = profiles.id)::integer,
            (select coalesce(sum(opened.opens), 0) from public.spotify_open_days as opened
@@ -1443,6 +1575,46 @@ $$;
 
 
 ALTER FUNCTION "public"."check_code"("p_code" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."claim_golden_record_notifications"("p_now" timestamp with time zone) RETURNS TABLE("pick_id" "uuid", "owner_id" "uuid", "giver_id" "uuid", "giver_name" "text")
+    LANGUAGE "sql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  with claimed as (
+    insert into public.golden_record_notifications as note (pick_id, giver_id)
+      select given.pick_id, given.user_id
+        from public.golden_records as given
+        join public.picks as pick on pick.id = given.pick_id
+        where given.chosen_at <= p_now - interval '15 minutes'
+          and given.chosen_at > p_now - interval '12 hours'
+          and (
+            exists (
+              select 1 from public.friendships
+              where friendships.user_id = pick.user_id and friendships.friend_id = given.user_id
+            )
+            or exists (
+              select 1
+                from public.group_members as one
+                join public.group_members as other on other.group_id = one.group_id
+                where one.user_id = pick.user_id and other.user_id = given.user_id
+            )
+          )
+      on conflict do nothing
+      returning note.pick_id, note.giver_id
+  )
+  select claimed.pick_id, pick.user_id, claimed.giver_id, giver.display_name
+    from claimed
+    join public.picks as pick on pick.id = claimed.pick_id
+    join public.profiles as giver on giver.id = claimed.giver_id;
+$$;
+
+
+ALTER FUNCTION "public"."claim_golden_record_notifications"("p_now" timestamp with time zone) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."claim_golden_record_notifications"("p_now" timestamp with time zone) IS 'Secret key only: the golden records to announce at p_now (chosen 15 minutes to 12 hours before), recording them as announced in the same step.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."confirm_my_name"("p_name" "text") RETURNS "void"
@@ -1726,6 +1898,75 @@ ALTER FUNCTION "public"."friend_suggestions"("max_count" integer) OWNER TO "post
 
 
 COMMENT ON FUNCTION "public"."friend_suggestions"("max_count" integer) IS 'People the caller might know, best first: id, name, photo and mutual friend count only. Ranked by 20 x mutual friends + stored activity score.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."give_golden_record"("p_pick_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  revealed timestamptz;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+
+  select pick.reveal_at into revealed
+    from public.picks as pick
+    where pick.id = p_pick_id
+      and pick.reveal_at <= now()
+      and pick.user_id <> me
+      and pick.user_id in (select private.my_people());
+  if revealed is null then
+    raise exception 'You can''t give that song your golden record.' using errcode = '42501';
+  end if;
+  if now() >= revealed + interval '7 days' then
+    raise exception 'That week is over.' using errcode = '55000';
+  end if;
+
+  insert into public.golden_records as mine (user_id, reveal_at, pick_id)
+    values (me, revealed, p_pick_id)
+    on conflict (user_id, reveal_at) do update
+      set pick_id = excluded.pick_id, chosen_at = excluded.chosen_at
+      where mine.pick_id <> excluded.pick_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."give_golden_record"("p_pick_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."give_golden_record"("p_pick_id" "uuid") IS 'Gives the caller''s golden record for that week to a revealed pick they can see, not their own, or moves it there. Until 7 days after the reveal.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."golden_record_counts"("pick_ids" "uuid"[]) RETURNS TABLE("pick_id" "uuid", "golden_records" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  if cardinality(golden_record_counts.pick_ids) > 200 then
+    raise exception 'At most 200 picks at a time' using errcode = '22023';
+  end if;
+
+  return query
+  select
+    post.id,
+    (select count(*)::integer from public.golden_records as given where given.pick_id = post.id)
+  from public.picks as post
+  where post.id = any (golden_record_counts.pick_ids)
+    and post.reveal_at <= now()
+    and post.user_id in (select private.my_people());
+end;
+$$;
+
+
+ALTER FUNCTION "public"."golden_record_counts"("pick_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."golden_record_counts"("pick_ids" "uuid"[]) IS 'For each revealed pick the caller can see (at most 200 IDs): everyone''s golden records on it. A number only, never who; never answers for an upcoming pick.';
 
 
 
@@ -2672,6 +2913,23 @@ COMMENT ON FUNCTION "public"."refresh_activity_scores"() IS 'Recomputes every pr
 
 
 
+CREATE OR REPLACE FUNCTION "public"."release_golden_record_notifications"("p_pick_ids" "uuid"[], "p_giver_ids" "uuid"[]) RETURNS "void"
+    LANGUAGE "sql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  delete from public.golden_record_notifications as note
+    using unnest(p_pick_ids, p_giver_ids) as pair (pick_id, giver_id)
+    where note.pick_id = pair.pick_id and note.giver_id = pair.giver_id;
+$$;
+
+
+ALTER FUNCTION "public"."release_golden_record_notifications"("p_pick_ids" "uuid"[], "p_giver_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."release_golden_record_notifications"("p_pick_ids" "uuid"[], "p_giver_ids" "uuid"[]) IS 'Secret key only: forgets that these golden records were announced, pair by pair, so they can be claimed again.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."reminder_friends"("p_reveal_at" timestamp with time zone, "p_people" "uuid"[]) RETURNS TABLE("user_id" "uuid", "friends_picked" integer, "names" "text"[])
     LANGUAGE "sql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -3120,7 +3378,8 @@ begin
   if me is null then
     raise exception 'Please log in first.' using errcode = '42501';
   end if;
-  if p_kind is null or p_kind not in ('reminder', 'reveal', 'friend_request', 'request_accepted', 'comment', 'mix')
+  if p_kind is null
+    or p_kind not in ('reminder', 'reveal', 'friend_request', 'request_accepted', 'comment', 'golden_record', 'mix')
     or p_on is null then
     raise exception 'There''s no such notification switch.' using errcode = '22023';
   end if;
@@ -3132,6 +3391,7 @@ begin
       friend_request = case when p_kind = 'friend_request' then p_on else friend_request end,
       request_accepted = case when p_kind = 'request_accepted' then p_on else request_accepted end,
       comment = case when p_kind = 'comment' then p_on else comment end,
+      golden_record = case when p_kind = 'golden_record' then p_on else golden_record end,
       mix = case when p_kind = 'mix' then p_on else mix end
   where notification_settings.user_id = me;
 end;
@@ -3236,6 +3496,41 @@ ALTER FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) OWNER TO "postgr
 
 
 COMMENT ON FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) IS 'For each revealed pick the caller can see (at most 200 IDs): how many different people on Radia picked the same Spotify track that week, and in earlier weeks. Numbers only, never who; never counts an upcoming pick.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."take_back_golden_record"("p_pick_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+  revealed timestamptz;
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+
+  select mine.reveal_at into revealed
+    from public.golden_records as mine
+    where mine.user_id = me and mine.pick_id = p_pick_id;
+  if revealed is null then
+    return;
+  end if;
+  if now() >= revealed + interval '7 days' then
+    raise exception 'That week is over.' using errcode = '55000';
+  end if;
+
+  delete from public.golden_records as mine
+    where mine.user_id = me and mine.pick_id = p_pick_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."take_back_golden_record"("p_pick_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."take_back_golden_record"("p_pick_id" "uuid") IS 'Takes the caller''s golden record back from a pick, until 7 days after its reveal. Does nothing if it isn''t there.';
 
 
 
@@ -3494,6 +3789,36 @@ COMMENT ON TABLE "public"."friendships" IS 'Friendships are mutual, so each one 
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."golden_record_notifications" (
+    "pick_id" "uuid" NOT NULL,
+    "giver_id" "uuid" NOT NULL,
+    "claimed_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."golden_record_notifications" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."golden_record_notifications" IS 'Golden records already announced to the pick''s owner, so each giver is announced once per pick. Secret key only.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."golden_records" (
+    "user_id" "uuid" NOT NULL,
+    "reveal_at" timestamp with time zone NOT NULL,
+    "pick_id" "uuid" NOT NULL,
+    "first_given_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "chosen_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."golden_records" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."golden_records" IS 'Each person''s favourite of a reveal''s songs, one per person per reveal. Written only by give_golden_record() and take_back_golden_record().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."group_members" (
     "group_id" "uuid" NOT NULL,
     "user_id" "uuid" NOT NULL,
@@ -3554,7 +3879,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_answers" (
 ALTER TABLE "public"."mix_answers" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. Once the prompt has opened, the person''s own connections can read their answer, whether or not they have answered it.';
+COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. While the prompt is open, only people who have answered it can read their connections'' answers.';
 
 
 
@@ -3685,7 +4010,8 @@ CREATE TABLE IF NOT EXISTS "public"."notification_settings" (
     "request_accepted" boolean DEFAULT true NOT NULL,
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "comment" boolean DEFAULT true NOT NULL,
-    "mix" boolean DEFAULT true NOT NULL
+    "mix" boolean DEFAULT true NOT NULL,
+    "golden_record" boolean DEFAULT true NOT NULL
 );
 
 
@@ -3967,6 +4293,16 @@ ALTER TABLE ONLY "public"."friendships"
 
 
 
+ALTER TABLE ONLY "public"."golden_record_notifications"
+    ADD CONSTRAINT "golden_record_notifications_pkey" PRIMARY KEY ("pick_id", "giver_id");
+
+
+
+ALTER TABLE ONLY "public"."golden_records"
+    ADD CONSTRAINT "golden_records_pkey" PRIMARY KEY ("user_id", "reveal_at");
+
+
+
 ALTER TABLE ONLY "public"."group_members"
     ADD CONSTRAINT "group_members_pkey" PRIMARY KEY ("group_id", "user_id");
 
@@ -4149,6 +4485,22 @@ CREATE INDEX "friend_suggestion_dismissals_dismissed_id_idx" ON "public"."friend
 
 
 CREATE INDEX "friendships_friend_id_idx" ON "public"."friendships" USING "btree" ("friend_id");
+
+
+
+CREATE INDEX "golden_record_notifications_giver_id_idx" ON "public"."golden_record_notifications" USING "btree" ("giver_id");
+
+
+
+CREATE INDEX "golden_records_chosen_at_idx" ON "public"."golden_records" USING "btree" ("chosen_at");
+
+
+
+CREATE INDEX "golden_records_pick_id_idx" ON "public"."golden_records" USING "btree" ("pick_id");
+
+
+
+CREATE INDEX "golden_records_reveal_at_idx" ON "public"."golden_records" USING "btree" ("reveal_at");
 
 
 
@@ -4379,6 +4731,26 @@ ALTER TABLE ONLY "public"."friendships"
 
 ALTER TABLE ONLY "public"."friendships"
     ADD CONSTRAINT "friendships_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."golden_record_notifications"
+    ADD CONSTRAINT "golden_record_notifications_giver_id_fkey" FOREIGN KEY ("giver_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."golden_record_notifications"
+    ADD CONSTRAINT "golden_record_notifications_pick_id_fkey" FOREIGN KEY ("pick_id") REFERENCES "public"."picks"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."golden_records"
+    ADD CONSTRAINT "golden_records_pick_id_fkey" FOREIGN KEY ("pick_id") REFERENCES "public"."picks"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."golden_records"
+    ADD CONSTRAINT "golden_records_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
 
 
 
@@ -4661,6 +5033,12 @@ CREATE POLICY "See your own pick, and your people's once revealed" ON "public"."
 
 
 
+CREATE POLICY "See your own, your people's on picks you can see, and every one" ON "public"."golden_records" FOR SELECT TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (EXISTS ( SELECT 1
+   FROM "public"."picks"
+  WHERE (("picks"."id" = "golden_records"."pick_id") AND (("picks"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND ("golden_records"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))))));
+
+
+
 CREATE POLICY "See your people's comments on answers you can see" ON "public"."mix_comments" FOR SELECT TO "authenticated" USING ((("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND (EXISTS ( SELECT 1
    FROM "public"."mix_answers"
   WHERE ("mix_answers"."id" = "mix_comments"."answer_id"))) AND (("parent_id" IS NULL) OR "private"."can_see_mix_comment_thread"("parent_id", "answer_id"))));
@@ -4718,6 +5096,12 @@ ALTER TABLE "public"."friend_suggestion_dismissals" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."friendships" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."golden_record_notifications" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."golden_records" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."group_members" ENABLE ROW LEVEL SECURITY;
@@ -4835,6 +5219,11 @@ GRANT ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "d
 
 
 
+REVOKE ALL ON FUNCTION "public"."admin_daily_golden_records"("p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_daily_golden_records"("p_from" "date", "p_to" "date") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") TO "authenticated";
 
@@ -4867,6 +5256,16 @@ GRANT ALL ON FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to
 
 REVOKE ALL ON FUNCTION "public"."admin_gif_comment_total"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_gif_comment_total"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_golden_record_months"("p_today" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_golden_record_months"("p_today" "date") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."admin_golden_record_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."admin_golden_record_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) TO "authenticated";
 
 
 
@@ -4973,6 +5372,11 @@ GRANT ALL ON FUNCTION "public"."check_code"("p_code" "text") TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."claim_golden_record_notifications"("p_now" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."claim_golden_record_notifications"("p_now" timestamp with time zone) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."confirm_my_name"("p_name" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."confirm_my_name"("p_name" "text") TO "authenticated";
 
@@ -5010,6 +5414,16 @@ GRANT ALL ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zo
 
 REVOKE ALL ON FUNCTION "public"."friend_suggestions"("max_count" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."friend_suggestions"("max_count" integer) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."give_golden_record"("p_pick_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."give_golden_record"("p_pick_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."golden_record_counts"("pick_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."golden_record_counts"("pick_ids" "uuid"[]) TO "authenticated";
 
 
 
@@ -5164,6 +5578,11 @@ GRANT ALL ON FUNCTION "public"."refresh_activity_scores"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."release_golden_record_notifications"("p_pick_ids" "uuid"[], "p_giver_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."release_golden_record_notifications"("p_pick_ids" "uuid"[], "p_giver_ids" "uuid"[]) TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."reminder_friends"("p_reveal_at" timestamp with time zone, "p_people" "uuid"[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."reminder_friends"("p_reveal_at" timestamp with time zone, "p_people" "uuid"[]) TO "service_role";
 
@@ -5226,6 +5645,11 @@ GRANT ALL ON FUNCTION "public"."setup_notifications"("p_vapid_public_key" "text"
 
 REVOKE ALL ON FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."song_pick_counts"("pick_ids" "uuid"[]) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."take_back_golden_record"("p_pick_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."take_back_golden_record"("p_pick_id" "uuid") TO "authenticated";
 
 
 
@@ -5295,6 +5719,30 @@ GRANT SELECT ON TABLE "public"."friend_suggestion_dismissals" TO "authenticated"
 
 GRANT ALL ON TABLE "public"."friendships" TO "service_role";
 GRANT SELECT ON TABLE "public"."friendships" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."golden_record_notifications" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."golden_records" TO "service_role";
+
+
+
+GRANT SELECT("user_id") ON TABLE "public"."golden_records" TO "authenticated";
+
+
+
+GRANT SELECT("reveal_at") ON TABLE "public"."golden_records" TO "authenticated";
+
+
+
+GRANT SELECT("pick_id") ON TABLE "public"."golden_records" TO "authenticated";
+
+
+
+GRANT SELECT("chosen_at") ON TABLE "public"."golden_records" TO "authenticated";
 
 
 
