@@ -990,6 +990,7 @@ async function run() {
     await mixMetrics(seeing, figures);
     await mixSchedule(seeing, figures);
   }
+  await goldenRecords(seeing, figures);
   await adminPerformance(seeing, figures);
   await friendSuggestions();
   await reminderFriends(seeing);
@@ -8262,7 +8263,7 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
     const list = Array.isArray(rows) ? rows : [];
     const row = list.find((entry) => entry.user_id === alpha.id);
     const columns =
-      "activity_score,comments,created_at,display_name,eligible_picked,eligible_reveals,first_reveal_picked,friends,groups,last_seen_at,likes,mix_answers,mix_listens,picks,playbacks,recent_picked,recent_reveals,reveals_since_pick,sign_up_method,spotify_opens,streak,tracked_opened,tracked_picks,user_id,visits_30d,visits_7d";
+      "activity_score,comments,created_at,display_name,eligible_picked,eligible_reveals,first_reveal_picked,friends,golden_given,golden_received,groups,last_seen_at,likes,mix_answers,mix_listens,picks,playbacks,recent_picked,recent_reveals,reveals_since_pick,sign_up_method,spotify_opens,streak,tracked_opened,tracked_picks,user_id,visits_30d,visits_7d";
     const expectedFriends = 1 + (ownerId && ownerId !== alpha.id ? 1 : 0);
     check(
       "admin_users() gives one row per profile, with exactly the agreed columns",
@@ -8452,6 +8453,553 @@ async function adminFigures({ sam, friend, groupMate: mate, stranger }) {
   // adminPerformance() carries on with Boss (still an admin, with a friend and
   // a group-mate) and Late (never logs in), to keep logins down.
   return { boss, late };
+}
+
+// Golden records (golden_records and its functions): each week, one person's
+// favourite of the songs other people picked. People never write to the table:
+// give_golden_record() and take_back_golden_record() do, always as the caller.
+// It reuses whoCanSeeWhat()'s Sam, the friend, the group-mate (not connected to
+// the friend) and the stranger, and adminFigures()'s Boss (an admin, connected
+// to the friend and the group-mate but not to Sam), plus accounts that never
+// log in. Their picks are for a reveal of this run's own, two days ago to the
+// second, and are removed at the end.
+//
+// claim_golden_record_notifications() takes the time it's asked about, so a
+// choice is made to have "stood" by asking about a later time. That also claims
+// any other golden records on the shared test project, so those are released
+// again straight away. It's skipped on the live database.
+async function goldenRecords(seeing, figures) {
+  console.log("\nGolden records");
+  const made = { picks: [] };
+  try {
+    await goldenRecordsChecks(seeing, figures, made);
+  } catch (error) {
+    check("The golden record checks ran to the end", false, error.message);
+  }
+  // As it was, for the checks after these.
+  if (made.picks.length > 0) await admin.from("picks").delete().in("id", made.picks);
+  if (!(await areFriends(seeing.friend.id, figures.boss.id))) await addFriend(seeing.friend, figures.boss.code);
+}
+
+async function goldenRecordsChecks({ sam, friend, groupMate: mate, stranger }, { boss }, made) {
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
+  const WEEK = 7 * DAY;
+  const TABLE = "golden_records";
+  const READABLE = ["user_id", "pick_id", "reveal_at", "chosen_at"];
+  // Turned away because it doesn't exist, rather than by it.
+  const NOT_THERE = ["PGRST202", "PGRST204", "PGRST205", "42P01", "42703", "42883"];
+  const refused = (error) => Boolean(error) && !NOT_THERE.includes(error.code);
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+  const iso = (time) => new Date(time).toISOString();
+  const brisbaneDay = (time) => new Date(time + 10 * HOUR).toISOString().slice(0, 10);
+  const same = (one, other) => isDeepStrictEqual(one, other);
+  const everyoneElse = [
+    ["a stranger", stranger.client],
+    ["a friend", friend.client],
+    ["a group-mate", mate.client],
+    ["the pick's owner", sam.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+
+  const give = async (person, pickId) => (await person.client.rpc("give_golden_record", { p_pick_id: pickId })).error;
+  const takeBack = async (person, pickId) => (await person.client.rpc("take_back_golden_record", { p_pick_id: pickId })).error;
+  // What's really stored, read as the server: every column.
+  const storedFor = async (person, revealAt) => {
+    const { data } = await admin.from(TABLE).select("*").eq("user_id", person.id).eq("reveal_at", iso(revealAt));
+    return data ?? [];
+  };
+  const choiceOf = async (person, revealAt) => (await storedFor(person, revealAt)).map((row) => row.pick_id).join();
+  const countsFor = async (client, ids) => {
+    const { data, error } = await client.rpc("golden_record_counts", { pick_ids: ids });
+    return { error, total: (id) => data?.find((row) => row.pick_id === id)?.golden_records ?? null, rows: data ?? [] };
+  };
+  const giversSeen = async (client, pickId) => {
+    const { data, error } = await client.from(TABLE).select(READABLE.join()).eq("pick_id", pickId);
+    return error ? (NOT_THERE.includes(error.code) ? [why(error)] : []) : data.map((row) => row.user_id).sort();
+  };
+
+  // --- The picks --------------------------------------------------------------------------------
+  const W = Math.floor((serverNow() - 2 * DAY) / 1000) * 1000; // this run's own reveal
+  const UPCOMING = W + 5 * DAY;
+  const addPick = async (person, revealAt) => {
+    const { data, error } = await admin.from("picks").insert({ ...testPick(new Date(revealAt)), user_id: person.id }).select("id").single();
+    if (error) throw new Error(`Couldn't add a pick for ${person.label}: ${error.message}`);
+    made.picks.push(data.id);
+    return data.id;
+  };
+  const sams = await addPick(sam, W);
+  const friends = await addPick(friend, W);
+  const mates = await addPick(mate, W);
+  const strangers = await addPick(stranger, W);
+  const bosses = await addPick(boss, W);
+  const samsUpcoming = await addPick(sam, UPCOMING);
+
+  // Admin figures before any are given, for the checks at the end.
+  const today = brisbaneDay(serverNow());
+  const daily = async (from, to) => {
+    const { data, error } = await boss.client.rpc("admin_daily_golden_records", { p_from: from, p_to: to });
+    return error ? why(error) : data.reduce((total, row) => total + row.golden_records, 0);
+  };
+  const todayOn = [brisbaneDay(serverNow()), brisbaneDay(serverNow() + DAY)];
+  const givenBefore = await daily(...todayOn);
+
+  // --- Who may give one ---------------------------------------------------------------------------
+  const startedGiving = serverNow();
+  {
+    const errors = [await give(friend, sams), await give(mate, sams), await give(sam, friends), await give(boss, friends)];
+    check(
+      "Friends and group-mates can give a golden record on a revealed pick",
+      errors.every((error) => !error) &&
+        same([await choiceOf(friend, W), await choiceOf(mate, W), await choiceOf(sam, W), await choiceOf(boss, W)], [sams, sams, friends, friends]),
+      errors.filter(Boolean).map(why).join("; "),
+    );
+  }
+  {
+    const error = await give(stranger, sams);
+    check("A stranger can't give one on it (42501)", error?.code === "42501" && (await choiceOf(stranger, W)) === "", why(error));
+  }
+  {
+    const { error } = await loggedOut.rpc("give_golden_record", { p_pick_id: sams });
+    const { error: back } = await loggedOut.rpc("take_back_golden_record", { p_pick_id: sams });
+    check("A logged-out visitor can't give one or take one back", refused(error) && refused(back), `${why(error)}; ${why(back)}`);
+  }
+  {
+    const error = await give(sam, sams);
+    check("Nobody can give their own pick one (42501), and it leaves the one they've given", error?.code === "42501" && (await choiceOf(sam, W)) === friends, why(error));
+  }
+  {
+    const answers = [
+      ["a friend", await give(friend, samsUpcoming)],
+      ["a group-mate", await give(mate, samsUpcoming)],
+      ["a stranger", await give(stranger, samsUpcoming)],
+      ["its owner", await give(sam, samsUpcoming)],
+    ].filter(([, error]) => error?.code !== "42501");
+    const { data } = await admin.from(TABLE).select("user_id").eq("pick_id", samsUpcoming);
+    check(
+      "Before the reveal nobody can give one, the pick's owner included (42501)",
+      answers.length === 0 && data?.length === 0,
+      answers.map(([who, error]) => `${who}: ${why(error)}`).join("; "),
+    );
+  }
+
+  // --- Who sees them, and the totals ----------------------------------------------------------------
+  {
+    const seen = {
+      owner: await giversSeen(sam.client, sams),
+      friend: await giversSeen(friend.client, sams),
+      mate: await giversSeen(mate.client, sams),
+      stranger: await giversSeen(stranger.client, sams),
+      connectedToTheGivers: await giversSeen(boss.client, sams),
+      loggedOut: await giversSeen(loggedOut, sams),
+    };
+    const expected = { owner: [friend.id, mate.id].sort(), friend: [friend.id], mate: [mate.id], stranger: [], connectedToTheGivers: [], loggedOut: [] };
+    check("The pick's owner sees every golden record on it, including one from a friend and one from a group-mate", same(seen.owner, expected.owner), JSON.stringify(seen.owner));
+    check(
+      "A friend and a group-mate, not connected to each other, each see only their own",
+      same([seen.friend, seen.mate], [expected.friend, expected.mate]),
+      JSON.stringify([seen.friend, seen.mate]),
+    );
+    check(
+      "Strangers see none, nor does someone connected to the givers but not to the pick's owner, nor a logged-out visitor",
+      same([seen.stranger, seen.connectedToTheGivers, seen.loggedOut], [[], [], []]),
+      JSON.stringify(seen),
+    );
+    // Boss's pick, which the friend can see: the friend is connected to Boss only.
+    await give(mate, bosses);
+    check(
+      "You see a golden record from someone you're connected to on a pick you can see",
+      same(await giversSeen(boss.client, bosses), [mate.id]) && same(await giversSeen(friend.client, bosses), []) && same(await giversSeen(friend.client, friends), [sam.id, boss.id].sort()),
+      JSON.stringify([await giversSeen(boss.client, bosses), await giversSeen(friend.client, friends)]),
+    );
+    await give(mate, sams);
+  }
+  {
+    const ids = [sams, mates, strangers, samsUpcoming];
+    const [owner, asFriend, asMate, asStranger, asBoss] = [
+      await countsFor(sam.client, ids),
+      await countsFor(friend.client, ids),
+      await countsFor(mate.client, ids),
+      await countsFor(stranger.client, ids),
+      await countsFor(boss.client, ids),
+    ];
+    check(
+      "The total is the same for the owner, a friend and a group-mate, whoever they're connected to",
+      same([owner.total(sams), asFriend.total(sams), asMate.total(sams)], [2, 2, 2]),
+      JSON.stringify([owner, asFriend, asMate].map(({ error, rows }) => error?.code ?? rows)),
+    );
+    check("A pick with none gets 0", owner.total(mates) === 0 && asMate.total(mates) === 0, JSON.stringify(owner.rows));
+    check(
+      "Nobody gets a total for a pick they can't see: a stranger, a friend of a friend, or a friend asking about a group-mate's",
+      !asStranger.error && !asBoss.error && !asFriend.error && same([asStranger.total(sams), asBoss.total(sams), asFriend.total(mates), asFriend.total(strangers)], [null, null, null, null]) && asStranger.total(strangers) === 0,
+      JSON.stringify([asStranger, asBoss, asFriend].map(({ error, rows }) => error?.code ?? rows)),
+    );
+    check(
+      "Nobody gets a total for a pick that isn't revealed, its owner included",
+      !owner.error && same([owner, asFriend, asMate].map(({ total }) => total(samsUpcoming)), [null, null, null]),
+      JSON.stringify(owner.rows),
+    );
+    check(
+      "The totals hold only the pick's ID and a whole number, never who",
+      owner.rows.length > 0 && owner.rows.every((row) => same(Object.keys(row).sort(), ["golden_records", "pick_id"]) && Number.isInteger(row.golden_records)),
+      JSON.stringify(owner.rows[0]),
+    );
+    const { error } = await loggedOut.rpc("golden_record_counts", { pick_ids: [sams] });
+    check("A logged-out visitor can't ask for totals", refused(error), why(error));
+    const many = (count) => [sams, ...Array.from({ length: count - 1 }, () => randomUUID())];
+    const [most, tooMany] = [await countsFor(sam.client, many(200)), await countsFor(sam.client, many(201))];
+    check("200 picks can be asked about at once, and more are refused (22023)", most.total(sams) === 2 && tooMany.error?.code === "22023", `${why(most.error)}; ${why(tooMany.error)}`);
+  }
+
+  // --- Only through the functions, and what's never readable ------------------------------------------
+  {
+    const [row] = await storedFor(friend, W);
+    const hidden = Object.keys(row ?? {}).filter((column) => !READABLE.includes(column));
+    const readable = [];
+    for (const column of hidden) {
+      for (const [who, client] of everyoneElse) {
+        const { error } = await client.from(TABLE).select(column).limit(1);
+        if (!refused(error)) readable.push(`${column} (${who})`);
+      }
+    }
+    check("When it was given, and whether it's been announced, can't be read by anyone through the API", hidden.length > 0 && readable.length === 0, readable.join("; ") || "no such columns");
+
+    const direct = [];
+    for (const [who, client] of everyoneElse) {
+      await client.from(TABLE).insert({ user_id: stranger.id, pick_id: sams, reveal_at: iso(W) });
+      if (who === "a stranger") await client.from(TABLE).insert({ user_id: stranger.id, pick_id: strangers, reveal_at: iso(W) });
+      await client.from(TABLE).update({ pick_id: bosses }).eq("user_id", friend.id);
+      await client.from(TABLE).update({ chosen_at: iso(W) }).eq("user_id", friend.id);
+      await client.from(TABLE).delete().eq("user_id", friend.id);
+      if ((await storedFor(stranger, W)).length > 0) direct.push(`${who} added one`);
+      if (!same(await storedFor(friend, W), [row])) direct.push(`${who} changed or deleted one`);
+    }
+    check("Nobody can add, change or delete one directly, their own included", Boolean(row) && direct.length === 0, direct.join("; ") || "nothing was stored");
+  }
+
+  // --- One a week: moving and taking back ---------------------------------------------------------------
+  {
+    const [before] = await storedFor(friend, W);
+    const error = await give(friend, sams);
+    check("Giving it to the pick it's already on changes nothing", !error && Boolean(before) && same(await storedFor(friend, W), [before]), why(error));
+  }
+  let givenColumn; // the column that says when it was first given, whatever it's called
+  {
+    // It's made to have been first given at 6am in Brisbane on the 1st of last
+    // month, which in UTC is still the day, and the month, before.
+    const [year, month] = today.split("-").map(Number);
+    const lastMonth = Date.UTC(year, month - 2, 0, 20);
+    const day = brisbaneDay(lastMonth);
+    const dayBefore = brisbaneDay(lastMonth - DAY);
+    const [row] = await storedFor(friend, W);
+    givenColumn = Object.entries(row ?? {}).find(([column, value]) => !READABLE.includes(column) && typeof value === "string" && Date.parse(value) >= startedGiving - MINUTE)?.[0];
+    const wasThen = await daily(day, day);
+    const wasBefore = await daily(dayBefore, dayBefore);
+    if (givenColumn) await admin.from(TABLE).update({ [givenColumn]: iso(lastMonth) }).eq("user_id", friend.id).eq("reveal_at", iso(W));
+    const error = await give(friend, bosses);
+    const counts = await countsFor(sam.client, [sams]);
+    const rows = await storedFor(friend, W);
+    check(
+      "Giving it to another pick moves it: still one that week, and the totals follow",
+      !error && rows.length === 1 && rows[0].pick_id === bosses && counts.total(sams) === 1 && (await countsFor(boss.client, [bosses])).total(bosses) === 1,
+      `${why(error)}; ${JSON.stringify(rows)}`,
+    );
+    check(
+      "A move keeps the day it was first given, which the daily figures count it on",
+      Boolean(givenColumn) && typeof wasThen === "number" && (await daily(day, day)) === wasThen + 1,
+      givenColumn ? `${wasThen} before, ${await daily(day, day)} after` : "no column says when it was given",
+    );
+    check(
+      "...which is the day in Brisbane, not in UTC",
+      Boolean(givenColumn) && typeof wasBefore === "number" && (await daily(dayBefore, dayBefore)) === wasBefore && (await daily(dayBefore, day)) === wasBefore + wasThen + 1,
+      `the day before: ${wasBefore} before, ${await daily(dayBefore, dayBefore)} after`,
+    );
+    check("...and moving it updates when it was chosen", Date.parse(rows[0]?.chosen_at ?? "") > Date.parse(row?.chosen_at ?? ""), `${row?.chosen_at} then ${rows[0]?.chosen_at}`);
+
+    const months = async () => (await boss.client.rpc("admin_golden_record_months", { p_today: today })).data?.[0];
+    const lastOfMonth = brisbaneDay(Date.UTC(year, month - 1, 0, 2));
+    check(
+      "admin_golden_record_months() adds up this month's and last month's days",
+      same(await months(), { this_month: await daily(`${today.slice(0, 7)}-01`, today), last_month: await daily(`${day.slice(0, 7)}-01`, lastOfMonth) }) && (await months()).last_month >= 1,
+      JSON.stringify(await months()),
+    );
+
+    const wrong = await takeBack(friend, sams);
+    check("Taking back one that isn't your current choice does nothing", !wrong && (await choiceOf(friend, W)) === bosses, why(wrong));
+    const back = await takeBack(friend, bosses);
+    check("Taking back your current one leaves you with none that week", !back && Boolean(row) && (await storedFor(friend, W)).length === 0, why(back));
+    const again = await give(friend, sams);
+    const [fresh] = await storedFor(friend, W);
+    check(
+      "Giving one again after that counts as new",
+      !again && Boolean(givenColumn) && Date.parse(fresh?.[givenColumn]) >= startedGiving - MINUTE && (await daily(day, day)) === wasThen,
+      why(again),
+    );
+  }
+  {
+    const errors = await Promise.all([sams, bosses, sams, bosses, sams, bosses].map((pick) => give(friend, pick)));
+    const rows = await storedFor(friend, W);
+    check("Several at once, as from two devices, still leave exactly one", errors.every((error) => !error) && rows.length === 1 && [sams, bosses].includes(rows[0].pick_id), `${errors.filter(Boolean).map(why).join("; ")} ${rows.length} stored`);
+  }
+
+  // --- When the week is over --------------------------------------------------------------------------------
+  {
+    // Sam's pick from 7 days ago, all but 12 seconds.
+    const closes = Math.ceil((serverNow() + 12_000) / 1000) * 1000;
+    const ending = closes - WEEK;
+    const samsEnding = await addPick(sam, ending);
+    const matesEnding = await addPick(mate, ending);
+    const error = await give(friend, samsEnding);
+    check("It can be given until 7 days after the reveal", !error && (await choiceOf(friend, ending)) === samsEnding, why(error));
+    const others = await give(sam, matesEnding);
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, closes + 1500 - serverNow())));
+    const late = [await give(friend, samsEnding), await give(mate, samsEnding), await takeBack(friend, samsEnding), await takeBack(sam, matesEnding)];
+    check(
+      "...and is final from then: it can't be given, moved or taken back (55000)",
+      !others && late.every((one) => one?.code === "55000") && (await choiceOf(friend, ending)) === samsEnding && (await choiceOf(mate, ending)) === "" && (await choiceOf(sam, ending)) === matesEnding,
+      late.map(why).join("; "),
+    );
+    check("...but its total still shows", (await countsFor(friend.client, [samsEnding])).total(samsEnding) === 1);
+    await admin.from("picks").delete().in("id", [samsEnding, matesEnding]);
+  }
+
+  // --- After unfriending ---------------------------------------------------------------------------------------
+  // Boss gave one to the friend's pick, then they stop being friends.
+  const { error: unfriended } = await boss.client.rpc("remove_friend", { p_friend_id: friend.id });
+  {
+    const totals = [(await countsFor(friend.client, [friends])).total(friends), (await countsFor(sam.client, [friends])).total(friends)];
+    check(
+      "Unfriending keeps a golden record already given: the total stays, and the owner still sees it",
+      !unfriended && same(totals, [2, 2]) && (await giversSeen(friend.client, friends)).includes(boss.id),
+      JSON.stringify(totals),
+    );
+    check("...though the owner can no longer see who that is", !unfriended && (await giversSeen(friend.client, friends)).includes(boss.id) && !(await canSeeProfile(friend.client, boss.id)));
+    check("...and you always see your own", same(await giversSeen(boss.client, friends), [boss.id]), JSON.stringify(await giversSeen(boss.client, friends)));
+  }
+
+  // --- Claiming the notifications --------------------------------------------------------------------------------
+  const CLAIM = "claim_golden_record_notifications";
+  const RELEASE = "release_golden_record_notifications";
+  {
+    const answered = [];
+    for (const [who, client] of [...everyoneElse, ["an admin", boss.client]]) {
+      // A time so long ago that nothing could be claimed if it were let through.
+      const claim = await client.rpc(CLAIM, { p_now: "2000-01-01T00:00:00Z" });
+      const release = await client.rpc(RELEASE, { p_pick_ids: [], p_giver_ids: [] });
+      if (!refused(claim.error) || !refused(release.error)) answered.push(`${who}: ${why(claim.error)}; ${why(release.error)}`);
+    }
+    check("Only the server's secret key can claim or release golden record notifications", answered.length === 0, answered.join(" | "));
+  }
+  if (IS_LIVE) {
+    console.log("  (Claiming them is skipped on the live database: it would claim real ones.)");
+  } else {
+    // Someone else the friend can give theirs to, now that they can't see Boss's.
+    const other = await createTestPerson("GoldOther", { logIn: false });
+    const { error: unconnected } = await admin.from("friendships").insert([
+      { user_id: other.id, friend_id: friend.id },
+      { user_id: friend.id, friend_id: other.id },
+    ]);
+    if (unconnected) throw new Error(`Couldn't make the friend a friend: ${unconnected.message}`);
+    const others = await addPick(other, W);
+    await give(friend, others);
+    const doneGiving = serverNow();
+    // The friend's was moved there just now, but first given 13 hours ago.
+    const given = givenColumn && (await storedFor(friend, W))[0]?.[givenColumn];
+    const setGiven = async (time) => {
+      if (!given) return;
+      const { error } = await admin.from(TABLE).update({ [givenColumn]: time }).eq("user_id", friend.id).eq("reveal_at", iso(W));
+      if (error) throw new Error(`Couldn't change when it was first given: ${error.message}`);
+    };
+    await setGiven(iso(startedGiving - 13 * HOUR));
+    const release = (pairs) => admin.rpc(RELEASE, { p_pick_ids: pairs.map(([pick]) => pick), p_giver_ids: pairs.map(([, giver]) => giver) });
+    const failed = [];
+    // What's claimed at this time of this run's, as "pick giver". Anyone else's are released again.
+    const claim = async (time) => {
+      const { data, error } = await admin.rpc(CLAIM, { p_now: iso(time) });
+      if (error) failed.push(why(error));
+      const ours = (data ?? []).filter((row) => made.picks.includes(row.pick_id));
+      const elsewhere = (data ?? []).filter((row) => !made.picks.includes(row.pick_id));
+      if (elsewhere.length > 0) await release(elsewhere.map((row) => [row.pick_id, row.giver_id]));
+      return ours;
+    };
+    const pairs = (rows) => rows.map((row) => `${row.pick_id} ${row.giver_id}`).sort();
+    const pair = (pick, person) => `${pick} ${person.id}`;
+    const none = async (time) => {
+      const problems = failed.length;
+      return pairs(await claim(time)).length === 0 && failed.length === problems;
+    };
+
+    const nothingYet = await none(startedGiving + 14 * MINUTE);
+    check("Nothing is claimed before a choice has stood for 15 minutes", nothingYet, failed.at(-1));
+    check("A choice more than 12 hours old is never announced", await none(doneGiving + 12 * HOUR + 5 * MINUTE), failed.at(-1));
+
+    const due = await claim(doneGiving + 16 * MINUTE);
+    await setGiven(given); // as it was, for the figures below
+    check(
+      "Both limits count from when it was moved there, not from when one was first given that week",
+      Boolean(given) && nothingYet && pairs(due).includes(pair(others, friend)),
+      failed.at(-1) ?? JSON.stringify(pairs(due)),
+    );
+    check(
+      "After 15 minutes each current choice is claimed once: not where it was moved from, nor from someone no longer connected to the pick's owner",
+      same(pairs(due), [pair(sams, mate), pair(others, friend), pair(friends, sam)].sort()),
+      failed.at(-1) ?? JSON.stringify(pairs(due)),
+    );
+    const fromMate = due.find((row) => row.pick_id === sams);
+    check(
+      "...with the pick, its owner, the giver and the giver's name, and nothing else",
+      same(fromMate, { pick_id: sams, owner_id: sam.id, giver_id: mate.id, giver_name: await actualName(mate.id) }),
+      JSON.stringify(fromMate),
+    );
+    check("Once claimed, they're never claimed again", due.length > 0 && (await none(doneGiving + 17 * MINUTE)) && (await none(doneGiving + 11 * HOUR)));
+
+    await release([[sams, friend.id], [friends, mate.id]]);
+    check("Releasing works pair by pair: another giver's pair releases nothing", due.length > 0 && (await none(doneGiving + 17 * MINUTE)));
+    await release([[sams, mate.id], [friends, sam.id]]);
+    const atOnce = await Promise.all([claim(doneGiving + 17 * MINUTE), claim(doneGiving + 17 * MINUTE)]);
+    check(
+      "Released ones can be claimed again, and two checks at once claim each only once",
+      same(pairs(atOnce.flat()), [pair(sams, mate), pair(friends, sam)].sort()),
+      JSON.stringify(atOnce.map(pairs)),
+    );
+
+    // The friend moves theirs from that pick to Sam's, then back; and the
+    // group-mate takes theirs back and gives it again.
+    await give(friend, sams);
+    await takeBack(mate, sams);
+    await give(mate, sams);
+    const moved = await claim(serverNow() + 16 * MINUTE);
+    check("Moving it to another song tells that song's owner, and taking it back and giving it again tells nobody twice", same(pairs(moved), [pair(sams, friend)]), JSON.stringify(pairs(moved)));
+    await give(friend, others);
+    const back = await none(serverNow() + 16 * MINUTE);
+    await give(friend, sams);
+    check("However often someone moves it away and back, a song's owner hears from them once", moved.length === 1 && back && (await none(serverNow() + 16 * MINUTE)));
+  }
+
+  // --- The switch -------------------------------------------------------------------------------------------------
+  {
+    const setSwitch = (person, on) => person.client.rpc("set_notification_setting", { p_kind: "golden_record", p_on: on });
+    const stored = async (person) => (await admin.from("notification_settings").select("*").eq("user_id", person.id).maybeSingle()).data;
+    const { count, error: unreadable } = await admin.from("notification_settings").select("user_id", { count: "exact", head: true }).is("golden_record", null);
+    const before = await stored(sam);
+    check("Every settings row has a golden record switch, on unless it's been switched off", !unreadable && count === 0 && before?.golden_record === true, `${count} without; ${JSON.stringify(before)}`);
+    const { error } = await setSwitch(sam, false);
+    const after = await stored(sam);
+    const own = await sam.client.from("notification_settings").select("golden_record").eq("user_id", sam.id);
+    check(
+      "People can switch golden record notifications off, leaving the others as they were, and see their own switch",
+      !error && same({ ...after, golden_record: true, updated_at: null }, { ...before, updated_at: null }) && after?.golden_record === false && same(own.data, [{ golden_record: false }]),
+      `${why(error)}; ${JSON.stringify(after)}`,
+    );
+    const others = [];
+    for (const [who, client] of everyoneElse.filter(([, client]) => client !== sam.client)) {
+      const { data } = await client.from("notification_settings").select("golden_record").eq("user_id", sam.id);
+      if (data?.length) others.push(`${who} can see it`);
+      await client.from("notification_settings").update({ golden_record: true }).eq("user_id", sam.id);
+      if ((await stored(sam))?.golden_record !== false) others.push(`${who} can change it`);
+    }
+    check("Nobody else can see or change it: a stranger, a friend, a group-mate or a logged-out visitor", after?.golden_record === false && others.length === 0, others.join("; "));
+    await setSwitch(sam, true);
+    check("...and it can be switched on again", after?.golden_record === false && (await stored(sam))?.golden_record === true);
+  }
+
+  // --- The admin centre's figures -----------------------------------------------------------------------------------
+  const WEEKS = "admin_golden_record_weeks";
+  const weeksAsBoss = async (latest, weeks) => {
+    const { data, error } = await boss.client.rpc(WEEKS, { p_latest: iso(latest), p_weeks: weeks });
+    return error ? { error: why(error) } : data;
+  };
+  for (const [name, args] of [
+    [WEEKS, { p_latest: iso(W), p_weeks: 1 }],
+    ["admin_daily_golden_records", { p_from: today, p_to: today }],
+    ["admin_golden_record_months", { p_today: today }],
+  ]) {
+    const answered = [];
+    for (const [who, client] of everyoneElse) {
+      const { error } = await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${why(error)}`);
+    }
+    const { error } = await boss.client.rpc(name, args);
+    check(`${name}() is refused (42501) for everyone but admins`, answered.length === 0 && !error, [...answered, `an admin: ${why(error)}`].join("; "));
+  }
+  {
+    const answers = [
+      await boss.client.rpc(WEEKS, { p_latest: iso(serverNow() + HOUR), p_weeks: 1 }),
+      await boss.client.rpc(WEEKS, { p_latest: iso(W), p_weeks: 0 }),
+      await boss.client.rpc(WEEKS, { p_latest: iso(W), p_weeks: 27 }),
+    ].map(({ error }) => error?.code ?? "answered");
+    check(`${WEEKS}() refuses (22023) a reveal still to come, and anything but 1 to 26 weeks`, same(answers, ["22023", "22023", "22023"]), answers.join(", "));
+    const many = await weeksAsBoss(W, 26);
+    check(`...and gives a row for each of 26`, many.length === 26, JSON.stringify(many.error ?? many.length));
+  }
+  {
+    const { data } = await admin.from(TABLE).select("user_id").eq("reveal_at", iso(W));
+    const gave = new Set((data ?? []).map((row) => row.user_id)).size;
+    const before = (await weeksAsBoss(W, 1))[0];
+    check(
+      "Each week says how many gave one, and everyone who gave one counts as able to (even accounts newer than the reveal)",
+      gave === 4 && before?.gave === gave && before.eligible >= gave && Date.parse(before.reveal_at) === W && same(Object.keys(before).sort(), ["eligible", "gave", "reveal_at"]),
+      `${gave} gave; ${JSON.stringify(before)}`,
+    );
+
+    // Someone who picked that week; a friend and a group-mate of theirs from
+    // before it, who count; a friend from after it, and someone connected to
+    // nobody who picked, who don't.
+    const setUp = [];
+    const note = ({ error }) => void (error && setUp.push(error.message));
+    const person = async (label, joined) => {
+      const one = await createTestPerson(label, { logIn: false });
+      note(await admin.from("profiles").update({ created_at: iso(joined) }).eq("id", one.id));
+      return one;
+    };
+    const befriend = async (one, other) => note(await admin.from("friendships").insert([{ user_id: one.id, friend_id: other.id }, { user_id: other.id, friend_id: one.id }]));
+    const picker = await person("GoldPicker", W - DAY);
+    const before1 = await person("GoldFriend", W - DAY);
+    const before2 = await person("GoldMate", W);
+    const after1 = await person("GoldLate", W + 1000);
+    await person("GoldAlone", W - DAY);
+    await befriend(before1, picker);
+    await befriend(after1, picker);
+    const { data: groupId } = await boss.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} Gold` });
+    note(await admin.from("group_members").insert([{ group_id: groupId, user_id: picker.id }, { group_id: groupId, user_id: before2.id }]));
+    note(await boss.client.rpc("leave_group", { p_group_id: groupId })); // Boss picked that week too
+    // The owner account (a friend of every new account, while its switch is on) may count too.
+    const ready = (await weeksAsBoss(W, 1))[0];
+    await addPick(picker, W);
+    const after = (await weeksAsBoss(W, 1))[0];
+    const ownerJoins = ready && after && ownerId ? [2, 3] : [2];
+    check(
+      "“Could give one” is the accounts that existed at the reveal and are connected to someone else whose pick was in it",
+      setUp.length === 0 && ownerJoins.includes(after?.eligible - ready?.eligible) && after.gave === ready.gave,
+      `${setUp.join("; ")} ${JSON.stringify({ ready, after })}`,
+    );
+  }
+  {
+    const { data: ours } = await admin.from(TABLE).select("user_id, pick_id").in("pick_id", made.picks);
+    const since = await daily(...todayOn);
+    check(
+      "admin_daily_golden_records() counts each one on the day it was given",
+      typeof since === "number" && typeof givenBefore === "number" && since - givenBefore === ours?.length && ours.length >= 4,
+      `${givenBefore} before, ${since} after, ${ours?.length} of ours`,
+    );
+    const { data: empty, error: emptyError } = await boss.client.rpc("admin_daily_golden_records", { p_from: "2020-02-28", p_to: "2020-03-02" });
+    check(
+      "...and gives every day in order, with 0 for days without any",
+      same(empty, ["2020-02-28", "2020-02-29", "2020-03-01", "2020-03-02"].map((day) => ({ day, golden_records: 0 }))),
+      emptyError ? why(emptyError) : JSON.stringify(empty),
+    );
+    const { data: users } = await boss.client.rpc("admin_users");
+    const figures = (person) => {
+      const row = users?.find((one) => one.user_id === person.id);
+      return [row?.golden_given, row?.golden_received];
+    };
+    const expected = (person, pick) => [ours?.filter((row) => row.user_id === person.id).length, ours?.filter((row) => row.pick_id === pick).length];
+    check(
+      "admin_users() gives how many golden records each person has given and received",
+      ours?.length >= 4 && same([figures(sam), figures(friend), figures(stranger)], [expected(sam, sams), expected(friend, friends), [0, 0]]),
+      JSON.stringify([figures(sam), figures(friend), figures(stranger)]),
+    );
+  }
 }
 
 // The admin centre's Performance page: admin_timing_daily and
@@ -10634,7 +11182,7 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
     );
     check("...and 0 for someone with none", find(Kim)?.mix_answers === 0 && find(Kim)?.mix_listens === 0, JSON.stringify(find(Kim)));
     const columns =
-      "activity_score,comments,created_at,display_name,eligible_picked,eligible_reveals,first_reveal_picked,friends,groups,last_seen_at,likes,mix_answers,mix_listens,picks,playbacks,recent_picked,recent_reveals,reveals_since_pick,sign_up_method,spotify_opens,streak,tracked_opened,tracked_picks,user_id,visits_30d,visits_7d";
+      "activity_score,comments,created_at,display_name,eligible_picked,eligible_reveals,first_reveal_picked,friends,golden_given,golden_received,groups,last_seen_at,likes,mix_answers,mix_listens,picks,playbacks,recent_picked,recent_reveals,reveals_since_pick,sign_up_method,spotify_opens,streak,tracked_opened,tracked_picks,user_id,visits_30d,visits_7d";
     check("...keeping every other column", Boolean(find(Ann)) && Object.keys(find(Ann)).sort().join() === columns, JSON.stringify(find(Ann) && Object.keys(find(Ann)).sort()));
   }
 

@@ -61,6 +61,8 @@ describe("the Users table", () => {
       ["Reveals opened", "33%"],
       ["Likes", "1234"],
       ["Comments", "11"],
+      ["Golden records given", "9"],
+      ["Golden records received", "13"],
       ["Playbacks", "19"],
       ["Spotify opens", "4"],
       ["Mix answers", "8"],
@@ -77,7 +79,7 @@ describe("the Users table", () => {
       .slice(1)
       .map((cells) => headings.filter((_, index) => [cells[index], ...all(cells[index], "span")].some((one) => hasClass(one, "text-admin-text-2"))));
     const measured = ["Pick rate", "Last 4 reveals", "Streak", "First reveal", "Reveals opened"];
-    const counts = ["Friends", "Groups", "Picks", ...measured, "Likes", "Comments", "Playbacks", "Spotify opens", "Mix answers", "Mix previews"];
+    const counts = ["Friends", "Groups", "Picks", ...measured, "Likes", "Comments", "Golden records given", "Golden records received", "Playbacks", "Spotify opens", "Mix answers", "Mix previews"];
     expect(muted).toEqual([
       [], // Zoë has done everything
       ["Activity score", "Visits (7 days)", ...counts], // Ben visited once in the last 30 days
