@@ -35,7 +35,9 @@ type Change = () => Promise<{ error?: string }>;
 // page was drawn, and the database has the last word on what's still allowed.
 export function MixScheduleTable({ weeks, now }: { weeks: MixScheduleWeek[]; now: number }) {
   return (
-    <div className="overflow-x-auto">
+    // "relative" keeps the hidden "Actions" heading inside the scrolling part, or
+    // it would make the whole page wider on a phone.
+    <div className="relative overflow-x-auto">
       <table className={TABLE}>
         <thead>
           <tr>
