@@ -24,6 +24,14 @@ export const playbacksOf = (values: number[]) => daily(values.map((value) => [va
 export const opensOf = (values: number[]) => daily(values.map((value) => [value]), (opens) => ({ opens }));
 export const suggestionsOf = (values: [requests: number, accepted: number][]) => daily(values, (requests, accepted) => ({ requests, accepted }));
 export const gifsOf = (values: number[]) => daily(values.map((value) => [value]), (gif_comments) => ({ gif_comments }));
+// The 168 rows admin_usage_heatmap gives: by weekday (1 is Monday), then hour,
+// with nobody in a view that isn't given.
+type HourCount = (weekday: number, hour: number) => number;
+export const heatmapOf = ({ visits = () => 0, picks = () => 0, mix = () => 0 }: { visits?: HourCount; picks?: HourCount; mix?: HourCount }, visitsSince: string | null) =>
+  Array.from({ length: 7 * 24 }, (_, index) => {
+    const [weekday, hour] = [Math.floor(index / 24) + 1, index % 24];
+    return { weekday, hour, visitors: visits(weekday, hour), pickers: picks(weekday, hour), mix_answerers: mix(weekday, hour), visits_since: visitsSince };
+  });
 
 // --- Users ---------------------------------------------------------------------------
 
@@ -139,6 +147,15 @@ export const OVERVIEW = {
   admin_suggestion_friend_totals: [{ requests: 58, accepted: 26 }],
   admin_gif_comment_counts: gifsOf([50, 1, 2, 3, 4, 5, 6, 7]),
   admin_gif_comment_total: [{ gif_comments: 178 }],
+  // Nobody visits before 6am, and 22 do at the busiest.
+  admin_usage_heatmap: heatmapOf(
+    {
+      visits: (weekday, hour) => (hour < 6 ? 0 : (weekday * 7 + hour * 3) % 23),
+      picks: (weekday, hour) => 30 + ((weekday + hour) % 11),
+      mix: (weekday, hour) => 50 + ((weekday + hour) % 7),
+    },
+    "2026-12-02",
+  ),
   admin_users: USERS,
   admin_churn: ({ p_reveal_at }: Record<string, unknown>) => [
     Date.parse(String(p_reveal_at)) === LATEST_REVEAL

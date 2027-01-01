@@ -5,22 +5,24 @@
 // If their figures fail to load, one message takes their place and the rest
 // of the Overview still shows.
 //
-// loadOverview and loadRetention are swapped for stand-ins giving set
-// figures, the admin check lets everyone in, and the charts are swapped for
+// loadOverview, loadRetention and loadUsageHeatmap are swapped for stand-ins
+// giving set figures, the admin check lets everyone in, and the charts are swapped for
 // markers showing what they were given (Recharts needs a browser).
 import { createElement, type ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { WeeklyRatePoint } from "@/features/admin/charts";
-import type { Overview, Retention } from "@/features/admin/data";
+import type { Overview, Retention, UsageHeatmap } from "@/features/admin/data";
 import { sections, textOf } from "./markup";
 
 const loadOverview = vi.hoisted(() => vi.fn());
 const loadRetention = vi.hoisted(() => vi.fn());
+const loadUsageHeatmap = vi.hoisted(() => vi.fn());
 vi.mock("@/features/admin/data", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/admin/data")>()),
   loadOverview,
   loadRetention,
+  loadUsageHeatmap,
 }));
 vi.mock("@/features/admin/access", () => ({
   requireAdmin: async () => ({ id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }),
@@ -86,6 +88,9 @@ const RETENTION: Retention = {
 
 const EMPTY: Retention = { pickedAgain: [], firstPicks: [], revealOpens: [], opensTrackedSince: RETENTION.opensTrackedSince, cohorts: [] };
 
+const ONE_A_DAY = Array.from({ length: 24 }, () => [1, 0, 0, 0, 0, 0, 0]);
+const HEATMAP: UsageHeatmap = { visits: ONE_A_DAY, picks: ONE_A_DAY, mix: ONE_A_DAY, visitsSince: "2026-12-02" };
+
 async function renderPage(range?: string): Promise<string> {
   const searchParams = Promise.resolve(range === undefined ? {} : { range });
   const stream = await renderToReadableStream(createElement(AdminOverviewPage as never, { searchParams } as never));
@@ -110,8 +115,10 @@ const panel = (markup: string, title: string) => sections(markup).find((words) =
 beforeEach(() => {
   loadOverview.mockReset();
   loadRetention.mockReset();
+  loadUsageHeatmap.mockReset();
   loadOverview.mockResolvedValue(OVERVIEW);
   loadRetention.mockResolvedValue(RETENTION);
+  loadUsageHeatmap.mockResolvedValue(HEATMAP);
 });
 
 describe("the Overview's retention charts", () => {
@@ -168,10 +175,10 @@ describe("the Overview's retention charts", () => {
 });
 
 describe("the Overview's cohort table", () => {
-  it("sits in a 'Picks by join week' panel straight after the charts and straight before Latency", async () => {
+  it("sits in a 'Picks by join week' panel straight after when people use Radia and straight before Latency", async () => {
     const titles = headings(await renderPage());
     const place = titles.indexOf(COHORTS);
-    expect(titles.slice(place - 1, place + 2)).toEqual(["GIF comments per day", COHORTS, LATENCY]);
+    expect(titles.slice(place - 1, place + 2)).toEqual(["When people use Radia", COHORTS, LATENCY]);
   });
 
   it("shows the join weeks loaded, each with its accounts and shares", async () => {

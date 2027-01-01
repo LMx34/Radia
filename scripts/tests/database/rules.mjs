@@ -973,6 +973,7 @@ async function run() {
   await suggestionFriends(seeing, figures);
   await gifCommentCounts(seeing, figures);
   await adminChurn(seeing, figures);
+  await usageHeatmap(seeing, figures);
   if (IS_LIVE) {
     console.log("\nRetention: skipped on the live database (it moves the real tracking start for a moment).");
   } else {
@@ -3737,6 +3738,427 @@ async function adminChurnChecks({ sam, friend, groupMate: mate, stranger }, { bo
   } finally {
     await admin.from("picks").delete().in("user_id", ids);
     await admin.from("activity_days").delete().in("user_id", ids);
+  }
+}
+
+// When people use Radia: activity_hours keeps which hours (0 to 23) of which
+// Brisbane dates each person opened Radia, written only by record_visit() for
+// its caller, and read or written directly by nobody. admin_usage_heatmap(
+// p_from, p_to), for admins only, counts the different people in each hour of
+// each weekday who visited, who first picked a song that's been revealed, and
+// who answered the Midweek Mix: always 168 rows, with the first recorded day
+// of visits on every one.
+//
+// It reuses whoCanSeeWhat()'s Sam, friend, group-mate and stranger, and
+// adminFigures()'s Boss (an admin, whose friend and group-mate they are). Only
+// the database decides what "now" is, so an earlier opening is made by moving
+// Sam's stored rows back. The figures belong to four accounts that never log
+// in, deleted at the end, with hours, picks and answers dated with the secret
+// key around March of a year from 1950 to 1989 picked from the run's ID, so
+// nobody else's are on those dates.
+async function usageHeatmap(seeing, figures) {
+  console.log("\nThe admin centre: when people use Radia");
+  try {
+    await recordedHoursChecks(seeing, figures);
+    await usageHeatmapChecks(seeing, figures);
+  } catch (error) {
+    check("The usage heatmap checks ran to the end", false, error.message);
+  }
+}
+
+// What's really stored for someone, read as the server (ignoring the rules),
+// oldest first; null if it can't be read.
+async function hoursOf(person) {
+  const { data, error } = await admin.from("activity_hours").select("day, hour").eq("user_id", person.id).order("day").order("hour");
+  return error ? null : data;
+}
+
+async function recordedHoursChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
+  // The Brisbane date and hour of a moment (UTC+10, no daylight saving).
+  const brisbaneHour = (time) => {
+    const there = new Date(time + 10 * HOUR).toISOString();
+    return { day: there.slice(0, 10), hour: Number(there.slice(11, 13)) };
+  };
+  const recordVisit = async (person) => (await person.client.rpc("record_visit")).error;
+  const visitsOf = async (person) => {
+    const { data } = await admin.from("activity_days").select("visits").eq("user_id", person.id);
+    return (data ?? []).reduce((total, row) => total + row.visits, 0);
+  };
+  const removeHours = (person) => admin.from("activity_hours").delete().eq("user_id", person.id);
+
+  // These checks compare with the current hour, so don't start as it's ending.
+  const left = HOUR - (serverNow() % HOUR);
+  if (left < 45_000) await new Promise((resolve) => setTimeout(resolve, left + 3000));
+
+  // --- Recording the hour ---------------------------------------------------------------
+  // Earlier checks recorded visits for these people: start from nothing.
+  for (const person of [sam, stranger]) await removeHours(person);
+  const now = brisbaneHour(serverNow());
+  {
+    const error = await recordVisit(sam);
+    const rows = await hoursOf(sam);
+    check(
+      "record_visit() records the caller in the current Brisbane date and hour",
+      !error && isDeepStrictEqual(rows, [now]),
+      error?.message ?? JSON.stringify({ rows, now }),
+    );
+    const { data } = await admin.from("activity_days").select("last_seen_at").eq("user_id", sam.id).eq("day", now.day).maybeSingle();
+    check(
+      "...in the same call that marks them as seen now",
+      rows?.length === 1 && Math.abs(Date.parse(data?.last_seen_at ?? "") - serverNow()) < 15_000,
+      JSON.stringify({ rows, seen: data }),
+    );
+  }
+  {
+    const errors = [await recordVisit(sam), ...(await Promise.all([recordVisit(sam), recordVisit(sam)]))].filter(Boolean);
+    const rows = await hoursOf(sam);
+    check("...once, however many times they come back in that hour, even twice at once", errors.length === 0 && isDeepStrictEqual(rows, [now]), errors[0]?.message ?? JSON.stringify(rows));
+  }
+  {
+    // Opened in the hour before, and last seen 10 minutes ago: not a new visit.
+    const before = brisbaneHour(serverNow() - HOUR);
+    await admin.from("activity_hours").update(before).eq("user_id", sam.id);
+    await admin.from("activity_days").update({ last_seen_at: new Date(serverNow() - 10 * MINUTE).toISOString() }).eq("user_id", sam.id);
+    const visits = await visitsOf(sam);
+    const error = await recordVisit(sam);
+    const rows = await hoursOf(sam);
+    check(
+      "Coming back within 30 minutes but in the next hour records that hour too, without being a new visit",
+      !error && visits > 0 && isDeepStrictEqual(rows, [before, now]) && (await visitsOf(sam)) === visits,
+      error?.message ?? JSON.stringify({ rows, before, now }),
+    );
+  }
+  {
+    const samBefore = await hoursOf(sam);
+    const error = await recordVisit(stranger);
+    const rows = await hoursOf(stranger);
+    check(
+      "Someone else's visit is recorded for them alone, never for Sam",
+      !error && isDeepStrictEqual(rows, [now]) && samBefore?.length === 2 && isDeepStrictEqual(await hoursOf(sam), samBefore),
+      error?.message ?? JSON.stringify(rows),
+    );
+  }
+
+  // --- Reading and writing activity_hours directly -----------------------------------------
+  const everyone = [
+    ["the person themselves", sam.client],
+    ["a friend", friend.client],
+    ["a group-mate", mate.client],
+    ["a stranger", stranger.client],
+    ["an admin", boss.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+  const stored = await hoursOf(sam);
+  for (const [who, client] of everyone) {
+    const { data, error } = await client.from("activity_hours").select("user_id, day, hour").eq("user_id", sam.id);
+    check(`Sam's hours can't be read directly by ${who}`, stored?.length === 2 && (Boolean(error) || data.length === 0), `${data?.length} read`);
+  }
+  for (const [who, client] of everyone) {
+    await client.from("activity_hours").insert({ user_id: sam.id, day: "2020-01-01", hour: 3 });
+    const added = await hoursOf(sam);
+    await client.from("activity_hours").update({ day: "2020-01-02" }).eq("user_id", sam.id);
+    const changed = await hoursOf(sam);
+    await client.from("activity_hours").delete().eq("user_id", sam.id);
+    const removed = await hoursOf(sam);
+    check(
+      `...nor added to, changed or removed by ${who}`,
+      stored?.length === 2 && [added, changed, removed].every((rows) => isDeepStrictEqual(rows, stored)),
+      JSON.stringify({ added, changed, removed }),
+    );
+  }
+  {
+    const before = await hoursOf(stranger);
+    await stranger.client.from("activity_hours").insert({ user_id: stranger.id, day: "2020-01-01", hour: 3 });
+    check("...and nobody can add hours of their own directly", before?.length === 1 && isDeepStrictEqual(await hoursOf(stranger), before), JSON.stringify(await hoursOf(stranger)));
+  }
+}
+
+async function usageHeatmapChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  const NAME = "admin_usage_heatmap";
+  const COUNTS = { visits: "visitors", picks: "pickers", mix: "mix_answerers" };
+  const Y = oldYear(1950, 40);
+  const iso = (time) => new Date(time).toISOString();
+  // The first Monday in March that year, and the days around it. The period
+  // is two weeks: day 0, a Monday, to day 13, a Sunday.
+  const march = Date.UTC(Y, 2, 1);
+  const monday = march + ((8 - new Date(march).getUTCDay()) % 7) * DAY;
+  const day = (n) => iso(monday + n * DAY).slice(0, 10);
+  const at = (n, clock) => iso(Date.parse(`${day(n)}T${clock}+10:00`)); // Brisbane time
+  const answer = async (from, to) => {
+    const { data, error } = await boss.client.rpc(NAME, { p_from: from, p_to: to });
+    return error ? { error: error.code, message: error.message } : data;
+  };
+  // All 168 rows, with nobody in any cell but these (for each view, "weekday hour": people).
+  const expected = ({ visits = {}, picks = {}, mix = {} }, since) =>
+    Array.from({ length: 168 }, (_, index) => {
+      const [weekday, hour] = [Math.floor(index / 24) + 1, index % 24];
+      const cell = `${weekday} ${hour}`;
+      return { weekday, hour, visitors: visits[cell] ?? 0, pickers: picks[cell] ?? 0, mix_answerers: mix[cell] ?? 0, visits_since: since };
+    });
+  // Each view's cells with anybody in them, to compare or to print.
+  const busy = (rows) =>
+    Array.isArray(rows)
+      ? Object.fromEntries(
+          Object.entries(COUNTS).map(([view, column]) => [
+            view,
+            Object.fromEntries(rows.filter((row) => row[column] !== 0).map((row) => [`${row.weekday} ${row.hour}`, row[column]])),
+          ]),
+        )
+      : rows;
+
+  // --- Refused for everyone but admins ------------------------------------------------------
+  {
+    const answered = [];
+    for (const [who, client] of [
+      ["a stranger", stranger.client],
+      ["an admin's friend", friend.client],
+      ["an admin's group-mate", mate.client],
+      ["a logged-in non-admin", sam.client],
+      ["a logged-out visitor", loggedOut],
+    ]) {
+      const { error } = await client.rpc(NAME, { p_from: day(0), p_to: day(13) });
+      if (error?.code !== "42501") answered.push(`${who}: ${error ? error.code : "answered"}`);
+    }
+    check(`${NAME}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`, answered.length === 0, answered.join("; "));
+  }
+  {
+    const noEnd = await answer(day(0), null);
+    const backwards = await answer(day(1), day(0));
+    check(`${NAME}() refuses (22023) no end date, or a start after the end`, noEnd?.error === "22023" && backwards?.error === "22023", JSON.stringify([noEnd?.error, backwards?.error]));
+  }
+
+  const people = [];
+  const prompts = [];
+  try {
+    for (const label of ["HeatAna", "HeatBen", "HeatCy", "HeatDot"]) people.push(await createTestPerson(label, { logIn: false }));
+    const [ana, ben, cy, dot] = people;
+    const setUp = [];
+    const note = (label, { error }) => {
+      if (error) setUp.push(`${label}: ${error.message}`);
+    };
+
+    // --- Visits -----------------------------------------------------------------------------
+    const visit = (person, n, hour) => ({ user_id: person.id, day: day(n), hour });
+    note(
+      "visits",
+      await admin.from("activity_hours").insert([
+        // The day before the period (a Sunday) and the day after it (a Monday).
+        visit(cy, -1, 5),
+        visit(cy, 14, 5),
+        // Ana on both Mondays at 6pm, and on the first Tuesday at 6pm.
+        visit(ana, 0, 18),
+        visit(ana, 7, 18),
+        visit(ana, 1, 18),
+        // Ben on the first Monday at 6pm: the period's first day.
+        visit(ben, 0, 18),
+        // Either side of Sunday's midnight.
+        visit(cy, 6, 23),
+        visit(cy, 7, 0),
+        // The period's last day, a Sunday.
+        visit(ben, 13, 7),
+        visit(dot, 13, 7),
+      ]),
+    );
+
+    // --- Song picks, by when they were first saved ----------------------------------------------
+    // Their reveals were that July, well outside the period, unless given.
+    let reveals = 0;
+    const pick = (person, created, revealAt = new Date(Date.UTC(Y, 6, 1, 3) + reveals++ * DAY)) => ({ ...testPick(new Date(revealAt)), user_id: person.id, created_at: created });
+    const { next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+    const { data: picks, error: picksError } = await admin
+      .from("picks")
+      .insert([
+        // Ana on both Mondays at 6pm (the first a second before 7pm), and on a Tuesday at 6pm.
+        pick(ana, at(0, "18:59:59")),
+        pick(ana, at(7, "18:00:00")),
+        pick(ana, at(1, "18:30:00")),
+        // 7pm exactly.
+        pick(ben, at(0, "19:00:00")),
+        // The period's first moment, and its last second.
+        pick(ben, at(0, "00:00:00")),
+        pick(dot, at(13, "23:59:59")),
+        // 14:00 UTC on a Sunday: Monday 12am in Brisbane.
+        pick(cy, `${day(6)}T14:00:00.000Z`),
+        // Just before the period and just after it, for reveals inside it.
+        pick(cy, at(-1, "23:59:59"), at(6, "13:00:00")),
+        pick(ana, at(14, "00:00:00"), at(13, "13:00:00")),
+        // For the upcoming reveal: never counted until it has happened.
+        pick(cy, at(2, "12:00:00"), next),
+      ])
+      .select("id, user_id, created_at, reveal_at");
+    note("picks", { error: picksError });
+    const pickAt = (person, created) => picks?.find((one) => one.user_id === person.id && Date.parse(one.created_at) === Date.parse(created))?.id ?? randomUUID();
+
+    // --- Midweek Mix answers, to an open prompt and one that closes --------------------------------
+    // (On the live database everyone could read a test prompt, so there are none.)
+    const anasAnswers = [];
+    if (!IS_LIVE) {
+      const open = await gifTestPrompt("HeatOpen", 2002);
+      const closed = await gifTestPrompt("HeatShut", 2008);
+      prompts.push(open.prompt.id, closed.prompt.id);
+      for (const [prompt, person, created] of [
+        // Ana on both Mondays at 6pm.
+        [open, ana, at(0, "18:59:59")],
+        [closed, ana, at(7, "18:00:00")],
+        [open, ben, at(1, "19:00:00")],
+        [closed, cy, at(6, "18:00:00")],
+        // The period's first moment, and its last second.
+        [open, dot, at(0, "00:00:00")],
+        [closed, dot, at(13, "23:59:59")],
+        // Just before the period and just after it.
+        [open, cy, at(-1, "23:59:59")],
+        [closed, ben, at(14, "00:00:00")],
+      ]) {
+        const id = await prompt.answer(person, { asServer: true });
+        if (person === ana) anasAnswers.push(id);
+        note("a Midweek Mix answer's time", await admin.from("mix_answers").update({ created_at: created }).eq("id", id));
+      }
+      note("closing a prompt", await admin.from("mix_prompts").update({ closes_at: iso(serverNow() - DAY) }).eq("id", closed.prompt.id));
+    }
+    check("(Adding hours, picks and Midweek Mix answers with the secret key worked)", setUp.length === 0, setUp.join("; "));
+
+    const { data: first } = await admin.from("activity_hours").select("day").order("day").limit(1).maybeSingle();
+    const since = first?.day ?? "nothing recorded";
+    const onTest = (cells) => (IS_LIVE ? {} : cells);
+    const PERIOD = {
+      visits: { "1 0": 1, "1 18": 2, "2 18": 1, "7 7": 2, "7 23": 1 },
+      picks: { "1 0": 2, "1 18": 1, "1 19": 1, "2 18": 1, "7 23": 1 },
+      mix: onTest({ "1 0": 1, "1 18": 1, "2 19": 1, "7 18": 1, "7 23": 1 }),
+    };
+
+    // --- The period's figures ---------------------------------------------------------------------
+    const rows = await answer(day(0), day(13));
+    const cells = busy(rows);
+    {
+      const places = Array.isArray(rows) ? rows.map((one) => `${one.weekday} ${one.hour}`) : rows;
+      check(
+        `${NAME}() gives an admin 168 rows, by weekday (1 is Monday) then hour, zeros included`,
+        isDeepStrictEqual(places, expected({}, null).map((one) => `${one.weekday} ${one.hour}`)) && rows.every((one) => Object.values(COUNTS).every((column) => Number.isInteger(one[column]))),
+        Array.isArray(rows) ? `${rows.length} rows` : JSON.stringify(rows),
+      );
+    }
+    check(
+      "...with only counts and the first recorded visit date, never names, IDs or songs",
+      Array.isArray(rows) && rows.length > 0 && rows.every((one) => Object.keys(one).sort().join() === "hour,mix_answerers,pickers,visits_since,visitors,weekday"),
+      JSON.stringify(Array.isArray(rows) ? rows[0] : rows),
+    );
+    check(
+      "...visits: someone who came on two Mondays at 6pm counts once there, and once more on Tuesday at 6pm, with Sunday 11pm and Monday 12am apart",
+      isDeepStrictEqual(cells?.visits, PERIOD.visits),
+      JSON.stringify(cells?.visits ?? cells),
+    );
+    check(
+      "...song picks: by when each was first saved, not its reveal, with 18:59:59 in 6pm, 19:00:00 in 7pm and 14:00 UTC on a Sunday in Monday 12am, each person once",
+      isDeepStrictEqual(cells?.picks, PERIOD.picks),
+      JSON.stringify(cells?.picks ?? cells),
+    );
+    check(
+      "...and never a pick for a reveal still to come",
+      Array.isArray(rows) && rows.length === 168 && picks?.length === 10 && !("3 12" in cells.picks),
+      JSON.stringify(cells?.picks ?? cells),
+    );
+    if (!IS_LIVE) {
+      check(
+        "...Midweek Mix picks: by when each was answered, for the prompt that's open now and a closed one, each person once",
+        isDeepStrictEqual(cells?.mix, PERIOD.mix),
+        JSON.stringify(cells?.mix ?? cells),
+      );
+    }
+    check(
+      "...and the first day recorded in the whole table on every row, even before the period",
+      Array.isArray(rows) && rows.length === 168 && since <= day(-1) && rows.every((one) => one.visits_since === since),
+      JSON.stringify({ since, got: Array.isArray(rows) ? rows[0]?.visits_since : rows }),
+    );
+    {
+      const before = await answer(day(-1), day(-1));
+      const after = await answer(day(14), day(14));
+      check(
+        "...and for a period of one day, that Brisbane day alone: the days either side of the period are left out of it",
+        isDeepStrictEqual(before, expected({ visits: { "7 5": 1 }, picks: { "7 23": 1 }, mix: onTest({ "7 23": 1 }) }, since)) &&
+          isDeepStrictEqual(after, expected({ visits: { "1 5": 1 }, picks: { "1 0": 1 }, mix: onTest({ "1 0": 1 }) }, since)),
+        JSON.stringify([busy(before), busy(after)]),
+      );
+    }
+    {
+      // Nobody else has anything this early, so it adds only the day before the period.
+      const all = await answer(null, day(13));
+      const ALL = { visits: { ...PERIOD.visits, "7 5": 1 }, picks: { ...PERIOD.picks, "7 23": 2 }, mix: onTest({ ...PERIOD.mix, "7 23": 2 }) };
+      check("With no start date, it counts everything up to the end date", isDeepStrictEqual(all, expected(ALL, since)), JSON.stringify(busy(all)));
+    }
+    {
+      const quiet = await answer(day(60), day(70));
+      check("With nobody in the period, it still gives all 168 rows, each 0", isDeepStrictEqual(quiet, expected({}, since)), JSON.stringify(busy(quiet)));
+    }
+
+    // --- Changing, revealing and removing ------------------------------------------------------------
+    {
+      const edited = [
+        await admin
+          .from("picks")
+          .update({ caption: "Changed my mind", track_name: "Another song", spotify_track_id: "TestTrack0000000000002", spotify_url: "https://open.spotify.com/track/TestTrack0000000000002" })
+          .eq("id", pickAt(ana, at(0, "18:59:59")))
+          .select("id"),
+      ];
+      if (!IS_LIVE) edited.push(await admin.from("mix_answers").update({ caption: "A new caption" }).eq("id", anasAnswers[0]).select("id"));
+      const again = await answer(day(0), day(13));
+      check(
+        "Changing a pick's song and caption, or an answer's caption, neither moves it from its first hour nor adds another",
+        edited.every(({ data, error }) => !error && data.length === 1) && isDeepStrictEqual(again, expected(PERIOD, since)),
+        JSON.stringify(busy(again)),
+      );
+    }
+    {
+      const { data, error } = await admin
+        .from("picks")
+        .update({ reveal_at: iso(serverNow() - 5000) })
+        .eq("id", pickAt(cy, at(2, "12:00:00")))
+        .select("id");
+      const revealed = await answer(day(0), day(13));
+      check(
+        "A pick counts once its reveal has happened, in the hour it was first saved",
+        !error && data.length === 1 && isDeepStrictEqual(revealed, expected({ ...PERIOD, picks: { ...PERIOD.picks, "3 12": 1 } }, since)),
+        error?.message ?? JSON.stringify(busy(revealed)),
+      );
+    }
+    {
+      const { data, error } = await admin.from("picks").delete().eq("id", pickAt(ben, at(0, "19:00:00"))).select("id");
+      const without = busy(await answer(day(0), day(0)));
+      check(
+        "A pick that was removed doesn't count",
+        !error && data.length === 1 && isDeepStrictEqual(without?.picks, { "1 0": 1, "1 18": 1 }),
+        error?.message ?? JSON.stringify(without),
+      );
+    }
+
+    // --- What the table accepts -------------------------------------------------------------
+    {
+      const add = async (hour) => (await admin.from("activity_hours").insert(visit(ana, 20, hour))).error?.code;
+      const codes = [await add(0), await add(23), await add(-1), await add(24), await add(0)];
+      check(
+        "activity_hours takes hours 0 to 23 only, and each person, date and hour once",
+        isDeepStrictEqual(codes, [undefined, undefined, "23514", "23514", "23505"]),
+        JSON.stringify(codes),
+      );
+    }
+
+    // --- When an account is deleted ----------------------------------------------------------
+    {
+      const before = await hoursOf(dot);
+      await deletePerson(dot);
+      people.splice(people.indexOf(dot), 1);
+      const after = await hoursOf(dot);
+      const left = await answer(day(13), day(13));
+      check(
+        "Deleting an account deletes its hours, and takes it out of every figure",
+        before?.length === 1 && after?.length === 0 && isDeepStrictEqual(left, expected({ visits: { "7 7": 1 } }, since)),
+        JSON.stringify({ before, after, left: busy(left) }),
+      );
+    }
+  } finally {
+    for (const person of people) await deletePerson(person);
+    if (prompts.length) await admin.from("mix_prompts").update({ closes_at: iso(serverNow() - DAY) }).in("id", prompts);
   }
 }
 
@@ -8306,6 +8728,7 @@ async function adminPerformance({ sam, friend, groupMate: mate, stranger }, { bo
       ["admin_spotify_open_months", { p_today: "2020-03-05" }],
       ["admin_retention_weeks", { p_latest: "2020-03-08T03:00:00.000Z", p_weeks: 1 }],
       ["admin_cohorts", { p_latest: "2020-03-08T03:00:00.000Z", p_weeks: 1 }],
+      ["admin_usage_heatmap", { p_from: "2020-03-01", p_to: "2020-03-05" }],
     ];
     const answered = [];
     for (const [name, args] of calls) {
