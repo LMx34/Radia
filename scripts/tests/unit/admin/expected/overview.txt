@@ -696,6 +696,36 @@
             <tr>
               <th scope="row"> "Wed 16 Dec"
               <td> "7"
+<section>
+  <h2> "When people use Radia"
+  <p> "Different people who opened Radia in each hour, Brisbane time · over the last 30 days · counting began 2 Dec"
+  <select> "Visits | Song picks | Midweek Mix picks"
+  <table>
+    <tr> "Mon Tue Wed Thu Fri Sat Sun"
+    <tr> "12am 0 0 0 0 0 0 0"
+    <tr> "1am 0 0 0 0 0 0 0"
+    <tr> "2am 0 0 0 0 0 0 0"
+    <tr> "3am 0 0 0 0 0 0 0"
+    <tr> "4am 0 0 0 0 0 0 0"
+    <tr> "5am 0 0 0 0 0 0 0"
+    <tr> "6am 2 9 16 0 7 14 21"
+    <tr> "7am 5 12 19 3 10 17 1"
+    <tr> "8am 8 15 22 6 13 20 4"
+    <tr> "9am 11 18 2 9 16 0 7"
+    <tr> "10am 14 21 5 12 19 3 10"
+    <tr> "11am 17 1 8 15 22 6 13"
+    <tr> "12pm 20 4 11 18 2 9 16"
+    <tr> "1pm 0 7 14 21 5 12 19"
+    <tr> "2pm 3 10 17 1 8 15 22"
+    <tr> "3pm 6 13 20 4 11 18 2"
+    <tr> "4pm 9 16 0 7 14 21 5"
+    <tr> "5pm 12 19 3 10 17 1 8"
+    <tr> "6pm 15 22 6 13 20 4 11"
+    <tr> "7pm 18 2 9 16 0 7 14"
+    <tr> "8pm 21 5 12 19 3 10 17"
+    <tr> "9pm 1 8 15 22 6 13 20"
+    <tr> "10pm 4 11 18 2 9 16 0"
+    <tr> "11pm 7 14 21 5 12 19 3"
 <section class="bg-admin-card border border-admin-border mt-4 p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
   <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
     <div>

@@ -67,6 +67,13 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
 - **Feedback page** (`/admin/feedback`): the number of responses to the "Leave feedback" survey, each rating's average, and the latest 500 responses, newest first, with who sent each, when, and every answer. From `admin_feedback_summary()` and `admin_feedback()`.
 - **The survey** is in `src/features/feedback/`. Its questions are in `rules.ts`, which the page uses too.
 
+## Later: when people use Radia (`usage-heatmap`, 1 January 2027)
+
+- **A heatmap on the Overview,** between "GIF comments per day" and "Picks by join week": days across, hours down (Brisbane time), each cell the number of different people over the page's period.
+- **Its "Show" dropdown** switches between visits, song picks (when each was first saved, revealed weeks only) and Midweek Mix picks, in the browser.
+- **The hour of each visit** is recorded in `activity_hours` from the day the migration went live, so visits start empty. Picks and Midweek Mix answers already had their times.
+- Counts only, from `admin_usage_heatmap()`, loaded apart from the rest, so if it fails, the Overview still shows.
+
 ## Privacy
 
 - Admins see names, counts and timings. Never email addresses, songs, captions, comments' text or anyone's upcoming pick. The one exception is what people write in the feedback survey, which says who will read it.

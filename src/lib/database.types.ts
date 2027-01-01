@@ -31,6 +31,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"activity_hours": {
+                  Row: {
+                    "day": string,"hour": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "day": string,"hour": number,"user_id": string
+                  }
+                  Update: {
+                    "day"?: string,"hour"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "activity_hours_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"admins": {
                   Row: {
                     "added_at": string,"user_id": string
@@ -861,6 +881,11 @@ isOneToOne: false
                            },
 "admin_unconfirm_mix_prompt":
 { Args: { "p_opens_on": string }; Returns: undefined
+                           },
+"admin_usage_heatmap":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "hour": number,"mix_answerers": number,"pickers": number,"visitors": number,"visits_since": string,"weekday": number
+            }[]
                            },
 "admin_user_totals":
 { Args: Record<PropertyKey, never>; Returns: {

@@ -2,7 +2,8 @@
 // in ./expected (one element a line, see ./outline.ts): the same elements,
 // text, attributes and links in the same order, with the same set of classes
 // on each. The outlines were taken from the pages before the admin centre's
-// code was reorganised, so they say what mustn't change.
+// code was reorganised, so they say what mustn't change. "When people use
+// Radia" came later, and is written there by its words alone (./heatmap.ts).
 //
 // Only the database (./database.ts), the admin check, next/link,
 // next/navigation, Recharts (./recharts.ts) and the clock are stand-ins.
@@ -10,7 +11,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { database } from "./database";
 import { drawPage } from "./draw-page";
-import { activityOf, gifsOf, MIX, NOTIFICATIONS, NOW, opensOf, OVERVIEW, PERFORMANCE, playbacksOf, PROMPT_IDS, suggestionsOf, USERS } from "./figures";
+import { activityOf, gifsOf, heatmapOf, MIX, NOTIFICATIONS, NOW, opensOf, OVERVIEW, PERFORMANCE, playbacksOf, PROMPT_IDS, suggestionsOf, USERS } from "./figures";
+import { withPlainHeatmap } from "./heatmap";
 import { outline, plainTimes } from "./outline";
 import { withoutSchedule } from "./schedule";
 
@@ -41,7 +43,7 @@ afterEach(() => {
 describe("the Overview's markup", () => {
   it("is unchanged with a full set of figures", async () => {
     database.answers(OVERVIEW);
-    expect(plainTimes(outline(await drawPage(OverviewPage)))).toBe(expected("overview"));
+    expect(plainTimes(outline(withPlainHeatmap(await drawPage(OverviewPage))))).toBe(expected("overview"));
   });
 
   it("is unchanged over all time with a short history, nobody to measure and no retention figures", async () => {
@@ -56,11 +58,12 @@ describe("the Overview's markup", () => {
       admin_daily_spotify_opens: opensOf([]),
       admin_daily_suggestion_friends: suggestionsOf([]),
       admin_gif_comment_counts: gifsOf([]),
+      admin_usage_heatmap: heatmapOf({}, null),
       admin_users: USERS.slice(2),
       admin_churn: [{ ever_picked: 0, active: 0, at_risk: 0, churned: 0, came_back: 0, watchers: 0 }],
     });
     database.fail("admin_cohorts", { code: "57014", message: "Too slow" });
-    expect(plainTimes(outline(await drawPage(OverviewPage, { range: "all" })))).toBe(expected("overview-short-history"));
+    expect(plainTimes(outline(withPlainHeatmap(await drawPage(OverviewPage, { range: "all" }))))).toBe(expected("overview-short-history"));
   });
 });
 

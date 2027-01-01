@@ -280,6 +280,11 @@
               <th scope="col"> "Day"
               <th scope="col"> "GIF comments"
           <tbody>
+<section>
+  <h2> "When people use Radia"
+  <p> "Different people who opened Radia in each hour, Brisbane time · over all time"
+  <select> "Visits | Song picks | Midweek Mix picks"
+  <p> "No visits recorded yet"
 <section class="bg-admin-card border border-admin-border mt-4 p-4 rounded-lg scroll-mt-20 shadow-[0_1px_2px_rgb(0_0_0/0.3)]">
   <div class="flex flex-wrap gap-2 items-start justify-between mb-3">
     <div>
