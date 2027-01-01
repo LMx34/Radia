@@ -125,6 +125,13 @@ export const MESSAGES = {
     url: "/mix",
     tag: "mix-closed",
   }),
+  // Stub for /feature golden-record: replaced by the implementation.
+  goldenRecord: (name: string, pickId: string, giverId: string): PushMessage => {
+    void name;
+    void pickId;
+    void giverId;
+    return { title: "", body: "", url: "", tag: "" };
+  },
 };
 
 // The one-off announcement (sendAnnouncement), in Lewis's words: an app

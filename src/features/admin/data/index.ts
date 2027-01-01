@@ -21,4 +21,5 @@ export {
 } from "./overview";
 export { loadRetention, type Retention } from "./retention";
 export { loadPerformance, type AreaFigures, type Performance, type TimingFigures } from "./performance";
+export { loadGoldenRecords, type GoldenRecords } from "./golden-records";
 export { loadUsageHeatmap, type UsageHeatmap } from "./usage-heatmap";

@@ -59,6 +59,8 @@ export type Post = {
   // How many different people (not the poster) have played its preview in
   // Radia, for the "4 listens" pill. Missing or 0: no pill.
   listeners?: number;
+  // Stub for /feature golden-record: replaced by the implementation.
+  golden?: { count: number; givers: Liker[]; canChange: boolean };
 };
 
 // One post, Instagram-style: who picked it (and the groups you share with

@@ -16,6 +16,8 @@ export type AdminUserRow = {
   picks: number; // revealed weeks only
   likes: number; // given
   comments: number; // written
+  goldenGiven: number; // golden records, all time
+  goldenReceived: number;
   playbacks: number; // previews played, all time
   spotifyOpens: number; // "Open in Spotify" taps, all time
   mixAnswers: number; // Midweek Mix answers, all time

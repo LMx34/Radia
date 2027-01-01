@@ -56,3 +56,6 @@ export const FESTIVE_TIME_ZONE = "Australia/Brisbane";
 // accounts made from this moment on (midnight, Brisbane time). Anyone can see
 // the walkthrough from Settings.
 export const ONBOARDING_FROM: string = "2027-01-01T00:00:00+10:00";
+
+// Stub for /feature golden-record: replaced by the implementation.
+export const GOLDEN_RECORD_FROM: string = "";
