@@ -991,6 +991,7 @@ async function run() {
   }
   await adminPerformance(seeing, figures);
   await friendSuggestions();
+  await reminderFriends(seeing);
   if (IS_LIVE) {
     console.log("\nThe owner switch: skipped on the live database (it's Lewis's real setting).");
   } else {
@@ -12120,6 +12121,393 @@ async function friendSuggestions() {
       "Someone new with no friends gets only active strangers (no mutual friends, the very active one included)",
       list.length > 0 && list.every((row) => row.mutual_count === 0) && idsOf(list).includes(veryActive.id) && !idsOf(list).includes(idle.id),
       show(rows),
+    );
+  }
+}
+
+// Who the pick reminders name (reminder_friends): for each person asked
+// about, how many of their friends have picked for an upcoming reveal, and up
+// to three of those friends' names, closest first. The server's secret key
+// only. The spec is the /feature run "social-reminders".
+async function reminderFriends(seeing) {
+  console.log("\nFriends named in the pick reminders");
+  try {
+    await reminderFriendsChecks(seeing);
+  } catch (error) {
+    check("The pick reminder checks ran to the end", false, error.message);
+  }
+}
+
+async function reminderFriendsChecks({ sam, friend, groupMate: mate, stranger }) {
+  const HOUR = 60 * 60 * 1000;
+  const { previous: latest, next } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  const upcoming = new Date(next);
+  const daysAgo = (days) => new Date(serverNow() - days * DAY).toISOString();
+  const setUp = (what, { data, error }) => {
+    if (error) throw new Error(`Couldn't set up the pick reminders (${what}): ${error.message}`);
+    return data;
+  };
+  const ask = async (client, people, reveal = upcoming) => {
+    const { data, error } = await client.rpc("reminder_friends", { p_reveal_at: reveal.toISOString(), p_people: people });
+    return { rows: data ?? [], error };
+  };
+  const why = ({ rows, error }) => (error ? `${error.code} ${error.message}` : JSON.stringify(rows));
+
+  // --- Who may ask -----------------------------------------------------------------------------
+  for (const [who, client] of [
+    ["Logged-out visitors", loggedOut],
+    ["Signed-in people, even about themselves,", sam.client],
+    ["Someone's friends", friend.client],
+    ["Someone's group-mates", mate.client],
+    ["Strangers", stranger.client],
+  ]) {
+    const answer = await ask(client, [sam.id]);
+    check(`${who} can't ask which friends a reminder would name`, answer.error?.code === "42501", why(answer));
+  }
+
+  // --- The people ------------------------------------------------------------------------------
+  // None of them logs in (Supabase limits logins). `viewers` are the people
+  // being reminded, and Ada, Bea and Cal are friends of them all.
+  const people = [];
+  const person = async (label) => {
+    const made = await createTestPerson(`Rem${label}`, { logIn: false });
+    made.name = `Test Rem${label} ${runId}`;
+    people.push(made);
+    return made;
+  };
+  const pool = [await person("Ada"), await person("Bea"), await person("Cal")];
+  const outsider = await person("Outsider"); // nobody's friend, whose post others talk about
+
+  // Posts, all revealed long ago: what counts is when something was done.
+  const addPosts = async (owners, count) => {
+    const first = Date.parse("2004-01-04T03:00:00Z");
+    const rows = owners.flatMap((owner) =>
+      Array.from({ length: count }, (_, week) => ({ ...testPick(new Date(first + week * 7 * DAY)), user_id: owner.id })),
+    );
+    const added = setUp("posts", await admin.from("picks").insert(rows).select("id, user_id"));
+    for (const owner of owners) owner.posts = added.filter((row) => row.user_id === owner.id).map((row) => row.id);
+  };
+
+  // What people did, saved all at once by saveActivity().
+  const activity = { comments: [], likes: [], post_listens: [], mix_comments: [], mix_likes: [], mix_listens: [] };
+  const saveActivity = async () => {
+    for (const [table, rows] of Object.entries(activity)) {
+      if (rows.length) setUp(table, await admin.from(table).insert(rows));
+      activity[table] = [];
+    }
+  };
+  // The next of `owner`'s posts that `one` and `other` haven't used yet.
+  const used = new Map();
+  const freshPost = (owner, one, other) => {
+    const key = `${owner.id} ${one.id} ${other.id}`;
+    const index = used.get(key) ?? 0;
+    used.set(key, index + 1);
+    if (!owner.posts[index]) throw new Error(`${owner.label} needs more posts`);
+    return owner.posts[index];
+  };
+  const addComments = (table, column, post, by, ages, parent = null) => {
+    for (const days of ages) {
+      activity[table].push({ id: randomUUID(), [column]: post, user_id: by.id, body: "Reminder test", created_at: daysAgo(days), parent_id: parent });
+    }
+  };
+  // An original comment by the post's own owner, for replies to answer.
+  const ownComment = (table, column, post, owner) => {
+    addComments(table, column, post, owner, [1]);
+    return activity[table].at(-1).id;
+  };
+
+  // Each of these is one thing done between a viewer and a friend, each on a
+  // post of its own. Ages are in days, and comments take one age per comment
+  // (all on one post).
+  const comment = (...ages) => (viewer, pal) => addComments("comments", "pick_id", freshPost(pal, viewer, pal), viewer, ages);
+  const theirComment = (...ages) => (viewer, pal) => addComments("comments", "pick_id", freshPost(viewer, viewer, pal), pal, ages);
+  const like = (days = 1) => (viewer, pal) =>
+    activity.likes.push({ pick_id: freshPost(pal, viewer, pal), user_id: viewer.id, created_at: daysAgo(days) });
+  const theirLike = (days = 1) => (viewer, pal) =>
+    activity.likes.push({ pick_id: freshPost(viewer, viewer, pal), user_id: pal.id, created_at: daysAgo(days) });
+  const listen = (days = 1) => (viewer, pal) =>
+    activity.post_listens.push({ pick_id: freshPost(pal, viewer, pal), user_id: viewer.id, first_listened_at: daysAgo(days) });
+  const theirListen = (days = 1) => (viewer, pal) =>
+    activity.post_listens.push({ pick_id: freshPost(viewer, viewer, pal), user_id: pal.id, first_listened_at: daysAgo(days) });
+  // Replies to the post owner's own comment (which counts for nothing).
+  const reply = (...ages) => (viewer, pal) => {
+    const post = freshPost(pal, viewer, pal);
+    addComments("comments", "pick_id", post, viewer, ages, ownComment("comments", "pick_id", post, pal));
+  };
+  const theirReply = (...ages) => (viewer, pal) => {
+    const post = freshPost(viewer, viewer, pal);
+    addComments("comments", "pick_id", post, pal, ages, ownComment("comments", "pick_id", post, viewer));
+  };
+  // Two comments and three replies by the viewer, on one post of the friend's.
+  const fiveOnOnePost = (viewer, pal) => {
+    const post = freshPost(pal, viewer, pal);
+    addComments("comments", "pick_id", post, viewer, [1, 2]);
+    addComments("comments", "pick_id", post, viewer, [3, 4, 5], ownComment("comments", "pick_id", post, pal));
+  };
+  // The same on Midweek Mix answers (each person has one).
+  const mixComment = (...ages) => (viewer, pal) => addComments("mix_comments", "answer_id", pal.answer, viewer, ages);
+  const theirMixComment = (...ages) => (viewer, pal) => addComments("mix_comments", "answer_id", viewer.answer, pal, ages);
+  const mixLike = (days = 1) => (viewer, pal) =>
+    activity.mix_likes.push({ answer_id: pal.answer, user_id: viewer.id, created_at: daysAgo(days) });
+  const theirMixLike = (days = 1) => (viewer, pal) =>
+    activity.mix_likes.push({ answer_id: viewer.answer, user_id: pal.id, created_at: daysAgo(days) });
+  const mixListen = (days = 1) => (viewer, pal) =>
+    activity.mix_listens.push({ answer_id: pal.answer, user_id: viewer.id, listened_at: daysAgo(days) });
+  const theirMixListen = (days = 1) => (viewer, pal) =>
+    activity.mix_listens.push({ answer_id: viewer.answer, user_id: pal.id, listened_at: daysAgo(days) });
+  const mixReply = (...ages) => (viewer, pal) =>
+    addComments("mix_comments", "answer_id", pal.answer, viewer, ages, ownComment("mix_comments", "answer_id", pal.answer, pal));
+  const theirMixReply = (...ages) => (viewer, pal) =>
+    addComments("mix_comments", "answer_id", viewer.answer, pal, ages, ownComment("mix_comments", "answer_id", viewer.answer, viewer));
+  // Everything both of them can do on somebody else's post, replies to each other included.
+  const allOnTheOutsidersPost = (viewer, pal) => {
+    const [post] = outsider.posts;
+    const original = ownComment("comments", "pick_id", post, viewer);
+    addComments("comments", "pick_id", post, pal, [1, 2], original);
+    addComments("comments", "pick_id", post, viewer, [1, 2], ownComment("comments", "pick_id", post, pal));
+    for (const one of [viewer, pal]) {
+      activity.likes.push({ pick_id: post, user_id: one.id, created_at: daysAgo(1) });
+      activity.post_listens.push({ pick_id: post, user_id: one.id, first_listened_at: daysAgo(1) });
+    }
+  };
+
+  // Points to measure against: listens at 1 each, and one from 40 days ago
+  // for a half. points() also uses comments, at 3 each, for bigger totals.
+  const listens = (total) => [...Array.from({ length: Math.floor(total) }, () => listen()), ...(total % 1 ? [listen(40)] : [])];
+  const points = (total) => {
+    const comments = Math.min(3, Math.floor(total / 3));
+    return [...Array.from({ length: comments }, () => comment(1)), ...listens(total - comments * 3)];
+  };
+
+  // --- The order, one viewer per case ------------------------------------------------------------
+  // `friends` is what was done with each friend, in the order they should be
+  // named. Their friendships are dated so that a tie would give the opposite
+  // order: `since` is how many days ago each became a friend.
+  const between = (above, item, below) => ({ friends: [above, item, below] });
+  // Worth nothing: below half a point, and below a newer friend with no
+  // activity at all (any points would put it above that friend).
+  const nothing = (item) => ({ friends: [listens(0.5), [], item], since: [30, 10, 20] });
+  const cases = [
+    { says: "Your comment on a friend's post is 3 points", ...between(listens(3.5), [comment(1)], listens(2.5)) },
+    { says: "Your like on a friend's post is 2 points", ...between(listens(4.5), [like(), like()], listens(3.5)) },
+    { says: "Your listen to a friend's post is 1 point", ...between([theirComment(1)], [listen()], [theirComment(40)]) },
+    { says: "A friend's comment on your post is 1.5 points", ...between(listens(3.5), [theirComment(1), theirComment(1)], listens(2.5)) },
+    { says: "A friend's like on your post is 1 point", ...between(listens(3.5), [theirLike(), theirLike(), theirLike()], listens(2.5)) },
+    { says: "Your reply on a friend's post counts as a comment (and their comments on their own post don't)", ...between(listens(3.5), [reply(1)], listens(2.5)) },
+    { says: "A friend's reply on your post counts as their comment", ...between(listens(2), [theirReply(1)], listens(1)) },
+    { says: "At most 3 of your comments count on one post, replies included", ...between(points(9.5), [fiveOnOnePost], points(8.5)) },
+    { says: "...but that's per post: 2 comments on each of two posts all count", ...between(points(12.5), [comment(1, 2), comment(1, 2)], points(11.5)) },
+    { says: "At most 3 of a friend's comments count on one of your posts", ...between(listens(5), [theirComment(1, 2, 3, 4, 5)], listens(4)) },
+    { says: "With more than 3 comments on one post, the newest 3 count", ...between(points(8), [comment(40, 41, 42, 1, 2)], points(7)) },
+    { says: "Something from just under 28 days ago counts in full", ...between(listens(3.5), [comment(28 - 1 / 24)], listens(2.5)) },
+    { says: "Something from just over 28 days ago counts half", ...between(listens(2), [comment(28 + 1 / 24)], listens(1)) },
+    { says: "Something from just under 56 days ago still counts half", ...between(listens(2), [comment(56 - 1 / 24)], listens(1)) },
+    { says: "Something from just over 56 days ago counts for nothing", ...nothing([comment(56 + 1 / 24)]) },
+    {
+      says: "From 28 to 56 days ago, every kind of activity on posts counts half (4.25 points, not 8.5)",
+      ...between([like(), theirComment(1), theirLike()], [comment(40), like(40), listen(40), theirComment(40), theirLike(40)], [like(), like()]),
+    },
+    {
+      says: "Every kind of activity on posts counts for nothing after 56 days",
+      ...nothing([comment(57), like(57), listen(57), theirComment(57), theirLike(57)]),
+    },
+    { says: "A friend listening to your posts counts for nothing", ...nothing([theirListen(), theirListen(), theirListen()]) },
+    { says: "What two friends do on somebody else's post counts for nothing", ...nothing([allOnTheOutsidersPost]) },
+    {
+      says: "Ties go to the friend who shares more groups with the person (not who's in more groups)",
+      friends: [[], [], []],
+      groups: [["viewer", 0, 1], ["viewer", 0], [2, "outsider"], [2, "outsider"], [2, "outsider"]],
+    },
+    { says: "...then to the more recent friendship", friends: [[], [], []], since: [10, 20, 30] },
+    { says: "...then to the lower user ID", friends: [[], [], []], since: [20, 20, 20], byId: true },
+    {
+      says: "Friends with the same points are tied too, however they got them",
+      friends: [listens(2), [like()], listens(1)],
+      groups: [["viewer", 0]],
+    },
+    {
+      says: "Points come before shared groups",
+      friends: [listens(0.5), [], []],
+      groups: [["viewer", 1, 2], ["viewer", 1]],
+    },
+  ];
+  // The live database gets no test prompts (everyone signed in could read them).
+  const mixCases = [
+    { says: "Your comment on a friend's Midweek Mix answer is 3 points", ...between(listens(3.5), [mixComment(1)], listens(2.5)) },
+    { says: "Your like on a friend's answer is 2 points", ...between(listens(2.5), [mixLike()], listens(1.5)) },
+    { says: "Your listen to a friend's answer is 1 point", ...between(listens(1.5), [mixListen()], listens(0.5)) },
+    { says: "A friend's comment on your answer is 1.5 points", ...between(listens(2), [theirMixComment(1)], listens(1)) },
+    { says: "A friend's like on your answer is 1 point", ...between(listens(1.5), [theirMixLike()], listens(0.5)) },
+    { says: "Replies on answers count as comments, both ways", ...between(listens(5), [mixReply(1), theirMixReply(1)], listens(4)) },
+    {
+      says: "At most 3 comments count on one answer, both ways",
+      ...between(points(14), [mixComment(1, 2, 3, 4, 5), theirMixComment(1, 2, 3, 4, 5)], points(13)),
+    },
+    {
+      says: "From 28 to 56 days ago, every kind of activity on answers counts half (4.25 points, not 8.5)",
+      ...between([like(), theirComment(1), theirLike()], [mixComment(40), mixLike(40), mixListen(40), theirMixComment(40), theirMixLike(40)], [like(), like()]),
+    },
+    {
+      says: "Every kind of activity on answers counts for nothing after 56 days",
+      ...nothing([mixComment(57), mixLike(57), mixListen(57), theirMixComment(57), theirMixLike(57)]),
+    },
+    { says: "A friend listening to your answer counts for nothing", ...nothing([theirMixListen()]) },
+  ];
+  for (const one of cases) one.viewer = await person(`V${people.length}`);
+  if (IS_LIVE) {
+    console.log("  (Midweek Mix activity is skipped on the live database: everyone signed in could read its test prompt.)");
+  } else {
+    const { answer } = await gifTestPrompt("Reminders", 2014);
+    for (const pal of pool) pal.answer = await answer(pal, { asServer: true });
+    for (const one of mixCases) {
+      one.viewer = await person(`V${people.length}`);
+      one.viewer.answer = await answer(one.viewer, { asServer: true });
+    }
+    cases.push(...mixCases);
+  }
+
+  // The people for who is counted, and who isn't. Everyone but Dot has done
+  // more with Wren than Ada, Bea and Cal have.
+  const wren = await person("Wren"); // the person reminded
+  const dot = await person("Dot"); // a friend with no activity, has picked
+  const notPicked = await person("NotPicked"); // a friend who hasn't picked
+  const removed = await person("Removed"); // a friend who picked, then removed it
+  const pastOnly = await person("PastOnly"); // a friend who only picked for the last reveal
+  const another = await person("Another"); // a friend who picked for the reveal after this one
+  const wrensMate = await person("Mate"); // a group-mate, not a friend, has picked
+  const ex = await person("Ex"); // a friend until they were unfriended, has picked
+  const unknown = await person("Unknown"); // a stranger to Wren, has picked
+
+  // While the owner switch is on, every account is also the owner's friend.
+  // These people aren't, so only the friends made here count.
+  if (ownerId) {
+    const ids = people.map((one) => one.id);
+    setUp("leaving the owner", await admin.from("friendships").delete().eq("user_id", ownerId).in("friend_id", ids));
+    setUp("leaving the owner", await admin.from("friendships").delete().eq("friend_id", ownerId).in("user_id", ids));
+  }
+  await addPosts(pool, 8);
+  await addPosts([outsider, wren, ...cases.map((one) => one.viewer)], 4);
+
+  const friendships = [];
+  const befriend = (one, other, since) =>
+    friendships.push({ user_id: one.id, friend_id: other.id, created_at: since }, { user_id: other.id, friend_id: one.id, created_at: since });
+  const addGroup = async (members) => {
+    const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+    const group = setUp(
+      "a group",
+      await admin
+        .from("groups")
+        .insert({
+          name: `${TEST_GROUP_PREFIX} ${runId} Reminders`,
+          colour: COLOURS[0],
+          invite_code: Array.from(randomBytes(8), (byte) => alphabet[byte % alphabet.length]).join(""),
+          created_by: members[0].id,
+        })
+        .select("id")
+        .single(),
+    );
+    setUp("group members", await admin.from("group_members").insert(members.map((one) => ({ group_id: group.id, user_id: one.id }))));
+  };
+
+  for (const [index, one] of cases.entries()) {
+    // Ada, Bea and Cal take turns at each place.
+    one.expected = one.byId
+      ? [...pool].sort((x, y) => (x.id < y.id ? -1 : 1))
+      : pool.map((_, place) => pool[(index + place) % pool.length]);
+    const since = (one.since ?? [30, 20, 10]).map(daysAgo);
+    if (one.byId) since.fill(since[0]);
+    one.expected.forEach((pal, place) => {
+      befriend(one.viewer, pal, since[place]);
+      for (const act of one.friends[place]) act(one.viewer, pal);
+    });
+    for (const members of one.groups ?? []) {
+      await addGroup(members.map((who) => (who === "viewer" ? one.viewer : who === "outsider" ? outsider : one.expected[who])));
+    }
+  }
+
+  const [ada, bea, cal] = pool;
+  const closeToWren = [notPicked, removed, pastOnly, another, wrensMate, ex, unknown];
+  for (const one of closeToWren) for (let i = 0; i < 4; i += 1) theirComment(1, 2, 3)(wren, one);
+  for (const [pal, total] of [[cal, 3], [ada, 2], [bea, 1]]) for (const act of listens(total)) act(wren, pal);
+  for (const pal of [ada, bea, cal, dot, notPicked, removed, pastOnly, another, ex]) befriend(wren, pal, daysAgo(20));
+  befriend(another, ada, daysAgo(20));
+  setUp("friendships", await admin.from("friendships").insert(friendships));
+  setUp("unfriending", await admin.from("friendships").delete().eq("user_id", wren.id).eq("friend_id", ex.id));
+  setUp("unfriending", await admin.from("friendships").delete().eq("user_id", ex.id).eq("friend_id", wren.id));
+  await addGroup([wren, wrensMate]);
+  await saveActivity();
+
+  const pickFor = async (who, reveal) =>
+    setUp(
+      "picks",
+      await admin.from("picks").insert(who.map((one) => ({ ...testPick(reveal, { track_name: "Secret song" }), user_id: one.id }))),
+    );
+  await pickFor([ada, bea, cal, dot, removed, wrensMate, ex, unknown], upcoming);
+  await pickFor([pastOnly], new Date(latest));
+  await pickFor([another], new Date(next + 7 * DAY));
+  setUp("removing a pick", await admin.from("picks").delete().eq("user_id", removed.id).eq("reveal_at", upcoming.toISOString()));
+  setUp(
+    "changing a song",
+    await admin.from("picks").update({ track_name: "Another secret song" }).eq("user_id", cal.id).eq("reveal_at", upcoming.toISOString()),
+  );
+
+  // --- Who is counted and named ------------------------------------------------------------------
+  const nobody = randomUUID(); // no such account
+  const asked = [wren, notPicked, another, ada, wrensMate, ex, unknown].map((one) => one.id);
+  const answer = await ask(admin, [...asked, nobody]);
+  const rowFor = (one, { rows } = answer) => rows.find((row) => row.user_id === one.id);
+  const is = (row, count, named) =>
+    row?.friends_picked === count && isDeepStrictEqual(row?.names, named.map((one) => one.name));
+  check("The server's secret key gets an answer", !answer.error && answer.rows.length > 0, why(answer));
+  check(
+    "It counts the friends who've picked (a changed song still counts) and names the closest three of them, closest first",
+    is(rowFor(wren), 4, [cal, ada, bea]),
+    why(answer),
+  );
+  for (const [who, one] of [
+    ["A closer friend who hasn't picked", notPicked],
+    ["A friend who removed their pick", removed],
+    ["A friend who only picked for the last reveal", pastOnly],
+    ["A friend who picked for a different upcoming reveal", another],
+    ["A group-mate who isn't a friend, however active,", wrensMate],
+    ["Someone since unfriended, however active before,", ex],
+    ["A stranger, however active,", unknown],
+  ]) {
+    const row = rowFor(wren);
+    check(`${who} is never counted or named`, row?.friends_picked === 4 && !row.names?.includes(one.name), why(answer));
+  }
+  check("Someone whose only friend hasn't picked gets a count of 0 and an empty list, not null", is(rowFor(notPicked), 0, []), why(answer));
+  check("Each person's answer is about their own friends (one of two has picked)", is(rowFor(another), 1, [ada]), why(answer));
+  check("Someone who has picked themselves still gets a row", is(rowFor(ada), 0, []), why(answer));
+  check(
+    "There's one row for each person with a friend, and none for a group-mate or stranger without friends, or an unknown ID",
+    !answer.error && isDeepStrictEqual(answer.rows.map((row) => row.user_id).sort(), [wren, notPicked, another, ada].map((one) => one.id).sort()),
+    why(answer),
+  );
+  check(
+    "It gives only the person, the count and the names: no scores, songs or who did what",
+    answer.rows.length > 0 &&
+      answer.rows.every((row) => isDeepStrictEqual(Object.keys(row).sort(), ["friends_picked", "names", "user_id"])) &&
+      !/secret song/i.test(JSON.stringify(answer.rows)),
+    why(answer),
+  );
+  {
+    const past = await ask(admin, [wren.id], new Date(latest));
+    check("A reveal that has already happened gives no rows (a friend picked for it)", !past.error && past.rows.length === 0, why(past));
+    const justGone = await ask(admin, [wren.id], new Date(serverNow() - HOUR));
+    check("...and neither does any other time in the past", !justGone.error && justGone.rows.length === 0, why(justGone));
+    const none = await ask(admin, []);
+    check("Asking about nobody gives no rows, and no error", !none.error && none.rows.length === 0, why(none));
+  }
+
+  // --- Who is closest ----------------------------------------------------------------------------
+  const order = await ask(admin, cases.map((one) => one.viewer.id));
+  for (const one of cases) {
+    const row = rowFor(one.viewer, order);
+    check(
+      one.says,
+      is(row, 3, one.expected),
+      order.error ? why(order) : `named ${row?.names?.join(", ")}; expected ${one.expected.map((pal) => pal.name).join(", ")}`,
     );
   }
 }
