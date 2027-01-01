@@ -22,7 +22,7 @@ import { FeedPlaceKeeper } from "@/features/navigation/feed-place-keeper";
 import { FeedSuggestions } from "@/features/suggestions/section";
 import { FeedNotificationsPill } from "@/features/first-run/feed-pill-slot";
 import { notificationsPillPlaces } from "@/features/first-run/feed-pill-places";
-import { loadPreferences } from "@/features/first-run/actions";
+import { loadPreferencesIfKnown } from "@/features/first-run/actions";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { describeRevealTime, getRevealTimes } from "@/features/reveal/times";
 import { describeShortTime } from "@/features/reveal/weekly-time";
@@ -98,7 +98,8 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   // how many on Radia picked each song, for the line under the artist, and
   // how many have played each post's preview, for the "4 listens" pill.
   // And the account's answer about notifications, for the pills (preferences
-  // that can't be loaded come back as {}, which counts as no answer).
+  // that can't be loaded count as no answer, but never show the golden
+  // record's introduction, as it may have been seen).
   // "Leave feedback" is loaded here too, so it arrives with the posts and
   // never pushes them down.
   // And the week's golden records (none before the first week).
@@ -106,7 +107,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     getStreaks(rows.map((row) => row.user_id)),
     getSongCounts(rows.map((row) => row.id)),
     getListenCounts(rows.map((row) => row.id)),
-    loadPreferences(),
+    loadPreferencesIfKnown(),
     FeedbackPrompt(),
     getGoldenWeek({ revealAt: previous, latestReveal: previous, pickIds: rows.map((row) => row.id), viewerId: user.id }),
   ]);
@@ -140,7 +141,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   const reveal = await play;
   const pills: Record<number, ReactNode> = {};
   for (const place of notificationsPillPlaces(posts.length)) {
-    pills[place - 1] = <FeedNotificationsPill reveal={reveal} userId={user.id} answer={preferences.notificationsAnswer} />;
+    pills[place - 1] = <FeedNotificationsPill reveal={reveal} userId={user.id} answer={preferences?.notificationsAnswer} />;
   }
 
   return (
@@ -168,11 +169,14 @@ async function Feed({ play }: { play: Promise<boolean> }) {
       <GoldenRecordChoice current={golden?.current ?? null}>
         {/* "Meet the golden record", which the reveal waits for. */}
         <GoldenIntroGate
-          show={shouldShowGoldenIntro({
-            preferences,
-            latestReveal: previous,
-            othersPosts: posts.filter((post) => !post.isYou).length,
-          })}
+          show={
+            preferences !== null &&
+            shouldShowGoldenIntro({
+              preferences,
+              latestReveal: previous,
+              othersPosts: posts.filter((post) => !post.isYou).length,
+            })
+          }
           firstWeek={isFirstGoldenWeek(previous)}
           userId={user.id}
         >

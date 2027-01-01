@@ -27,7 +27,9 @@ export async function getGoldenRecordCounts(pickIds: string[]): Promise<Map<stri
 // One week's golden records, for the Feed and a post's own page: each of
 // these posts' (see `golden` on Post), and the post you gave yours to, if any
 // (it may not be one of them). Null, asking for nothing, for a week from
-// before there were any.
+// before there were any. Null too if who gave them couldn't be loaded, as
+// guessing would hide your own choice or say you don't know your friends: the
+// posts then show nothing about golden records until the next load.
 export async function getGoldenWeek({
   revealAt,
   latestReveal,
@@ -41,9 +43,10 @@ export async function getGoldenWeek({
 }): Promise<{ current: { pickId: string; author: string } | null; posts: Map<string, NonNullable<Post["golden"]>> } | null> {
   if (!hasGoldenRecords(revealAt)) return null;
   const [rows, counts] = await Promise.all([
-    listGoldenRecords(await createClient(), new Date(revealAt)).catch(orElse([])),
+    listGoldenRecords(await createClient(), new Date(revealAt)).catch(orElse(null)),
     getGoldenRecordCounts(pickIds),
   ]);
+  if (!rows) return null;
   const yours = rows.find((row) => row.user_id === viewerId);
   const canChange = canChangeGoldenRecord(revealAt, latestReveal);
   return {
