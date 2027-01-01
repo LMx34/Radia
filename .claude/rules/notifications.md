@@ -18,8 +18,8 @@ Web Push, with the `web-push` library.
 
 | Kind | When, and to whom | Text | Tapping it opens |
 |---|---|---|---|
-| Last call (under the reminder switch) | From 24 hours before the reveal (Saturday 1pm Brisbane) until the Sunday reminder is due, once per reveal, only to people who haven't picked | "There are less than 24 hours left until the final reveal. Get your picks in now." | The song picker |
-| Sunday reminder | 3 hours before the reveal (10am Brisbane), only to people who haven't picked | "Don’t forget to submit your song of the week before 1pm today :)" | The song picker |
+| Last call (under the reminder switch) | From 24 hours before the reveal (Saturday 1pm Brisbane) until the Sunday reminder is due, once per reveal, only to people who haven't picked | "You haven’t picked your song of the week yet, but 7 of your friends have, including Sam, Mia and Jo. Less than 24 hours left!" (see "The pick reminders") | The song picker |
+| Sunday reminder | 3 hours before the reveal (10am Brisbane), only to people who haven't picked | "You still haven’t picked your song of the week, but 7 of your friends have, including Sam, Mia and Jo. Get yours in before 1pm!" (see "The pick reminders") | The song picker |
 | The reveal | At the reveal, to everyone | "They’re out! Come and see what songs your friends have been loving this week" | The Feed's reveal |
 | Friend request | When one is sent | "Sam sent you a friend request" | People |
 | Request accepted | When one is accepted | "Sam accepted your friend request" | The friend's profile |
@@ -27,6 +27,25 @@ Web Push, with the `web-push` library.
 | Midweek Mix out | From 8am Brisbane the morning after the prompt opens (Tuesday 8am) until it closes, never between midnight and 8am, once per prompt, to everyone | "Midweek Mix is out! Submit your answer to the prompt: “[the prompt]”" | `/mix` |
 | Midweek Mix closed | As it closes (Friday 23:59:59 Brisbane, so about midnight), or up to 12 hours later if a check is missed, once per prompt, to everyone | Headed "Midweek Mix": "Submissions have closed. Check out what your friends answered." | `/mix` |
 | Reply (under the comments switch) | When someone replies to your comment, on a post or a Midweek Mix answer (never about your own replies) | "Sam replied to your comment: [the start of the reply]" | The post's page, or the answer's story (`/mix?person=…`) |
+
+## The pick reminders
+
+The last call and the Sunday reminder say how many of the person's friends have picked, and name up to three, closest first (Ben, 1 January 2027).
+
+- **The words** are in `MESSAGES` (`src/features/notifications/server.ts`), and change with the count: one friend ("but your friend Sam has"), two or three ("2 of your friends have: Sam and Mia"), four or more ("including Sam, Mia and Jo"), or none yet ("neither have your friends. Be the first to lock in").
+- **Plain words.** Someone with no friends gets "There are less than 24 hours left until the final reveal. Get your picks in now." or "Don’t forget to submit your song of the week before 1pm today :)". So does everyone if the friends can't be looked up: that's logged, and never stops or repeats a reminder.
+- **Only friends who've picked** are counted or named, never group-mates who aren't friends. If the closest friend hasn't picked, the next closest who has comes first.
+- **Who's closest** is worked out by `reminder_friends` in the database, from posts and Midweek Mix answers:
+
+  | | You, on theirs | Them, on yours |
+  |---|---|---|
+  | Comment or reply (the newest 3 per post or answer) | 3 | 1.5 |
+  | Like | 2 | 1 |
+  | First listen | 1 | not counted |
+
+  - The last 28 days count in full, the 28 before that count half, and older than that nothing.
+  - Ties go to more shared groups, then the newer friendship (the oldest is often the owner, whom new accounts are friends with automatically), then the lower user ID.
+  - **Their listens to you never count,** because nobody is told who listened to their song and a name could hint at it. Never show anyone a closeness score.
 
 ## Comments
 
