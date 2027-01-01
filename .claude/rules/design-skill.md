@@ -22,7 +22,7 @@ The skill is for taste: spotting screens that look generic or "AI-made", plainer
 - **Use it** to review, polish or restyle a screen, or to build a page that really is a website (a landing page for Radia, say).
 - **Take from it:** its eye for generic layouts and copy, hover and press states (a 2px lift, a button that presses), and one entrance animation where a screen deserves it.
 - **Never take from it** into the app:
-  - its palettes, fonts, `system.css`, `system.js` or `starter.html` (use the Mauve dusk tokens, fonts and shared looks above);
+  - its palettes, fonts, `system.css`, `system.js` or `starter.html` (use the Mauve dusk tokens, fonts and shared looks in `.claude/rules/visual-style.md`);
   - stock photographs, shader effects or 3D scenes (Radia's pictures are album art and profile photos);
   - its 1440px "one section per screen" layouts (Radia is a phone app, about 390px wide);
   - its `page-type` and `site-kind` meta tags.
