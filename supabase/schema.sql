@@ -1148,6 +1148,11 @@ CREATE OR REPLACE FUNCTION "public"."admin_usage_heatmap"("p_from" "date", "p_to
     SET "search_path" TO ''
     AS $$
 #variable_conflict use_column
+declare
+  -- The period as moments: from the start of p_from (null for no start) to
+  -- just before the end of p_to, in Brisbane.
+  starts timestamptz := p_from::timestamp at time zone 'Australia/Brisbane';
+  ends timestamptz := (p_to + 1)::timestamp at time zone 'Australia/Brisbane';
 begin
   perform private.require_admin();
   if p_to is null then
@@ -1161,14 +1166,17 @@ begin
     with happened as (
       select 'visit' as kind, visit.user_id, visit.day + make_interval(hours => visit.hour::integer) as at
         from public.activity_hours as visit
+        where visit.day <= p_to and (p_from is null or visit.day >= p_from)
       union all
       -- When each pick was first saved. Never one that's still to be revealed.
       select 'pick', pick.user_id, pick.created_at at time zone 'Australia/Brisbane'
         from public.picks as pick
         where pick.reveal_at <= now()
+          and pick.created_at < ends and (starts is null or pick.created_at >= starts)
       union all
       select 'mix', answer.user_id, answer.created_at at time zone 'Australia/Brisbane'
         from public.mix_answers as answer
+        where answer.created_at < ends and (starts is null or answer.created_at >= starts)
     ),
     counts as (
       select extract(isodow from happened.at)::integer as on_weekday,
@@ -1177,8 +1185,6 @@ begin
              count(distinct happened.user_id) filter (where happened.kind = 'pick') as picked,
              count(distinct happened.user_id) filter (where happened.kind = 'mix') as answered
         from happened
-        where happened.at < p_to + 1
-          and (p_from is null or happened.at >= p_from)
         group by 1, 2
     )
     select weekdays.n,
