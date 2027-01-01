@@ -411,14 +411,14 @@ isOneToOne: false
                   ]
                 },"mix_prompts": {
                   Row: {
-                    "closes_at": string | null,"created_at": string,"id": string,"opens_at": string | null,"opens_on": string,"prompt": string
+                    "closes_at": string | null,"confirmed": boolean,"created_at": string,"id": string,"opens_at": string | null,"opens_on": string,"prompt": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "closes_at"?: string | null,"created_at"?: string,"id"?: string,"opens_at"?: string | null,"opens_on": string,"prompt": string
+                    "closes_at"?: string | null,"confirmed"?: boolean,"created_at"?: string,"id"?: string,"opens_at"?: string | null,"opens_on": string,"prompt": string
                   }
                   Update: {
-                    "closes_at"?: string | null,"created_at"?: string,"id"?: string,"opens_at"?: string | null,"opens_on"?: string,"prompt"?: string
+                    "closes_at"?: string | null,"confirmed"?: boolean,"created_at"?: string,"id"?: string,"opens_at"?: string | null,"opens_on"?: string,"prompt"?: string
                   }
                   Relationships: [
                     
@@ -753,6 +753,9 @@ isOneToOne: false
               "accounts": number,"first_reveal_at": string,"picked": number,"week": number
             }[]
                            },
+"admin_confirm_mix_prompt":
+{ Args: { "p_opens_on": string,"p_prompt": string }; Returns: undefined
+                           },
 "admin_daily_activity":
 { Args: { "p_from": string,"p_to": string }; Returns: {
               "active_users": number,"day": string,"visits": number
@@ -798,6 +801,11 @@ isOneToOne: false
               "answers": number,"answers_day_1": number,"answers_day_2": number,"answers_day_3": number,"answers_day_4": number,"answers_final_6h": number,"avg_reach_percent": number,"avg_views_per_answer": number,"closes_at": string,"commenters": number,"comments": number,"eligible": number,"listens": number,"opened": number,"opens_at": string,"opens_on": string,"prompt": string,"prompt_id": string,"spotify_opens": number,"tracking": string,"viewers_who_opened": number,"views": number
             }[]
                            },
+"admin_mix_schedule":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "closes_at": string,"confirmed": boolean,"opens_at": string,"opens_on": string,"prompt": string
+            }[]
+                           },
 "admin_mix_timeline":
 { Args: { "p_prompt_id": string }; Returns: {
               "answers": number,"hour": string,"opens": number
@@ -823,6 +831,9 @@ isOneToOne: false
               "new_accounts": number,"new_picked": number,"opened": number,"picked": number,"picked_again": number,"previous_picked": number,"reveal_at": string,"tracked_since": string
             }[]
                            },
+"admin_save_mix_draft":
+{ Args: { "p_opens_on": string,"p_prompt": string }; Returns: undefined
+                           },
 "admin_spotify_open_months":
 { Args: { "p_today": string }; Returns: {
               "last_month": number,"this_month": number
@@ -847,6 +858,9 @@ isOneToOne: false
 { Args: { "p_since": string }; Returns: {
               "failures": number,"kind": string,"p50": number,"p90": number,"p95": number,"p99": number,"samples": number
             }[]
+                           },
+"admin_unconfirm_mix_prompt":
+{ Args: { "p_opens_on": string }; Returns: undefined
                            },
 "admin_user_totals":
 { Args: Record<PropertyKey, never>; Returns: {

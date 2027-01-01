@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { requireAdmin } from "@/features/admin/access";
 import { ColumnChart, MixTimelineChart } from "@/features/admin/charts";
-import { loadMixPrompts, loadMixTimeline } from "@/features/admin/data";
+import { loadMixPrompts, loadMixSchedule, loadMixTimeline } from "@/features/admin/data";
 import { describeCount, describeDecimal, SERIES } from "@/features/admin/format";
 import { loadOrNull } from "@/features/admin/load-or-null";
 import {
@@ -14,13 +14,17 @@ import {
 } from "@/features/admin/mix";
 import { MixPromptFilter } from "@/features/admin/mix-filter";
 import { MixPromptTable } from "@/features/admin/mix-prompt-table";
+import { mixScheduleWarnings } from "@/features/admin/mix-schedule";
+import { MixScheduleTable } from "@/features/admin/mix-schedule-table";
 import { describePercent, orNothing } from "@/features/admin/numbers";
 import { changeAgainst } from "@/features/admin/overview";
 import { CARD_GRID, EmptyPanel, KpiCard, LoadFailed, LoadingBlock, PageHeader, Panel, PANEL_GRID } from "@/features/admin/ui";
 
 // The admin centre's Midweek Mix page: how many open the mix, answer it, and
 // engage with each other's answers, prompt by prompt (admins only, checked
-// here and in the layout). The dropdown focuses the whole page on one prompt.
+// here and in the layout). The dropdown focuses the figures on one prompt. The
+// prompt schedule, where admins plan the weeks ahead, always shows every week,
+// and it and the figures each show if the other can't be loaded.
 // Like every admin page, visiting it is never a visit and records nothing.
 export default function AdminMixPage({ searchParams }: { searchParams: Promise<{ prompt?: string | string[] }> }) {
   return (
@@ -29,6 +33,9 @@ export default function AdminMixPage({ searchParams }: { searchParams: Promise<{
     </Suspense>
   );
 }
+
+// The time of the request, as the page is drawn per request.
+const requestTime = () => Date.now();
 
 // Whether a prompt is still taking answers. The page is drawn per request
 // (it reads the address), so this is the time of the request.
@@ -44,10 +51,12 @@ const trendOf = (prompts: MixPromptFigures[], value: (prompt: MixPromptFigures) 
 async function MixContent({ searchParams }: { searchParams: Promise<{ prompt?: string | string[] }> }) {
   await requireAdmin();
   const search = await searchParams;
-  const prompts = await loadOrNull(loadMixPrompts);
+  const [prompts, weeks] = await Promise.all([loadOrNull(loadMixPrompts), loadOrNull(loadMixSchedule)]);
   const filter = parseMixPromptFilter(search.prompt, (prompts ?? []).map((prompt) => prompt.id));
   const chosen = prompts?.find((prompt) => prompt.id === filter) ?? null;
   const hours = chosen && (await loadOrNull(() => loadMixTimeline(chosen.id)));
+  const figuresFailed = !prompts || (chosen && !hours);
+  const now = requestTime();
 
   return (
     <>
@@ -60,7 +69,8 @@ async function MixContent({ searchParams }: { searchParams: Promise<{ prompt?: s
           current={filter}
         />
       </PageHeader>
-      {!prompts || (chosen && !hours) ? (
+      {weeks && <Warnings warnings={mixScheduleWarnings(weeks, now)} />}
+      {figuresFailed ? (
         <LoadFailed what="the Midweek Mix figures" />
       ) : prompts.length === 0 ? (
         <EmptyPanel>No Midweek Mix prompts yet.</EmptyPanel>
@@ -68,11 +78,33 @@ async function MixContent({ searchParams }: { searchParams: Promise<{ prompt?: s
         <>
           <Cards prompts={prompts} chosen={chosen} />
           <Charts prompts={prompts} chosen={chosen} timeline={cumulativeTimeline(hours ?? [])} />
-          <MixPromptTable prompts={chosen ? [chosen] : prompts} />
         </>
       )}
+      {weeks ? (
+        <Panel
+          className="mt-4"
+          title="Prompt schedule"
+          subtitle="This week and the next 8. Only confirmed prompts are released, never drafts. Times are Brisbane time."
+        >
+          <MixScheduleTable weeks={weeks} now={now} />
+        </Panel>
+      ) : (
+        <div className="mt-4">
+          <LoadFailed what="the prompt schedule" />
+        </div>
+      )}
+      {!figuresFailed && prompts.length > 0 && <MixPromptTable prompts={chosen ? [chosen] : prompts} />}
     </>
   );
+}
+
+// Weeks that need an admin's attention, from the prompt schedule.
+function Warnings({ warnings }: { warnings: string[] }) {
+  return warnings.map((warning) => (
+    <p key={warning} className="mb-4 rounded-lg border border-admin-warning/60 bg-admin-warning/10 px-4 py-3 text-sm font-medium">
+      {warning}
+    </p>
+  ));
 }
 
 // --- KPI cards ----------------------------------------------------------------------

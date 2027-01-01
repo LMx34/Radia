@@ -7,6 +7,7 @@ import "server-only";
 export { loadAdminUsers } from "./users";
 export { loadFeedback } from "./feedback";
 export { loadMixPrompts, loadMixTimeline } from "./mix";
+export { loadMixSchedule } from "./mix-schedule";
 export { loadNotificationStats } from "./notifications";
 export { CHART_WEEKS, parseActivityRange, type ActivityRange } from "./range";
 export {

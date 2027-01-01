@@ -332,10 +332,15 @@ export function morningAfter(time: number): number {
   return morning >= time ? morning : morning + DAY;
 }
 
+function brisbaneHour(time: number): number {
+  return Number(CLOCK.formatToParts(time).find((piece) => piece.type === "hour")?.value ?? 0);
+}
+
 export type MixPromptTimes = { id: string; prompt: string; opens_at: string | null; closes_at: string | null };
 
 // Which Midweek Mix notifications are due for the current prompt:
-//   - "out" from the morning after it opens until it closes;
+//   - "out" from the morning after it opens until it closes, but never between
+//     midnight and 8am, as a prompt can be confirmed late, at any hour;
 //   - "closed" for 12 hours from the moment it closes, so a late release
 //     never sends a stale one.
 export function mixNotificationsDue(
@@ -346,7 +351,7 @@ export function mixNotificationsDue(
   const closes = prompt?.closes_at ? Date.parse(prompt.closes_at) : Number.NaN;
   if (!prompt || Number.isNaN(opens) || Number.isNaN(closes)) return {};
   const due: { open?: MixPromptTimes; closed?: MixPromptTimes } = {};
-  if (now >= morningAfter(opens) && now < closes) due.open = prompt;
+  if (now >= morningAfter(opens) && now < closes && brisbaneHour(now) >= MIX_MORNING_HOUR) due.open = prompt;
   if (now >= closes && now < closes + MIX_CLOSED_WINDOW_MS) due.closed = prompt;
   return due;
 }
@@ -421,12 +426,13 @@ export async function sendScheduledNotifications(now: number, onlyFor?: string[]
 }
 
 // The current Midweek Mix prompt: the opened one with the latest opens_at
-// (the secret key sees prompts that haven't opened yet, so they're left out
-// here), or null if there's none or it couldn't be looked up (logged).
+// (the secret key sees drafts and prompts that haven't opened yet, so they're
+// left out here), or null if there's none or it couldn't be looked up (logged).
 async function currentMixPrompt(now: number): Promise<MixPromptTimes | null> {
   const { data, error } = await createAdminClient()
     .from("mix_prompts")
     .select("id, prompt, opens_at, closes_at")
+    .eq("confirmed", true)
     .lte("opens_at", new Date(now).toISOString())
     .order("opens_at", { ascending: false })
     .limit(1)

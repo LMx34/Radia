@@ -987,6 +987,7 @@ async function run() {
     console.log("\nMidweek Mix metrics: skipped on the live database (everyone signed in could read its test prompts).");
   } else {
     await mixMetrics(seeing, figures);
+    await mixSchedule(seeing, figures);
   }
   await adminPerformance(seeing, figures);
   await friendSuggestions();
@@ -10237,6 +10238,455 @@ async function mixMetricsChecks({ sam, friend, mate, stranger, boss }) {
       "...and takes its answers, comments, listens and Spotify taps out of the figures",
       row?.answers === 3 && row?.answers_day_3 === 0 && row?.answers_day_4 === 1 && row?.comments === 2 && row?.commenters === 2 && row?.listens === 2 && row?.spotify_opens === 5 && row?.opened === 5,
       JSON.stringify(row && { answers: row.answers, day3: row.answers_day_3, day4: row.answers_day_4, comments: row.comments, commenters: row.commenters, listens: row.listens, spotify: row.spotify_opens, opened: row.opened }),
+    );
+  }
+}
+
+// The Midweek Mix prompt schedule (docs: the mix-schedule spec): a prompt is a
+// draft until an admin confirms it (mix_prompts.confirmed), and a draft is
+// never released, whatever its date. admin_mix_schedule() gives admins this
+// week and the next 8, and admin_save_mix_draft, admin_confirm_mix_prompt and
+// admin_unconfirm_mix_prompt are the only way to change them through the API.
+//
+// It reuses whoCanSeeWhat()'s Sam, friend, group-mate and stranger, and
+// adminFigures()'s Boss (an admin, whose friend and group-mate are
+// whoCanSeeWhat()'s). The group-mate is made an admin for a moment, to check
+// that any admin may change another's prompt.
+//
+// The test project is shared, so nothing here ever becomes anyone's current
+// mix. What needs a new prompt uses an upcoming week nobody has written for (or
+// this week, for a draft only, removed at once), and the rest uses prompts filed under free Tuesdays from 1996 to 2015, as
+// one already stored is judged by its own times. They're removed in cleanUp.
+async function mixSchedule(seeing, figures) {
+  console.log("\nMidweek Mix prompt schedule");
+  try {
+    await mixScheduleChecks(seeing, figures);
+  } catch (error) {
+    check("The prompt schedule checks ran to the end", false, error.message);
+  } finally {
+    await admin.from("admins").delete().eq("user_id", seeing.groupMate.id);
+  }
+}
+
+async function mixScheduleChecks({ sam, friend, groupMate: mate, stranger }, { boss }) {
+  const WEEK = 7 * DAY;
+  const HOUR = 60 * 60 * 1000;
+  const MINUTE = 60 * 1000;
+  const iso = (time) => new Date(time).toISOString();
+  const dayOf = (time) => iso(time).slice(0, 10);
+  const daysAfter = (date, days) => dayOf(Date.parse(`${date}T00:00:00Z`) + days * DAY);
+  const text = (label) => `${TEST_PROMPT_PREFIX} ${runId} schedule ${label}`;
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "it worked");
+  // Brisbane is always UTC+10: Tuesday 00:00:00 to Friday 23:59:59.
+  const opensOf = (date) => Date.parse(`${date}T00:00:00+10:00`);
+  const closesOf = (date) => opensOf(date) + 4 * DAY - 1000;
+  const hasTimes = (row, opens, closes) => Boolean(row) && Date.parse(row.opens_at) === opens && Date.parse(row.closes_at) === closes;
+
+  const save = (person, date, prompt) => person.client.rpc("admin_save_mix_draft", { p_opens_on: date, p_prompt: prompt });
+  const confirm = (person, date, prompt) => person.client.rpc("admin_confirm_mix_prompt", { p_opens_on: date, p_prompt: prompt });
+  const unconfirm = (person, date) => person.client.rpc("admin_unconfirm_mix_prompt", { p_opens_on: date });
+  const schedule = async () => {
+    const { data, error } = await boss.client.rpc("admin_mix_schedule");
+    return { rows: Array.isArray(data) ? data : [], error };
+  };
+  const inSchedule = async (date) => (await schedule()).rows.find((row) => row.opens_on === date);
+
+  // What's really stored for a date, read as the server (null if nothing is).
+  // Prompts of this run are noted, to be removed at the end.
+  const COLUMNS = "id, opens_on, prompt, opens_at, closes_at, confirmed";
+  const stored = async (date) => {
+    const { data } = await admin.from("mix_prompts").select(COLUMNS).eq("opens_on", date).maybeSingle();
+    if (data?.prompt.startsWith(`${TEST_PROMPT_PREFIX} ${runId}`) && !createdPromptIds.includes(data.id)) createdPromptIds.push(data.id);
+    return data;
+  };
+  const isStored = async (date, prompt, confirmed) => {
+    const row = await stored(date);
+    return row?.prompt === prompt && row.confirmed === confirmed;
+  };
+  const add = async (date, label, changes = {}) => {
+    const { data: made, error } = await admin.from("mix_prompts").insert({ opens_on: date, prompt: text(label), ...changes }).select("id").maybeSingle();
+    if (made) createdPromptIds.push(made.id); // noted here too, so it's removed even if stored() can't read it
+    const row = await stored(date);
+    check(`(Set-up) The "${label}" prompt is added`, !error && Boolean(row), why(error));
+    return { date, id: row?.id ?? randomUUID(), prompt: text(label) };
+  };
+
+  // Free Tuesdays from 1996 to 2015, in order, from a random one on.
+  const { data: usedDates } = await admin.from("mix_prompts").select("opens_on");
+  const used = new Set((usedDates ?? []).map((row) => row.opens_on));
+  const freeTuesdays = Array.from({ length: 1000 }, (_, index) => dayOf(Date.UTC(1996, 0, 2) + index * WEEK)).filter((date) => !used.has(date));
+  freeTuesdays.splice(0, randomBytes(2).readUInt16BE() % (freeTuesdays.length - 40));
+  const nextTuesday = () => freeTuesdays.shift();
+
+  // The latest Tuesday on or before today, in Brisbane.
+  const today = dayOf(serverNow() + 10 * HOUR);
+  const thisTuesday = daysAfter(today, -((new Date(`${today}T00:00:00Z`).getUTCDay() + 5) % 7));
+
+  const signedIn = [
+    ["an admin", boss],
+    ["Sam", sam],
+    ["a friend", friend],
+    ["a group-mate", mate],
+    ["a stranger", stranger],
+  ];
+  // Who can read a prompt through the API, by its ID or its date.
+  const readers = async ({ id, date }) => {
+    const who = [];
+    for (const [name, client] of [...signedIn.map(([label, person]) => [label, person.client]), ["a logged-out visitor", loggedOut]]) {
+      const byId = await client.from("mix_prompts").select("id").eq("id", id);
+      const byDate = await client.from("mix_prompts").select("id").eq("opens_on", date);
+      if (byId.data?.length || byDate.data?.length) who.push(name);
+    }
+    return who.join(", ");
+  };
+  const NOBODY = "";
+  const EVERYONE_SIGNED_IN = signedIn.map(([name]) => name).join(", ");
+
+  // --- Confirmed unless it says otherwise ------------------------------------------------------
+  {
+    const plain = await add(nextTuesday(), "added by hand");
+    check("A prompt added by hand is confirmed unless it says otherwise", (await stored(plain.date))?.confirmed === true);
+  }
+
+  // A draft whose opening time has passed, but not its closing time.
+  const lateDate = nextTuesday();
+  const late = await add(lateDate, "late", { opens_at: iso(opensOf(lateDate)), closes_at: iso(serverNow() + DAY), confirmed: false });
+  const lateTimes = await stored(late.date);
+
+  // --- Only for admins ---------------------------------------------------------------------------
+  for (const [name, args] of [
+    ["admin_mix_schedule", undefined],
+    ["admin_save_mix_draft", { p_opens_on: late.date, p_prompt: text("hacked") }],
+    ["admin_confirm_mix_prompt", { p_opens_on: late.date, p_prompt: text("hacked") }],
+    ["admin_unconfirm_mix_prompt", { p_opens_on: late.date }],
+  ]) {
+    const answered = [];
+    for (const [who, client] of [
+      ["a stranger", stranger.client],
+      ["an admin's friend", friend.client],
+      ["an admin's group-mate", mate.client],
+      ["a logged-in non-admin", sam.client],
+      ["a logged-out visitor", loggedOut],
+    ]) {
+      const { error } = await client.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${who}: ${why(error)}`);
+    }
+    check(
+      `${name}() is refused (42501) for strangers, friends and group-mates of an admin, other logged-in people and logged-out visitors`,
+      answered.length === 0,
+      answered.join("; "),
+    );
+  }
+  check("...and none of them changed the prompt", await isStored(late.date, late.prompt, false), JSON.stringify(await stored(late.date)));
+
+  // --- Nobody writes to the table directly, admins included ------------------------------------------
+  {
+    const allowed = [];
+    const spare = nextTuesday();
+    for (const [who, client] of [...signedIn.map(([label, person]) => [label, person.client]), ["a logged-out visitor", loggedOut]]) {
+      await client.from("mix_prompts").update({ confirmed: true }).eq("id", late.id);
+      await client.from("mix_prompts").update({ prompt: text("hacked") }).eq("opens_on", late.date);
+      await client.from("mix_prompts").delete().eq("id", late.id);
+      await client.from("mix_prompts").insert({ opens_on: spare, prompt: text("hacked"), confirmed: false });
+      if (!(await isStored(late.date, late.prompt, false)) || (await stored(spare))) allowed.push(who);
+    }
+    check("Nobody can confirm, change, delete or add a prompt directly, admins included", allowed.length === 0, allowed.join(", "));
+  }
+
+  // --- The schedule ------------------------------------------------------------------------------------
+  const { rows: weeks, error: scheduleError } = await schedule();
+  check(
+    "admin_mix_schedule() gives an admin 9 weeks, soonest first: this week's Tuesday (Brisbane), then the next 8",
+    !scheduleError && isDeepStrictEqual(weeks.map((row) => row.opens_on), Array.from({ length: 9 }, (_, index) => daysAfter(thisTuesday, 7 * index))),
+    scheduleError ? why(scheduleError) : JSON.stringify(weeks.map((row) => row.opens_on)),
+  );
+  check(
+    "...each with only its date, times, prompt and whether it's confirmed",
+    weeks.length > 0 && weeks.every((row) => Object.keys(row).sort().join() === "closes_at,confirmed,opens_at,opens_on,prompt"),
+    JSON.stringify(weeks[0]),
+  );
+  {
+    const wrong = [];
+    for (const row of weeks) {
+      const kept = await stored(row.opens_on);
+      const right = kept
+        ? row.prompt === kept.prompt && row.confirmed === kept.confirmed && hasTimes(row, Date.parse(kept.opens_at), Date.parse(kept.closes_at))
+        : row.prompt === null && row.confirmed === false && hasTimes(row, opensOf(row.opens_on), closesOf(row.opens_on));
+      if (!right) wrong.push(row.opens_on);
+    }
+    check(
+      "...a week with a prompt as it's stored, and one without as an empty draft from Tuesday 00:00:00 to Friday 23:59:59, Brisbane time",
+      weeks.length === 9 && wrong.length === 0,
+      wrong.join(", ") || `${weeks.length} weeks`,
+    );
+  }
+
+  // --- A new draft for this week --------------------------------------------------------------------------
+  // Only ever a draft, as a confirmed one would be everyone's current mix, and
+  // removed at once.
+  {
+    const closes = closesOf(thisTuesday);
+    if (used.has(thisTuesday)) {
+      console.log("  Skipped: saving a new draft for this week, as this week already has a prompt.");
+    } else if (Math.abs(serverNow() - closes) < MINUTE) {
+      console.log("  Skipped: saving a new draft for this week, as it's closing about now.");
+    } else {
+      const open = serverNow() < closes;
+      const { error } = await save(boss, thisTuesday, text("this week"));
+      const row = await stored(thisTuesday);
+      if (row && createdPromptIds.includes(row.id)) {
+        await removePrompts([row.id]);
+        createdPromptIds.splice(createdPromptIds.indexOf(row.id), 1);
+      }
+      if (open) {
+        check(
+          "A new draft can be saved for this week after its Tuesday has started, until it closes on Friday",
+          !error && row?.prompt === text("this week") && row.confirmed === false && hasTimes(row, opensOf(thisTuesday), closes),
+          error ? why(error) : JSON.stringify(row),
+        );
+      } else {
+        check("A new draft for this week is refused (55000) once it has closed on Friday", error?.code === "55000" && !row, why(error));
+      }
+    }
+  }
+
+  // --- A new prompt, from nothing to confirmed and back ---------------------------------------------------
+  // The furthest week nobody has written for (never this week's, which would open).
+  const free = weeks.slice(1).filter((row) => row.prompt === null).at(-1)?.opens_on;
+  if (weeks.length === 9 && !free) {
+    console.log("  Skipped: adding, confirming and moving back a new prompt, as the next 8 weeks all have one already.");
+  }
+  if (free) {
+    {
+      const { error } = await unconfirm(boss, free);
+      check("Moving a week with no prompt back to draft does nothing, without an error", !error && !(await stored(free)), why(error));
+    }
+    {
+      const { error } = await save(boss, free, text("first idea"));
+      const row = await inSchedule(free);
+      check(
+        "An admin can save a draft for a week with no prompt",
+        !error && row?.prompt === text("first idea") && row.confirmed === false && (await isStored(free, text("first idea"), false)),
+        error ? why(error) : JSON.stringify(row),
+      );
+      check("...which keeps its week's Tuesday to Friday times", hasTimes(row, opensOf(free), closesOf(free)), JSON.stringify(row));
+    }
+    const draft = { date: free, id: (await stored(free))?.id ?? randomUUID() };
+    check("...and which nobody can read through the API, admins included", Boolean(await stored(free)) && (await readers(draft)) === NOBODY, await readers(draft));
+    {
+      const { error } = await unconfirm(boss, free);
+      check("Moving a draft back to draft does nothing, without an error", !error && (await isStored(free, text("first idea"), false)), why(error));
+    }
+
+    const { error: adminError } = await admin.from("admins").insert({ user_id: mate.id });
+    check("(Set-up) The group-mate is an admin for a moment", !adminError, adminError?.message);
+    {
+      const { error } = await save(mate, free, text("second idea"));
+      check("Another admin can save over the draft: the last save wins", !error && (await isStored(free, text("second idea"), false)), why(error));
+    }
+    {
+      const { error } = await confirm(mate, free, text("final"));
+      const row = await stored(free);
+      check("Confirming saves the words given and confirms them in one step", !error && row?.prompt === text("final") && row.confirmed === true, error ? why(error) : JSON.stringify(row));
+      check("...without changing when it opens or closes", hasTimes(row, opensOf(free), closesOf(free)), JSON.stringify(row));
+      check("...and the schedule shows it confirmed", isDeepStrictEqual([(await inSchedule(free))?.prompt, (await inSchedule(free))?.confirmed], [text("final"), true]));
+    }
+    check("A confirmed prompt that hasn't opened can't be read by anyone, admins included", (await isStored(free, text("final"), true)) && (await readers(draft)) === NOBODY, await readers(draft));
+    {
+      const { error } = await save(boss, free, text("too late"));
+      check("Saving a draft over a prompt someone has just confirmed is refused (55000), and its words stay", error?.code === "55000" && (await isStored(free, text("final"), true)), why(error));
+      const clearing = await save(boss, free, "");
+      check("...and so is clearing it", clearing.error?.code === "55000" && (await isStored(free, text("final"), true)), why(clearing.error));
+    }
+    {
+      const { error } = await confirm(boss, free, text("other words"));
+      check("Confirming a confirmed week with other words is refused (55000), and its words stay", error?.code === "55000" && (await isStored(free, text("final"), true)), why(error));
+      const before = await stored(free);
+      const same = await confirm(boss, free, text("final"));
+      check("...but with the same words nothing changes, without an error", !same.error && Boolean(before) && isDeepStrictEqual(await stored(free), before), why(same.error));
+    }
+    {
+      const { error } = await unconfirm(boss, free);
+      check("Any admin can move a confirmed prompt back to draft before it opens, keeping its words", !error && (await isStored(free, text("final"), false)), why(error));
+    }
+    await admin.from("admins").delete().eq("user_id", mate.id);
+
+    // What the words may be.
+    const longest = (() => {
+      const start = text("long 😀");
+      return start + "😀".repeat(200 - [...start].length);
+    })();
+    for (const [what, change] of [["saved", save], ["confirmed", confirm]]) {
+      const { error } = await change(boss, free, `${longest}x`);
+      check(`A prompt of 201 characters can't be ${what} (22023)`, error?.code === "22023" && (await isStored(free, text("final"), false)), why(error));
+    }
+    for (const [what, words] of [["empty", ""], ["only spaces", "   "], ["only spaces and line breaks", " \n \r\n "]]) {
+      const { error } = await confirm(boss, free, words);
+      check(`A prompt that's ${what} can't be confirmed (22023)`, error?.code === "22023" && (await isStored(free, text("final"), false)), why(error));
+    }
+    {
+      const { error } = await save(boss, free, longest);
+      check("A prompt of exactly 200 characters can be saved, an emoji counting as one", !error && (await isStored(free, longest, false)), why(error));
+    }
+    for (const [what, words] of [["an empty prompt", ""], ["only spaces and line breaks", " \n \r\n "]]) {
+      await save(boss, free, text("to clear"));
+      const wasThere = await isStored(free, text("to clear"), false);
+      const { error } = await save(boss, free, words);
+      const row = await inSchedule(free);
+      check(`Saving ${what} clears the week's draft`, wasThere && !error && row?.prompt === null && row.confirmed === false, error ? why(error) : JSON.stringify(row));
+    }
+    {
+      const { error } = await confirm(boss, free, text("straight away"));
+      check("A week with no draft can be confirmed straight away", !error && (await isStored(free, text("straight away"), true)), why(error));
+      check("...and opens and closes at its week's usual times", hasTimes(await stored(free), opensOf(free), closesOf(free)), JSON.stringify(await stored(free)));
+      await unconfirm(boss, free);
+      await save(boss, free, "");
+    }
+
+    // A stored prompt with times of its own.
+    if (!(await stored(free))) {
+      const opens = opensOf(free) + 5 * HOUR;
+      await add(free, "own times", { opens_at: iso(opens), closes_at: iso(opens + 10 * MINUTE), confirmed: false });
+      const row = await inSchedule(free);
+      check("A week whose prompt has times of its own shows those", row?.prompt === text("own times") && hasTimes(row, opens, opens + 10 * MINUTE), JSON.stringify(row));
+      await save(boss, free, text("own times, reworded"));
+      const reworded = await stored(free);
+      check("...and keeps them when its words change", reworded?.prompt === text("own times, reworded") && hasTimes(reworded, opens, opens + 10 * MINUTE), JSON.stringify(reworded));
+    }
+  }
+
+  // --- Dates that aren't allowed --------------------------------------------------------------------------
+  {
+    const unused = async (from, step) => {
+      let date = from;
+      while (await stored(date)) date = daysAfter(date, step);
+      return date;
+    };
+    for (const [what, date] of [
+      ["a Wednesday", daysAfter(thisTuesday, 8)],
+      ["a Monday", daysAfter(thisTuesday, 13)],
+      ["a Tuesday before this week", await unused(daysAfter(thisTuesday, -7), -7)],
+      ["a Tuesday after the 9 weeks", await unused(daysAfter(thisTuesday, 63), 7)],
+    ]) {
+      const saved = await save(boss, date, text("wrong date"));
+      const confirmed = await confirm(boss, date, text("wrong date"));
+      check(
+        `A new prompt for ${what} is refused (22023), as a draft or confirmed`,
+        saved.error?.code === "22023" && confirmed.error?.code === "22023" && !(await stored(date)),
+        `${why(saved.error)}; ${why(confirmed.error)}`,
+      );
+    }
+    const { error } = await unconfirm(boss, daysAfter(thisTuesday, 8));
+    check("...and a Wednesday can't be moved back to draft either (22023)", error?.code === "22023", why(error));
+  }
+
+  // --- A draft past its opening time ------------------------------------------------------------------------
+  const song = {
+    spotify_track_id: `MixS${runId}Song`,
+    track_name: "Mix schedule song",
+    artist_name: "Mix schedule artist",
+    album_name: "Mix schedule album",
+    album_art_url: "https://i.scdn.co/image/mixschedule",
+    spotify_url: `https://open.spotify.com/track/MixS${runId}Song`,
+  };
+  // Nobody can read a table that isn't there either, so each of these also
+  // checks that the draft is stored as one.
+  const isDraft = async ({ date, prompt }) => isStored(date, prompt, false);
+  const answer = async (person, { id }) => (await person.client.from("mix_answers").insert({ prompt_id: id, ...song })).error;
+  const rowsFor = async (table, { id }) => (await admin.from(table).select("user_id").eq("prompt_id", id)).data ?? [];
+  const inFigures = async ({ id }) => {
+    const { data, error } = await boss.client.rpc("admin_mix_prompts");
+    return error ? `${error.code}` : (data ?? []).some((row) => row.prompt_id === id);
+  };
+
+  check("A draft past its opening time can't be read by anyone, admins included", (await isDraft(late)) && (await readers(late)) === NOBODY, await readers(late));
+  {
+    const errors = [await answer(sam, late), await answer(friend, late), await answer(mate, late), await answer(stranger, late), await answer(boss, late)];
+    check(
+      "...or answered by anyone (42501)",
+      (await isDraft(late)) && errors.every((error) => error?.code === "42501") && (await rowsFor("mix_answers", late)).length === 0,
+      errors.map(why).join("; "),
+    );
+  }
+  {
+    const { error } = await friend.client.rpc("record_mix_open", { p_prompt_id: late.id });
+    check("...and opening it records nothing, without an error", (await isDraft(late)) && !error && (await rowsFor("mix_opens", late)).length === 0, why(error));
+  }
+  check("...and it isn't in admin_mix_prompts()", (await isDraft(late)) && (await inFigures(late)) === false);
+  {
+    const { error } = await save(boss, late.date, text("late, reworded"));
+    check("...but until it closes an admin can still change it", !error && (await isStored(late.date, text("late, reworded"), false)), why(error));
+  }
+
+  // --- Confirming late ------------------------------------------------------------------------------------------
+  {
+    const { error } = await confirm(boss, late.date, text("late, confirmed"));
+    const row = await stored(late.date);
+    check("A draft can be confirmed after its opening time, until it closes", !error && row?.prompt === text("late, confirmed") && row.confirmed === true, error ? why(error) : JSON.stringify(row));
+    check(
+      "...keeping when it opened and when it closes",
+      Boolean(lateTimes) && hasTimes(row, Date.parse(lateTimes.opens_at), Date.parse(lateTimes.closes_at)) && row.confirmed === true,
+      JSON.stringify(row),
+    );
+    check("...and it's live at once: anyone signed in can read it, and nobody logged out", (await isStored(late.date, text("late, confirmed"), true)) && (await readers(late)) === EVERYONE_SIGNED_IN, await readers(late));
+    const answered = await answer(sam, late);
+    const opened = await friend.client.rpc("record_mix_open", { p_prompt_id: late.id });
+    check(
+      "...answer it, and have their opens recorded",
+      row?.confirmed === true && !answered && !opened.error && (await rowsFor("mix_answers", late)).length === 1 && (await rowsFor("mix_opens", late)).some((open) => open.user_id === friend.id),
+      `${why(answered)}; ${why(opened.error)}`,
+    );
+    check("...and it's in admin_mix_prompts()", row?.confirmed === true && (await inFigures(late)) === true);
+  }
+  for (const [what, change] of [
+    ["moved back to draft", () => unconfirm(boss, late.date)],
+    ["saved over as a draft", () => save(boss, late.date, text("too late"))],
+    ["cleared", () => save(boss, late.date, "")],
+    ["confirmed with other words", () => confirm(boss, late.date, text("too late"))],
+  ]) {
+    const { error } = await change();
+    check(`Once it's open, a prompt can't be ${what} (55000)`, error?.code === "55000" && (await isStored(late.date, text("late, confirmed"), true)), why(error));
+  }
+
+  // --- Closed ------------------------------------------------------------------------------------------------------
+  const missed = await add(nextTuesday(), "missed", { confirmed: false });
+  for (const [what, change] of [
+    ["saved", () => save(boss, missed.date, text("too late"))],
+    ["cleared", () => save(boss, missed.date, "")],
+    ["confirmed", () => confirm(boss, missed.date, missed.prompt)],
+  ]) {
+    const { error } = await change();
+    check(`A draft whose week has closed can't be ${what} (55000)`, error?.code === "55000" && (await isDraft(missed)), why(error));
+  }
+  check("...can't be read by anyone, admins included", (await isDraft(missed)) && (await readers(missed)) === NOBODY, await readers(missed));
+  {
+    const { data, error } = await boss.client.rpc("admin_mix_timeline", { p_prompt_id: missed.id });
+    check(
+      "...and isn't in admin_mix_prompts() or admin_mix_timeline()",
+      (await isDraft(missed)) && (await inFigures(missed)) === false && !error && data?.length === 0,
+      error ? why(error) : `${data?.length} hours`,
+    );
+  }
+  const closed = await add(nextTuesday(), "closed", { confirmed: true });
+  for (const [what, change] of [
+    ["moved back to draft", () => unconfirm(boss, closed.date)],
+    ["saved over", () => save(boss, closed.date, text("too late"))],
+    ["confirmed with other words", () => confirm(boss, closed.date, text("too late"))],
+  ]) {
+    const { error } = await change();
+    check(`A confirmed prompt that has closed can't be ${what} (55000)`, error?.code === "55000" && (await isStored(closed.date, closed.prompt, true)), why(error));
+  }
+
+  // --- A stored prompt goes by its own times, whatever its date -------------------------------------------------------
+  {
+    const unopened = await add(nextTuesday(), "opens in 2090", { opens_at: "2090-01-02T14:00:00Z", closes_at: "2090-01-05T13:59:59Z", confirmed: true });
+    const back = await unconfirm(boss, unopened.date);
+    const isBack = await isDraft(unopened);
+    const again = await confirm(boss, unopened.date, text("opens in 2090, reworded"));
+    check(
+      "A prompt filed under an old date that hasn't opened yet can be moved back to draft and confirmed again",
+      !back.error && isBack && !again.error && (await isStored(unopened.date, text("opens in 2090, reworded"), true)),
+      `${why(back.error)}; ${why(again.error)}`,
     );
   }
 }

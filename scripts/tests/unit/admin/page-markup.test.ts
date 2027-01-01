@@ -12,6 +12,7 @@ import { database } from "./database";
 import { drawPage } from "./draw-page";
 import { activityOf, gifsOf, MIX, NOTIFICATIONS, NOW, opensOf, OVERVIEW, PERFORMANCE, playbacksOf, PROMPT_IDS, suggestionsOf, USERS } from "./figures";
 import { outline, plainTimes } from "./outline";
+import { withoutSchedule } from "./schedule";
 
 vi.mock("@/lib/supabase/server", () => import("./database"));
 vi.mock("@/lib/supabase/admin", () => import("./database"));
@@ -87,25 +88,26 @@ describe("the Performance page's markup", () => {
   });
 });
 
+// Around the prompt schedule, which has its own tests (mix-schedule-*.test.ts).
 describe("the Midweek Mix page's markup", () => {
   it("is unchanged with every prompt, the latest still open", async () => {
     database.answers(MIX);
-    expect(plainTimes(outline(await drawPage(MixPage)))).toBe(expected("mix"));
+    expect(plainTimes(outline(withoutSchedule(await drawPage(MixPage))))).toBe(expected("mix"));
   });
 
   it("is unchanged with one prompt chosen", async () => {
     database.answers(MIX);
-    expect(plainTimes(outline(await drawPage(MixPage, { prompt: PROMPT_IDS[2] })))).toBe(expected("mix-one-prompt"));
+    expect(plainTimes(outline(withoutSchedule(await drawPage(MixPage, { prompt: PROMPT_IDS[2] }))))).toBe(expected("mix-one-prompt"));
   });
 
   it("is unchanged with a prompt from before tracking chosen", async () => {
     database.answers(MIX);
-    expect(plainTimes(outline(await drawPage(MixPage, { prompt: PROMPT_IDS[0] })))).toBe(expected("mix-untracked-prompt"));
+    expect(plainTimes(outline(withoutSchedule(await drawPage(MixPage, { prompt: PROMPT_IDS[0] }))))).toBe(expected("mix-untracked-prompt"));
   });
 
   it("is unchanged with no prompts yet", async () => {
-    database.answers({ admin_mix_prompts: [] });
-    expect(plainTimes(outline(await drawPage(MixPage)))).toBe(expected("mix-no-prompts"));
+    database.answers({ ...MIX, admin_mix_prompts: [] });
+    expect(plainTimes(outline(withoutSchedule(await drawPage(MixPage))))).toBe(expected("mix-no-prompts"));
   });
 });
 
