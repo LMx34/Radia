@@ -49,7 +49,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
   - **Groups** have their own invite code and `/join/CODE` link, and each gets its own colour. The creator can remove members and replace the code. A person can be in several groups.
   - **The owner account** (Lewis) is set in the one-row `app_settings` table. While its switch is on, every new account automatically becomes Lewis's friend.
 - **Social.** Posts have likes and comments. Both follow the visibility rule, except that a post's owner sees every like on it.
-- **Notifications.** Web Push notifications: the Saturday 1pm last call and the Sunday 10am reminder (both only if you haven't picked), the 1pm reveal, the Midweek Mix opening and closing, friend requests, accepted requests and comments on your song. Each kind has a switch (the two reminders share one, as do the two Midweek Mix ones).
+- **Notifications.** Web Push notifications: the Saturday 1pm last call and the Sunday 10am reminder (both only if you haven't picked, and both say how many of your friends have and name up to three, closest first), the 1pm reveal, the Midweek Mix opening and closing, friend requests, accepted requests and comments on your song. Each kind has a switch (the two reminders share one, as do the two Midweek Mix ones).
 - **Phone-first.** Designed for a phone screen about 390px wide, and installable on the Home Screen like an app, with a first-run setup on each device. It should still look fine on desktop.
 
 ## Privacy and security
@@ -57,7 +57,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **Visibility rule.** You can see someone's songs, profile, past picks, comments, likes and streak only if you're connected to them. Row-level security enforces this.
 - **Before the reveal,** nobody may read another person's pick.
   - **The one exception is "locked in":** your friends and group-mates can see whether you've picked for the upcoming reveal (yes or no only), never which song.
-  - Only two database functions give this out: `group_lock_ins` (for groups you're in) and `friend_lock_ins` (for your own friends). The picks table's own rules are unchanged.
+  - Only three database functions give this out: `group_lock_ins` (for groups you're in), `friend_lock_ins` (for your own friends) and `reminder_friends` (for the pick reminders: each person's own friends, and only the app's server may call it). The picks table's own rules are unchanged.
   - Strangers can't see even that.
 - **Strangers** see only your name and current profile photo, through name search and friend requests. Anyone can find anyone by name, and there's no setting to hide.
 - **Personal codes** can be read only by their owner.

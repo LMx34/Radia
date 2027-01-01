@@ -6,6 +6,8 @@ import {
   REMINDER_HOURS_BEFORE_REVEAL,
   REVEAL_SCHEDULE,
 } from "@/config";
+import { logError } from "@/lib/db/errors";
+import { callRpc } from "@/lib/db/rpc";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time";
 
@@ -26,14 +28,35 @@ export type PushMessage = {
   tag: string; // a newer notification with the same tag replaces the older one
 };
 
-// What each notification says (Lewis's words).
+// How many of someone's friends have picked for the upcoming reveal, and the
+// names of up to three of them, closest first (reminder_friends in the
+// database works out who's closest). A count of 0 means they have friends,
+// but none has picked.
+export type FriendsPicked = { count: number; names: string[] };
+
+// "your friend Sam has", "2 of your friends have: Sam and Mia" or "7 of your
+// friends have, including Sam, Mia and Jo".
+function whoHasPicked({ count, names }: FriendsPicked): string {
+  const shown = names.map(oneLine);
+  if (count === 1) return `your friend ${shown[0]} has`;
+  const list = [shown.slice(0, -1).join(", "), shown.at(-1)].filter(Boolean).join(" and ");
+  return `${count} of your friends have${count > shown.length ? ", including" : ":"} ${list}`;
+}
+
+// What each notification says (Lewis's words, and Ben's for the two pick
+// reminders when they mention friends). Without `friends` (the person has
+// none, or they couldn't be looked up) the reminders keep their plain words.
 export const MESSAGES = {
-  reminder: (revealAt: number): PushMessage => ({
-    title: "Radia",
-    body: `Don’t forget to submit your song of the week before ${describeClock(revealAt, REVEAL_SCHEDULE.timeZone)} today :)`,
-    url: "/pick",
-    tag: "reminder",
-  }),
+  reminder: (revealAt: number, friends?: FriendsPicked): PushMessage => {
+    const time = describeClock(revealAt, REVEAL_SCHEDULE.timeZone);
+    let body = `Don’t forget to submit your song of the week before ${time} today :)`;
+    if (friends?.count === 0) {
+      body = `You still haven’t picked your song of the week, and neither have your friends. Be the first to lock in before ${time}!`;
+    } else if (friends) {
+      body = `You still haven’t picked your song of the week, but ${whoHasPicked(friends)}. Get yours in before ${time}!`;
+    }
+    return { title: "Radia", body, url: "/pick", tag: "reminder" };
+  },
   reveal: (): PushMessage => ({
     title: "Radia",
     body: "They’re out! Come and see what songs your friends have been loving this week",
@@ -77,12 +100,16 @@ export const MESSAGES = {
   }),
   // The last call (Ben, 26 December 2026): 24 hours before the reveal, to
   // people who haven't picked. Under the reminder switch.
-  lastCall: (): PushMessage => ({
-    title: "Radia",
-    body: "There are less than 24 hours left until the final reveal. Get your picks in now.",
-    url: "/pick",
-    tag: "last-call",
-  }),
+  lastCall: (friends?: FriendsPicked): PushMessage => {
+    let body = "There are less than 24 hours left until the final reveal. Get your picks in now.";
+    if (friends?.count === 0) {
+      body =
+        "You haven’t picked your song of the week yet, and neither have your friends. Be the first to lock in! Less than 24 hours left.";
+    } else if (friends) {
+      body = `You haven’t picked your song of the week yet, but ${whoHasPicked(friends)}. Less than 24 hours left!`;
+    }
+    return { title: "Radia", body, url: "/pick", tag: "last-call" };
+  },
   // The Midweek Mix opening (quoting the prompt on one line) and closing
   // (Ben, 26 December 2026; the closing one's words are Lewis's, 30 December
   // 2026). Under the Midweek Mix switch.
@@ -192,11 +219,12 @@ export async function sendNotifications(
 
 // The same, but if notifications can't be sent at all (not set up, or the
 // devices or switches couldn't be read) it throws, so the weekly ones can be
-// tried again at the next check instead of being recorded as sent.
+// tried again at the next check instead of being recorded as sent. The
+// message can be a function of the person, when each gets their own words.
 async function sendOrThrow(
   people: string[] | "everyone",
   kind: NotificationKind | "test" | "announcement",
-  message: PushMessage,
+  message: PushMessage | ((userId: string) => PushMessage),
   { timeToLiveSeconds = TIME_TO_LIVE_SECONDS }: { timeToLiveSeconds?: number } = {},
 ): Promise<number> {
   if (people !== "everyone" && people.length === 0) return 0;
@@ -221,10 +249,10 @@ async function sendOrThrow(
     switchedOff = new Set(settings.map((row) => row.user_id));
   }
 
-  const payload = JSON.stringify(message);
+  const payloadFor = (userId: string) => JSON.stringify(typeof message === "function" ? message(userId) : message);
   const targets = devices.filter((device) => !switchedOff.has(device.user_id));
   const outcomes = await Promise.all(
-    targets.map((device) => deliver(device, payload, found, timeToLiveSeconds)),
+    targets.map((device) => deliver(device, payloadFor(device.user_id), found, timeToLiveSeconds)),
   );
 
   const gone = targets.filter((_, index) => outcomes[index] === "gone").map((device) => device.endpoint);
@@ -387,19 +415,15 @@ export async function sendScheduledNotifications(now: number, onlyFor?: string[]
   if (due.reminder !== undefined) {
     const revealAt = due.reminder;
     // Not worth delivering once the reveal has happened.
-    result.reminder = await sendOnce("reminder", revealAt, async () =>
-      sendOrThrow(await peopleWithoutAPick(revealAt, onlyFor), "reminder", MESSAGES.reminder(revealAt), {
-        timeToLiveSeconds: (revealAt - now) / 1000,
-      }),
+    result.reminder = await sendOnce("reminder", revealAt, () =>
+      sendPickReminder(now, revealAt, (friends) => MESSAGES.reminder(revealAt, friends), onlyFor),
     );
   }
 
   const lastCall = lastCallDue(now, next);
   if (lastCall !== undefined) {
-    result.lastCall = await sendOnce("last_call", lastCall, async () =>
-      sendOrThrow(await peopleWithoutAPick(lastCall, onlyFor), "reminder", MESSAGES.lastCall(), {
-        timeToLiveSeconds: (lastCall - now) / 1000,
-      }),
+    result.lastCall = await sendOnce("last_call", lastCall, () =>
+      sendPickReminder(now, lastCall, MESSAGES.lastCall, onlyFor),
     );
   }
 
@@ -423,6 +447,38 @@ export async function sendScheduledNotifications(now: number, onlyFor?: string[]
     );
   }
   return result;
+}
+
+// The last call and the Sunday reminder: to everyone who hasn't picked for
+// this reveal, each told about their own friends. It expires at the reveal.
+async function sendPickReminder(
+  now: number,
+  revealAt: number,
+  messageFor: (friends?: FriendsPicked) => PushMessage,
+  onlyFor?: string[],
+): Promise<number> {
+  const people = await peopleWithoutAPick(revealAt, onlyFor);
+  const friends = await friendsWhoPicked(revealAt, people);
+  return sendOrThrow(people, "reminder", (userId) => messageFor(friends.get(userId)), {
+    timeToLiveSeconds: (revealAt - now) / 1000,
+  });
+}
+
+// For each of these people with at least one friend, which friends have
+// picked for this reveal. Never throws: if it can't be looked up, that's
+// logged and the reminders go out with their plain words.
+async function friendsWhoPicked(revealAt: number, people: string[]): Promise<Map<string, FriendsPicked>> {
+  if (people.length === 0) return new Map();
+  try {
+    const rows = await callRpc(createAdminClient(), "reminder_friends", {
+      p_reveal_at: new Date(revealAt).toISOString(),
+      p_people: people,
+    });
+    return new Map(rows.map((row) => [row.user_id, { count: row.friends_picked, names: row.names }]));
+  } catch (error) {
+    logError(error, "Looking up friends for the pick reminders failed:");
+    return new Map();
+  }
 }
 
 // The current Midweek Mix prompt: the opened one with the latest opens_at

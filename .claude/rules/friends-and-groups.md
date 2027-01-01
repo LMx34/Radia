@@ -62,7 +62,7 @@ paths:
 
 ## Who's locked in
 
-Friends and group-mates can see who has picked a song for the upcoming reveal, but never which song. Strangers can't see it. The code is in `src/features/lock-ins/`, and the data comes only from the `group_lock_ins` and `friend_lock_ins` database functions (see the database rules).
+Friends and group-mates can see who has picked a song for the upcoming reveal, but never which song. Strangers can't see it. The code is in `src/features/lock-ins/`, and the data comes only from the `group_lock_ins` and `friend_lock_ins` database functions (see the database rules). The pick reminders also name friends who've picked (see "The pick reminders" in `notifications.md`).
 
 - **The group's page** has "7/12 locked in" at the top (members who've picked, out of everyone), with a slim bar in the group's colour.
 - **Its member list** has a softly glowing jade ring around the photo of each member who's picked. Everyone else looks as usual.

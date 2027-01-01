@@ -143,6 +143,18 @@ try {
     spotify_url: "https://open.spotify.com/track/TestTrack0000000000001",
   });
   if (pickError) throw new Error(`Couldn't add Picker's pick: ${pickError.message}`);
+  // Forgetful's only friend is Picker, and Private has none. (New accounts
+  // may have been made the owner's friend, so that's undone first.)
+  const ids = Object.values(people).map((p) => p.id);
+  for (const side of ["user_id", "friend_id"]) {
+    const { error } = await admin.from("friendships").delete().in(side, ids);
+    if (error) throw new Error(`Couldn't clear the test accounts' friends: ${error.message}`);
+  }
+  const { error: friendError } = await admin.from("friendships").insert([
+    { user_id: people.Forgetful.id, friend_id: people.Picker.id },
+    { user_id: people.Picker.id, friend_id: people.Forgetful.id },
+  ]);
+  if (friendError) throw new Error(`Couldn't make Forgetful and Picker friends: ${friendError.message}`);
 
   console.log("\nThe timer's password");
   check("Without the password, the timer's address refuses", (await callTimer(reminderAt + 5 * 60_000, { password: null })).status === 401);
@@ -166,11 +178,17 @@ try {
     );
     const message = read(received.find((delivery, index) => index >= start && delivery.label === "Forgetful"));
     check(
-      "It says Ben's words, and opens the song picker",
+      "It names the friend who's picked, and opens the song picker",
       message.title === "Radia" &&
-        message.body === "There are less than 24 hours left until the final reveal. Get your picks in now." &&
+        message.body === "You haven’t picked your song of the week yet, but your friend Notify Picker has. Less than 24 hours left!" &&
         message.url === "/pick",
       JSON.stringify(message),
+    );
+    const plain = read(received.find((delivery, index) => index >= start && delivery.label === "Private"));
+    check(
+      "Someone with no friends gets the plain words",
+      plain.body === "There are less than 24 hours left until the final reveal. Get your picks in now.",
+      JSON.stringify(plain),
     );
     const { data: stillThere } = await admin.from("push_subscriptions").select("endpoint").eq("user_id", people.Gone.id);
     check("A device the service says has gone is forgotten", stillThere?.length === 0);
@@ -196,11 +214,17 @@ try {
     );
     const message = read(received.find((delivery, index) => index >= start && delivery.label === "Forgetful"));
     check(
-      "It says Lewis's words, and opens the song picker",
+      "It names the friend who's picked, and opens the song picker",
       message.title === "Radia" &&
-        message.body === "Don’t forget to submit your song of the week before 1pm today :)" &&
+        message.body === "You still haven’t picked your song of the week, but your friend Notify Picker has. Get yours in before 1pm!" &&
         message.url === "/pick",
       JSON.stringify(message),
+    );
+    const plain = read(received.find((delivery, index) => index >= start && delivery.label === "Private"));
+    check(
+      "Someone with no friends gets Lewis's plain words",
+      plain.body === "Don’t forget to submit your song of the week before 1pm today :)",
+      JSON.stringify(plain),
     );
     const headers = received[start].headers;
     const { data: keys } = await admin.rpc("notification_keys");

@@ -20,10 +20,11 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
   - `preview_url` is an iTunes preview address, or empty.
   - `music` is the song's details as versioned JSON (an object with `v`, at most 8 KB; version 2 added `explicit`), or empty for picks saved before it existed. The app reads and writes it only through `SongDetails` (`src/lib/music/schema.ts`), which checks each field. It follows the picks rules like any other column.
   - Nobody may read another user's pick before its `reveal_at`, or ever read the pick of someone they aren't connected to.
-  - **The one exception, "locked in":** two functions say whether someone has a pick for an upcoming reveal.
+  - **The one exception, "locked in":** three functions say whether someone has a pick for an upcoming reveal.
     - `group_lock_ins(reveal, only_group)` covers the members of the caller's groups. It returns only `group_id`, `user_id` and `locked_in`, and nothing for groups the caller isn't in.
     - `friend_lock_ins(reveal)` covers the caller's own friends. It returns only `user_id` and `locked_in`, and nothing about anyone else.
-    - Both are `security definer`, never return song details, and return nothing for a reveal that has passed.
+    - `reminder_friends(p_reveal_at, p_people)` (1 January 2027, secret key only) covers each given person's own friends, for the pick reminders. It returns only `user_id`, `friends_picked` and `names` (the three closest who've picked), one row per person with a friend. It never returns a score, or who liked, commented or listened. The scoring is in `notifications.md`.
+    - All three are `security definer`, never return song details, and return nothing for a reveal that has passed.
     - The picks table's own rules stay as they are. Don't loosen them for this.
   - **Streaks** (`pick_streaks(people, latest, step)`) run with the caller's own rights (`security invoker`), so they count only picks the caller can see, and never a pick for a reveal still to come.
 - **`comments`.** You see comments from people you're connected to, on picks you can see.
