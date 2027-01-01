@@ -1018,6 +1018,11 @@ isOneToOne: false
 "refresh_activity_scores":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
+"reminder_friends":
+{ Args: { "p_people": (string)[],"p_reveal_at": string }; Returns: {
+              "friends_picked": number,"names": (string)[],"user_id": string
+            }[]
+                           },
 "remove_friend":
 { Args: { "p_friend_id": string }; Returns: undefined
                            },

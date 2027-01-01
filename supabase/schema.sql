@@ -2603,6 +2603,139 @@ COMMENT ON FUNCTION "public"."refresh_activity_scores"() IS 'Recomputes every pr
 
 
 
+CREATE OR REPLACE FUNCTION "public"."reminder_friends"("p_reveal_at" timestamp with time zone, "p_people" "uuid"[]) RETURNS TABLE("user_id" "uuid", "friends_picked" integer, "names" "text"[])
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  with
+    pairs as (
+      select
+        friendships.user_id as me,
+        friendships.friend_id as friend,
+        friendships.created_at as friends_since,
+        exists (
+          select 1
+          from public.picks
+          where picks.user_id = friendships.friend_id
+            and picks.reveal_at = p_reveal_at
+        ) as picked
+      from public.friendships
+      where friendships.user_id = any (p_people)
+        and p_reveal_at > now()
+    ),
+    -- Everything one person did on another's post or answer, in the last 56 days.
+    comments_made as (
+      select
+        comments.user_id as actor,
+        picks.user_id as owner,
+        comments.created_at as at,
+        row_number() over (
+          partition by comments.user_id, comments.pick_id
+          order by comments.created_at desc
+        ) as newest
+      from public.comments
+      join public.picks on picks.id = comments.pick_id
+      where comments.created_at > now() - interval '56 days'
+      union all
+      select
+        mix_comments.user_id,
+        mix_answers.user_id,
+        mix_comments.created_at,
+        row_number() over (
+          partition by mix_comments.user_id, mix_comments.answer_id
+          order by mix_comments.created_at desc
+        )
+      from public.mix_comments
+      join public.mix_answers on mix_answers.id = mix_comments.answer_id
+      where mix_comments.created_at > now() - interval '56 days'
+    ),
+    activity as (
+      select actor, owner, at, 3 as mine, 1.5 as theirs
+      from comments_made
+      where newest <= 3
+      union all
+      select likes.user_id, picks.user_id, likes.created_at, 2, 1
+      from public.likes
+      join public.picks on picks.id = likes.pick_id
+      where likes.created_at > now() - interval '56 days'
+      union all
+      select mix_likes.user_id, mix_answers.user_id, mix_likes.created_at, 2, 1
+      from public.mix_likes
+      join public.mix_answers on mix_answers.id = mix_likes.answer_id
+      where mix_likes.created_at > now() - interval '56 days'
+      union all
+      select post_listens.user_id, picks.user_id, post_listens.first_listened_at, 1, 0
+      from public.post_listens
+      join public.picks on picks.id = post_listens.pick_id
+      where post_listens.first_listened_at > now() - interval '56 days'
+      union all
+      select mix_listens.user_id, mix_answers.user_id, mix_listens.listened_at, 1, 0
+      from public.mix_listens
+      join public.mix_answers on mix_answers.id = mix_listens.answer_id
+      where mix_listens.listened_at > now() - interval '56 days'
+    ),
+    -- What each person did on each other person's songs, added up once.
+    totals as (
+      select
+        activity.actor,
+        activity.owner,
+        sum(activity.mine * age.weight) as mine,
+        sum(activity.theirs * age.weight) as theirs
+      from activity
+      cross join lateral (
+        select case when activity.at > now() - interval '28 days' then 1 else 0.5 end as weight
+      ) as age
+      group by activity.actor, activity.owner
+    ),
+    ranked as (
+      select
+        pairs.me,
+        profiles.display_name,
+        row_number() over (
+          partition by pairs.me
+          order by
+            coalesce(by_me.mine, 0) + coalesce(by_them.theirs, 0) desc,
+            (
+              select count(*)
+              from public.group_members as my_groups
+              join public.group_members as their_groups on their_groups.group_id = my_groups.group_id
+              where my_groups.user_id = pairs.me
+                and their_groups.user_id = pairs.friend
+            ) desc,
+            pairs.friends_since desc,
+            pairs.friend
+        ) as place
+      from pairs
+      join public.profiles on profiles.id = pairs.friend
+      left join totals as by_me on by_me.actor = pairs.me and by_me.owner = pairs.friend
+      left join totals as by_them on by_them.actor = pairs.friend and by_them.owner = pairs.me
+      where pairs.picked
+    ),
+    named as (
+      select
+        ranked.me,
+        array_agg(ranked.display_name order by ranked.place) as names
+      from ranked
+      where ranked.place <= 3
+      group by ranked.me
+    )
+  select
+    pairs.me,
+    (count(*) filter (where pairs.picked))::integer,
+    coalesce(named.names, '{}'::text[])
+  from pairs
+  left join named on named.me = pairs.me
+  group by pairs.me, named.names;
+$$;
+
+
+ALTER FUNCTION "public"."reminder_friends"("p_reveal_at" timestamp with time zone, "p_people" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."reminder_friends"("p_reveal_at" timestamp with time zone, "p_people" "uuid"[]) IS 'For the pick reminders: how many of each person''s friends have picked for the given upcoming reveal, and the names of the three closest who have. Never the song, a score, or who did what. Secret key only.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."remove_friend"("p_friend_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -4921,6 +5054,11 @@ GRANT ALL ON FUNCTION "public"."record_visit"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."refresh_activity_scores"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."refresh_activity_scores"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."reminder_friends"("p_reveal_at" timestamp with time zone, "p_people" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."reminder_friends"("p_reveal_at" timestamp with time zone, "p_people" "uuid"[]) TO "service_role";
 
 
 
