@@ -28,6 +28,7 @@ Suggested tables (adjust names to the project's conventions, and explain any cha
 
 - **`mix_prompts`**: `id`, `opens_on` (a date, which must be a Tuesday; unique), `prompt` (text), `created_at`.
   - `opens_at` and `closes_at` are worked out from `opens_on` in Brisbane time (Tuesday 00:00 to Friday 23:59:59), e.g. as generated columns or in a view or function.
+  - (Since 1 January 2027, admins plan prompts on the admin centre's Midweek Mix page, as drafts until they're confirmed. See `.claude/rules/database.md`.)
   - Lewis adds prompts himself in Supabase's Table Editor, so he should only have to type a date and the prompt. Check that the date is a Tuesday.
 - **`mix_answers`**: `id`, `prompt_id`, `user_id`, the same song fields as `picks` (including any added since, such as an explicit flag), `caption` (optional, up to 150 characters), `created_at`, `updated_at`.
   - One answer per user per prompt.
