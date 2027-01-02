@@ -122,6 +122,7 @@
           " "
           <span class="align-middle border border-line-strong font-bold inline-block leading-tight ml-1 px-1 rounded text-[0.625rem] text-text-muted tracking-wide" data-part="gif-label"> "GIF"
         <span class="break-words line-clamp-2 text-text-muted">
-          <span class="font-semibold text-lilac"> "Someone"
-          " Words from the past"
+          <span class="font-semibold text-lilac"> "Sam"
+          " Such a good song and album"
+          <span class="align-middle border border-line-strong font-bold inline-block leading-tight ml-1 px-1 rounded text-[0.625rem] text-text-muted tracking-wide" data-part="gif-label"> "GIF"
         <span class="block text-text-muted"> "View all 5 comments"

@@ -7,6 +7,7 @@ import { getGoldenWeek } from "@/features/golden-record/load";
 import { PostCard } from "@/features/posts/card";
 import { CommentsSection, PostComments } from "@/features/posts/comments";
 import { toPost } from "@/features/posts/to-post";
+import { loadCommentLikes } from "@/features/reactions/load-comment-likes";
 import { loadPeople } from "@/features/reactions/load-people";
 import { toComment } from "@/features/reactions/rows";
 import { getCurrentUser } from "@/features/auth/current-user";
@@ -67,8 +68,11 @@ async function Post({ id }: { id: string }) {
     getListenCounts([id]),
   ]);
   if (!row) notFound();
-  // The names of everyone who liked it or commented.
-  const people = await loadPeople(supabase, [...row.likes, ...comments].map(({ user_id }) => user_id));
+  // The names of everyone who liked it or commented, and the likes on comments.
+  const [people, commentLikes] = await Promise.all([
+    loadPeople(supabase, [...row.likes, ...comments].map(({ user_id }) => user_id)),
+    loadCommentLikes(supabase, "comment_like_counts", comments.map((comment) => comment.id)),
+  ]);
 
   const revealAt = Date.parse(row.reveal_at);
   const revealed = revealAt <= now;
@@ -87,7 +91,7 @@ async function Post({ id }: { id: string }) {
       <PostComments
         pickId={row.id}
         author={post.authorName}
-        comments={comments.map((comment) => toComment(comment, people))}
+        comments={comments.map((comment) => toComment(comment, people, commentLikes))}
         you={viewer}
         isYourPick={post.isYou}
         canComment={revealed}

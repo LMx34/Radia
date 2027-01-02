@@ -33,6 +33,21 @@ export function useInstantLikes({
     const others = current.filter((person) => person.id !== you.id);
     return liked ? [you, ...others] : others;
   });
+  const { setLiked, ...saving } = useSaveLike(showLike, save);
+  return {
+    likers: shown,
+    liked: shown.some((person) => person.id === you.id),
+    ...saving,
+    setLiked: (next) => {
+      if (canLike) setLiked(next);
+    },
+  };
+}
+
+// Saving a like or unlike in the background, for anything that can be liked.
+// `show` shows it as done meanwhile (from useOptimistic, so it goes back by
+// itself).
+export function useSaveLike(show: (liked: boolean) => void, save: (liked: boolean) => Promise<{ ok: boolean }>) {
   const [pops, setPops] = useState(0);
   const [failed, setFailed] = useState(false);
 
@@ -43,11 +58,10 @@ export function useInstantLikes({
   }, [failed]);
 
   function setLiked(next: boolean) {
-    if (!canLike) return;
     if (next) setPops((count) => count + 1);
     setFailed(false);
     startTransition(async () => {
-      showLike(next);
+      show(next);
       let ok = false;
       try {
         ok = (await save(next)).ok;
@@ -58,5 +72,5 @@ export function useInstantLikes({
     });
   }
 
-  return { likers: shown, liked: shown.some((person) => person.id === you.id), pops, failed, setLiked };
+  return { pops, failed, setLiked };
 }

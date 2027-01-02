@@ -282,13 +282,12 @@ describe("the Feed's preview under a post", () => {
     expect(preview).toContain("View all 5 comments");
   });
 
-  it("shows the latest two original comments, however many replies came after them", () => {
+  it("shows the newest two original comments when none are liked, never replies", () => {
     const jamies = comment("c-jamie", "Jamie", "Third comment here", 3);
     const later = comment("r-later", "Alex", "A late reply to Sam", 9, "c-sam");
     const preview = words(feedPost({ comments: [SAMS, RILEYS, jamies, ALEXS_REPLY, later] }).markup());
     expect(preview).not.toContain(SAMS.body);
-    expect(preview).toContain("Riley Never heard this before");
-    expect(preview).toContain("Jamie Third comment here");
+    expect(preview).toMatch(/Jamie Third comment here.*Riley Never heard this before/);
     expect(preview).not.toContain(later.body);
     expect(preview).toContain("View all 5 comments");
   });

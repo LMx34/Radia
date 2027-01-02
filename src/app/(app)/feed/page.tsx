@@ -17,6 +17,7 @@ import { isFirstGoldenWeek, shouldShowGoldenIntro } from "@/features/golden-reco
 import { FeedMixBar } from "@/features/mix/feed-bar";
 import { PostCard, type Post } from "@/features/posts/card";
 import { toPost } from "@/features/posts/to-post";
+import { loadCommentLikes } from "@/features/reactions/load-comment-likes";
 import { loadPeople } from "@/features/reactions/load-people";
 import { toComment } from "@/features/reactions/rows";
 import { PullToRefresh } from "@/components/pull-to-refresh";
@@ -107,10 +108,10 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   // "Leave feedback" is loaded here too, so it arrives with the posts and
   // never pushes them down.
   // And the week's golden records (none before the first week), and the names of
-  // everyone who liked or commented.
+  // everyone who liked or commented, and the likes on comments.
   // And whether to ask for feedback, which depends on the preferences.
   const loadingPreferences = loadPreferencesIfKnown();
-  const [streaks, songCounts, listenCounts, preferences, feedbackPrompt, golden, people, feedbackAsk] = await Promise.all([
+  const [streaks, songCounts, listenCounts, preferences, feedbackPrompt, golden, people, commentLikes, feedbackAsk] = await Promise.all([
     getStreaks(rows.map((row) => row.user_id)),
     getSongCounts(rows.map((row) => row.id)),
     getListenCounts(rows.map((row) => row.id)),
@@ -118,6 +119,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     FeedbackPrompt(),
     getGoldenWeek({ revealAt: previous, latestReveal: previous, pickIds: rows.map((row) => row.id), viewerId: user.id }),
     loadPeople(supabase, rows.flatMap((row) => [...row.likes, ...row.comments].map(({ user_id }) => user_id))),
+    loadCommentLikes(supabase, "comment_like_counts", rows.flatMap((row) => row.comments.map(({ id }) => id))),
     loadingPreferences.then((known) => loadFeedbackAsk(user.id, previous, known)),
   ]);
   const viewer = { id: user.id, name: user.displayName, photo: user.photo };
@@ -127,7 +129,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     groups: sharedGroups.get(row.user_id),
     songCounts: withLatestWeek(songCounts.get(row.id), true),
     listeners: listenCounts.get(row.id),
-    comments: { list: row.comments.map((comment) => toComment(comment, people)), now },
+    comments: { list: row.comments.map((comment) => toComment(comment, people, commentLikes)), now },
     golden: golden?.posts.get(row.id),
   }));
 

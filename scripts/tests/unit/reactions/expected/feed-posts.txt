@@ -178,12 +178,12 @@
       <span> "On repeat"
     <button class="block leading-snug mt-2 space-y-1 text-[0.8125rem] text-left w-full" data-comments-preview="true" type="button">
       <span class="break-words line-clamp-2 text-text-muted">
-        <span class="font-semibold text-lilac"> "Alex"
-        " Another odd GIF"
-      <span class="break-words line-clamp-2 text-text-muted">
         <span class="font-semibold text-lilac"> "Test Person"
         " "
         <span class="align-middle border border-line-strong font-bold inline-block leading-tight ml-1 px-1 rounded text-[0.625rem] text-text-muted tracking-wide" data-part="gif-label"> "GIF"
+      <span class="break-words line-clamp-2 text-text-muted">
+        <span class="font-semibold text-lilac"> "Alex"
+        " Another odd GIF"
       <span class="block text-text-muted"> "View all 6 comments"
 <article aria-label="Someone’s pick" class="border-b border-divider isolate overflow-hidden relative rounded-t-[18px]" data-post="eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" data-tint="#1b2f53" style="background-image:linear-gradient(180deg, #1b2f53 0%, #1b2f53cc 40%, transparent 85%)">
   <header class="pb-2.5 pt-3 px-3.5">

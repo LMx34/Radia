@@ -1,7 +1,7 @@
 import "server-only";
 import { MESSAGES } from "@/features/notifications/server";
 import type { CommentTarget, LikeTarget } from "@/features/reactions/targets";
-import { addComment, getComment, getPickOwner, likePick, unlikePick } from "@/lib/db";
+import { addComment, getComment, getPickOwner, likeComment, likePick, unlikeComment, unlikePick } from "@/lib/db";
 
 // A pick, as something to like and comment on. Its owner is told about every
 // comment on it.
@@ -16,3 +16,6 @@ export const POST: CommentTarget & LikeTarget = {
   like: likePick,
   unlike: unlikePick,
 };
+
+// A comment or reply on a pick, as something to like.
+export const POST_COMMENT: LikeTarget = { name: "a comment on a post", like: likeComment, unlike: unlikeComment };

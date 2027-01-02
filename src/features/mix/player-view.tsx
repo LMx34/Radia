@@ -76,7 +76,7 @@ export function PlayerView({
   const commentsRef = useRef<HTMLElement>(null);
   const steps = useStorySteps({ root, queue, index, details, audio, onIndex, onRack });
   const discussion = useStoryComments(answer?.id ?? "", comments, you);
-  const last = discussion.comments.at(-1);
+  const posting = discussion.comments.findLast((comment) => comment.pending)?.id;
 
   // Every cover in the queue, fetched now, so moving on never waits for one.
   useEffect(() => {
@@ -103,12 +103,15 @@ export function PlayerView({
     if (playingId) recordMixListen(playingId);
   }, [playingId]);
 
-  // After you post, show your comment at the end.
+  // After you post, show your comment (on top) or reply (in its thread), a
+  // little way down the story.
   useEffect(() => {
-    if (!last?.pending) return;
     const box = scroller.current;
-    if (box) scrollSmoothly(box, box.scrollHeight);
-  }, [last?.id, last?.pending]);
+    const row = posting && box?.querySelector(`[data-pending="${posting}"]`);
+    if (!box || !row) return;
+    const down = row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    scrollSmoothly(box, box.scrollTop + down - box.clientHeight / 4);
+  }, [posting]);
 
   if (!answer) return null;
   const detail = details[answer.id] ?? NO_DETAILS;
@@ -214,9 +217,11 @@ export function PlayerView({
         </div>
 
         <MixCommentList
+          key={answer.id}
           ref={commentsRef}
           comments={discussion.comments}
           youId={you.id}
+          isYours={answer.mine}
           now={now}
           threads={discussion.threads}
           onReply={discussion.replyTo}

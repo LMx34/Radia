@@ -8,7 +8,7 @@ import { deleteComment, logError } from "@/lib/db";
 import type { CommentGif } from "@/lib/gifs";
 import { isUuid } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/server";
-import { POST } from "./target";
+import { POST, POST_COMMENT } from "./target";
 
 // Posts a comment on a pick, or a reply to `replyTo` (the comment or reply
 // tapped), as you. The database only accepts it once the pick has been
@@ -44,4 +44,10 @@ export async function removeComment(commentId: string): Promise<{ ok: boolean }>
 // Likes (liked: true) or unlikes a pick, as you. Says whether it worked.
 export async function setLike(pickId: string, liked: boolean): Promise<{ ok: boolean }> {
   return saveLike(POST, pickId, liked);
+}
+
+// Likes (liked: true) or unlikes a comment or reply on a pick, as you: any you can
+// see, your own included. Says whether it worked. Nobody is notified.
+export async function setCommentLike(commentId: string, liked: boolean): Promise<{ ok: boolean }> {
+  return saveLike(POST_COMMENT, commentId, liked);
 }
