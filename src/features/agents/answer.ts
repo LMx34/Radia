@@ -99,7 +99,10 @@ async function writeAnswer(chat: Chat, askedBy: string, carryingOn: boolean, beg
     });
     written ||= started;
     spent += reply.microdollars;
-    const message = { role: "assistant" as const, content: canonical(reply.content) };
+    // Claude refuses a blank text if it is sent back, so one is never kept. (It
+    // ignores them when it checks that the chat so far is unchanged.)
+    const kept = reply.content.filter((block) => block.type !== "text" || storable(block.text).trim());
+    const message = { role: "assistant" as const, content: canonical(kept) };
     // It was paid for, so its cost is kept with the question even though what
     // it wrote isn't.
     const giveUp = async (why: string, canRetry: boolean): Promise<never> => {
