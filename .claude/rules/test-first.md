@@ -18,7 +18,7 @@ It's optional. Claude suggests it for complex tasks and asks first (see CLAUDE.m
 |---|---|---|
 | Spec | the main session, approved by the user | the request and the code |
 | Tests | `test-writer` (Opus) | the spec only (no code exists yet, in a feature) |
-| Test review | `test-reviewer` (Sonnet, read-only) | the spec and the tests only |
+| Test review | `test-reviewer` (Sonnet, read-only) | the spec and the tests only (each file marked new or updated). The same agent reviews every round |
 | Code | the main session | everything, but can't change the locked tests |
 | Code review | `code-reviewer` (Opus) | the spec as the task description, and the branch |
 
@@ -52,6 +52,7 @@ Every check (the red check and the gate) runs through the test server, `radia-te
 | `skipped` | it was skipped or marked todo |
 
 - **Feature mode:** every new test (one not on `main`) must be `assertion`, and older tests may only pass or fail on an assertion.
+  - **Known false alarm:** it tells older tests by looking for their exact titles in `main`'s source. A title that's generated (`it.each`, `$name`, `%s`) or has escaped quotes never matches, so that older test counts as new, and the check fails because it passes. If the test is in `git show origin/main:<file>`, ignore it. Don't change the test, or leave its file out.
 - **Refactor mode:** everything must pass.
 - **Stubs:** in a feature, the test-writer creates **stubs** for the interface the spec names, so imports resolve. They have the right signatures and return neutral values, so the tests fail on assertions, not on crashes. They're committed separately and replaced by the implementation.
 

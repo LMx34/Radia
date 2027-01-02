@@ -41,18 +41,24 @@ Create `<name>/feat-<slug>`, then run `state start feature <slug>`.
   - `mode: feature`;
   - the branch name.
 - When it reports back, run `red_check` (`expect: "fail"`, its test files) yourself. Don't rely on its report: the server's result is the one that counts. If the writer's last red check was on this same code, it comes straight back.
-- If the red check fails, send the run ID and its report back to the same agent (SendMessage) and repeat. This counts as a rejection (`state reject tests`).
+- **False alarms:** the red check can call an older test "new" when its title is generated (`it.each`) or has escaped quotes, then object that it passes. If those are the only problems, and each test is in `git show origin/main:<file>`, go on to step 4 (see `test-first.md`, "Fails for the right reason").
+- If the red check fails for any other reason, send the run ID and its report back to the same agent (SendMessage) and repeat. This counts as a rejection (`state reject tests`).
 
 ## 4. Test review
 
 - Launch the `test-reviewer` agent with **only**:
   - the spec path;
   - `mode: feature`;
-  - the list of test files.
+  - the list of test files, helpers and expected outputs included, each marked **new** or **updated**. Take this from Git, not from the writer's report:
+    - `git ls-files --others --exclude-standard scripts/tests` and the `A` lines of `git diff --name-status --no-renames --merge-base origin/main -- scripts/tests` are new;
+    - that diff's `M` lines are updated. Mention any `D` lines as deleted.
 - **REJECT:**
   1. Run `state reject tests`.
   2. Send the numbered findings to the same `test-writer` (SendMessage).
   3. Go back to step 3's red check.
+  4. Send the **same** `test-reviewer` (SendMessage) only: "The tests have been revised", the list again, and whether the spec has changed. Never the writer's report or its arguments. Keep its agent ID from the launch for this.
+     - Launch a new one only if that agent can't be reached (for example after a restart), or for a re-lock.
+  - If the writer says a finding is wrong because the spec is unclear, ask the user, and correct the spec before the next round.
 - **On the third rejection** (`state` exits with code 3), stop:
   - Summarise the open findings for the user.
   - Ask with AskUserQuestion: **another round** / **accept the tests as they are** / **stop here**.
