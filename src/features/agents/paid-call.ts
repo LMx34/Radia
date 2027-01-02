@@ -11,7 +11,11 @@ import { callAsServer } from "./server-functions";
 // Why there's no reply. "unchecked" (the limit couldn't be checked) and
 // "spent" (there's no money left): nothing was sent. The rest are Claude's.
 export class NoReply extends Error {
-  constructor(readonly reason: "unchecked" | "spent" | ClaudeError["reason"]) {
+  // `microdollars` is what still counts towards the month for it.
+  constructor(
+    readonly reason: "unchecked" | "spent" | ClaudeError["reason"],
+    readonly microdollars = 0,
+  ) {
     super(`There was no reply from Claude (${reason})`);
   }
 }
@@ -44,6 +48,6 @@ export async function payForCall({ purpose, messages, maxTokens, ...rest }: Inpu
     // One that broke off part-way was paid for, but it never said how much,
     // so everything set aside for it still counts.
     if (thrown.turnedAway) await settle(0);
-    throw new NoReply(thrown.reason);
+    throw new NoReply(thrown.reason, thrown.turnedAway ? 0 : most);
   }
 }

@@ -1,5 +1,6 @@
 import "server-only";
 import type { ContentBlockParam, MessageParam, TextBlockParam, ToolResultBlockParam } from "@anthropic-ai/sdk/resources/messages";
+import { brisbaneDay } from "@/features/admin/dates";
 import { sendReportReady } from "@/features/notifications/server";
 import { claudeMode } from "../claude";
 import { answerBlocks, canonical, textOf } from "../messages";
@@ -126,8 +127,10 @@ async function wordsFromClaude(run: Run): Promise<ReportWords | null> {
     // Past its limits it's told to write with what it has. If it asks for more
     // all the same, its tools are taken away.
     const mayLookUp = !isOverLimit(run) || endsWith(run, WHAT_TO_DO_NOW);
-    const reply = await payForCall({ purpose: "report", messages: run.messages, maxTokens: MAX_WORDS_TOKENS, signal, mayLookUp }).catch((error: unknown) => {
-      throw error instanceof NoReply ? new Problem(WHY_NO_REPLY[error.reason]) : error;
+    const reply = await payForCall({ purpose: "report", messages: run.messages, maxTokens: MAX_WORDS_TOKENS, signal, mayLookUp }).catch(async (error: unknown) => {
+      if (!(error instanceof NoReply)) throw error;
+      if (error.microdollars > 0) await save(run, { cost: error.microdollars });
+      throw new Problem(WHY_NO_REPLY[error.reason]);
     });
     // Claude refuses a blank text if it's sent back, so one is never kept.
     const content = canonical(reply.content.filter((block) => block.type !== "text" || storable(block.text).trim())) as ContentBlockParam[];
@@ -155,7 +158,7 @@ async function wordsFromClaude(run: Run): Promise<ReportWords | null> {
     if (reply.stop_reason === "max_tokens") return giveUp("What Claude wrote was cut off, as it was too long.");
     if (reply.stop_reason !== "end_turn" && reply.stop_reason !== "stop_sequence") return giveUp("Claude stopped before it had finished.");
 
-    const checked = checkReport(readJson(textOf(content)));
+    const checked = checkReport(readJson(textOf(content)), brisbaneDay(run.now));
     if (checked.ok) {
       await save(run, { cost: reply.microdollars });
       return checked.words;

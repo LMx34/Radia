@@ -218,7 +218,7 @@ begin
       set status = 'writing',
           origin = p_origin,
           problem = null,
-          failed_tries = case when one.status = 'failed' then 0 else one.failed_tries end,
+          failed_tries = case when p_again then 0 else one.failed_tries end,
           run_id = gen_random_uuid(),
           run_started_at = now()
       where one.id = report.id
@@ -358,6 +358,12 @@ declare
 begin
   if p_reveal_date is null or p_published_at is null or coalesce(btrim(p_words ->> 'headline'), '') = '' then
     raise exception 'A report needs its date, when it was published and its words' using errcode = '22023';
+  end if;
+  -- The page needs each of these, and there's no changing a report once it's in.
+  if jsonb_typeof(p_figures -> 'headline') is distinct from 'object'
+     or jsonb_typeof(p_words -> 'insights') is distinct from 'object'
+     or exists (select 1 from unnest(array['summary', 'actions', 'follow_ups', 'tables']) as part(name) where jsonb_typeof(p_words -> part.name) is distinct from 'array') then
+    raise exception 'A report needs its figures and every part of its words' using errcode = '22023';
   end if;
   insert into public.agent_reports (reveal_date, status, origin, figures, words, published_at)
     values (p_reveal_date, 'published', 'imported', p_figures, p_words, p_published_at)

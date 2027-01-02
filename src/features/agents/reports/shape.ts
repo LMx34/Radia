@@ -62,13 +62,16 @@ export type ReportFigures = {
 };
 
 // Whether a report may be published. The problems are for Claude to put right.
-export function checkReport(given: unknown): { ok: true; words: ReportWords } | { ok: false; problems: string[] } {
+// `today` is the day it's written: each action is to be checked after it.
+export function checkReport(given: unknown, today?: string): { ok: true; words: ReportWords } | { ok: false; problems: string[] } {
   const parsed = REPORT_WORDS.safeParse(given);
   if (!parsed.success) return { ok: false, problems: parsed.error.issues.map(({ path, message }) => `${path.join(".") || "The report"}: ${message}`) };
-  const problems = textsIn(parsed.data).flatMap(([where, text]) => [
+  const early = parsed.data.actions.flatMap(({ check_on }, index) => (today && check_on <= today ? [`actions.${index}.check_on: must be after today, ${today}`] : []));
+  const wrong = textsIn(parsed.data).flatMap(([where, text]) => [
     ...(ANONYMOUS_ID.test(text) ? [`${where}: it has a person's or group's anonymous ID in it. Leave it out.`] : []),
-    ...wrongPercentages(text).map((wrong) => `${where}: “${wrong}” doesn't add up. Work out the percentage again.`),
+    ...wrongPercentages(text).map((sum) => `${where}: “${sum}” doesn't add up. Work out the percentage again.`),
   ]);
+  const problems = [...early, ...wrong];
   return problems.length > 0 ? { ok: false, problems } : { ok: true, words: parsed.data };
 }
 

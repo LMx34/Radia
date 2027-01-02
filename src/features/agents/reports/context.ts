@@ -19,8 +19,11 @@ export async function whatItStartsWith(revealDate: string, now: number, figures:
   const merged = await mergedSince(last?.publishedAt ? Date.parse(last.publishedAt) : Date.parse(`${lastDay}T00:00:00+10:00`));
 
   // One is followed up until the first report written on or after its check
-  // date, which the last one was if it was due by then.
-  const toFollowUp = recommendations.filter(({ status, action }) => status !== "dropped" && (!last || action.check_on > lastDay));
+  // date, which the last one was if it was due by then. The last one's own
+  // are always followed up once.
+  const toFollowUp = recommendations.filter(
+    ({ status, action, revealDate }) => status !== "dropped" && (!last || revealDate === last.revealDate || action.check_on > lastDay),
+  );
   const dropped = recommendations.filter(({ status }) => status === "dropped").slice(0, DROPPED_LISTED);
 
   return [
@@ -46,20 +49,29 @@ type Pull = { number: number; title: string };
 // they were opened, so it's asked again for older ones until there are none.
 async function mergedSince(since: number): Promise<Pull[]> {
   const db = await clientFor(AS_SERVER);
+  const failed = (code: string): never => {
+    console.error("Loading what has shipped for the report failed:", code);
+    throw new Error("Loading what has shipped failed");
+  };
   const found = new Map<number, Pull>();
   let to: string | null = null;
   for (let page = 0; page < MOST_PAGES; page += 1) {
     const { data, error } = await db.rpc("agent_search_pull_requests", { p_words: null, p_state: "merged", p_from: null, p_to: to } as never);
-    if (error) {
-      console.error("Loading what has shipped for the report failed:", error.code);
-      throw new Error("Loading what has shipped failed");
-    }
+    if (error) return failed(error.code);
     const pulls = (data ?? []) as { number: number; title: string; opened_at: string; merged_at: string | null }[];
     for (const { number, title, merged_at } of pulls) if (merged_at && Date.parse(merged_at) > since) found.set(number, { number, title });
     if (pulls.length < PAGE) break;
     const oldest = brisbaneDay(Math.min(...pulls.map(({ opened_at }) => Date.parse(opened_at))));
-    // That day again, as there may be more from it, unless it filled the page.
-    to = oldest === to ? shiftDay(oldest, -1) : oldest;
+    if (oldest !== to) {
+      to = oldest; // that day again, as there may be more from it
+      continue;
+    }
+    // A day with more than the search gives at once: read straight from the table.
+    const day = await db.from("agent_pull_requests").select("number, title, merged_at").eq("state", "merged")
+      .gte("opened_at", `${oldest}T00:00:00+10:00`).lt("opened_at", `${shiftDay(oldest, 1)}T00:00:00+10:00`);
+    if (day.error) return failed(day.error.code);
+    for (const { number, title, merged_at } of day.data) if (merged_at && Date.parse(merged_at) > since) found.set(number, { number, title });
+    to = shiftDay(oldest, -1);
   }
   return [...found.values()].sort((one, other) => one.number - other.number);
 }

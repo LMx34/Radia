@@ -53,7 +53,7 @@ The Monday report, its page and notification, recommendations and their follow-u
 - **The figures are the app's, not Claude's.** They come from the dashboard's own database functions, and are saved before Claude is asked anything. Claude writes the words, and can look things up with the chat's tools (but can't save a plan).
 - **It continues in steps.** Every step is saved as it's done, and the next call carries on with the same messages. No call to Claude starts after 3 minutes.
 - **Its limits** are 12 rounds of look-ups and 40 US cents. Past either, it's told to write with what it has. The report goes over by the writing itself, and never past the month's limit.
-- **The checks:** every part is there, each suggested action has a measure with a number and a check date, every percentage given with its count adds up, and there are no anonymous IDs. If a check fails, Claude is asked to correct it once. Three failed tries and the report is marked as failed.
+- **The checks:** every part is there, each suggested action has a measure with a number and a check date after today, every percentage given with its count adds up, and there are no anonymous IDs. If a check fails, Claude is asked to correct it once. Three failed tries and the report is marked as failed. Pressing "Try again" gives it three more.
 - **Recommendations** are followed up in every report up to the first one written on or after their check date, unless they were dropped. Claude sees the admins' notes, but never who wrote them.
 - **Earlier reports** are put in with `agent_import_report`, from a file kept outside the repository.
 - **Previews and computers without a key** write a test report: real figures, made-up words, no notification.

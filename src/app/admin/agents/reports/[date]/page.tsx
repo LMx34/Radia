@@ -95,7 +95,8 @@ function Published({ report: { revealDate, origin, publishedAt, cents }, words, 
 
       <HeadlineFigures figures={figures.headline} />
 
-      <div className={PANEL_GRID}>
+      {/* One column that can be narrower than a wide table, so the table scrolls. */}
+      <div className={`${PANEL_GRID} grid-cols-1`}>
         <Panel title="Suggested actions" subtitle="Mark what became of each. The next report follows them up.">
           <Actions actions={words.actions} recommendations={recommendations} />
         </Panel>
