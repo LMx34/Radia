@@ -71,6 +71,34 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"agent_pull_requests": {
+                  Row: {
+                    "author": string,"description": string | null,"labels": (string)[],"merged_at": string | null,"number": number,"opened_at": string,"state": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author": string,"description"?: string | null,"labels"?: (string)[],"merged_at"?: string | null,"number": number,"opened_at": string,"state": string,"title": string,"updated_at": string
+                  }
+                  Update: {
+                    "author"?: string,"description"?: string | null,"labels"?: (string)[],"merged_at"?: string | null,"number"?: number,"opened_at"?: string,"state"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"agent_spending": {
+                  Row: {
+                    "id": string,"microdollars": number,"model": string,"purpose": string,"set_aside_at": string,"settled_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id"?: string,"microdollars": number,"model": string,"purpose": string,"set_aside_at"?: string,"settled_at"?: string | null
+                  }
+                  Update: {
+                    "id"?: string,"microdollars"?: number,"model"?: string,"purpose"?: string,"set_aside_at"?: string,"settled_at"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"app_settings": {
                   Row: {
                     "auto_friend_owner": boolean,"id": boolean,"mix_tracking_started_at": string | null,"owner_id": string | null,"reveal_tracking_started_at": string | null,"updated_at": string
@@ -962,6 +990,43 @@ isOneToOne: false
 "admin_users":
 { Args: { "p_latest"?: string }; Returns: {
               "activity_score": number,"comments": number,"created_at": string,"display_name": string,"eligible_picked": number,"eligible_reveals": number,"first_reveal_picked": boolean,"friends": number,"golden_given": number,"golden_received": number,"groups": number,"last_seen_at": string,"likes": number,"mix_answers": number,"mix_listens": number,"picks": number,"playbacks": number,"recent_picked": number,"recent_reveals": number,"reveals_since_pick": number,"sign_up_method": string,"spotify_opens": number,"streak": number,"tracked_opened": number,"tracked_picks": number,"user_id": string,"visits_30d": number,"visits_7d": number
+            }[]
+                           },
+"agent_month_spending":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "chat_microdollars": number,"report_microdollars": number
+            }[]
+                           },
+"agent_query":
+{ Args: { "p_sql": string }; Returns: {
+              "problem": string,"rows": Json,"truncated": boolean
+            }[]
+                           },
+"agent_read_pull_request":
+{ Args: { "p_number": number }; Returns: {
+              "author": string,"description": string,"labels": (string)[],"merged_at": string,"number": number,"opened_at": string,"state": string,"title": string
+            }[]
+                           },
+"agent_save_sync":
+{ Args: { "p_pull_requests": Json,"p_read_at"?: string,"p_remove": (number)[] }; Returns: undefined
+                           },
+"agent_search_pull_requests":
+{ Args: { "p_from": string,"p_state": string,"p_to": string,"p_words": string }; Returns: {
+              "author": string,"labels": (string)[],"merged_at": string,"number": number,"opened_at": string,"state": string,"title": string
+            }[]
+                           },
+"agent_set_aside":
+{ Args: { "p_max_microdollars": number,"p_model": string,"p_purpose": string }; Returns: string
+                           },
+"agent_settle":
+{ Args: { "p_id": string,"p_microdollars": number }; Returns: undefined
+                           },
+"agent_sync_failed":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"agent_sync_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "last_failed_at": string,"last_synced_at": string,"merged": number,"open": number
             }[]
                            },
 "before_user_created":

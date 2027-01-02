@@ -74,8 +74,9 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **When checking the live database,** print counts only. Never print anyone's email, or picks for a reveal that hasn't happened yet.
 - **Test changes to the rules** with strangers, friends and group-mates. `npm run test:db` does this.
 - **Previews are public** (Vercel's login is off), so treat anything on the test project as public too.
-- **The reporting login** (`radia_reporter`) is for reading the `reporting` views only: anonymous IDs, dates and counts, never names, emails, songs, text or anything about an upcoming reveal. It's the one way Claude may read the live database, for a co-owner's weekly report, and only with `select`. Its password stays on the co-owner's own computer.
+- **The reporting login** (`radia_reporter`) is for reading the `reporting` views only: anonymous IDs, dates and counts, never names, emails, songs, text or anything about an upcoming reveal. It's the one way Claude Code may read the live database, for a co-owner's weekly report, and only with `select`. Its password stays on the co-owner's own computer.
 - **The admin centre** (`/admin`) opens only for accounts in the `admins` table, and shows "not found" to everyone else. Admins see names, counts and timings, never email addresses, songs or anyone's upcoming pick. The one place they read what someone wrote is the feedback survey, which tells people so. Visits, timings and reveal opens are written only for the caller, and nobody reads them directly, their own included. The plan is `docs/specs/admin-centre.md`.
+- **Radia Agents** (`/admin/agents`, being built: `docs/specs/radia-agents.md`) may send Claude's API only what its tools in `src/features/agents/tools.ts` give: counts, dates, anonymous IDs and Radia's own pull requests. Never names, emails, songs, comments, what people wrote in the feedback survey, or anything about an upcoming reveal. Its queries are limited in the database (`agent_query`), never only by its instructions.
 
 ## Tech stack
 
