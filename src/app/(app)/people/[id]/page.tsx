@@ -15,7 +15,7 @@ import { GoldenGridBadge } from "@/features/golden-record/grid-badge";
 import { getGoldenRecordCounts } from "@/features/golden-record/load";
 import { goldenRecordsLabel, hasGoldenRecords } from "@/features/golden-record/rules";
 import { FriendButtons } from "@/features/people/friend-buttons";
-import { StrangerProfile } from "@/features/people/stranger-profile";
+import { ProfileNotLoaded, StrangerProfile } from "@/features/people/stranger-profile";
 import { GroupTags } from "@/features/people/group-tag";
 import { ConfirmButton } from "@/features/people/forms";
 import { PullToRefresh } from "@/components/pull-to-refresh";
@@ -67,7 +67,7 @@ async function Profile({ id }: { id: string }) {
   // Their streak (none if you can't see their picks).
   const streaks = getStreaks([id]);
   const groupStreaks = getMyGroupStreaks();
-  const [{ data: profile }, { picks, error, postCounts, goldenCounts }, { data: friendship }, { data: memberships }, { data: requests }] =
+  const [{ data: profile, error: profileError }, { picks, error, postCounts, goldenCounts }, { data: friendship }, { data: memberships }, { data: requests }] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -109,6 +109,10 @@ async function Profile({ id }: { id: string }) {
         ? Promise.resolve({ data: [] })
         : supabase.from("friend_requests").select("from_id").or(`from_id.eq.${id},to_id.eq.${id}`),
     ]);
+  if (profileError) {
+    console.error("Loading a profile failed:", profileError.code, profileError.message);
+    return <ProfileNotLoaded />;
+  }
   if (!profile && !isYou) return <StrangerProfile id={id} />;
   if (!profile) notFound();
   if (error) console.error("Loading a profile's picks failed:", error.code, error.message);

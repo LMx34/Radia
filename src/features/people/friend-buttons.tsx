@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState, type ReactNode } from "react";
-import { changeFriendRequest, type FriendButtonState } from "@/features/people/actions";
+import type { FriendButtonState } from "@/features/people/actions";
+import { sendFriendRequest } from "@/features/people/send-friend-request";
 import { ConfirmSheet } from "@/components/confirm-sheet";
 import type { Relation } from "@/features/people/friend-requests";
 
@@ -27,7 +28,7 @@ export function FriendButtons({
   // screen already has its one lilac button (friend suggestions).
   quiet?: boolean;
 }) {
-  const [state, dispatch, pending] = useActionState<FriendButtonState, FormData>(changeFriendRequest, {
+  const [state, dispatch, pending] = useActionState<FriendButtonState, FormData>(sendFriendRequest, {
     relation,
   });
   const sizing = size === "large" ? "min-h-12 px-5" : "min-h-11 px-4";

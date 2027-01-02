@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import { changeFriendRequest, type FriendButtonState } from "@/features/people/actions";
+import type { FriendButtonState } from "@/features/people/actions";
+import { sendFriendRequest } from "@/features/people/send-friend-request";
 import type { Person } from "./types";
 
 // How someone who isn't your friend is marked in likes, golden records and
@@ -20,7 +21,7 @@ export function NotFriendNote() {
 // "+ Add", then "Requested"; or "Accept" if they've already asked you. Give it
 // key={person.relation}, so it follows a request made elsewhere on the page.
 export function AddFriend({ person, className = "" }: { person: Person; className?: string }) {
-  const [state, dispatch, pending] = useActionState<FriendButtonState, FormData>(changeFriendRequest, {
+  const [state, dispatch, pending] = useActionState<FriendButtonState, FormData>(sendFriendRequest, {
     relation: person.relation ?? "none",
   });
   const { relation, error } = state;
