@@ -1,4 +1,4 @@
-// When "Meet the golden record" shows over the Feed, how it holds back the
+// When "Meet the Golden Record" shows over the Feed, how it holds back the
 // reveal, and what closing it remembers. The Feed's own page is loaded from a
 // pretend database (../reactions/database.ts), then drawn on a pretend phone
 // (./kit.ts). What else the page has (the mix's bar, suggestions, feedback…)
@@ -40,7 +40,7 @@ const saveSeen = vi.mocked(saveGoldenIntroSeen);
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const FIRST = Date.parse("2027-01-03T03:00:00Z"); // Sunday 3 January 2027, 1pm in Brisbane
-const TITLE = "Meet the golden record";
+const TITLE = "Meet the Golden Record";
 const HOUR = 60 * 60 * 1000;
 
 type Author = { id: string; name: string; photo: string | null };

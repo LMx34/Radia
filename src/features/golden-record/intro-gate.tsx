@@ -7,15 +7,18 @@ import { GoldenRecordIntro } from "./intro";
 
 // Shows "Meet the golden record" over the Feed if the account hasn't seen it
 // (`show`), and holds the reveal back until it's closed. Closing it counts as
-// seen: saved on the account, and on this device in case that fails.
+// seen: saved on the account, and on this device in case that fails. `next` is
+// its button, if something else comes after it.
 export function GoldenIntroGate({
   show,
   firstWeek,
+  next,
   userId,
   children,
 }: {
   show: boolean;
   firstWeek: boolean;
+  next?: string;
   userId: string;
   children: ReactNode;
 }) {
@@ -38,7 +41,7 @@ export function GoldenIntroGate({
   return (
     <RevealHeld value={waiting}>
       {children}
-      {waiting && device === "new" && <GoldenRecordIntro firstWeek={firstWeek} onClose={close} />}
+      {waiting && device === "new" && <GoldenRecordIntro firstWeek={firstWeek} next={next} onClose={close} />}
     </RevealHeld>
   );
 }

@@ -103,6 +103,11 @@ Each week, each person gives one golden record to their favourite of the songs o
 - **Your own post, or one from an earlier week,** has nothing to tap: a gold record and the number, if it has any.
 - **On a profile,** a pick that got one has a small gold record in the cover's top-right corner, with the number from two up.
 - **"Meet the golden record"** (`intro.tsx`, `intro-gate.tsx`) shows over the Feed once per account, the first time there's someone else's song on it. The reveal waits until it's closed (`src/features/reveal/held.ts`). Closing it saves `goldenRecordIntro: "seen"` in the account's preferences, and notes it on the device (localStorage `radia:golden-record-intro:<user ID>`) in case that fails. "New this week" shows in the first week only.
+- **Then it asks for feedback** ("How’s Radia going for you?", Ben, 2 January 2027), as the step after the golden record, whose button says "Next" when the ask follows. "Give feedback" opens the survey in its slide-up sheet, and "Maybe later", Esc and the back gesture close it. The reveal waits for the ask and the survey too.
+  - **Who:** accounts from before the 3 January 2027 reveal, even if they've sent feedback before, on their first Feed with someone else's song on it.
+  - **Once more** after the next reveal, unless they've sent feedback by then, then never again. Opening the survey without sending it counts as "Maybe later".
+  - **Remembered** as `feedbackAsk` in the account's preferences (the reveal's time, then `"done"`), and on the device (localStorage `radia:feedback-ask:<user ID>`).
+  - **Code:** `src/features/feedback/ask.ts` (the rules), `load-ask.ts`, `ask-gate.tsx`, `ask-window.tsx` and `sheet.tsx` (the survey's sheet). On the Feed, the ask and "Leave feedback" share one survey (`shared-survey.tsx`), so closing it by accident loses nothing. Both windows are `src/components/pop-up.tsx`.
 
 ## Comments
 
