@@ -1,13 +1,12 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
 import type { NotificationStats } from "../notifications";
-import { loadRows } from "./call";
+import { clientFor, loadRows, type LoadAs } from "./call";
 
 // How many people have notifications on, what the rest answered, their
 // devices, and the kinds they've switched off. Totals only.
-export async function loadNotificationStats(): Promise<NotificationStats> {
+export async function loadNotificationStats(as?: LoadAs): Promise<NotificationStats> {
   // Always exactly one row.
-  const [row] = await loadRows(await createClient(), "the notification figures", "admin_notification_stats", undefined as never);
+  const [row] = await loadRows(await clientFor(as), "the notification figures", "admin_notification_stats", undefined as never);
   return {
     people: row.people,
     confirmed: row.confirmed,

@@ -1,13 +1,12 @@
 import "server-only";
-import { createClient } from "@/lib/supabase/server";
 import type { MixPromptFigures } from "../mix";
-import { loadRows } from "./call";
+import { clientFor, loadRows, type LoadAs } from "./call";
 
 // Every opened prompt's figures, oldest first. The figures that need opens,
 // listens or Spotify taps are null for a prompt that closed before their
 // tracking began.
-export async function loadMixPrompts(): Promise<MixPromptFigures[]> {
-  const rows = await loadRows(await createClient(), "the Midweek Mix figures", "admin_mix_prompts", undefined as never);
+export async function loadMixPrompts(as?: LoadAs): Promise<MixPromptFigures[]> {
+  const rows = await loadRows(await clientFor(as), "the Midweek Mix figures", "admin_mix_prompts", undefined as never);
   return rows.map((row) => {
     const tracking: MixPromptFigures["tracking"] = row.tracking === "full" || row.tracking === "partial" ? row.tracking : "none";
     const tracked = (value: number | null) => (tracking === "none" || value === null ? null : value);
@@ -40,6 +39,6 @@ export async function loadMixPrompts(): Promise<MixPromptFigures[]> {
 
 // One prompt's first opens and answers per hour, from it opening to closing.
 export async function loadMixTimeline(promptId: string): Promise<{ hour: string; opens: number; answers: number }[]> {
-  const rows = await loadRows(await createClient(), "the Midweek Mix timeline", "admin_mix_timeline", { p_prompt_id: promptId });
+  const rows = await loadRows(await clientFor(), "the Midweek Mix timeline", "admin_mix_timeline", { p_prompt_id: promptId });
   return rows.map((row) => ({ hour: row.hour, opens: row.opens, answers: row.answers }));
 }

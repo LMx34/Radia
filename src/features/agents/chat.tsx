@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { describeDay } from "@/features/admin/format";
 import { FIELD } from "@/features/admin/ui";
 import { BUTTON } from "./buttons";
 import { MAX_QUESTION } from "./limits";
@@ -14,6 +15,12 @@ const EXAMPLES = [
   "Are people who joined in the last month coming back?",
   "What shipped in the last week?",
   "What’s one small feature that could help more people pick every week?",
+];
+
+const REPORT_EXAMPLES = [
+  "What’s behind the biggest change this week?",
+  "Which suggested action should we do first, and why?",
+  "Turn the first suggested action into a plan we can build from.",
 ];
 
 const LOST = "The connection was lost.";
@@ -31,7 +38,8 @@ type Live = {
   canRetry: boolean;
 };
 
-type Props = { chatId: string | null; turns: Turn[]; answering: boolean; me: string };
+// `reportDate` is the weekly report a new chat is about, if it's about one.
+type Props = { chatId: string | null; reportDate?: string; turns: Turn[]; answering: boolean; me: string };
 
 // The chat at this address. It starts afresh when another is opened, "New
 // chat" included, but not when a new chat gets its own address part-way
@@ -49,7 +57,7 @@ export function Chat(props: Props) {
 // An open chat, or a new one (no chatId): its questions and answers, and the
 // message box. `answering` is when someone's question is being answered
 // elsewhere, or was when this page was closed.
-function OpenChat({ chatId, turns, answering, me, onStarted }: Props & { onStarted: (chatId: string) => void }) {
+function OpenChat({ chatId, reportDate, turns, answering, me, onStarted }: Props & { onStarted: (chatId: string) => void }) {
   const router = useRouter();
   const [typed, setTyped] = useState("");
   const [live, setLive] = useState<Live | null>(null);
@@ -122,7 +130,7 @@ function OpenChat({ chatId, turns, answering, me, onStarted }: Props & { onStart
       const response = await fetch("/api/agents/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chatId: openChat, question }),
+        body: JSON.stringify({ chatId: openChat, question, ...(openChat === null && reportDate ? { reportDate } : {}) }),
       });
       if (!response.ok || !response.body || !response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
         fail(response.status === 401 || response.redirected ? "You’ve been logged out. Please log in again." : "That couldn’t be sent. Please try again.", question === null);
@@ -177,10 +185,12 @@ function OpenChat({ chatId, turns, answering, me, onStarted }: Props & { onStart
     <div>
       {shown.length === 0 ? (
         <div className="pb-6">
-          <h2 className="text-lg font-semibold">What would you like to know?</h2>
-          <p className="mt-1 text-sm text-admin-text-2">Ask how Radia is used or what has shipped, or plan a feature.</p>
+          <h2 className="text-lg font-semibold">{reportDate ? `About the weekly report for ${describeDay(reportDate)}` : "What would you like to know?"}</h2>
+          <p className="mt-1 text-sm text-admin-text-2">
+            {reportDate ? "Ask what’s behind it, or what to do next. The agent reads the report once you’ve asked." : "Ask how Radia is used or what has shipped, or plan a feature."}
+          </p>
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            {EXAMPLES.map((example) => (
+            {(reportDate ? REPORT_EXAMPLES : EXAMPLES).map((example) => (
               <button key={example} type="button" onClick={() => void ask(example)} className={`${BUTTON} min-h-12 py-2.5 text-left font-medium`}>
                 {example}
               </button>

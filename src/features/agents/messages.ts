@@ -24,10 +24,12 @@ export const isEmpty = ({ content }: MessageParam) => content.length === 0;
 
 const blocksOf = ({ content }: MessageParam): ContentBlockParam[] => (typeof content === "string" ? [{ type: "text", text: content }] : content);
 
-// A question: when it was asked, for Claude, then the words themselves.
-export function questionContent(question: string, now: number): ContentBlockParam[] {
+// A question: when it was asked and, for a chat's first one, the weekly report
+// it's about, for Claude. Then the words themselves.
+export function questionContent(question: string, now: number, reportDate?: string): ContentBlockParam[] {
+  const about = reportDate ? ` It's about the weekly report for the reveal on ${reportDate}: use read_report to see it.` : "";
   return [
-    { type: "text", text: `[Asked on ${BRISBANE.format(now)}, Brisbane time.]` },
+    { type: "text", text: `[Asked on ${BRISBANE.format(now)}, Brisbane time.${about}]` },
     { type: "text", text: question },
   ];
 }

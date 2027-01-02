@@ -1,9 +1,8 @@
 import "server-only";
 import { getRevealTimes } from "@/features/reveal/times";
-import { createClient } from "@/lib/supabase/server";
 import { brisbaneDay, startOfDay, WEEK_MS } from "../dates";
 import { groupCohorts, trimLeadingEmpty, type CohortRow, type WeekShare } from "../retention";
-import { loadRows } from "./call";
+import { clientFor, loadRows, type LoadAs } from "./call";
 import { CHART_WEEKS, firstDayOf, type ActivityRange } from "./range";
 
 // The revealed weeks in the chart's period, oldest first (never starting with
@@ -23,8 +22,8 @@ export type Retention = {
 
 // Loaded apart from loadOverview, so if these can't be loaded the rest of the
 // Overview still shows.
-export async function loadRetention(range: ActivityRange): Promise<Retention> {
-  const db = await createClient();
+export async function loadRetention(range: ActivityRange, as?: LoadAs): Promise<Retention> {
+  const db = await clientFor(as);
   const { now, previous } = await getRevealTimes();
   const from = firstDayOf(range, brisbaneDay(now));
   const count = from === null ? CHART_WEEKS : Math.min(CHART_WEEKS, Math.floor((previous - startOfDay(from)) / WEEK_MS) + 1);
