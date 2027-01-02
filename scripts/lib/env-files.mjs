@@ -8,6 +8,9 @@
 //   scripts filled any gaps from `.env.local`, so a missing test file meant
 //   the live database.)
 //
+// - The database rules are the exception: `npm run test:db` tells them which
+//   database to use (databaseSettings below), this computer's own by default.
+//
 // `npm run dev` checks the same thing first (`check-test-settings.mjs`, the
 // "predev" script), because Next.js would otherwise use `.env.local`.
 import { existsSync, readFileSync } from "node:fs";
@@ -54,6 +57,27 @@ export function testSettings(projectDir = PROJECT_DIR) {
     process.exit(1);
   }
   return readEnvFile(projectDir, TEST_FILE);
+}
+
+// The settings for the database rules, which must be told which database to
+// use: RADIA_DB_TARGET is "local", "shared" or "live", and only
+// scripts/local-db/test-db.mjs (npm run test:db) sets it. Without it they
+// stop, so running the file directly can't reach a database nobody chose.
+/** @param {{ vars?: Record<string, string | undefined>, projectDir?: string }} [options] */
+export function databaseSettings({ vars = process.env, projectDir = PROJECT_DIR } = {}) {
+  const target = vars.RADIA_DB_TARGET;
+  if (target === "live") return liveSettings(projectDir);
+  if (target === "shared") return testSettings(projectDir);
+  if (target !== "local") throw new Error("Run the database rules with `npm run test:db`, which says which database they use.");
+  const url = vars.RADIA_LOCAL_DB_URL ?? "";
+  if (!URL.canParse(url) || !["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
+    throw new Error("RADIA_LOCAL_DB_URL must be an address on this computer.");
+  }
+  return {
+    NEXT_PUBLIC_SUPABASE_URL: url,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: vars.RADIA_LOCAL_DB_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: vars.RADIA_LOCAL_DB_SECRET_KEY,
+  };
 }
 
 // The settings for a script: the live ones with --live, otherwise the test

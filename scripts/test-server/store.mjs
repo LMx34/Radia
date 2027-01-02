@@ -10,6 +10,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { lockOwner, takeLock } from "../lib/lock.mjs";
+
+export { isAlive } from "../lib/lock.mjs";
 
 const KEEP_DAYS = 30;
 const MAX_RUNS = 400;
@@ -130,45 +133,6 @@ export class Store {
   // Held while a check runs. Only one check runs at a time on this
   // computer: they share .next/, the test database and the CPU, and a
   // second request for the same check then finds the first one's result.
-  async lock(owner, { pollMs = 500, signal } = {}) {
-    const dir = this.#path("lock");
-    for (;;) {
-      try {
-        mkdirSync(dir);
-        writeFileSync(join(dir, "owner.json"), JSON.stringify({ ...owner, pid: process.pid, since: new Date().toISOString() }));
-        return () => rmSync(dir, { recursive: true, force: true });
-      } catch (error) {
-        if (error.code !== "EEXIST") throw error;
-        if (this.#lockIsAbandoned(dir)) rmSync(dir, { recursive: true, force: true });
-        else await new Promise((r) => setTimeout(r, pollMs));
-        if (signal?.aborted) throw new Error("Stopped waiting for the lock.");
-      }
-    }
-  }
-
-  lockHolder() {
-    return this.#read(join(this.#path("lock"), "owner.json"));
-  }
-
-  #lockIsAbandoned(dir) {
-    const owner = this.#read(join(dir, "owner.json"));
-    if (!owner) {
-      // Being written right now, or left half-made: give it a few seconds.
-      try {
-        return Date.now() - statSync(dir).mtimeMs > 10_000;
-      } catch {
-        return false;
-      }
-    }
-    return !isAlive(owner.pid);
-  }
-}
-
-export function isAlive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return error.code === "EPERM";
-  }
+  lock = (owner, options) => takeLock(this.#path("lock"), owner, options);
+  lockHolder = () => lockOwner(this.#path("lock"));
 }

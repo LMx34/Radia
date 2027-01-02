@@ -17,7 +17,8 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **Claude runs tests through the test server.**
   - The main session and every agent run checks with the `radia-tests` MCP tools (`run_checks`, `red_check`, `run_script`, `run_review_test`), never with npm commands. The npm commands are for people and CI.
   - Each result is recorded against a fingerprint of the exact code, and the same code gets the recorded result back. So trust a result the server hands back (and pass on its run ID), rather than re-running it.
-  - Ask for a fresh run only with a reason, such as a database check that failed oddly.
+  - Ask for a fresh run only with a reason, such as a check on the shared test project that failed oddly.
+  - The database rules run on this computer's own database in Docker, and never need a wait between runs.
   - If the tools aren't there, tell the person and fall back to npm.
   - Details: `.claude/rules/test-server.md`.
 - **Test project only.** Collaborators use the test Supabase project (`.env.development.local`). Never use live keys, `--live` commands or the live database. (The one exception is a co-owner's read-only reporting login, see "Privacy and security".)
@@ -100,7 +101,7 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
 - **`src/components/`** holds UI shared across areas only (cards, avatars, sheets, form parts, pull to refresh).
 - **`src/lib/`** holds shared helpers that aren't UI, and the Supabase clients and types (`src/lib/supabase/`, `src/lib/database.types.ts`). `src/lib/db/` is a typed data layer (`getPick`, `listComments`, `callRpc`…): each function takes the client to use, so row-level security still applies, and throws `DbError` on errors.
 - **`src/config.ts`** holds the app's settings, and **`src/proxy.ts`** runs before every request (Next.js needs it there).
-- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`, `browser/`, `link-previews/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`), `test-server/` (the `radia-tests` MCP server Claude runs checks through) and `tdd/` (the state of `/feature` and `/refactor` runs).
+- **`scripts/`** holds the Node scripts that run outside the app: `tests/` (by kind: `database/`, `logic/`, `notifications/`, `browser/`, `link-previews/`), `setup/` (one-off setup such as the owner account and notification keys), `maintenance/` (backfills for older picks), `lib/` (shared helpers), `gate/` (`npm run gate`, `red-check` and `lock-check`), `local-db/` (the Docker database `test:db` runs on), `test-server/` (the `radia-tests` MCP server Claude runs checks through) and `tdd/` (the state of `/feature` and `/refactor` runs).
 - New code goes in the feature it belongs to. Move something to `components/` or `lib/` only once two or more areas use it.
 - Some test scripts load `src` files directly in Node (`config.ts`, `reveal/weekly-time.ts`, `first-run/device.ts`, `lib/music/matching.ts`, `pick/album-colour.ts`). Those files must not import anything, and if you move one, update its path in `scripts/`.
 
@@ -164,7 +165,7 @@ Several people work on Radia: the co-owners (Lewis, Ben and Sidd) and collaborat
   - Pull `main` before writing a migration, and apply it to the test project only.
   - A co-owner (Lewis, Ben or Sidd) applies it to the live database just before merging.
 - **Before opening a pull request:**
-  1. Run the gate (lint, types, unit and logic tests, build, lock check and audit), adding the database rules if the database changed.
+  1. Run the gate (lint, types, unit and logic tests, build, lock check and audit), adding the database rules if the database changed. With a migration, also run them once on the shared test project (`db-shared`, or `npm run test:db -- --shared`).
      - Claude: `run_checks` with preset `gate`, or `gate-db`.
      - People: `npm run gate`, or `npm run gate -- --db`.
   2. Run the `code-reviewer` agent (`.claude/agents/code-review.md`) on the branch.
@@ -215,7 +216,9 @@ npm run lint
 npm run typecheck                    # TypeScript, without a full build
 npx next build
 npm run gate                         # every check above, as CI runs them (-- --fast, --no-build, --db)
-npm run test:db                      # database rules, with temporary accounts
+npm run test:db                      # database rules, with temporary accounts, on a local database (needs Docker)
+npm run test:db -- --shared          # the same on the shared test project: once before merging a migration
+npm run db:local -- status           # the local database: status, stop or rebuild
 npm run mix:test-prompt               # a Midweek Mix prompt open for 10 minutes, test project only (-- --minutes 3 --opens-in 2 --prompt "…")
 npm run test:device | test:notifications | test:time | test:previews
 npm run test:feed-position              # the Feed remembering your place, in a headless browser (needs npm run dev)

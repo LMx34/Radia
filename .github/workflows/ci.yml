@@ -3,7 +3,8 @@
 # required checks on main (with `tdd-lock`, in tdd-lock.yml); `audit` is for
 # information only. `npm run gate` runs the same npm scripts locally.
 # The database rules (npm run test:db) and notifications aren't run here,
-# because they need the shared test project's secret key.
+# because they need Docker's local database (not set up here yet) or the
+# shared test project's secret key.
 name: CI
 
 on:

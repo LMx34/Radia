@@ -70,7 +70,7 @@ From now on the tests and the check machinery can't change. The hook blocks it, 
 
 - Write the code that makes the locked tests pass, following CLAUDE.md and the area's rules. Replace the stubs.
 - Loop with `run_checks` (preset `fast`, or `unit_files` for the tests you're working on) and commit after each working step. Don't edit while a run is going, or its result comes back stale.
-- If the change includes a migration, follow `.claude/rules/database.md` (test project only).
+- If the change includes a migration, follow `.claude/rules/database.md` (local database first, then the test project, never the live one).
 - Finish with `run_checks` preset `gate` (`gate-db` for database changes). It must pass. Keep its run ID for the pull request.
 - **If a locked test looks wrong, stop and ask the user.** Never work around the lock, and never weaken a check.
 
@@ -90,6 +90,7 @@ From now on the tests and the check machinery can't change. The hook blocks it, 
 ## 8. Pull request
 
 - Make sure `main` hasn't moved on. If it has, merge it in, then run the gate again (`run_checks`: the code is new, so its checks run again).
+- If the change includes a migration, run `run_checks` with `steps: ["db-shared"]` once, now that it's applied to the test project, and give its run ID in the pull request too.
 - `git push -u origin <branch>`.
 - `gh pr create` with a body built from `.claude/skills/feature/pr-body.md`. The test review's `<!-- tdd-lock … -->` block must be copied exactly: CI's `tdd-lock` check compares it with the locked files.
 - Run `state done`.

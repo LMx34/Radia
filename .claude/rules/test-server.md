@@ -36,8 +36,8 @@ Claude runs Radia's checks through one local MCP server, `radia-tests` (`scripts
    - A result marked `[reused from run …]` is as good as a fresh one: it was run on exactly this code.
    - Don't ask for a fresh run to "double-check".
 3. **Ask for a fresh run** (`fresh: { steps, reason }`, or `fresh_reason`) only when the result can't be trusted any more, and give the reason. The reason is recorded. For example:
-   - a database check that failed oddly (the test database is shared);
-   - a migration someone else just applied;
+   - a `db-shared` check that failed oddly (the test project is shared);
+   - a migration someone else just applied to the test project;
    - a dev server that was restarted.
 4. **Pass on run IDs, not summaries.** When you report results (to the user, to another agent, in a pull request), give the run ID. Whoever reads it checks with `get_run` or `lookup` rather than re-running.
 5. **Don't edit files while a run is going.**
@@ -49,8 +49,8 @@ Claude runs Radia's checks through one local MCP server, `radia-tests` (`scripts
 
 | Tool | What it does |
 |---|---|
-| `run_checks` | The gate's checks on the code as it is now: preset `fast` (lint, typecheck, unit), `gate` (the default), `gate-db` or `no-build`, or a list of `steps` (`lint`, `typecheck`, `unit`, `logic`, `build`, `lock-check`, `audit`, `db`). `unit_files` narrows the unit step. |
-| `red_check` | `npm run red-check -- --expect fail\|pass <files>`. |
+| `run_checks` | The gate's checks on the code as it is now: preset `fast` (lint, typecheck, unit), `gate` (the default), `gate-db` or `no-build`, or a list of `steps` (`lint`, `typecheck`, `unit`, `logic`, `build`, `lock-check`, `audit`, `db`, `db-shared`). `unit_files` narrows the unit step. |
+| `red_check` | `npm run red-check -- --expect fail\|pass <files>`. With `database/rules.mjs` among the files, the `db` check runs first (or its recorded result is used) and the red check judges that. The report lists the script's own failures too, and `get_log` with `step: "db"` has every line, so never run `db` as well. `shared_db: true` uses the test project, only when there's no Docker. |
 | `run_script` | `notifications`, `feed-position` (needs `npm run dev`) or `link-previews` (`args: [preview address]`, or nothing for `npm run dev`). Refuses the live site. |
 | `run_review_test` | One of the code-reviewer's own scripts in `.review-tests/`, with Node. |
 | `lookup` | What's recorded for some code, without running anything: the working tree (no arguments), a `commit`, or a `base` plus a `diff`. `base` must be the commit the diff was taken from: for `git diff main...HEAD` that's `git merge-base main HEAD`, not `main`. Include untracked files in the diff (`git add -N` first, or diff a temporary index). A diff can only be looked up, not run: to test it, apply it in a worktree and pass `worktree`. |
@@ -98,18 +98,33 @@ The key of a result is:
 | lint, typecheck, unit, logic, build | as long as the code is the same |
 | lock-check | the same code, commit and `main` (it reads the branch's history) |
 | a check that timed out | never kept: the next request runs it again |
-| red-check | the same code and `main`; 2 hours if it includes `database/rules.mjs` |
-| `db` (`test:db`) | 2 hours: the shared test database can change without the code changing |
+| red-check | the same code and `main`, and the same database run if it includes `database/rules.mjs` |
+| `db` (`test:db`, on the local database) | 24 hours, while the files it reads are the same |
+| `db-shared` (`test:db -- --shared`) | 2 hours, while the files it reads are the same: the test project can change without the code changing |
 | review tests | 2 hours, and the same contents of the script's `.review-tests/<folder>/` |
 | notifications, feed-position, link-previews | 30 minutes |
 | audit | 24 hours |
+
+**The database checks are kept for the files they read, not for the whole code** (`DATABASE_INPUTS` in `steps.mjs`: the tests, `scripts/local-db/`, `scripts/lib/`, the migrations, `src/config.ts`, `weekly-time.ts` and the packages). So editing a page or a doc doesn't throw the result away, or make a run that's going stale. If `rules.mjs` loads another file, add it to the list (a unit test checks).
+
+## The local test database
+
+`db` runs on Supabase's own services in Docker on this computer (`scripts/local-db/`), with this branch's migrations.
+- **No waiting.** It has no login limit, and nobody else's run can interfere. Never sleep before a run.
+- **It looks after itself.** It starts when it's needed, is rebuilt (about 35 seconds) when the migrations differ from the ones it was built with or a run was stopped part-way, and stays up for the next run. So a migration needn't be applied to the test project before its checks run.
+- **One per computer.** Worktrees share it and wait for each other.
+- **"Not run"** means this computer couldn't run it, usually because Docker isn't running: read the message and tell the user. (A migration that won't apply is a failure, with Postgres's error.) If they can't start it, use `db-shared` (and `shared_db` for `red_check`), and say so in the pull request. Never switch silently.
+- **Only `test:db` runs the rules.** `rules.mjs` refuses to run directly, as it must be told which database to use.
+- **`db-shared` once before merging** a pull request with a migration, after applying it to the test project. It catches what only the hosted project can show (settings, grants or a migration that wasn't applied).
+- **Its settings** are `scripts/local-db/config.json`. Never copy its raised limits into `supabase/config.jsonc`, which is for the hosted projects.
+- People can use `npm run db:local -- status`, `stop` (frees about 750 MB) or `rebuild`.
 
 ## How it works
 
 - **The fingerprint** is a Git tree hash of every file Git would commit, as it is on disk: tracked files and untracked ones that aren't ignored. It's made with a throwaway index, so the real index and the files are never touched.
   - A commit, or a base plus a diff, gives the same hash for the same code. So `lookup` finds results for a diff an agent hands over.
   - Ignored files (`.review-tests/`, `.env*`, `node_modules/`) aren't part of it. That's why the env files are hashed separately, and why the server's lint leaves out `.review-tests/` (CI never sees that folder either).
-- **One check at a time** on this computer (the `lock/` folder). Checks share `.next/`, the test database and the CPU.
+- **One check at a time** on this computer (the `lock/` folder). Checks share `.next/`, the test databases and the CPU.
   - A second request for the same check waits, then finds the first one's result.
   - The lock of a server that has stopped is released by itself.
 - **The record** is in `.test-runs/` (git-ignored), with these folders:

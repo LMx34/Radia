@@ -17,10 +17,14 @@
 // With --expect pass, everything must pass. Vitest files (*.test.ts) are
 // read from Vitest's JSON report; the older .mjs scripts (logic and database
 // rules) are judged by their PASS/FAIL lines and exit code.
+//
+// The database rules run on the local test database, as in npm run test:db
+// (add --shared for the shared test project). The test server runs them
+// first, as a check of their own, and gives their result in RADIA_DB_RESULT.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PROJECT_DIR } from "./npm.mjs";
 
@@ -123,8 +127,26 @@ function runVitest(files) {
   }
 }
 
-function runScript(file) {
-  const result = spawnSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", file], {
+const DATABASE_RULES = "scripts/tests/database/rules.mjs";
+const NOT_RUN = 75; // scripts/local-db/test-db.mjs: this computer couldn't run it
+
+// What the test server's own run of the database rules gave, if it made one.
+// If its log has gone, this stops rather than run them again, perhaps on
+// another database than the one asked for.
+/** @param {string | undefined} value */
+export function recordedRun(value) {
+  if (!value) return null;
+  const { passed, log } = JSON.parse(value);
+  if (!existsSync(log)) return { code: NOT_RUN, output: "Not run: the recorded database run's log has gone. Ask for a fresh run." };
+  return { code: passed ? 0 : 1, output: readFileSync(log, "utf8") };
+}
+
+function runScript(file, shared) {
+  const isDatabase = file === DATABASE_RULES;
+  const recorded = isDatabase ? recordedRun(process.env.RADIA_DB_RESULT) : null;
+  if (recorded) return recorded;
+  const script = isDatabase ? ["scripts/local-db/test-db.mjs", ...(shared ? ["--shared"] : [])] : [file];
+  const result = spawnSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", ...script], {
     cwd: PROJECT_DIR,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -136,7 +158,8 @@ async function main() {
   const args = process.argv.slice(2);
   const expectIndex = args.indexOf("--expect");
   const expect = args[expectIndex + 1];
-  const files = args.filter((arg, i) => !arg.startsWith("--") && i !== expectIndex + 1).map((f) => f.replaceAll("\\", "/"));
+  const files = args.filter((arg, i) => !arg.startsWith("--") && i !== expectIndex + 1).map((f) => toRepoPath(resolve(PROJECT_DIR, f)))
+    .map((f) => (f.toLowerCase() === DATABASE_RULES ? DATABASE_RULES : f));
   if (expectIndex === -1 || !["fail", "pass"].includes(expect) || !files.length) {
     console.error("Usage: npm run red-check -- --expect fail|pass <test files…>");
     process.exit(2);
@@ -148,7 +171,11 @@ async function main() {
   const scriptFiles = files.filter((f) => /\.mjs$/.test(f));
   const results = vitestFiles.length ? classifyVitest(runVitest(vitestFiles), mainSourceOf) : [];
   for (const file of scriptFiles) {
-    const { code, output } = runScript(file);
+    const { code, output } = runScript(file, args.includes("--shared"));
+    if (code === NOT_RUN && file === DATABASE_RULES) {
+      console.error(output.trim());
+      process.exit(NOT_RUN);
+    }
     const changed = spawnSync("git", ["diff", "--quiet", ref, "--", file], { cwd: PROJECT_DIR }).status !== 0;
     results.push(classifyScript(file, code, output, mainSourceOf(file) === null || changed));
   }

@@ -24,7 +24,7 @@ The server records each result against the exact code, and the main session and 
 ## Where tests go
 
 - **Unit tests (most things):** Vitest, in `scripts/tests/unit/<area>/<name>.test.ts`. Import `src` with `@/`. Use the fakes, never real services. Server actions, API routes, the proxy and helpers are all testable this way.
-- **Database rules:** if the spec adds or changes a rule (row-level security, a database function), add cases to `scripts/tests/database/rules.mjs` following its pattern. Every visibility rule needs a stranger, a friend and a group-mate case. These run against the shared test project.
+- **Database rules:** if the spec adds or changes a rule (row-level security, a database function), add cases to `scripts/tests/database/rules.mjs` following its pattern. Every visibility rule needs a stranger, a friend and a group-mate case. These run on this computer's own database, in Docker.
 - **Logic scripts** (`scripts/tests/logic/`) only for the files that must import nothing (see CLAUDE.md, "Where code lives").
 - Never touch `scripts/tests/unit/support/`, `vitest.config.mts`, `scripts/gate/` or any check configuration. If the fakes can't express what you need, say so in your report.
 
@@ -40,7 +40,7 @@ The server records each result against the exact code, and the main session and 
 The code doesn't exist yet. Your new tests must **fail on an assertion**, not crash.
 - For the interface the spec names (module paths, exported functions and their signatures, server actions), create **minimal stubs** in `src` so imports resolve: the right signature, returning `undefined`, an empty array or a neutral value, never throwing and never implementing anything. Mark each with a `// Stub for /feature <slug>: replaced by the implementation.` comment.
 - Write the tests so a stub's neutral answer fails on an `expect`, not on a `TypeError` (for example, `expect(result).toEqual({...})` rather than `result.count`).
-- Run `red_check` with `expect: "fail"` and every test file you added or changed, and iterate until it passes. Database cases: include `scripts/tests/database/rules.mjs` in the list (its new cases should print FAIL lines).
+- Run `red_check` with `expect: "fail"` and every test file you added or changed, and iterate until it passes. Database cases: include `scripts/tests/database/rules.mjs` in the list (its new cases should print FAIL lines). The red check's report lists those lines, and `get_log` with `step: "db"` has the rest, so don't run the `db` check as well. Never wait before a run: the local database has no login limit.
 
 ## Refactor mode
 
