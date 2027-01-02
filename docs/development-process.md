@@ -120,7 +120,7 @@ flowchart TD
    - each test can actually fail;
    - the privacy cases are there.
 
-   It returns APPROVE or REJECT. After three rejections, Claude stops and asks you what to do.
+   It returns APPROVE or REJECT. After a rejection, the same agent checks the fixes, so it doesn't read everything again. After three rejections, Claude stops and asks you what to do.
 6. **Lock.** The approved tests are committed on their own, as `test(lock): <slug>`. From then on, on that branch, **nobody may change those tests, or the files that run the checks.**
 7. **Code.** Claude writes the code until the locked tests and the full gate pass. If a locked test looks wrong, Claude stops and asks you. It never works around it.
 8. **Code review.** The `code-reviewer` agent gets the spec as its task and judges the result. APPROVE or REJECT, again with a maximum of three rejections.

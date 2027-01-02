@@ -100,6 +100,11 @@ describe("reading each check's output", () => {
     ]);
   });
 
+  it("says when the red check could only go by titles in a file", () => {
+    const output = "Titles only: scripts/tests/unit/a.test.ts (couldn't list main's tests: Cannot find module)\npass        old  a › b\n\nRed check: passed (1 result(s), all failing for the right reason)";
+    expect(parseRedCheck(output).summary).toContain("older tests told by title only in scripts/tests/unit/a.test.ts");
+  });
+
   it("reads the lock check, the audit and a failed build", () => {
     expect(parseLockCheck("Lock check: FAILED (1 problem)\n  - scripts/tests/x.test.ts changed after the lock").failures[0].message).toBe(
       "scripts/tests/x.test.ts changed after the lock",

@@ -11,7 +11,9 @@
 //   skipped      it was skipped or marked todo
 //
 // With --expect fail, every NEW test (one not on main) must be "assertion",
-// and tests that were already on main must pass or fail on an assertion. An
+// and tests that were already on main must pass or fail on an assertion.
+// They're told apart by their full names, as Vitest lists them for main's own
+// copy of the file (main-tests.mjs), so a row added to an it.each is new. An
 // older .mjs script that has changed since main counts as new: its new cases
 // must print at least one FAIL line.
 // With --expect pass, everything must pass. Vitest files (*.test.ts) are
@@ -26,14 +28,20 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { fullName, testsAt } from "./main-tests.mjs";
 import { PROJECT_DIR } from "./npm.mjs";
 
 const toRepoPath = (path) => relative(PROJECT_DIR, path).replaceAll("\\", "/");
 
 // The failures of one Vitest JSON report. `mainSourceOf(path)` returns the
-// file's text on main, or null if the file is new.
-/** @param {(path: string) => string | null} [mainSourceOf] */
-export function classifyVitest(report, mainSourceOf = () => null) {
+// file's text on main, or null if the file is new. `mainTests` has the tests
+// of main's files (main-tests.mjs). For a file it doesn't have, a test is old
+// if its title is somewhere in main's text.
+/**
+ * @param {(path: string) => string | null} [mainSourceOf]
+ * @param {Map<string, Map<string, number>>} [mainTests]
+ */
+export function classifyVitest(report, mainSourceOf = () => null, mainTests = new Map()) {
   const results = [];
   for (const file of report.testResults ?? []) {
     const path = toRepoPath(file.name);
@@ -49,12 +57,14 @@ export function classifyVitest(report, mainSourceOf = () => null) {
       });
       continue;
     }
+    const onMain = mainTests.get(path);
+    const added = onMain ? addedTests(file.assertionResults, onMain) : null;
     for (const test of file.assertionResults) {
       results.push({
         path,
-        test: [...(test.ancestorTitles ?? []), test.title].join(" > "),
+        test: fullName(test),
         status: testStatus(test),
-        isNew: mainSource === null || !mainSource.includes(test.title),
+        isNew: mainSource === null || (added ? added.has(test) : !mainSource.includes(test.title)),
         detail: firstLine(test.failureMessages?.[0]),
       });
     }
@@ -64,6 +74,22 @@ export function classifyVitest(report, mainSourceOf = () => null) {
     }
   }
   return results;
+}
+
+// The tests a file has beyond main's. When several share a name, there's no
+// telling which was added, so those failing on an assertion are taken to be
+// the new ones, then the last ones: a problem is only raised if more of them
+// pass than main has.
+function addedTests(tests, onMain) {
+  const byName = new Map();
+  for (const test of tests) byName.set(fullName(test), [...(byName.get(fullName(test)) ?? []), test]);
+  const added = new Set();
+  for (const [name, same] of byName) {
+    const fails = (test) => testStatus(test) === "assertion";
+    const likeliestFirst = [...same.filter(fails), ...same.filter((test) => !fails(test)).reverse()];
+    for (const test of likeliestFirst.slice(0, Math.max(0, same.length - (onMain.get(name) ?? 0)))) added.add(test);
+  }
+  return added;
 }
 
 function testStatus(test) {
@@ -169,7 +195,9 @@ async function main() {
   const mainSourceOf = (path) => gitShow(ref, path);
   const vitestFiles = files.filter((f) => /\.test\.ts$/.test(f));
   const scriptFiles = files.filter((f) => /\.mjs$/.test(f));
-  const results = vitestFiles.length ? classifyVitest(runVitest(vitestFiles), mainSourceOf) : [];
+  const main = testsAt({ projectDir: PROJECT_DIR, ref, files: vitestFiles.filter((f) => mainSourceOf(f) !== null) });
+  for (const [file, why] of main.problems) console.log(`Titles only: ${file} (couldn't list main's tests: ${why})`);
+  const results = vitestFiles.length ? classifyVitest(runVitest(vitestFiles), mainSourceOf, main.tests) : [];
   for (const file of scriptFiles) {
     const { code, output } = runScript(file, args.includes("--shared"));
     if (code === NOT_RUN && file === DATABASE_RULES) {
