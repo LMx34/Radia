@@ -27,16 +27,19 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
     - All three are `security definer`, never return song details, and return nothing for a reveal that has passed.
     - The picks table's own rules stay as they are. Don't loosen them for this.
   - **Streaks** (`pick_streaks(people, latest, step)`) run with the caller's own rights (`security invoker`), so they count only picks the caller can see, and never a pick for a reveal still to come.
-- **`comments`.** You see comments from people you're connected to, on picks you can see.
-  - **Replies** (20 December 2026): `parent_id` is the original comment a reply answers (null for an original), on the same pick, one level deep, `on delete cascade`. You see or write a reply only if you can see its parent as an original comment, checked by `private.can_see_comment_thread(parent, pick)` (`security definer`, because a table's rules can't read the same table). `mix_comments` has the same, with `private.can_see_mix_comment_thread(parent, answer)` and an insert grant on `parent_id`.
+- **What's on a post** (Lewis, 2 January 2027). If you can see a pick or a Midweek Mix answer, you see every like, comment, reply and golden record on it, whoever made them. Who can see picks, answers and profiles is unchanged, so the people behind them may have profiles you can't read:
+  - `people_cards(person_ids)` gives the name, current photo and link to you (`relation`: `friend`, `received`, `sent` or `none`) of confirmed accounts, at most 200 (22023), which name search already gives. Load people with `loadPeople` (`src/features/reactions/load-people.ts`), not by embedding `profiles`, which leaves strangers out.
+  - `mutual_friends(p_person_id)` gives your own friends who are also theirs: ID, name and photo.
+  - `can_see_posts_of(p_viewer, p_owner)` (secret key only) says whether someone can still see another person's posts. It's asked before telling them about a reply there.
+- **`comments`.** You see every comment on picks you can see.
+  - **Replies** (20 December 2026): `parent_id` is the original comment a reply answers (null for an original), on the same pick, one level deep, `on delete cascade`. You can write a reply only to an original comment on a pick you can see, checked by `private.can_see_comment_thread(parent, pick)` (`security definer`, because a table's rules can't read the same table). `mix_comments` has the same, with `private.can_see_mix_comment_thread(parent, answer)` and an insert grant on `parent_id`.
   - **GIFs** (21 December 2026): `gif_id`, `gif_title`, `gif_width` and `gif_height` on `comments` and `mix_comments`, the GIPHY ID and size only, never a copy. Either all four are null, or the ID (`^[A-Za-z0-9]{1,64}$`) and both sides (1–4000) are set, with a title of at most 200 characters or none (`*_gif_valid`). `body` may be `''` only when there's a GIF (`*_body_length`, still at most 500). Both refuse with 23514. `mix_comments` grants insert on the four columns. They follow the comment's rules like any other column.
 - **`likes`.**
   - There's one like per person per pick, and never on your own pick.
-  - You see likes from your connections on picks you can see, and every like on your own picks.
-  - If someone who liked your pick later unfriends you, their like stays but shows as "Someone".
+  - You see every like on picks you can see, and your own picks.
   - `likes` also links picks and profiles. Embeds must name the foreign key (`profiles!picks_user_id_fkey`), or Supabase refuses the request as ambiguous.
 - **`golden_records`** (1 January 2027). Each person's favourite of a reveal's songs: one row per person per reveal (the primary key), so nobody can have two.
-  - You see your own, your connections' on picks you can see, and every one on your own pick. `first_given_at` can't be read through the API.
+  - You see your own, and every one on picks you can see. `first_given_at` can't be read through the API.
   - Nobody writes to it directly. `give_golden_record(p_pick_id)` gives or moves yours, and `take_back_golden_record(p_pick_id)` takes it back. They refuse (42501) a pick you can't see, one that isn't revealed or your own, and (55000) a week that's over (7 days after its reveal).
   - `golden_record_counts(pick_ids)` gives everyone's totals for revealed picks the caller can see (at most 200 IDs), as numbers only, like `post_counts`.
   - Moving one keeps `first_given_at` (the admin centre's daily figures) and restarts `chosen_at` (the notification's 15 minutes).
@@ -44,7 +47,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
   - Embeds name the foreign key (`profiles!golden_records_user_id_fkey`). Neither table is in the `reporting` views.
 - **Midweek Mix** (`mix_prompts`, `mix_answers`, `mix_comments`, `mix_likes`, `mix_views`; the plan is `docs/specs/midweek-mix.md`).
   - **Nothing is ever deleted,** except your own like (unliking) and a draft prompt an admin clears. Signed-in people can't delete anything else, their own comments included, and a prompt with answers can't be deleted even with the secret key.
-  - **Likes** (`mix_likes`, 20 December 2026) follow the rules for `likes` on posts: one per person per answer, only on an answer you can read, never your own; you see likes from your people (and your own) on answers you can read, and every like on your own answer. Nobody can change a like, inserts name only `answer_id` and `user_id`, and nobody is notified. Embeds name the foreign key (`profiles!mix_likes_user_id_fkey`).
+  - **Likes** (`mix_likes`, 20 December 2026) follow the rules for `likes` on posts: one per person per answer, only on an answer you can read, never your own; you see every like on answers you can read. Nobody can change a like, inserts name only `answer_id` and `user_id`, and nobody is notified. Embeds name the foreign key (`profiles!mix_likes_user_id_fkey`).
   - **Prompts** are planned on the admin centre's Midweek Mix page (1 January 2027), one per Tuesday, each a draft or confirmed (`confirmed`). **A draft is never released:** anything that decides whether a prompt is out must check `confirmed` as well as `opens_at`, above all code using the secret key. `confirmed` is true by default, so prompts added by hand (only `opens_on`, a Tuesday, and `prompt`) or by the test scripts still go out.
     - `admin_mix_schedule()` gives this week and the next 8. `admin_save_mix_draft`, `admin_confirm_mix_prompt` and `admin_unconfirm_mix_prompt` are the only way to change them through the API. They never change a date, and refuse a date off the schedule or unusable words (22023) and a week whose state doesn't allow it (55000).
     - A draft can be confirmed until its Friday close; once its Tuesday has started, confirming opens it at once. A prompt that has opened can't be changed. Clearing a draft deletes its row.
@@ -54,7 +57,7 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
   - **See before you answer** (31 December 2026, in place of "answer to see"). You read a connection's answer once its prompt has opened, whether or not you've answered it (`private.my_mix_prompt_ids()`). Comments, likes, views, listens and Spotify opens follow.
   - **The song is final.** Column grants let people change only `caption` (at any time), and a trigger stops even the secret key changing `spotify_track_id`, `prompt_id` or `user_id`.
   - **`mix_answerers(p_prompt_id)`** says which of the caller's connections have answered: ID, name and photo only. The site no longer uses it; it can be dropped once the version without it is live.
-  - **Comments** follow the answer's rule, plus being connected to the commenter. **Views** are readable only by the viewer.
+  - **Comments** follow the answer's rule. **Views** are readable only by the viewer.
   - `mix_views` also links answers and profiles. As with `likes`, embeds must name the foreign key (`profiles!mix_answers_user_id_fkey`), or Supabase refuses the request as ambiguous.
   - Inserts may name only the columns people fill in. `created_at`, `updated_at` and `viewed_at` are refused.
   - `npm run mix:test-prompt` adds a prompt to the test project that's open for a few minutes. It has no `--live`.

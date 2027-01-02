@@ -46,7 +46,8 @@ paths:
 ## Friend requests
 
 - **Search.** On People, anyone can search everyone by name after typing at least 2 letters. It shows at most 10 results, with names and photos only.
-- **Sending.** "Add friend" sends a request, from search results or from a group-mate's profile.
+- **Sending.** "Add friend" sends a request, from search results or from the profile of anyone who isn't your friend.
+- **A stranger's profile** (Lewis, 2 January 2027; `src/features/people/stranger-profile.tsx`), opened from their name on a post, shows only their name, photo, the friends you have in common, the friend request buttons and "You’ll see each other’s songs once you’re friends.". Never their picks, how many, their streak, when they joined or their groups.
 - **Answering.** Accepting makes you mutual friends. Declining just removes the request, and the sender isn't told.
 - **Asking each other.** If two people ask each other, they become friends straight away.
 - **The dot.** A dot on the planet icon shows when a request is waiting.

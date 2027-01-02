@@ -87,7 +87,9 @@ Every 30-second preview is played by the `PreviewPlayer` class in `src/features/
   - More: "Liked by Sam and 3 others".
   - None: nothing.
   - It names someone else if anyone else liked it, otherwise "you".
+  - A friend is named before someone who isn't one.
 - **The list.** Tapping "Liked by…" opens the slide-up sheet, listing everyone who liked it, newest first. Names open profiles.
+- **People who aren't your friends** (Lewis and Ben, 2 January 2027) are marked in the lists of likes and golden records and in comments, on posts and in the Midweek Mix, group-mates included. The code is `src/features/reactions/not-friend.tsx`, and `isNotFriend` decides. The Feed's preview lines never have a button in them, as each line is one button already.
 
 ## Golden records
 
@@ -97,8 +99,8 @@ Each week, each person gives one golden record to their favourite of the songs o
 - **Giving one.** Tap the record after the comment button, on the Feed or a post's page. Tapping another post's moves it ("Your golden record moved here from Theo’s pick.", for a few seconds), and tapping the same one takes it back. It changes at once and saves in the background, like a like. It can change until the next reveal, and is final after that.
 - **`GoldenRecordChoice`** goes round all the posts that share one choice, because giving one changes two posts.
 - **The gold border** is only on your own choice, and only you see it. It's drawn over the post's edge (`gold-edge` in `globals.css`), so nothing moves.
-- **The number** is everyone's total, the same for everybody who sees the post. Tapping it opens "Golden records": the people you're connected to, newest first, then "and 2 people you’re not connected to".
-- **Your own post, or one from an earlier week,** has nothing to tap: a gold record and the number, if it has any. On your own, the sheet names everyone.
+- **The number** is everyone's total, the same for everybody who sees the post. Tapping it opens "Golden records": everyone who gave one, newest first.
+- **Your own post, or one from an earlier week,** has nothing to tap: a gold record and the number, if it has any.
 - **On a profile,** a pick that got one has a small gold record in the cover's top-right corner, with the number from two up.
 - **"Meet the golden record"** (`intro.tsx`, `intro-gate.tsx`) shows over the Feed once per account, the first time there's someone else's song on it. The reveal waits until it's closed (`src/features/reveal/held.ts`). Closing it saves `goldenRecordIntro: "seen"` in the account's preferences, and notes it on the device (localStorage `radia:golden-record-intro:<user ID>`) in case that fails. "New this week" shows in the first week only.
 
@@ -112,8 +114,7 @@ Each week, each person gives one golden record to their favourite of the songs o
 - **Replies** (Lewis, 20 December 2026), Instagram's look without @mentions, the same on posts and in the Midweek Mix (shared parts in `src/features/reactions/replies.tsx`, threading in `src/lib/comment-threads.ts`):
   - A small "Reply" under every comment and reply puts the box into reply mode: a "Replying to Sam ×" bar above it, with nothing added to the words. × leaves reply mode and keeps the words.
   - One level deep: replying to a reply joins the same thread, under the original comment (`parent_id` is always an original comment).
-  - Replies are collapsed under their comment as "View N replies" (counting only the ones you can see), which shows them oldest first, indented with a ↳ (hidden from screen readers, which hear "Reply to Sam"), and becomes "Hide replies". Your new reply opens its thread; if it can't be saved, the words and reply mode come back with the note. Replying to a comment that's gone says "That comment has been deleted.".
-  - You only see a reply if you can see the comment it answers (enforced in the database).
+  - Replies are collapsed under their comment as "View N replies", which shows them oldest first, indented with a ↳ (hidden from screen readers, which hear "Reply to Sam"), and becomes "Hide replies". Your new reply opens its thread; if it can't be saved, the words and reply mode come back with the note. Replying to a comment that's gone says "That comment has been deleted.".
 - **GIFs** (Lewis, 21 December 2026; `src/features/gifs/`, helpers in `src/lib/gifs.ts`), the same on posts, in replies and in the Midweek Mix:
   - A "GIF" pill inside the comment box opens a slide-up picker: a search (GIPHY, after a short pause), Trending | Recent tabs (always opening on Trending; Recent is the last 24 GIFs posted from this device, localStorage `radia:recent-gifs`), a two-column grid and "Powered by GIPHY". PG-13 at most.
   - Tapping a GIF attaches it to the box with × ("Remove GIF"); one GIF per comment, with or without words. It goes into Recent once the comment saves. If saving fails, the words and the GIF go back.
@@ -121,7 +122,7 @@ Each week, each person gives one golden record to their favourite of the songs o
   - GIPHY is asked only from the server (`findGifs`, logged in only), with `GIPHY_API_KEY`, which never reaches the browser. Its answers are kept in the shared server cache (`"use cache: remote"`, `giphy.ts`) because the free key has a small hourly limit. With no key, or when GIPHY fails, the picker says "GIFs aren't loading right now. Try again in a bit." and text comments carry on.
   - Images load straight from GIPHY with no referrer. Radia stores only the ID, title and size.
   - A dialog opened inside a sheet or the pop-out (the picker, the viewer) closes on its own with Esc or back: `useSlidingDialog` ignores "cancel" events and swipes that come from a dialog inside it.
-- **Notifying.** A saved comment sends the post's owner a notification (`postComment` in `src/features/posts/actions.ts`; see the notifications rules), never you about your own post. A reply notifies the person replied to instead of the owner when they're the same person, so nobody gets two.
+- **Notifying.** A saved comment sends the post's owner a notification (`postComment` in `src/features/posts/actions.ts`; see the notifications rules), never you about your own post. A reply notifies the person replied to instead of the owner when they're the same person, so nobody gets two. Someone who can no longer see the owner's posts isn't told about a reply there (`can_see_posts_of`).
 - **Length.** Comments are up to 500 characters.
 - **Loading.** The Feed loads each post's comments with it (a week's worth only), so the sheet opens instantly.
 
