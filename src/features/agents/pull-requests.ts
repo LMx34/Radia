@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { storable } from "./text";
 
 // What Radia Agents keeps of a pull request from GitHub. Pure.
 
@@ -72,7 +73,3 @@ export function tidyPullRequest(raw: unknown): TidyPullRequest {
 function tidyDescription(body: string): string {
   return storable(body.replace(/<!--[\s\S]*?(?:-->|$)/g, "").trim().slice(0, MAX_DESCRIPTION));
 }
-
-// Postgres can't store a null character, or half of an emoji (which cutting
-// the text can leave).
-const storable = (text: string) => text.replaceAll("\0", "").toWellFormed();

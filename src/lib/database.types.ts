@@ -71,6 +71,78 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"agent_chats": {
+                  Row: {
+                    "answer_id": string | null,"answer_started_at": string | null,"created_at": string,"id": string,"last_message_at": string,"started_by": string | null,"title": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer_id"?: string | null,"answer_started_at"?: string | null,"created_at"?: string,"id"?: string,"last_message_at"?: string,"started_by"?: string | null,"title": string
+                  }
+                  Update: {
+                    "answer_id"?: string | null,"answer_started_at"?: string | null,"created_at"?: string,"id"?: string,"last_message_at"?: string,"started_by"?: string | null,"title"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agent_chats_started_by_fkey"
+      columns: ["started_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"agent_messages": {
+                  Row: {
+                    "asked_by": string | null,"chat_id": string,"content": NonNullable<Json>,"created_at": string,"microdollars": number | null,"position": number,"role": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "asked_by"?: string | null,"chat_id": string,"content": NonNullable<Json>,"created_at"?: string,"microdollars"?: number | null,"position": number,"role": string
+                  }
+                  Update: {
+                    "asked_by"?: string | null,"chat_id"?: string,"content"?: NonNullable<Json>,"created_at"?: string,"microdollars"?: number | null,"position"?: number,"role"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agent_messages_asked_by_fkey"
+      columns: ["asked_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agent_messages_chat_id_fkey"
+      columns: ["chat_id"]
+isOneToOne: false
+      referencedRelation: "agent_chats"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"agent_plans": {
+                  Row: {
+                    "asked_by": string | null,"chat_id": string | null,"created_at": string,"id": string,"plan": string,"title": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "asked_by"?: string | null,"chat_id"?: string | null,"created_at"?: string,"id"?: string,"plan": string,"title": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "asked_by"?: string | null,"chat_id"?: string | null,"created_at"?: string,"id"?: string,"plan"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agent_plans_asked_by_fkey"
+      columns: ["asked_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agent_plans_chat_id_fkey"
+      columns: ["chat_id"]
+isOneToOne: false
+      referencedRelation: "agent_chats"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"agent_pull_requests": {
                   Row: {
                     "author": string,"description": string | null,"labels": (string)[],"merged_at": string | null,"number": number,"opened_at": string,"state": string,"title": string,"updated_at": string
@@ -992,20 +1064,53 @@ isOneToOne: false
               "activity_score": number,"comments": number,"created_at": string,"display_name": string,"eligible_picked": number,"eligible_reveals": number,"first_reveal_picked": boolean,"friends": number,"golden_given": number,"golden_received": number,"groups": number,"last_seen_at": string,"likes": number,"mix_answers": number,"mix_listens": number,"picks": number,"playbacks": number,"recent_picked": number,"recent_reveals": number,"reveals_since_pick": number,"sign_up_method": string,"spotify_opens": number,"streak": number,"tracked_opened": number,"tracked_picks": number,"user_id": string,"visits_30d": number,"visits_7d": number
             }[]
                            },
+"agent_add_messages":
+{ Args: { "p_answer_id": string,"p_chat_id": string,"p_messages": Json }; Returns: undefined
+                           },
+"agent_delete_chat":
+{ Args: { "p_chat_id": string }; Returns: undefined
+                           },
+"agent_delete_plan":
+{ Args: { "p_plan_id": string }; Returns: undefined
+                           },
+"agent_finish_answer":
+{ Args: { "p_answer_id": string,"p_chat_id": string }; Returns: undefined
+                           },
+"agent_list_chats":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "answering": boolean,"id": string,"last_message_at": string,"started_by": string,"started_by_name": string,"title": string
+            }[]
+                           },
+"agent_list_plans":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "asked_by": string,"asked_by_name": string,"chat_id": string,"id": string,"plan": string,"title": string,"updated_at": string
+            }[]
+                           },
 "agent_month_spending":
 { Args: Record<PropertyKey, never>; Returns: {
               "chat_microdollars": number,"report_microdollars": number
             }[]
+                           },
+"agent_purge_chats":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "agent_query":
 { Args: { "p_sql": string }; Returns: {
               "problem": string,"rows": Json,"truncated": boolean
             }[]
                            },
+"agent_read_chat":
+{ Args: { "p_chat_id": string }; Returns: {
+              "asked_by_name": string,"content": Json,"created_at": string,"microdollars": number,"position": number,"role": string
+            }[]
+                           },
 "agent_read_pull_request":
 { Args: { "p_number": number }; Returns: {
               "author": string,"description": string,"labels": (string)[],"merged_at": string,"number": number,"opened_at": string,"state": string,"title": string
             }[]
+                           },
+"agent_save_plan":
+{ Args: { "p_asked_by": string,"p_chat_id": string,"p_plan": string,"p_plan_id": string,"p_title": string }; Returns: string
                            },
 "agent_save_sync":
 { Args: { "p_pull_requests": Json,"p_read_at"?: string,"p_remove": (number)[] }; Returns: undefined
@@ -1020,6 +1125,11 @@ isOneToOne: false
                            },
 "agent_settle":
 { Args: { "p_id": string,"p_microdollars": number }; Returns: undefined
+                           },
+"agent_start_answer":
+{ Args: { "p_asked_by": string,"p_chat_id": string,"p_content": Json,"p_title": string }; Returns: {
+              "answer_id": string,"chat_id": string
+            }[]
                            },
 "agent_sync_failed":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -1108,13 +1218,13 @@ isOneToOne: false
 "leave_group":
 { Args: { "p_group_id": string }; Returns: undefined
                            },
-"mutual_friends":
-{ Args: { "p_person_id": string }; Returns: {
+"mix_answerers":
+{ Args: { "p_prompt_id": string }; Returns: {
               "person_id": string,"person_name": string,"person_photo": string
             }[]
                            },
-"mix_answerers":
-{ Args: { "p_prompt_id": string }; Returns: {
+"mutual_friends":
+{ Args: { "p_person_id": string }; Returns: {
               "person_id": string,"person_name": string,"person_photo": string
             }[]
                            },

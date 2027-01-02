@@ -14,6 +14,10 @@ const PAGES = [
   { href: "/admin/agents", label: "Radia Agents" },
 ] as const;
 
+// A tab is the current one on its own page and on any page under it (Radia
+// Agents has several). Everything is under the Overview, so that's only itself.
+const isCurrent = (href: string, path: string) => path === href || (href !== "/admin" && path.startsWith(`${href}/`));
+
 // The admin centre's pages as tabs, the current one underlined in the
 // accent colour (like a Power BI report's page tabs). On a phone, where they
 // don't fit, they're a drop-down instead: a button naming the current page,
@@ -54,7 +58,7 @@ export function AdminNav() {
         onClick={() => setOpen(!open)}
         className="flex min-h-11 items-center gap-2 rounded-md border border-admin-border bg-admin-card px-3 text-sm font-semibold transition hover:border-admin-axis focus-visible:outline-2 focus-visible:outline-admin-accent sm:hidden"
       >
-        {PAGES.find(({ href }) => href === path)?.label ?? "Pages"}
+        {PAGES.find(({ href }) => isCurrent(href, path))?.label ?? "Pages"}
         <svg viewBox="0 0 12 12" aria-hidden="true" className={`size-3 text-admin-text-2 ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M2 4l4 4 4-4" />
         </svg>
@@ -64,7 +68,7 @@ export function AdminNav() {
         className={`${open ? "flex" : "hidden"} absolute inset-x-4 top-full z-40 mt-1 flex-col overflow-hidden rounded-md border border-admin-border bg-admin-raised shadow-lg sm:static sm:mt-0 sm:flex sm:flex-row sm:self-stretch sm:overflow-visible sm:rounded-none sm:border-0 sm:bg-transparent sm:shadow-none`}
       >
         {PAGES.map(({ href, label }) => {
-          const current = path === href;
+          const current = isCurrent(href, path);
           return (
             <Link
               key={href}
