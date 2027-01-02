@@ -1,4 +1,4 @@
-// The Feed's ask for feedback, as the step after "Meet the golden record"
+// The Feed's ask for feedback, as the step after "Meet the Golden Record"
 // (src/features/feedback/ask-gate.tsx): the order, what each button does, how
 // both hold back the reveal, and what's remembered. The page is loaded and
 // drawn as in ../golden-record/feed-intro.test.ts.
@@ -46,7 +46,7 @@ const saveAsk = vi.mocked(saveFeedbackAsk);
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const FIRST = Date.parse("2027-01-03T03:00:00Z"); // Sunday 3 January 2027, 1pm in Brisbane
-const GOLDEN = "Meet the golden record";
+const GOLDEN = "Meet the Golden Record";
 const ASK = "How’s Radia going for you?";
 const SURVEY = "How much are you enjoying Radia?";
 const HOUR = 60 * 60 * 1000;
