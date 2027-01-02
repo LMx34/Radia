@@ -277,9 +277,17 @@ declare
     'AGGREF', 'ALIAS', 'ARRAYCOERCEEXPR', 'ARRAYEXPR', 'BOOLEANTEST', 'BOOLEXPR', 'CASEEXPR', 'CASETESTEXPR', 'CASEWHEN',
     'COALESCEEXPR', 'COERCEVIAIO', 'COLLATEEXPR', 'COMMONTABLEEXPR', 'CONST', 'DISTINCTEXPR', 'FIELDSELECT', 'FROMEXPR',
     'FUNCEXPR', 'GROUPINGFUNC', 'GROUPINGSET', 'JOINEXPR', 'MINMAXEXPR', 'NAMEDARGEXPR', 'NULLIFEXPR', 'NULLTEST',
-    'OPEXPR', 'QUERY', 'RANGETBLENTRY', 'RANGETBLFUNCTION', 'RANGETBLREF', 'RELABELTYPE', 'ROWEXPR', 'RTEPERMISSIONINFO',
-    'SCALARARRAYOPEXPR', 'SETOPERATIONSTMT', 'SORTGROUPCLAUSE', 'SQLVALUEFUNCTION', 'SUBLINK', 'SUBSCRIPTINGREF',
+    'OPEXPR', 'PARAM', 'QUERY', 'RANGETBLENTRY', 'RANGETBLFUNCTION', 'RANGETBLREF', 'RELABELTYPE', 'ROWCOMPAREEXPR',
+    'ROWEXPR', 'RTEPERMISSIONINFO', 'SCALARARRAYOPEXPR', 'SETOPERATIONSTMT', 'SORTGROUPCLAUSE', 'SQLVALUEFUNCTION', 'SUBLINK', 'SUBSCRIPTINGREF',
     'TARGETENTRY', 'VAR', 'WINDOWCLAUSE', 'WINDOWFUNC'];
+  -- The types it may use, arrays of them included. The rest have ones that
+  -- look things up in the system catalogues: regclass turns an ID into a
+  -- table's name, aclitem into a role's, and some catalogues' own row types
+  -- have such columns.
+  types constant text[] := array[
+    'bool', 'bpchar', 'date', 'daterange', 'float4', 'float8', 'int2', 'int4', 'int8', 'interval', 'json', 'jsonb',
+    'jsonpath', 'numeric', 'record', 'text', 'time', 'timestamp', 'timestamptz', 'timetz', 'tstzrange', 'unknown',
+    'uuid', 'varchar'];
   parsed text;
   own oid;
   answer refcursor;
@@ -346,32 +354,38 @@ begin
     raise exception 'That query uses a function that isn''t allowed: only common built-in ones are' using errcode = '42501';
   end if;
 
-  -- Operators: the built-in ones only.
+  -- Operators: the built-in ones only. They're stored one by one
+  -- (":opno 96") or, when rows are compared, in lists (":opnos (o 96 98)").
   if exists (
     select 1
-      from pg_catalog.regexp_matches(parsed, ':opno (\d+)', 'g') as mentioned(id)
-      left join pg_catalog.pg_operator as operator on operator.oid = mentioned.id[1]::oid
+      from (
+        select one.id[1] from pg_catalog.regexp_matches(parsed, ':opno (\d+)', 'g') as one(id)
+        union
+        select pg_catalog.regexp_split_to_table(list.ids[1], ' ') from pg_catalog.regexp_matches(parsed, ':opnos \(o ([\d ]+)\)', 'g') as list(ids)
+      ) as mentioned(id)
+      left join pg_catalog.pg_operator as operator on operator.oid = mentioned.id::oid
       where operator.oprnamespace is distinct from 'pg_catalog'::pg_catalog.regnamespace
   ) then
     raise exception 'That operator isn''t allowed' using errcode = '42501';
   end if;
 
-  -- Built-in types only (and the views' own rows), and not the ones that look
-  -- things up in the system catalogues: regclass and the like turn an ID into
-  -- a table's name, and aclitem into a role's.
-  -- They're stored one by one (":vartype 23") or in lists ("(o 23 25)").
+  -- Types: the ordinary ones, and the reporting views' own rows. They're
+  -- stored in the same two ways (":vartype 23", ":coltypes (o 23 25)").
   if exists (
     select 1
       from (
-        select one.id[1] from pg_catalog.regexp_matches(parsed, ':\w*type(?:[iI]d)? (\d+)', 'g') as one(id)
+        select one.id[1] from pg_catalog.regexp_matches(parsed, ':\w*type(?:id)? (\d+)', 'gi') as one(id)
         union
-        select pg_catalog.regexp_split_to_table(list.ids[1], ' ') from pg_catalog.regexp_matches(parsed, '\(o ([\d ]+)\)', 'g') as list(ids)
+        select pg_catalog.regexp_split_to_table(list.ids[1], ' ') from pg_catalog.regexp_matches(parsed, ':\w*types \(o ([\d ]+)\)', 'gi') as list(ids)
       ) as mentioned(id)
       join pg_catalog.pg_type as kind on kind.oid = mentioned.id::oid
-      where kind.typnamespace not in ('pg_catalog'::pg_catalog.regnamespace, 'reporting'::pg_catalog.regnamespace)
-         or kind.typname ~ '^_?(reg|aclitem)'
+      left join pg_catalog.pg_type as element on element.oid = kind.typelem and kind.typcategory = 'A'
+      where not (
+        coalesce(element.typnamespace, kind.typnamespace) = 'reporting'::pg_catalog.regnamespace
+        or (coalesce(element.typnamespace, kind.typnamespace) = 'pg_catalog'::pg_catalog.regnamespace
+            and coalesce(element.typname, kind.typname) = any (types)))
   ) then
-    raise exception 'That type isn''t allowed' using errcode = '42501';
+    raise exception 'That type isn''t allowed: keep to text, numbers, dates, times, true or false, and json' using errcode = '42501';
   end if;
 
   -- One row at a time, so it stops as soon as there's enough: one more than
