@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   parseAudit,
@@ -162,14 +162,15 @@ describe("the cache", () => {
   it("runs the database rules once, before a red check that includes them, and not otherwise", () => {
     const rules = "scripts/tests/database/rules.mjs";
     const unit = "scripts/tests/unit/a.test.ts";
-    expect(redCheckSteps({ dir: ROOT, expect: "fail", files: [unit] })).toEqual([{ step: "red-check", args: { expect: "fail", files: [unit] } }]);
-    expect(redCheckSteps({ dir: ROOT, expect: "fail", files: [unit, rules.replaceAll("/", "\\")] })).toEqual([
+    const dir = resolve("/work/radia"); // absolute on Windows and Linux alike
+    expect(redCheckSteps({ dir, expect: "fail", files: [unit] })).toEqual([{ step: "red-check", args: { expect: "fail", files: [unit] } }]);
+    expect(redCheckSteps({ dir, expect: "fail", files: [unit, rules.replaceAll("/", "\\")] })).toEqual([
       { step: "db", args: {}, supporting: true },
       { step: "red-check", args: { expect: "fail", files: [unit, rules] }, after: "db" },
     ]);
-    expect(redCheckSteps({ dir: ROOT, expect: "fail", files: [rules], sharedDb: true })[0].step).toBe("db-shared");
-    for (const same of [`./${rules}`, `${ROOT}/${rules}`, "scripts/tests/../tests/database/rules.mjs", "scripts/tests/database/Rules.mjs"]) {
-      expect(redCheckSteps({ dir: ROOT, expect: "fail", files: [same] }), same).toEqual(redCheckSteps({ dir: ROOT, expect: "fail", files: [rules] }));
+    expect(redCheckSteps({ dir, expect: "fail", files: [rules], sharedDb: true })[0].step).toBe("db-shared");
+    for (const same of [`./${rules}`, `${dir}/${rules}`, "scripts/tests/../tests/database/rules.mjs", "scripts/tests/database/Rules.mjs"]) {
+      expect(redCheckSteps({ dir, expect: "fail", files: [same] }), same).toEqual(redCheckSteps({ dir, expect: "fail", files: [rules] }));
     }
   });
 });
