@@ -22,3 +22,7 @@ function cell(value: unknown): string {
   const text = typeof value === "object" ? JSON.stringify(value) : String(value);
   return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
+
+// Postgres can't store a null character, or half of an emoji (which cutting
+// text can leave).
+export const storable = (text: string) => text.replaceAll("\0", "").toWellFormed();

@@ -65,3 +65,16 @@ export const figures = (section: string, period: Period) => runAgentTool(FIGURES
 export const query = (sql: unknown) => runAgentTool("query_analytics", sqlInput(sql));
 export const search = (asked: Parameters<typeof searchInput>[0]) => runAgentTool(SEARCH, searchInput(asked));
 export const read = (number: unknown) => runAgentTool("read_pull_request", numberInput(number));
+
+// save_plan's inputs: the title, the plan's ID (to replace one) and the plan.
+const PLANS = "save_plan";
+const isPlanId = (key: string) => /id$/i.test(key);
+const isTitle = (key: string) => /title|name/i.test(key);
+export function planInput({ title, plan, id }: { title: string; plan: string; id?: string }) {
+  const name = (what: string, matches: (key: string) => boolean) => input(PLANS, what, (key) => matches(key)).key;
+  return {
+    [name("the title", isTitle)]: title,
+    [name("the plan", (key) => !isPlanId(key) && !isTitle(key))]: plan,
+    ...(id === undefined ? {} : { [name("the plan's ID", isPlanId)]: id }),
+  };
+}

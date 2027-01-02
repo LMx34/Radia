@@ -9481,19 +9481,21 @@ async function goldenRecordsChecks({ sam, friend, groupMate: mate, stranger }, {
   }
 }
 
-// Radia Agents, run 1: the pull request history, the agent's read-only SQL and
-// the monthly spending limit. Boss is the admin; the friend and group-mate are
+// Radia Agents: the pull request history, the agent's read-only SQL, the
+// monthly spending limit, and the shared chats with their plans. Boss is the admin; the friend and group-mate are
 // Boss's, and Sam and the stranger are neither.
 //
 // Pull requests are made up, numbered far above real ones and opened in 2020,
 // and spending is set aside for real in this month, around whatever is
-// already there. Both are removed at the end.
+// already there. Chats and plans are made by test admins. All are removed at
+// the end.
 async function radiaAgents(seeing, figures) {
-  const made = { numbers: [], spending: [] };
+  const made = { numbers: [], spending: [], chats: [], plans: [] };
   try {
     await agentQueryChecks(seeing, figures);
     await agentPullRequestChecks(seeing, figures, made);
     await agentSpendingChecks(seeing, figures, made);
+    await agentChatChecks(seeing, figures, made);
   } catch (error) {
     check("The Radia Agents checks ran to the end", false, error.message);
   } finally {
@@ -9504,6 +9506,12 @@ async function radiaAgents(seeing, figures) {
     if (made.spending.length > 0) {
       const { error } = await admin.from("agent_spending").delete().in("id", made.spending);
       if (error) console.log(`Couldn't remove the test spending: ${error.message}`);
+    }
+    for (const [table, ids] of [["agent_plans", made.plans], ["agent_chats", made.chats]]) {
+      for (let at = 0; at < ids.length; at += 50) {
+        const { error } = await admin.from(table).delete().in("id", ids.slice(at, at + 50));
+        if (error) console.log(`Couldn't remove the test rows in ${table}: ${error.message}`);
+      }
     }
   }
 }
@@ -9632,6 +9640,10 @@ async function agentQueryChecks(seeing, { boss }) {
       "select table_name from information_schema.tables",
       "select track_name from public.picks",
       "select * from public.agent_spending",
+      "select * from public.agent_chats",
+      "select * from public.agent_messages",
+      "select * from public.agent_plans",
+      "select * from reporting.agent_chats",
     ]);
     check("No other schema can be read, system catalogues included, by an admin or the server (42501)", wrong.length === 0, wrong.join("; "));
   }
@@ -10048,6 +10060,322 @@ async function agentSpendingChecks(seeing, { boss }, made) {
     const after = await month();
     check("Nobody reads or changes the table directly, admins included", isId(kept) && wrong.length === 0 && isDeepStrictEqual(after.row, was.row), wrong.join("; ") || JSON.stringify({ was: was.row, after: after.row }));
   }
+}
+
+// Radia Agents, run 2: the admins' shared chats, and the plans saved from them.
+// Boss and Deputy are admins. Leaver is one too, and deletes their account.
+async function agentChatChecks(seeing, { boss }, made) {
+  console.log("\nRadia Agents: chats and plans");
+  const MINUTE = 60_000;
+  const words = (text) => [{ type: "text", text }];
+  const isId = (value) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(value ?? "");
+  const nameOf = (label) => `Test ${label} ${runId}`;
+
+  const deputy = await createTestPerson("Deputy");
+  const leaver = await createTestPerson("Leaver", { logIn: false });
+  {
+    const { error } = await admin.from("admins").insert([{ user_id: deputy.id }, { user_id: leaver.id }]);
+    check("(Deputy and Leaver are admins too)", !error, error?.message);
+  }
+
+  const start = async (chatId, askedBy, text, title = `DB test ${runId}`) => {
+    const answer = await admin.rpc("agent_start_answer", { p_chat_id: chatId, p_asked_by: askedBy, p_title: title, p_content: text === null ? null : words(text) });
+    const row = agentRow(answer);
+    if (!chatId && isId(row?.chat_id)) made.chats.push(row.chat_id);
+    return { error: answer.error, chat: row?.chat_id ?? null, answer: row?.answer_id ?? null };
+  };
+  const add = async (chat, answer, messages) => (await admin.rpc("agent_add_messages", { p_chat_id: chat, p_answer_id: answer, p_messages: messages })).error;
+  const finish = async (chat, answer) => (await admin.rpc("agent_finish_answer", { p_chat_id: chat, p_answer_id: answer })).error;
+  const read = async (chat, client = boss.client) => {
+    const { data, error } = await client.rpc("agent_read_chat", { p_chat_id: chat });
+    return { error, rows: data ?? [] };
+  };
+  const texts = async (chat) => (await read(chat)).rows.map((row) => row.content?.[0]?.text);
+  const list = async (client = boss.client) => {
+    const { data, error } = await client.rpc("agent_list_chats");
+    return { error, rows: data ?? [] };
+  };
+  const listed = async (chat, client) => (await list(client)).rows.find((row) => row.id === chat) ?? null;
+  const plans = async (client = boss.client) => {
+    const { data, error } = await client.rpc("agent_list_plans");
+    return { error, rows: data ?? [] };
+  };
+  const planOf = async (id) => (await plans()).rows.find((row) => row.id === id) ?? null;
+  const savePlan = async (chat, askedBy, { id = null, title = "A plan", plan = "Do it." } = {}) => {
+    const { data, error } = await admin.rpc("agent_save_plan", { p_chat_id: chat, p_asked_by: askedBy, p_plan_id: id, p_title: title, p_plan: plan });
+    if (isId(data)) made.plans.push(data);
+    return { error, id: data };
+  };
+  const recent = (stamp) => Math.abs(Date.parse(stamp ?? "") - serverNow()) < MINUTE;
+
+  // Makes a chat as it would be this much later: every time kept with it and
+  // its messages moves back by that much.
+  const moveBack = async (chat, by) => {
+    const wrong = [];
+    const isTime = (value) => /^\d{4}-\d\d-\d\dT/.test(String(value));
+    for (const [table, key] of [["agent_chats", "id"], ["agent_messages", "chat_id"]]) {
+      const { data, error } = await admin.from(table).select("*").eq(key, chat);
+      if (error) wrong.push(`${table}: ${agentWhy(error)}`);
+      for (const row of data ?? []) {
+        const moved = Object.fromEntries(Object.entries(row).filter(([, value]) => isTime(value)).map(([name, value]) => [name, new Date(Date.parse(value) - by).toISOString()]));
+        if (Object.keys(moved).length === 0) continue;
+        const same = Object.entries(row).filter(([, value]) => ["string", "number"].includes(typeof value) && !isTime(value));
+        let change = admin.from(table).update(moved);
+        for (const [name, value] of same) change = change.eq(name, value);
+        const { error: changing } = await change;
+        if (changing) wrong.push(`${table}: ${agentWhy(changing)}`);
+      }
+    }
+    if (wrong.length > 0) check("(A chat can be made older)", false, wrong.join("; "));
+  };
+
+  // --- Asking and answering ------------------------------------------------------------
+  const first = await start(null, boss.id, "How many accounts are there?", "How many accounts are there?");
+  check("The app's server can start a chat with an admin's question", !first.error && isId(first.chat) && isId(first.answer), agentWhy(first.error));
+  {
+    const row = await listed(first.chat);
+    check(
+      "The list has it, with its title, who started it and that it's being answered",
+      row?.title === "How many accounts are there?" && row.started_by === boss.id && row.started_by_name === nameOf("Boss") && row.answering === true && recent(row.last_message_at),
+      JSON.stringify(row),
+    );
+    check("...and nothing else", Object.keys(row ?? {}).sort().join() === "answering,id,last_message_at,started_by,started_by_name,title", Object.keys(row ?? {}).join());
+  }
+  const LOOK_UP = [{ type: "tool_use", id: "toolu_1", name: "query_analytics", input: { sql: "select 1 as one" } }];
+  const RESULT = [{ type: "tool_result", tool_use_id: "toolu_1", content: "one\n1" }];
+  {
+    const steps = [
+      await add(first.chat, first.answer, [{ role: "assistant", content: LOOK_UP, microdollars: 1200 }, { role: "user", content: RESULT, microdollars: null }]),
+      await add(first.chat, first.answer, [{ role: "assistant", content: words("There are 12."), microdollars: 3400 }]),
+    ];
+    const { error, rows } = await read(first.chat);
+    check("Each finished step is added in order, with what it cost", steps.every((step) => !step) && !error && isDeepStrictEqual(
+      rows.map(({ role, content, microdollars }) => [role, content, Number(microdollars ?? 0)]),
+      [["user", words("How many accounts are there?"), 0], ["assistant", LOOK_UP, 1200], ["user", RESULT, 0], ["assistant", words("There are 12."), 3400]],
+    ), steps.concat(error).filter(Boolean).map(agentWhy).join("; ") || JSON.stringify(rows));
+    check("...numbered in order, each with when it was", rows.length === 4 && rows.every((row, index) => (index === 0 || row.position > rows[index - 1].position) && recent(row.created_at)), JSON.stringify(rows));
+    check("Only the question says who asked it", rows[0]?.asked_by_name === nameOf("Boss") && rows.slice(1).every((row) => row.asked_by_name === null), JSON.stringify(rows.map((row) => row.asked_by_name)));
+  }
+  {
+    const before = (await read(first.chat)).rows.length;
+    const error = await add(first.chat, first.answer, [{ role: "assistant", content: words("Kept?"), microdollars: 1 }, { role: "robot", content: null, microdollars: 1 }]);
+    const after = (await read(first.chat)).rows.length;
+    check("Messages are added all or none", Boolean(error) && !String(error.code).startsWith("PGRST") && before === 4 && after === 4, `${agentWhy(error)}; ${before} then ${after}`);
+  }
+
+  // --- One answer at a time -----------------------------------------------------------------
+  {
+    const busy = await start(first.chat, deputy.id, "And groups?");
+    check("A question while it's being answered is refused (55006), and isn't saved", busy.error?.code === "55006" && (await texts(first.chat)).length === 4, agentWhy(busy.error));
+    const carrying = await start(first.chat, deputy.id, null);
+    check("...and so is carrying on", carrying.error?.code === "55006", agentWhy(carrying.error));
+  }
+  {
+    const error = await finish(first.chat, first.answer);
+    check("Once it's finished, the chat isn't being answered", !error && (await listed(first.chat))?.answering === false, agentWhy(error));
+    const late = await add(first.chat, first.answer, [{ role: "assistant", content: words("Late"), microdollars: 1 }]);
+    check("...and that answer can't add any more (55000)", late?.code === "55000" && (await texts(first.chat)).length === 4, agentWhy(late));
+  }
+  {
+    const both = await Promise.all([start(first.chat, boss.id, "One?"), start(first.chat, deputy.id, "Two?"), start(first.chat, deputy.id, "Three?")]);
+    const through = both.filter(({ error }) => !error);
+    check("Of several questions at the same moment, one goes through", through.length === 1 && both.filter(({ error }) => error?.code === "55006").length === 2 && (await texts(first.chat)).length === 5, both.map(({ error }) => agentWhy(error)).join("; "));
+    await finish(first.chat, through[0]?.answer ?? null);
+  }
+  {
+    const second = await start(first.chat, deputy.id, "And groups?", "Another title");
+    const { rows } = await read(first.chat);
+    const row = await listed(first.chat);
+    check("Another admin can reply, as themselves, and the chat keeps its title and who started it", !second.error && second.chat === first.chat && rows.at(-1)?.asked_by_name === nameOf("Deputy") && row?.title === "How many accounts are there?" && row.started_by === boss.id, second.error ? agentWhy(second.error) : JSON.stringify({ last: rows.at(-1), row }));
+
+    // It stops without finishing.
+    await moveBack(first.chat, 4 * MINUTE);
+    const soon = await start(first.chat, boss.id, "Hello?");
+    check("An answer still counts as under way after 4 minutes", soon.error?.code === "55006", agentWhy(soon.error));
+    await moveBack(first.chat, 2 * MINUTE + 10_000);
+    check("One that stopped without finishing no longer counts after 6 minutes", (await listed(first.chat))?.answering === false);
+    const before = (await texts(first.chat)).length;
+    const again = await start(first.chat, boss.id, null);
+    check("...so the chat can carry on, without a new question", !again.error && isId(again.answer) && again.answer !== second.answer && before > 0 && (await texts(first.chat)).length === before, agentWhy(again.error));
+    const late = await add(first.chat, second.answer, [{ role: "assistant", content: words("Late"), microdollars: 1 }]);
+    await finish(first.chat, second.answer);
+    check("...and the one that stopped can neither add to it (55000) nor end the new one", late?.code === "55000" && (await listed(first.chat))?.answering === true, agentWhy(late));
+    await finish(first.chat, again.answer);
+  }
+  {
+    const unknown = await start(randomUUID(), boss.id, "Hello?");
+    check("A question in a chat that doesn't exist is refused (P0002)", unknown.error?.code === "P0002", agentWhy(unknown.error));
+    const { error, rows } = await read(randomUUID());
+    check("...and reading it gives nothing", !error && rows.length === 0, agentWhy(error));
+    const wrong = [];
+    for (const [who, person] of [["a stranger", seeing.stranger], ["an admin's friend", seeing.friend], ["an admin's group-mate", seeing.groupMate], ["nobody", { id: null }]]) {
+      for (const chat of [null, first.chat]) {
+        const asked = await start(chat, person.id, "Hello?");
+        if (asked.error?.code !== "42501") wrong.push(`${who}: ${agentWhy(asked.error)}`);
+      }
+    }
+    check("The server can't ask for someone who isn't an admin (42501)", wrong.length === 0, wrong.join("; "));
+  }
+
+  // --- Plans ------------------------------------------------------------------------------------
+  const other = await start(null, deputy.id, "Plan something");
+  await finish(other.chat, other.answer);
+  const plan = await savePlan(first.chat, deputy.id, { title: "A tape deck", plan: "Add a tape deck." });
+  {
+    const row = await planOf(plan.id);
+    check("A plan is saved with its chat and who asked for it", !plan.error && row?.title === "A tape deck" && row.plan === "Add a tape deck." && row.chat_id === first.chat && row.asked_by === deputy.id && row.asked_by_name === nameOf("Deputy") && recent(row.updated_at), plan.error ? agentWhy(plan.error) : JSON.stringify(row));
+    check("...and the list has nothing else about it", Object.keys(row ?? {}).sort().join() === "asked_by,asked_by_name,chat_id,id,plan,title,updated_at", Object.keys(row ?? {}).join());
+  }
+  {
+    const newer = await savePlan(other.chat, boss.id, { title: "Another" });
+    const order = async () => (await plans()).rows.map((row) => row.id).filter((id) => [plan.id, newer.id].includes(id));
+    const before = await order();
+    const again = await savePlan(first.chat, deputy.id, { id: plan.id, title: "Two tape decks", plan: "Add two." });
+    const row = await planOf(plan.id);
+    check("Given its ID, it's replaced, not added", !again.error && again.id === plan.id && row?.title === "Two tape decks" && row.plan === "Add two.", again.error ? agentWhy(again.error) : JSON.stringify(row));
+    check("Plans are listed by their latest change, newest first", isDeepStrictEqual(before, [newer.id, plan.id]) && isDeepStrictEqual(await order(), [plan.id, newer.id]), before.join());
+    const elsewhere = await savePlan(other.chat, deputy.id, { id: plan.id, title: "Taken" });
+    const unknown = await savePlan(first.chat, deputy.id, { id: randomUUID(), title: "Taken" });
+    check("A plan from another chat, or that doesn't exist, can't be replaced (P0002)", elsewhere.error?.code === "P0002" && unknown.error?.code === "P0002" && (await planOf(plan.id))?.title === "Two tape decks", `${agentWhy(elsewhere.error)}; ${agentWhy(unknown.error)}`);
+  }
+
+  // --- Who may ---------------------------------------------------------------------------------------
+  const outsiders = agentOutsiders(seeing);
+  const everyone = [["an admin", boss.client], ["another admin", deputy.client], ...outsiders];
+  for (const [who, client] of [["Another admin", deputy.client], ["The app's server", admin]]) {
+    const row = await listed(first.chat, client);
+    const messages = await read(first.chat, client);
+    const saved = (await plans(client)).rows.find((one) => one.id === plan.id);
+    check(`${who} can list and read every chat and plan`, Boolean(row) && messages.rows.length > 4 && Boolean(saved), agentWhy(messages.error));
+  }
+  for (const [name, args] of [
+    ["agent_list_chats", undefined],
+    ["agent_read_chat", { p_chat_id: first.chat ?? randomUUID() }],
+    ["agent_list_plans", undefined],
+    ["agent_delete_chat", { p_chat_id: first.chat ?? randomUUID() }],
+    ["agent_delete_plan", { p_plan_id: plan.id ?? randomUUID() }],
+  ]) {
+    const answered = await agentNotRefused(outsiders, name, args);
+    check(`${name}() is refused (42501) for everyone who isn't an admin, logged out included`, answered.length === 0, answered.join("; "));
+  }
+  for (const [name, args] of [
+    ["agent_start_answer", { p_chat_id: null, p_asked_by: boss.id, p_title: "hacked", p_content: words("hacked") }],
+    ["agent_add_messages", { p_chat_id: first.chat ?? randomUUID(), p_answer_id: first.answer ?? randomUUID(), p_messages: [] }],
+    ["agent_finish_answer", { p_chat_id: first.chat ?? randomUUID(), p_answer_id: first.answer ?? randomUUID() }],
+    ["agent_save_plan", { p_chat_id: first.chat ?? randomUUID(), p_asked_by: boss.id, p_plan_id: null, p_title: "hacked", p_plan: "hacked" }],
+    ["agent_purge_chats", undefined],
+  ]) {
+    const answered = await agentNotRefused(everyone, name, args);
+    check(`${name}() is refused (42501) for everyone but the server, admins included`, answered.length === 0, answered.join("; "));
+  }
+  {
+    const wrong = [];
+    const before = { chat: await listed(first.chat), messages: (await read(first.chat)).rows, plan: await planOf(plan.id) };
+    for (const [who, client] of everyone) {
+      for (const [table, key, id, change] of [
+        ["agent_chats", "id", first.chat, { title: "hacked" }],
+        ["agent_messages", "chat_id", first.chat, { content: words("hacked") }],
+        ["agent_plans", "id", plan.id, { title: "hacked" }],
+      ]) {
+        const { data, error } = await client.from(table).select("*").limit(1);
+        if (error ? error.code !== "42501" : data.length >= 0) wrong.push(`${who} reads ${table}: ${agentWhy(error)}`);
+        const tried = [
+          await client.from(table).update(change).eq(key, id ?? randomUUID()),
+          await client.from(table).delete().eq(key, id ?? randomUUID()),
+          await client.from(table).insert(change),
+        ];
+        if (tried.some((one) => one.error?.code !== "42501")) wrong.push(`${who} writes ${table}: ${tried.map((one) => agentWhy(one.error)).join(", ")}`);
+      }
+    }
+    const after = { chat: await listed(first.chat), messages: (await read(first.chat)).rows, plan: await planOf(plan.id) };
+    check("Nobody reads or changes the tables directly, admins included (42501)", wrong.length === 0 && Boolean(before.chat && before.plan) && isDeepStrictEqual(after, before), wrong.slice(0, 6).join("; "));
+  }
+
+  // --- Deleting ------------------------------------------------------------------------------------------
+  {
+    const refused = [
+      await deputy.client.rpc("agent_delete_chat", { p_chat_id: first.chat }),
+      await boss.client.rpc("agent_delete_plan", { p_plan_id: plan.id }),
+      await boss.client.rpc("agent_delete_chat", { p_chat_id: randomUUID() }),
+      await boss.client.rpc("agent_delete_plan", { p_plan_id: randomUUID() }),
+    ];
+    check(
+      "An admin can't delete a chat another started, though they replied in it, nor a plan another asked for, though it's from their chat (42501)",
+      refused.every(({ error }) => error?.code === "42501") && Boolean(await listed(first.chat)) && Boolean(await planOf(plan.id)),
+      refused.map(({ error }) => agentWhy(error)).join("; "),
+    );
+  }
+  {
+    // While it's being answered.
+    const going = await start(first.chat, deputy.id, "One more?");
+    const { error } = await boss.client.rpc("agent_delete_chat", { p_chat_id: first.chat });
+    const gone = await read(first.chat);
+    check("Whoever started a chat can delete it, with its messages", !going.error && !error && (await listed(first.chat)) === null && !gone.error && gone.rows.length === 0, agentWhy(going.error ?? error));
+    const late = await add(first.chat, going.answer, [{ role: "assistant", content: words("Late"), microdollars: 1 }]);
+    check("...and an answer under way can't add to it (55000)", late?.code === "55000", agentWhy(late));
+    const row = await planOf(plan.id);
+    check("...but its plan stays, without a chat", row?.title === "Two tape decks" && row.chat_id === null, JSON.stringify(row));
+  }
+  {
+    const { error } = await deputy.client.rpc("agent_delete_plan", { p_plan_id: plan.id });
+    const { rows } = await plans();
+    check("Whoever asked for a plan can delete it", !error && rows.length > 0 && !rows.some((row) => row.id === plan.id), agentWhy(error));
+  }
+
+  // --- 90 days ---------------------------------------------------------------------------------------------
+  {
+    const old = await start(null, boss.id, "Old");
+    await finish(old.chat, old.answer);
+    const kept = await start(null, boss.id, "Nearly old");
+    await finish(kept.chat, kept.answer);
+    const revived = await start(null, boss.id, "Old, but talked about since");
+    await finish(revived.chat, revived.answer);
+    const oldPlan = await savePlan(old.chat, boss.id, { title: "From an old chat" });
+    await moveBack(old.chat, 90 * DAY + MINUTE);
+    await moveBack(kept.chat, 90 * DAY - 5 * MINUTE);
+    await moveBack(revived.chat, 200 * DAY);
+    const again = await start(revived.chat, deputy.id, "Still useful?");
+    await finish(revived.chat, again.answer);
+    const { error } = await admin.rpc("agent_purge_chats");
+    const left = [await listed(old.chat), (await read(old.chat)).rows[0], await listed(kept.chat), await listed(revived.chat)].map(Boolean);
+    check("The clean-up deletes a chat with no message for 90 days, and no other", !error && isDeepStrictEqual(left, [false, false, true, true]) && (await texts(revived.chat)).length === 2, error ? agentWhy(error) : left.join());
+    const row = await planOf(oldPlan.id);
+    check("...and keeps its plan", row?.title === "From an old chat" && row.chat_id === null, JSON.stringify(row));
+  }
+
+  // --- An account that goes -----------------------------------------------------------------------------------
+  {
+    const theirs = await start(null, leaver.id, "Who am I?");
+    await finish(theirs.chat, theirs.answer);
+    const theirPlan = await savePlan(theirs.chat, leaver.id, { title: "Leaver's plan" });
+    const before = (await listed(theirs.chat))?.started_by_name;
+    await deletePerson(leaver);
+    const row = await listed(theirs.chat);
+    const { rows } = await read(theirs.chat);
+    const saved = await planOf(theirPlan.id);
+    check(
+      "When an admin's account goes, their chats, questions and plans stay, and name no one",
+      before === nameOf("Leaver") && row?.started_by === null && row.started_by_name === null && rows.length === 1 && rows[0].content?.[0]?.text === "Who am I?" && rows[0].asked_by_name === null && saved?.asked_by === null && saved.asked_by_name === null,
+      JSON.stringify({ before, row, rows, saved }),
+    );
+    const { error } = await boss.client.rpc("agent_delete_chat", { p_chat_id: theirs.chat });
+    check("...and nobody else can delete them (42501)", error?.code === "42501", agentWhy(error));
+  }
+
+  // --- The latest 100 -------------------------------------------------------------------------------------------
+  {
+    const batch = [];
+    for (let round = 0; round < 6; round += 1) batch.push(...(await Promise.all(Array.from({ length: 17 }, (_, index) => start(null, boss.id, `Many ${round * 17 + index}`)))));
+    const newest = await start(other.chat, boss.id, "The newest");
+    const { error, rows } = await list();
+    const times = rows.map((row) => Date.parse(row.last_message_at));
+    check(
+      "The list has the latest 100 chats, newest activity first",
+      batch.every((one) => !one.error) && !newest.error && !error && rows.length === 100 && rows[0].id === other.chat && times.every((time, index) => index === 0 || time <= times[index - 1]),
+      `${rows.length} chats; ${agentWhy(batch.find((one) => one.error)?.error ?? newest.error ?? error)}`,
+    );
+  }
+  await admin.from("admins").delete().eq("user_id", deputy.id);
 }
 
 // The admin centre's Performance page: admin_timing_daily and

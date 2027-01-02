@@ -1477,6 +1477,152 @@ COMMENT ON FUNCTION "public"."admin_users"("p_latest" timestamp with time zone) 
 
 
 
+CREATE OR REPLACE FUNCTION "public"."agent_add_messages"("p_chat_id" "uuid", "p_answer_id" "uuid", "p_messages" "jsonb") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $_$
+declare
+  last_position integer;
+begin
+  -- Held until the end, so the chat can't be deleted or taken over meanwhile.
+  perform 1 from public.agent_chats as chat where chat.id = p_chat_id and chat.answer_id = p_answer_id for update;
+  if not found then
+    raise exception 'That answer isn''t the chat''s current one' using errcode = '55000';
+  end if;
+
+  if pg_catalog.jsonb_typeof(p_messages) is distinct from 'array' or exists (
+    select 1
+      from pg_catalog.jsonb_array_elements(p_messages) as given(message)
+      where coalesce(given.message ->> 'role', '') not in ('user', 'assistant')
+         or pg_catalog.jsonb_typeof(given.message -> 'content') is distinct from 'array'
+         or coalesce(given.message ->> 'microdollars', '0') !~ '^\d{1,15}$'
+  ) then
+    raise exception 'Those aren''t messages' using errcode = '22023';
+  end if;
+
+  select coalesce(max(message.position), 0) into last_position
+    from public.agent_messages as message where message.chat_id = p_chat_id;
+  insert into public.agent_messages (chat_id, position, role, content, microdollars)
+    select p_chat_id, last_position + given.place::integer, given.message ->> 'role', given.message -> 'content',
+           (given.message ->> 'microdollars')::bigint
+      from pg_catalog.jsonb_array_elements(p_messages) with ordinality as given(message, place);
+  update public.agent_chats as chat set last_message_at = now() where chat.id = p_chat_id;
+end;
+$_$;
+
+
+ALTER FUNCTION "public"."agent_add_messages"("p_chat_id" "uuid", "p_answer_id" "uuid", "p_messages" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_add_messages"("p_chat_id" "uuid", "p_answer_id" "uuid", "p_messages" "jsonb") IS 'The app''s server only: adds these messages ({role, content, microdollars}) to the chat in order, all or none. Refuses 55000 once the answer is no longer the chat''s current one.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_delete_chat"("p_chat_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin();
+  delete from public.agent_chats as chat where chat.id = p_chat_id and chat.started_by = (select auth.uid());
+  if not found then
+    raise exception 'Only whoever started a chat can delete it' using errcode = '42501';
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_delete_chat"("p_chat_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_delete_chat"("p_chat_id" "uuid") IS 'Admins: deletes a chat you started, with its messages. Its plans stay. 42501 for anyone else''s, or one that doesn''t exist.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_delete_plan"("p_plan_id" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin();
+  delete from public.agent_plans as saved where saved.id = p_plan_id and saved.asked_by = (select auth.uid());
+  if not found then
+    raise exception 'Only whoever asked for a plan can delete it' using errcode = '42501';
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_delete_plan"("p_plan_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_delete_plan"("p_plan_id" "uuid") IS 'Admins: deletes a plan you asked for. 42501 for anyone else''s, or one that doesn''t exist.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_finish_answer"("p_chat_id" "uuid", "p_answer_id" "uuid") RETURNS "void"
+    LANGUAGE "sql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  update public.agent_chats as chat
+    set answer_id = null, answer_started_at = null
+    where chat.id = p_chat_id and chat.answer_id = p_answer_id;
+$$;
+
+
+ALTER FUNCTION "public"."agent_finish_answer"("p_chat_id" "uuid", "p_answer_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_finish_answer"("p_chat_id" "uuid", "p_answer_id" "uuid") IS 'The app''s server only: this answer has ended, so the chat can be asked something else. Does nothing if it''s no longer the current one.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_list_chats"() RETURNS TABLE("id" "uuid", "title" "text", "started_by" "uuid", "started_by_name" "text", "last_message_at" timestamp with time zone, "answering" boolean)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query
+    select chat.id, chat.title, chat.started_by, person.display_name, chat.last_message_at,
+           private.agent_still_answering(chat.answer_started_at)
+      from public.agent_chats as chat
+      left join public.profiles as person on person.id = chat.started_by
+      order by chat.last_message_at desc, chat.id
+      limit 100;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_list_chats"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_list_chats"() IS 'Admins and the server: the latest 100 chats, newest activity first, and whether each is being answered. No name once an account is gone.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_list_plans"() RETURNS TABLE("id" "uuid", "title" "text", "plan" "text", "chat_id" "uuid", "asked_by" "uuid", "asked_by_name" "text", "updated_at" timestamp with time zone)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query
+    select saved.id, saved.title, saved.plan, saved.chat_id, saved.asked_by, person.display_name, saved.updated_at
+      from public.agent_plans as saved
+      left join public.profiles as person on person.id = saved.asked_by
+      order by saved.updated_at desc, saved.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_list_plans"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_list_plans"() IS 'Admins and the server: every saved plan, the latest change first.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."agent_month_spending"() RETURNS TABLE("chat_microdollars" bigint, "report_microdollars" bigint)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1492,6 +1638,23 @@ ALTER FUNCTION "public"."agent_month_spending"() OWNER TO "postgres";
 
 
 COMMENT ON FUNCTION "public"."agent_month_spending"() IS 'Admins and the server: this calendar month''s spending on chat and on reports, Brisbane time, in millionths of a US dollar.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_purge_chats"() RETURNS "void"
+    LANGUAGE "sql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  delete from public.agent_chats as chat
+    where chat.last_message_at < now() - interval '90 days'
+      and not private.agent_still_answering(chat.answer_started_at);
+$$;
+
+
+ALTER FUNCTION "public"."agent_purge_chats"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_purge_chats"() IS 'The app''s server and nightly Cron only: deletes chats with no message for 90 days. Their plans stay.';
 
 
 
@@ -1537,6 +1700,29 @@ COMMENT ON FUNCTION "public"."agent_query"("p_sql" "text") IS 'Admins and the se
 
 
 
+CREATE OR REPLACE FUNCTION "public"."agent_read_chat"("p_chat_id" "uuid") RETURNS TABLE("position" integer, "role" "text", "content" "jsonb", "asked_by_name" "text", "microdollars" bigint, "created_at" timestamp with time zone)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query
+    select message.position, message.role, message.content, person.display_name, message.microdollars, message.created_at
+      from public.agent_messages as message
+      left join public.profiles as person on person.id = message.asked_by
+      where message.chat_id = p_chat_id
+      order by message.position;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_read_chat"("p_chat_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_read_chat"("p_chat_id" "uuid") IS 'Admins and the server: a chat''s messages in order, with who asked each question. None for a chat that doesn''t exist.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."agent_read_pull_request"("p_number" integer) RETURNS TABLE("number" integer, "title" "text", "author" "text", "state" "text", "labels" "text"[], "opened_at" timestamp with time zone, "merged_at" timestamp with time zone, "description" "text")
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1555,6 +1741,51 @@ ALTER FUNCTION "public"."agent_read_pull_request"("p_number" integer) OWNER TO "
 
 
 COMMENT ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) IS 'Admins and the server: one pull request, with its description.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_plan_id" "uuid", "p_title" "text", "p_plan" "text") RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  saved_id uuid;
+begin
+  if not exists (select 1 from public.admins as person where person.user_id = p_asked_by) then
+    raise exception 'Only an admin can ask for a plan' using errcode = '42501';
+  end if;
+  if coalesce(pg_catalog.char_length(p_title), 0) not between 1 and 100
+     or coalesce(pg_catalog.char_length(p_plan), 0) not between 1 and 20000 then
+    raise exception 'A plan needs a title of 1 to 100 characters and a text of 1 to 20,000' using errcode = '22023';
+  end if;
+  perform 1 from public.agent_chats as chat where chat.id = p_chat_id for key share;
+  if not found then
+    raise exception 'There''s no such chat' using errcode = 'P0002';
+  end if;
+
+  if p_plan_id is null then
+    insert into public.agent_plans (title, plan, chat_id, asked_by)
+      values (p_title, p_plan, p_chat_id, p_asked_by)
+      returning id into saved_id;
+  else
+    -- It still belongs to whoever first asked for it.
+    update public.agent_plans as saved
+      set title = p_title, plan = p_plan, updated_at = now()
+      where saved.id = p_plan_id and saved.chat_id = p_chat_id
+      returning saved.id into saved_id;
+    if saved_id is null then
+      raise exception 'There''s no such plan in that chat' using errcode = 'P0002';
+    end if;
+  end if;
+  return saved_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_plan_id" "uuid", "p_title" "text", "p_plan" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_plan_id" "uuid", "p_title" "text", "p_plan" "text") IS 'The app''s server only: saves a plan from a chat for the admin who asked, or replaces one from the same chat. P0002 for a plan that isn''t from it.';
 
 
 
@@ -1705,6 +1936,61 @@ ALTER FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bigint) O
 
 
 COMMENT ON FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bigint) IS 'The app''s server only: replaces what was set aside for a call with what it cost.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_start_answer"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_title" "text", "p_content" "jsonb") RETURNS TABLE("chat_id" "uuid", "answer_id" "uuid")
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  chat public.agent_chats;
+  new_answer constant uuid := pg_catalog.gen_random_uuid();
+begin
+  if not exists (select 1 from public.admins as person where person.user_id = p_asked_by) then
+    raise exception 'Only an admin can ask' using errcode = '42501';
+  end if;
+  if coalesce(pg_catalog.jsonb_typeof(p_content), 'array') <> 'array' or (p_chat_id is null and p_content is null) then
+    raise exception 'That isn''t a question' using errcode = '22023';
+  end if;
+
+  if p_chat_id is null then
+    if coalesce(pg_catalog.char_length(p_title), 0) not between 1 and 80 then
+      raise exception 'A chat needs a title of 1 to 80 characters' using errcode = '22023';
+    end if;
+    insert into public.agent_chats (title, started_by) values (p_title, p_asked_by) returning * into chat;
+  else
+    -- Held until the end, so of two questions at once only one goes through.
+    select * into chat from public.agent_chats as one where one.id = p_chat_id for update;
+    if not found then
+      raise exception 'There''s no such chat' using errcode = 'P0002';
+    end if;
+    if private.agent_still_answering(chat.answer_started_at) then
+      raise exception 'The chat is being answered' using errcode = '55006';
+    end if;
+  end if;
+
+  if p_content is not null then
+    insert into public.agent_messages (chat_id, position, role, content, asked_by)
+      select chat.id, coalesce(max(message.position), 0) + 1, 'user', p_content, p_asked_by
+        from public.agent_messages as message
+        where message.chat_id = chat.id;
+  end if;
+  update public.agent_chats as one
+    set answer_id = new_answer,
+        answer_started_at = now(),
+        last_message_at = case when p_content is null then one.last_message_at else now() end
+    where one.id = chat.id;
+
+  return query select chat.id, new_answer;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_start_answer"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_title" "text", "p_content" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_start_answer"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_title" "text", "p_content" "jsonb") IS 'The app''s server only: saves an admin''s question and makes this answer the chat''s current one. A null chat starts a new one; null content carries on without a question. Refuses 42501 (not an admin), 55006 (being answered) and P0002 (no such chat).';
 
 
 
@@ -4054,6 +4340,67 @@ COMMENT ON TABLE "public"."admins" IS 'Accounts that may open the admin centre (
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."agent_chats" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "title" "text" NOT NULL,
+    "started_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "last_message_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "answer_id" "uuid",
+    "answer_started_at" timestamp with time zone,
+    CONSTRAINT "agent_chats_check" CHECK ((("answer_id" IS NULL) = ("answer_started_at" IS NULL))),
+    CONSTRAINT "agent_chats_title_check" CHECK ((("char_length"("title") >= 1) AND ("char_length"("title") <= 80)))
+);
+
+
+ALTER TABLE "public"."agent_chats" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."agent_chats" IS 'The admins'' shared chats with Radia Agents. Written only by the agent_* functions, and deleted after 90 days without a message.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."agent_messages" (
+    "chat_id" "uuid" NOT NULL,
+    "position" integer NOT NULL,
+    "role" "text" NOT NULL,
+    "content" "jsonb" NOT NULL,
+    "asked_by" "uuid",
+    "microdollars" bigint,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "agent_messages_content_check" CHECK (("jsonb_typeof"("content") = 'array'::"text")),
+    CONSTRAINT "agent_messages_microdollars_check" CHECK (("microdollars" >= 0)),
+    CONSTRAINT "agent_messages_role_check" CHECK (("role" = ANY (ARRAY['user'::"text", 'assistant'::"text"])))
+);
+
+
+ALTER TABLE "public"."agent_messages" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."agent_messages" IS 'Every message of a Radia Agents chat, in Claude''s own format, look-ups and their results included. Never changed once written.';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."agent_plans" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "title" "text" NOT NULL,
+    "plan" "text" NOT NULL,
+    "chat_id" "uuid",
+    "asked_by" "uuid",
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    CONSTRAINT "agent_plans_plan_check" CHECK ((("char_length"("plan") >= 1) AND ("char_length"("plan") <= 20000))),
+    CONSTRAINT "agent_plans_title_check" CHECK ((("char_length"("title") >= 1) AND ("char_length"("title") <= 100)))
+);
+
+
+ALTER TABLE "public"."agent_plans" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."agent_plans" IS 'Feature plans saved from a Radia Agents chat. They stay when the chat is deleted.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."agent_pull_requests" (
     "number" integer NOT NULL,
     "title" "text" NOT NULL,
@@ -4745,6 +5092,21 @@ ALTER TABLE ONLY "public"."admins"
 
 
 
+ALTER TABLE ONLY "public"."agent_chats"
+    ADD CONSTRAINT "agent_chats_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."agent_messages"
+    ADD CONSTRAINT "agent_messages_pkey" PRIMARY KEY ("chat_id", "position");
+
+
+
+ALTER TABLE ONLY "public"."agent_plans"
+    ADD CONSTRAINT "agent_plans_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."agent_pull_requests"
     ADD CONSTRAINT "agent_pull_requests_pkey" PRIMARY KEY ("number");
 
@@ -4955,6 +5317,14 @@ CREATE INDEX "activity_days_day_idx" ON "public"."activity_days" USING "btree" (
 
 
 CREATE INDEX "activity_hours_day_idx" ON "public"."activity_hours" USING "btree" ("day");
+
+
+
+CREATE INDEX "agent_chats_last_message_at_idx" ON "public"."agent_chats" USING "btree" ("last_message_at" DESC, "id");
+
+
+
+CREATE INDEX "agent_plans_chat_id_idx" ON "public"."agent_plans" USING "btree" ("chat_id");
 
 
 
@@ -5194,6 +5564,31 @@ ALTER TABLE ONLY "public"."activity_hours"
 
 ALTER TABLE ONLY "public"."admins"
     ADD CONSTRAINT "admins_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."agent_chats"
+    ADD CONSTRAINT "agent_chats_started_by_fkey" FOREIGN KEY ("started_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."agent_messages"
+    ADD CONSTRAINT "agent_messages_asked_by_fkey" FOREIGN KEY ("asked_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."agent_messages"
+    ADD CONSTRAINT "agent_messages_chat_id_fkey" FOREIGN KEY ("chat_id") REFERENCES "public"."agent_chats"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."agent_plans"
+    ADD CONSTRAINT "agent_plans_asked_by_fkey" FOREIGN KEY ("asked_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."agent_plans"
+    ADD CONSTRAINT "agent_plans_chat_id_fkey" FOREIGN KEY ("chat_id") REFERENCES "public"."agent_chats"("id") ON DELETE SET NULL;
 
 
 
@@ -5535,18 +5930,6 @@ CREATE POLICY "Remove your own pick before the reveal" ON "public"."picks" FOR D
 
 
 
-CREATE POLICY "See only your own views" ON "public"."mix_views" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
-
-
-
-CREATE POLICY "See prompts once they've opened" ON "public"."mix_prompts" FOR SELECT TO "authenticated" USING (("confirmed" AND ("opens_at" <= "now"())));
-
-
-
-CREATE POLICY "See the friend requests you've sent or been sent" ON "public"."friend_requests" FOR SELECT TO "authenticated" USING ((("from_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("to_id" = ( SELECT "auth"."uid"() AS "uid"))));
-
-
-
 CREATE POLICY "See every comment on answers you can see" ON "public"."mix_comments" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
    FROM "public"."mix_answers"
   WHERE ("mix_answers"."id" = "mix_comments"."answer_id"))));
@@ -5571,6 +5954,18 @@ CREATE POLICY "See every like on picks you can see" ON "public"."likes" FOR SELE
 
 
 
+CREATE POLICY "See only your own views" ON "public"."mix_views" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "See prompts once they've opened" ON "public"."mix_prompts" FOR SELECT TO "authenticated" USING (("confirmed" AND ("opens_at" <= "now"())));
+
+
+
+CREATE POLICY "See the friend requests you've sent or been sent" ON "public"."friend_requests" FOR SELECT TO "authenticated" USING ((("from_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("to_id" = ( SELECT "auth"."uid"() AS "uid"))));
+
+
+
 CREATE POLICY "See the groups you're in" ON "public"."groups" FOR SELECT TO "authenticated" USING (("id" IN ( SELECT "private"."my_group_ids"() AS "my_group_ids")));
 
 
@@ -5583,14 +5978,6 @@ CREATE POLICY "See who's in your groups" ON "public"."group_members" FOR SELECT 
 
 
 
-CREATE POLICY "See your own likes on comments" ON "public"."comment_likes" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
-
-
-
-CREATE POLICY "See your own likes on comments" ON "public"."mix_comment_likes" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
-
-
-
 CREATE POLICY "See your own answers, and your people's once you may" ON "public"."mix_answers" FOR SELECT TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND ("prompt_id" IN ( SELECT "private"."my_mix_prompt_ids"() AS "my_mix_prompt_ids")))));
 
 
@@ -5600,6 +5987,14 @@ CREATE POLICY "See your own devices" ON "public"."push_subscriptions" FOR SELECT
 
 
 CREATE POLICY "See your own friendships" ON "public"."friendships" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "See your own likes on comments" ON "public"."comment_likes" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "See your own likes on comments" ON "public"."mix_comment_likes" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
 
 
 
@@ -5621,19 +6016,19 @@ CREATE POLICY "See your own, and every one on picks you can see" ON "public"."go
 
 
 
-CREATE POLICY "Unlike: remove your own likes on comments" ON "public"."comment_likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
-
-
-
-CREATE POLICY "Unlike: remove your own likes on comments" ON "public"."mix_comment_likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
-
-
-
 CREATE POLICY "Unlike: remove your own likes" ON "public"."likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
 
 
 
 CREATE POLICY "Unlike: remove your own likes" ON "public"."mix_likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "Unlike: remove your own likes on comments" ON "public"."comment_likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "Unlike: remove your own likes on comments" ON "public"."mix_comment_likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
 
 
 
@@ -5644,6 +6039,15 @@ ALTER TABLE "public"."activity_hours" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."admins" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."agent_chats" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."agent_messages" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."agent_plans" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."agent_pull_requests" ENABLE ROW LEVEL SECURITY;
@@ -5933,9 +6337,46 @@ GRANT ALL ON FUNCTION "public"."admin_users"("p_latest" timestamp with time zone
 
 
 
+REVOKE ALL ON FUNCTION "public"."agent_add_messages"("p_chat_id" "uuid", "p_answer_id" "uuid", "p_messages" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_add_messages"("p_chat_id" "uuid", "p_answer_id" "uuid", "p_messages" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_delete_chat"("p_chat_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_delete_chat"("p_chat_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_delete_plan"("p_plan_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_delete_plan"("p_plan_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_finish_answer"("p_chat_id" "uuid", "p_answer_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_finish_answer"("p_chat_id" "uuid", "p_answer_id" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_list_chats"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_list_chats"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_list_chats"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_list_plans"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_list_plans"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_list_plans"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."agent_month_spending"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."agent_month_spending"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."agent_month_spending"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_purge_chats"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_purge_chats"() TO "service_role";
 
 
 
@@ -5945,9 +6386,20 @@ GRANT ALL ON FUNCTION "public"."agent_query"("p_sql" "text") TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."agent_read_chat"("p_chat_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_read_chat"("p_chat_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_read_chat"("p_chat_id" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_plan_id" "uuid", "p_title" "text", "p_plan" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_plan_id" "uuid", "p_title" "text", "p_plan" "text") TO "service_role";
 
 
 
@@ -5969,6 +6421,11 @@ GRANT ALL ON FUNCTION "public"."agent_set_aside"("p_purpose" "text", "p_model" "
 
 REVOKE ALL ON FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bigint) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bigint) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_start_answer"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_title" "text", "p_content" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_start_answer"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_title" "text", "p_content" "jsonb") TO "service_role";
 
 
 
@@ -6106,16 +6563,6 @@ GRANT ALL ON FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") TO "authent
 
 
 
-REVOKE ALL ON FUNCTION "public"."my_friend_requests"() FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."my_friend_requests"() TO "authenticated";
-
-
-
-REVOKE ALL ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) TO "authenticated";
-
-
-
 REVOKE ALL ON FUNCTION "public"."mix_comment_like_counts"("comment_ids" "uuid"[]) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."mix_comment_like_counts"("comment_ids" "uuid"[]) TO "authenticated";
 
@@ -6123,6 +6570,16 @@ GRANT ALL ON FUNCTION "public"."mix_comment_like_counts"("comment_ids" "uuid"[])
 
 REVOKE ALL ON FUNCTION "public"."mutual_friends"("p_person_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."mutual_friends"("p_person_id" "uuid") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."my_friend_requests"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."my_friend_requests"() TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) TO "authenticated";
 
 
 
@@ -6344,6 +6801,18 @@ GRANT ALL ON TABLE "public"."activity_hours" TO "service_role";
 
 
 GRANT ALL ON TABLE "public"."admins" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."agent_chats" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."agent_messages" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."agent_plans" TO "service_role";
 
 
 
@@ -6623,13 +7092,7 @@ GRANT ALL ON TABLE "public"."timings" TO "service_role";
 
 
 
-
-
-
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQUENCES TO "postgres";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT UPDATE ON SEQUENCES TO "anon";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT UPDATE ON SEQUENCES TO "authenticated";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT UPDATE ON SEQUENCES TO "service_role";
 
 
 

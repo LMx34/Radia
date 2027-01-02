@@ -1,103 +1,109 @@
 import { Suspense } from "react";
-import { AGENT_MONTHLY_LIMIT_USD, AGENT_REPORT_RESERVE_USD } from "@/config";
+import Link from "next/link";
 import { requireAdmin } from "@/features/admin/access";
-import { DataTable, type Column } from "@/features/admin/data-table";
-import { describeCount, describeRevealDay } from "@/features/admin/format";
 import { loadOrNull } from "@/features/admin/load-or-null";
 import { describeMixMoment } from "@/features/admin/mix-schedule";
-import { KpiCard, LoadFailed, LoadingBlock, Meter, PageHeader, Panel } from "@/features/admin/ui";
-import { loadHistory, loadSpending, type History, type Spending } from "@/features/agents/data";
-import { pullRequestUrl } from "@/features/agents/pull-requests";
-import { SyncButton } from "@/features/agents/sync-button";
+import { EmptyPanel, LoadFailed, LoadingBlock, PageHeader, RAISED_CARD } from "@/features/admin/ui";
+import { Chat } from "@/features/agents/chat";
+import { loadChat, loadChats, type ChatSummary } from "@/features/agents/chats";
+import { DeleteButton } from "@/features/agents/delete-button";
+import { MAX_TITLE } from "@/features/agents/limits";
+import { titleOf } from "@/features/agents/messages";
 
-// The admin centre's Radia Agents page (admins only, checked here and in the
-// layout). For now it's what the agent will stand on: this month's spending
-// and the pull request history. The plan is docs/specs/radia-agents.md.
-export default function AdminAgentsPage() {
+// Radia Agents' chat (admins only, checked here and in the layout): everyone's
+// chats, and the open one (?chat=<id>) or a new one. The plan is
+// docs/specs/radia-agents.md.
+type Search = Promise<{ chat?: string | string[] }>;
+
+export default function AdminAgentsPage({ searchParams }: { searchParams: Search }) {
   return (
     <Suspense fallback={<LoadingBlock />}>
-      <AgentsContent />
+      <ChatContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function AgentsContent() {
-  await requireAdmin();
-  const [spending, history] = await Promise.all([loadOrNull(loadSpending), loadOrNull(loadHistory)]);
-  return (
-    <>
-      <PageHeader title="Radia Agents" subtitle="What the agent costs, and the pull requests it knows about. Chat, reports and plans are on their way." />
-      {spending ? <SpendingCards spending={spending} /> : <LoadFailed what="the spending" />}
-      <div className="mt-4">
-        <Panel title="Pull request history" subtitle={history && describeSync(history)} action={<SyncButton />}>
-          {history ? <PullRequests history={history} /> : <LoadFailed what="the pull requests" />}
-        </Panel>
-      </div>
-    </>
-  );
-}
+async function ChatContent({ searchParams }: { searchParams: Search }) {
+  const user = await requireAdmin();
+  const { chat: given } = await searchParams;
+  const id = typeof given === "string" ? given : null;
+  const [chats, open] = await Promise.all([
+    loadOrNull(loadChats),
+    // (Its own result is null when there's no such chat.)
+    id === null ? null : loadOrNull(async () => ({ turns: await loadChat(id) })),
+  ]);
+  const summary = chats?.find((chat) => chat.id === id);
 
-const dollars = (amount: number) => `$${amount.toFixed(2)}`;
-
-function SpendingCards({ spending: { chat, report } }: { spending: Spending }) {
-  const total = chat + report;
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      <KpiCard
-        label="Spent this month"
-        value={dollars(total)}
-        unit={`of ${dollars(AGENT_MONTHLY_LIMIT_USD)}`}
-        detail="US dollars. Starts again on the 1st, Brisbane time."
-      >
-        <Meter percent={(total / AGENT_MONTHLY_LIMIT_USD) * 100} label="This month’s spending, as a share of the limit" />
-      </KpiCard>
-      <KpiCard
-        label="Chat"
-        value={dollars(chat)}
-        detail={`Can use up to ${dollars(AGENT_MONTHLY_LIMIT_USD - AGENT_REPORT_RESERVE_USD)} a month`}
-      />
-      <KpiCard label="Weekly reports" value={dollars(report)} detail={`${dollars(AGENT_REPORT_RESERVE_USD)} a month is kept for these`} />
+    <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
+      {/* On a phone, the list is under a new chat, and hidden while one is open. */}
+      <aside className={`order-last lg:order-first ${id === null ? "" : "hidden lg:block"}`}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-[15px] font-semibold">Everyone’s chats</h2>
+          <NewChat />
+        </div>
+        {chats ? <ChatList chats={chats} openId={id} /> : <LoadFailed what="the chats" />}
+      </aside>
+
+      <section className="min-w-0 max-w-3xl">
+        {id === null ? (
+          <PageHeader title="Radia Agents" />
+        ) : (
+          <>
+            <div className="mb-4 flex justify-between gap-3 lg:hidden">
+              <Link href="/admin/agents" className="flex min-h-10 items-center text-sm font-medium text-admin-accent focus-visible:outline-2 focus-visible:outline-admin-accent">
+                ← All chats
+              </Link>
+            </div>
+            {/* (A chat that isn't among the latest 100 has no summary.) */}
+            {open?.turns && (
+              <PageHeader title={summary?.title ?? titleOf(open.turns[0]?.question ?? "Chat", MAX_TITLE)}>
+                {summary?.startedBy === user.id && <DeleteButton what="chat" id={id} />}
+              </PageHeader>
+            )}
+          </>
+        )}
+        {/* In one place for a new chat and an open one, so a new one that has
+            just been saved stays as it is (see Chat). */}
+        {id !== null && !open ? (
+          <LoadFailed what="this chat" />
+        ) : id !== null && !open?.turns ? (
+          <EmptyPanel>This chat can’t be found. It may have been deleted.</EmptyPanel>
+        ) : (
+          <Chat chatId={id} turns={open?.turns ?? []} answering={summary?.answering ?? false} me={user.displayName} />
+        )}
+      </section>
     </div>
   );
 }
 
-function describeSync({ lastSyncedAt, failedSince }: History): string {
-  const synced = lastSyncedAt ? `Last synced ${describeMixMoment(lastSyncedAt)}, Brisbane time.` : "Not synced yet.";
-  return failedSince ? `The latest sync failed. ${synced}` : synced;
-}
+const NewChat = () => (
+  <Link
+    href="/admin/agents"
+    className="flex min-h-10 items-center rounded-md border border-admin-border bg-admin-raised px-4 text-sm font-semibold transition hover:border-admin-axis focus-visible:outline-2 focus-visible:outline-admin-accent"
+  >
+    New chat
+  </Link>
+);
 
-type PullRow = History["latest"][number];
-const day = (iso: string) => describeRevealDay(Date.parse(iso));
-const COLUMNS: readonly Column<PullRow>[] = [
-  {
-    heading: "Pull request",
-    namesRow: true,
-    className: "text-left font-medium",
-    value: ({ number, title }) => (
-      <a
-        href={pullRequestUrl(number)}
-        target="_blank"
-        rel="noreferrer"
-        className="text-admin-accent hover:underline focus-visible:outline-2 focus-visible:outline-admin-accent"
-      >
-        {`#${number} ${title}`}
-      </a>
-    ),
-  },
-  { heading: "By", value: ({ author }) => author },
-  { heading: "State", value: ({ state }) => (state === "merged" ? "Merged" : "Open") },
-  { heading: "Opened", className: "whitespace-nowrap", value: ({ openedAt }) => day(openedAt) },
-  { heading: "Merged", className: "whitespace-nowrap", value: ({ mergedAt }) => (mergedAt ? day(mergedAt) : "–") },
-];
-
-function PullRequests({ history: { merged, open, latest } }: { history: History }) {
-  if (latest.length === 0) return <p className="text-sm text-admin-text-2">No pull requests here yet. They’ll appear after the first sync.</p>;
+function ChatList({ chats, openId }: { chats: ChatSummary[]; openId: string | null }) {
+  if (chats.length === 0) return <p className="text-sm text-admin-text-2">No chats yet. Every admin can see and reply to the ones you start.</p>;
   return (
-    <>
-      <p className="mb-3 text-sm">{`${describeCount(merged)} merged · ${describeCount(open)} open. The latest ${latest.length}:`}</p>
-      <div className="overflow-x-auto">
-        <DataTable columns={COLUMNS} rows={latest} rowKey={(pull) => String(pull.number)} />
-      </div>
-    </>
+    <ul className={`divide-y divide-admin-border overflow-hidden ${RAISED_CARD}`}>
+      {chats.map(({ id, title, startedByName, lastMessageAt, answering }) => (
+        <li key={id}>
+          <Link
+            href={`/admin/agents?chat=${id}`}
+            aria-current={id === openId ? "page" : undefined}
+            className={`block px-4 py-3 transition hover:bg-admin-raised focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-admin-accent ${id === openId ? "bg-admin-raised" : ""}`}
+          >
+            <span className="line-clamp-2 text-sm font-medium break-words">{title}</span>
+            <span className="mt-0.5 block text-xs text-admin-text-2">
+              {`${startedByName ?? "Someone"} · ${answering ? "Answering…" : describeMixMoment(lastMessageAt)}`}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
