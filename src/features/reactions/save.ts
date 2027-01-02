@@ -5,9 +5,10 @@ import { after } from "next/server";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { MESSAGES, sendNotifications } from "@/features/notifications/server";
 import { MAX_COMMENT_LENGTH } from "@/features/pick/rules";
-import { DbError, logError, type RepliedRow } from "@/lib/db";
+import { callRpc, DbError, logError, type RepliedRow } from "@/lib/db";
 import { GIF_NOT_VALID, NOTHING_TO_POST, gifColumns, type CommentGif } from "@/lib/gifs";
 import { isUuid } from "@/lib/ids";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { characterCount } from "@/lib/text-length";
 import type { CommentTarget, LikeTarget } from "./targets";
@@ -36,7 +37,9 @@ const codeOf = (error: unknown) => (error instanceof DbError ? error.code : null
 // Once you've had your answer, the person replied to is told, and so is the
 // owner if the target tells them (posts do, the mix doesn't), unless they're
 // the one replied to. Nobody gets two, and never about their own comment.
-// Everyone is looked up with your own login.
+// Everyone is looked up with your own login. Someone who can no longer see
+// what you replied on (they've left the group they saw it through, say) isn't
+// told, nor is anyone when that can't be checked.
 export async function saveComment(
   target: CommentTarget,
   id: string,
@@ -102,9 +105,11 @@ export async function saveComment(
     // A GIF on its own is told as "GIF".
     const said = body || "GIF";
     const link = target.link(id, owner);
-    if (repliedTo && link) {
+    if (repliedTo && owner && link) {
       const message = MESSAGES.reply(user.displayName, said, link, commentId);
-      after(() => sendNotifications([repliedTo], "comment", message));
+      after(async () => {
+        if (await canStillSee(repliedTo, owner)) await sendNotifications([repliedTo], "comment", message);
+      });
     }
     if (target.ownerMessage && owner && owner !== user.id && owner !== repliedTo) {
       const message = target.ownerMessage(user.displayName, said, id, commentId);
@@ -114,6 +119,17 @@ export async function saveComment(
 
   refresh();
   return {};
+}
+
+// Whether someone can still see what `owner` posts. Only the server may ask
+// about other people.
+async function canStillSee(viewer: string, owner: string): Promise<boolean> {
+  try {
+    return (await callRpc(createAdminClient(), "can_see_posts_of", { p_viewer: viewer, p_owner: owner })) === true;
+  } catch (error) {
+    logError(error, "Checking whether someone can still see a post failed");
+    return false;
+  }
 }
 
 // Likes (liked: true) or unlikes something, as you. The database refuses

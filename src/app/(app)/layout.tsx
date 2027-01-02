@@ -6,6 +6,7 @@ import { BottomNav, BottomNavPlaceholder } from "@/features/navigation/bottom-na
 import { NotificationsSync } from "@/features/notifications/sync";
 import { ResumeTracker } from "@/features/navigation/resume-tracker";
 import { UsageTracker } from "@/features/analytics/usage-tracker";
+import { NamesLookSwitch } from "@/features/reactions/names-look";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { createClient } from "@/lib/supabase/server";
 
@@ -31,6 +32,8 @@ export default function AppLayout({ children, modal }: { children: ReactNode; mo
       {/* Clear of the bottom bar (53px plus the home bar's space) and 12px more. */}
       <main className="flex-1 px-4 pt-2 pb-[calc(max(env(safe-area-inset-bottom),0.75rem)+4.0625rem)]">{children}</main>
       {modal}
+      {/* Previews only, while the look of people who aren't your friends is chosen. */}
+      {process.env.VERCEL_ENV !== "production" && <NamesLookSwitch />}
       <Suspense fallback={<BottomNavPlaceholder />}>
         <BottomNavWithRequests />
         <TrackNavigation />

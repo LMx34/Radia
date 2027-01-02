@@ -1,14 +1,16 @@
 import type { Author, CommentRow } from "@/lib/db";
 import { gifFromColumns } from "@/lib/gifs";
+import type { People } from "./load-people";
 import type { Comment, Person } from "./types";
 
 // Database rows as the likes and comments on screen need them, for posts and
 // Midweek Mix answers alike.
 
 // Someone who liked something, from their ID and profile (null: a profile you
-// can't see).
-export function toPerson(id: string, profile: Author): Person {
-  return { id, name: profile?.display_name ?? null, photo: profile?.avatar_url ?? null };
+// can't see). `people` names those you aren't connected to, and says how
+// everyone's linked to you.
+export function toPerson(id: string, profile: Author, people?: People): Person {
+  return people?.get(id) ?? { id, name: profile?.display_name ?? null, photo: profile?.avatar_url ?? null };
 }
 
 // Whoever picked a song or answered the mix, who always has a name to show.
@@ -16,8 +18,8 @@ export function toAuthor(profile: Author): { name: string; photo: string | null 
   return { name: profile?.display_name ?? "Someone", photo: profile?.avatar_url ?? null };
 }
 
-export function toComment(row: CommentRow): Comment {
-  const { id: authorId, name, photo } = toPerson(row.user_id, row.author);
+export function toComment(row: CommentRow, people?: People): Comment {
+  const { id: authorId, name, photo, relation } = toPerson(row.user_id, row.author, people);
   return {
     id: row.id,
     authorId,
@@ -27,5 +29,6 @@ export function toComment(row: CommentRow): Comment {
     postedAt: Date.parse(row.created_at),
     parentId: row.parent_id,
     gif: gifFromColumns(row),
+    relation,
   };
 }

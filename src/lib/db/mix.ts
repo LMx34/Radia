@@ -69,7 +69,7 @@ export async function listMixComments(db: Db, answerIds: string[]): Promise<MixC
 
 export type MixLikeRow = Row<"mix_likes"> & { author: Author };
 
-// The likes on these answers that you may read, newest first, each with who
+// The likes on these answers, newest first, each with who
 // liked it (null for someone whose profile you can't see).
 export async function listMixLikes(db: Db, answerIds: string[]): Promise<MixLikeRow[]> {
   if (answerIds.length === 0) return [];

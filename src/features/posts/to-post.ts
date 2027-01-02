@@ -1,12 +1,14 @@
 import type { Post } from "@/features/posts/card";
 import type { Liker } from "@/features/posts/likes";
+import type { People } from "@/features/reactions/load-people";
 import { toAuthor, toPerson } from "@/features/reactions/rows";
 import type { PostRow } from "@/lib/db";
 import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
 
 // A pick from the database as the post card shows it, for the Feed and a
 // post's own page. Each adds what else it shows (streaks, groups, comments…).
-export function toPost(row: PostRow, viewer: Liker) {
+// `people` names whoever liked it.
+export function toPost(row: PostRow, viewer: Liker, people?: People) {
   const author = toAuthor(row.author);
   return {
     id: row.id,
@@ -24,6 +26,6 @@ export function toPost(row: PostRow, viewer: Liker) {
     previewSources: previewSourcesForPick(row),
     caption: row.caption,
     viewer,
-    likes: { likers: row.likes.map((like) => toPerson(like.user_id, like.liker)) },
+    likes: { likers: row.likes.map((like) => toPerson(like.user_id, like.liker, people)) },
   } satisfies Post;
 }

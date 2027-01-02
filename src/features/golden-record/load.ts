@@ -1,5 +1,6 @@
 import "server-only";
 import type { Post } from "@/features/posts/card";
+import { loadPeople } from "@/features/reactions/load-people";
 import { toAuthor, toPerson } from "@/features/reactions/rows";
 import { callRpc, listGoldenRecords, logError, orElse } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
@@ -28,8 +29,8 @@ export async function getGoldenRecordCounts(pickIds: string[]): Promise<Map<stri
 // these posts' (see `golden` on Post), and the post you gave yours to, if any
 // (it may not be one of them). Null, asking for nothing, for a week from
 // before there were any. Null too if who gave them couldn't be loaded, as
-// guessing would hide your own choice or say you don't know your friends: the
-// posts then show nothing about golden records until the next load.
+// guessing would hide your own choice: the posts then show nothing about golden
+// records until the next load.
 export async function getGoldenWeek({
   revealAt,
   latestReveal,
@@ -42,11 +43,14 @@ export async function getGoldenWeek({
   viewerId: string;
 }): Promise<{ current: { pickId: string; author: string } | null; posts: Map<string, NonNullable<Post["golden"]>> } | null> {
   if (!hasGoldenRecords(revealAt)) return null;
+  const db = await createClient();
   const [rows, counts] = await Promise.all([
-    listGoldenRecords(await createClient(), new Date(revealAt)).catch(orElse(null)),
+    listGoldenRecords(db, new Date(revealAt)).catch(orElse(null)),
     getGoldenRecordCounts(pickIds),
   ]);
   if (!rows) return null;
+  const given = rows.filter((row) => pickIds.includes(row.pick_id));
+  const people = await loadPeople(db, given.map((row) => row.user_id));
   const yours = rows.find((row) => row.user_id === viewerId);
   const canChange = canChangeGoldenRecord(revealAt, latestReveal);
   return {
@@ -56,7 +60,7 @@ export async function getGoldenWeek({
         id,
         {
           count: counts.get(id) ?? 0,
-          givers: rows.filter((row) => row.pick_id === id).map((row) => toPerson(row.user_id, row.giver)),
+          givers: given.filter((row) => row.pick_id === id).map((row) => toPerson(row.user_id, row.giver, people)),
           canChange,
         },
       ]),

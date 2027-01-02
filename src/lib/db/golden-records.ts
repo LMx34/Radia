@@ -5,8 +5,8 @@ import { revealKey, type Author, type Db } from "./types";
 // (null where you can't see them).
 export type GoldenRecordRow = { user_id: string; pick_id: string; giver: Author; pick: { author: Author } | null };
 
-// One reveal's golden records, newest first: yours, your people's on picks you
-// can see, and every one on your own pick (row-level security decides).
+// One reveal's golden records, newest first: yours, and every one on picks you
+// can see (row-level security decides).
 export async function listGoldenRecords(db: Db, revealAt: Date | string): Promise<GoldenRecordRow[]> {
   return many(
     "Loading golden records",
