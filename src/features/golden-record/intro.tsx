@@ -1,66 +1,27 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { CAPS_LABEL, PRIMARY_BUTTON } from "@/components/buttons";
+import { PopUp, PopUpTitle } from "@/components/pop-up";
 import { RecordIcon } from "./record-icon";
 
 // "Meet the golden record": a window over the Feed, once per account, saying
 // what it is. The button, Esc and the phone's back gesture all close it.
-// `firstWeek` adds "New this week" above the title.
-export function GoldenRecordIntro({ firstWeek, onClose }: { firstWeek: boolean; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const showing = useRef(false);
-
-  // As a "modal" window, so the Feed behind can't be tapped or scrolled. It
-  // starts on its title, so screen readers start there too.
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (!element.open) element.showModal();
-    showing.current = true;
-    document.getElementById(titleId)?.focus({ preventScroll: true });
-    const root = document.documentElement;
-    const overflow = root.style.overflow;
-    root.style.overflow = "hidden";
-    return () => {
-      showing.current = false;
-      root.style.overflow = overflow;
-      if (element.open) element.close();
-    };
-  }, [titleId]);
-
-  // Once, however it's closed.
-  function close() {
-    if (!showing.current) return;
-    showing.current = false;
-    onClose();
-  }
-
+// `firstWeek` adds "New this week" above the title, and `next` is the button.
+export function GoldenRecordIntro({
+  firstWeek,
+  next = "Show me the songs",
+  onClose,
+}: {
+  firstWeek: boolean;
+  next?: string;
+  onClose: () => void;
+}) {
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      data-golden-intro
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      // If the browser closes it whatever the page says, it counts the same.
-      onClose={() => {
-        if (!dialog.current?.open) close();
-      }}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2.5rem)] max-w-[22rem] overflow-y-auto overscroll-contain rounded-[24px] border border-line bg-surface px-5 pt-7 pb-4 text-text shadow-2xl shadow-black/60 backdrop:bg-black/70 motion-safe:animate-rise-in"
-    >
+    <PopUp onClose={onClose}>
       <BigRecord />
       {firstWeek && <p className={`mt-6 text-center ${CAPS_LABEL}`}>New this week</p>}
-      <h2
-        id={titleId}
-        tabIndex={-1}
-        className={`${firstWeek ? "mt-1.5" : "mt-6"} text-center text-2xl font-semibold tracking-[-0.3px] text-balance outline-none`}
-      >
-        Meet the golden record
-      </h2>
+      <PopUpTitle className={firstWeek ? "mt-1.5" : "mt-6"}>Meet the golden record</PopUpTitle>
       <p className="mt-2 text-center text-balance text-text-2">
         Every week you get one to give, to your favourite of everyone’s songs.
       </p>
@@ -89,10 +50,10 @@ export function GoldenRecordIntro({ firstWeek, onClose }: { firstWeek: boolean; 
           Change your mind any time before the next reveal.
         </Point>
       </ul>
-      <button type="button" onClick={close} className={`mt-6 w-full ${PRIMARY_BUTTON}`}>
-        Show me the songs
+      <button type="button" onClick={onClose} className={`mt-6 w-full ${PRIMARY_BUTTON}`}>
+        {next}
       </button>
-    </dialog>
+    </PopUp>
   );
 }
 
