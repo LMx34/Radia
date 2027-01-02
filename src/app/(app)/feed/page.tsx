@@ -4,6 +4,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CAPS_LABEL, PRIMARY_BUTTON } from "@/components/buttons";
 import { Card } from "@/components/card";
+import { FeedbackAskGate } from "@/features/feedback/ask-gate";
+import { loadFeedbackAsk } from "@/features/feedback/load-ask";
 import { FeedbackPrompt } from "@/features/feedback/prompt";
 import { FestiveBackdrop } from "@/features/festive/backdrop";
 import { FirstFriends } from "@/features/first-friends/card";
@@ -103,13 +105,16 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   // "Leave feedback" is loaded here too, so it arrives with the posts and
   // never pushes them down.
   // And the week's golden records (none before the first week).
-  const [streaks, songCounts, listenCounts, preferences, feedbackPrompt, golden] = await Promise.all([
+  // And whether to ask for feedback, which depends on the preferences.
+  const loadingPreferences = loadPreferencesIfKnown();
+  const [streaks, songCounts, listenCounts, preferences, feedbackPrompt, golden, feedbackAsk] = await Promise.all([
     getStreaks(rows.map((row) => row.user_id)),
     getSongCounts(rows.map((row) => row.id)),
     getListenCounts(rows.map((row) => row.id)),
-    loadPreferencesIfKnown(),
+    loadingPreferences,
     FeedbackPrompt(),
     getGoldenWeek({ revealAt: previous, latestReveal: previous, pickIds: rows.map((row) => row.id), viewerId: user.id }),
+    loadingPreferences.then((known) => loadFeedbackAsk(user.id, previous, known)),
   ]);
   const viewer = { id: user.id, name: user.displayName, photo: user.photo };
   const posts: Post[] = rows.map((row) => ({
@@ -144,6 +149,9 @@ async function Feed({ play }: { play: Promise<boolean> }) {
     pills[place - 1] = <FeedNotificationsPill reveal={reveal} userId={user.id} answer={preferences?.notificationsAnswer} />;
   }
 
+  const othersPosts = posts.filter((post) => !post.isYou).length;
+  const ask = othersPosts > 0 ? feedbackAsk : null;
+
   return (
     <>
       <RefreshAt time={next} />
@@ -167,24 +175,21 @@ async function Feed({ play }: { play: Promise<boolean> }) {
       {/* A fresh start when switching between /feed and /feed?reveal=1
           (Radia keeps one Feed page for both). */}
       <GoldenRecordChoice current={golden?.current ?? null}>
-        {/* "Meet the golden record", which the reveal waits for. */}
+        {/* "Meet the golden record", then the ask for feedback. The reveal
+            waits for both, and both wait for someone else's song. */}
         <GoldenIntroGate
-          show={
-            preferences !== null &&
-            shouldShowGoldenIntro({
-              preferences,
-              latestReveal: previous,
-              othersPosts: posts.filter((post) => !post.isYou).length,
-            })
-          }
+          show={preferences !== null && shouldShowGoldenIntro({ preferences, latestReveal: previous, othersPosts })}
           firstWeek={isFirstGoldenWeek(previous)}
+          next={ask ? "Next" : undefined}
           userId={user.id}
         >
-          <RevealSequence key={String(reveal)} revealAt={previous} play={reveal} after={pills}>
-            {posts.map((post, index) => (
-              <PostCard key={post.id} post={post} first={index === 0} lights={index % 2 === 0} />
-            ))}
-          </RevealSequence>
+          <FeedbackAskGate ask={ask} userId={user.id}>
+            <RevealSequence key={String(reveal)} revealAt={previous} play={reveal} after={pills}>
+              {posts.map((post, index) => (
+                <PostCard key={post.id} post={post} first={index === 0} lights={index % 2 === 0} />
+              ))}
+            </RevealSequence>
+          </FeedbackAskGate>
         </GoldenIntroGate>
       </GoldenRecordChoice>
       <p className="mt-8 text-center text-sm text-balance text-text-muted">

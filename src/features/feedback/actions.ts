@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
+import { callRpc, logError } from "@/lib/db";
 import { createClient } from "@/lib/supabase/server";
+import { isFeedbackAsk } from "./ask";
 import { checkFeedback, type FeedbackAnswers } from "./rules";
 
 // Postgres's code for going over a limit: 10 surveys in 24 hours.
@@ -36,4 +38,18 @@ export async function sendFeedback(answers: FeedbackAnswers): Promise<{ error?: 
     return { error: "We couldn’t send your feedback. Please try again." };
   }
   return {};
+}
+
+// Remembers on the account that the Feed has asked for feedback (ask.ts says
+// what `ask` can be). Never throws: the device remembers too.
+export async function saveFeedbackAsk(ask: unknown): Promise<{ saved: boolean }> {
+  if (!isFeedbackAsk(ask)) return { saved: false };
+  try {
+    if (!(await getCurrentUser())) return { saved: false };
+    await callRpc(await createClient(), "set_my_preference", { key: "feedbackAsk", value: ask });
+    return { saved: true };
+  } catch (error) {
+    logError(error, "Saving that the Feed asked for feedback failed:");
+    return { saved: false };
+  }
 }

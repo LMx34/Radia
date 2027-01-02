@@ -124,7 +124,7 @@ Bottom bar: music note → Feed, house → Home, planet → People (with a dot w
    - The latest revealed week, as compact, Instagram-style posts.
    - "People you might know" at the bottom (hidden while the reveal animation plays).
    - A notifications pill after every 5th post ("Never miss the reveal"), which opens the setup, on devices without notifications, until the account says "Don’t ask me again". "Already done" checks the device.
-   - Likes, golden records, and comments in a slide-up sheet. "Meet the golden record" shows once per account over the Feed, and the reveal waits for it.
+   - Likes, golden records, and comments in a slide-up sheet. "Meet the golden record" shows once per account over the Feed, then (for accounts from before 3 January 2027) a request for feedback, which comes back once the next week if they haven't sent any. The reveal waits for both.
    - A reveal animation on the first visit after a reveal.
    - Coming back from a post, a profile or Home returns to the same post.
 5. **Post.** One pick on its own page, with its likes and comments.
