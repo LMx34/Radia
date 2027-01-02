@@ -30,8 +30,9 @@ export async function listPicksByUser(db: Db, userId: string): Promise<Row<"pick
   );
 }
 
-// A pick as a post shows it: with who picked it, and who liked it (only the
-// likes you may see; `liker` is null for someone whose profile you can't).
+// A pick as a post shows it: with who picked it, and everyone who liked it
+// (`liker` is null for someone whose profile you can't see: loadPeople in
+// src/features/reactions names them).
 export type PostRow = Pick<
   Row<"picks">,
   | "id"
@@ -48,8 +49,8 @@ export type PostRow = Pick<
 > & { author: Author; likes: { user_id: string; liker: Author }[] };
 
 // One reveal's posts for the Feed, in the order people first picked, each
-// with its likes (newest first) and its comments (oldest first, only the ones
-// from people you're connected to), all in one request.
+// with its likes (newest first) and its comments (oldest first), all in one
+// request.
 export async function listFeedPosts(db: Db, revealAt: Date | string): Promise<(PostRow & { comments: CommentRow[] })[]> {
   return many(
     "Loading the Feed",

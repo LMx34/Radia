@@ -8,7 +8,7 @@ import { setGoldenRecord } from "@/features/golden-record/actions";
 import { GoldenRecordChoice } from "@/features/golden-record/choice";
 import { PostCard, type Post } from "@/features/posts/card";
 import { all, wordsOf, type Node } from "../admin/outline";
-import { ALEX, GHOST, NOW, post, RILEY, SAM, YOU } from "../reactions/people";
+import { ALEX, CASEY, GHOST, NOW, post, RILEY, SAM, YOU } from "../reactions/people";
 import { waiting } from "../reactions/screen";
 import { goldenOf, inPost, isCount, isRecord, newPhone, openPage, type Phone } from "./kit";
 
@@ -294,22 +294,34 @@ describe("the gold border", () => {
 describe("who gave one", () => {
   const listed = (tree: Node) => all(sheet(tree)[0]!, "li").map(wordsOf);
 
-  it("opens a “Golden records” sheet from the number, newest first, with a last line for the rest", async () => {
+  it("opens a “Golden records” sheet from the number, newest first, with nothing about people you're not connected to", async () => {
     const page = await open([theos({ count: 5, givers: [RILEY, YOU, SAM] })], { pickId: THEOS, author: "Theo" });
     await page.number(THEOS);
     expect(sheet(page.tree())).toHaveLength(1);
     const words = wordsOf(sheet(page.tree())[0]!);
-    expect(words).toMatch(/Riley.*You.*Sam.*and 2 people you’re not connected to/);
+    expect(words).toMatch(/Riley.*You.*Sam/);
+    expect(words).not.toContain("not connected");
+    expect(listed(page.tree())).toHaveLength(3);
   });
 
-  it("says “1 person” for one you're not connected to, and nothing when everyone's named", async () => {
-    const page = await open([theos({ count: 2, givers: [SAM] }), mias({ count: 1, givers: [RILEY] })]);
+  it("names, links and marks everyone who isn't your friend, a group-mate included, and nobody else", async () => {
+    const givers = [{ ...RILEY, relation: "none" as const }, { ...CASEY, relation: "sent" as const }, YOU, { ...SAM, relation: "friend" as const }];
+    const page = await open([theos({ count: 4, givers })], { pickId: THEOS, author: "Theo" });
     await page.number(THEOS);
-    expect(wordsOf(sheet(page.tree())[0]!)).toContain("and 1 person you’re not connected to");
-    const other = await open([mias({ count: 1, givers: [RILEY] })]);
-    await other.number(MIAS);
-    expect(wordsOf(sheet(other.tree())[0]!)).toContain("Riley");
-    expect(wordsOf(sheet(other.tree())[0]!)).not.toContain("not connected");
+    const marked = all(sheet(page.tree())[0]!, (one) => "data-not-friend" in one.attributes);
+    expect(marked.map(wordsOf)).toEqual([expect.stringContaining("Riley"), expect.stringContaining("Casey")]);
+    for (const row of marked) expect(JSON.stringify(row)).toMatch(/not a friend/i);
+    for (const person of givers) {
+      const name = person.id === YOU.id ? "You" : person.name!;
+      const rows = all(sheet(page.tree())[0]!, "li").filter((row) => wordsOf(row).includes(name));
+      expect(rows, name).toHaveLength(1);
+      // (The name and photo may share a link, or have one each.)
+      const links = all(rows[0]!, "a");
+      expect([...new Set(links.map((link) => link.attributes.href))], name).toEqual([`/people/${person.id}`]);
+      expect(links.map(wordsOf).join(" "), name).toContain(name);
+      const photos = links.flatMap((link) => all(link, "img")).map((picture) => picture.attributes.src);
+      expect(photos, `${name}'s photo`).toEqual([expect.stringContaining(person.photo!)]);
+    }
   });
 
   it("puts you first as soon as you've given yours", async () => {
@@ -317,7 +329,7 @@ describe("who gave one", () => {
     const page = await open([theos({ count: 2, givers: [SAM] })]);
     await page.record(THEOS);
     await page.number(THEOS);
-    expect(wordsOf(sheet(page.tree())[0]!)).toMatch(/You.*Sam.*and 1 person you’re not connected to/);
+    expect(wordsOf(sheet(page.tree())[0]!)).toMatch(/You.*Sam/);
   });
 
   it("has a number to tap that's at least 44px each way", async () => {

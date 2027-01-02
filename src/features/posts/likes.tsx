@@ -19,6 +19,8 @@ import { SantaHeart } from "@/features/festive/santa";
 import { HeartIcon } from "@/features/reactions/heart";
 import { HEART } from "@/features/reactions/heart-shape";
 import { LikersList } from "@/features/reactions/likers-list";
+import { NotFriendNote } from "@/features/reactions/not-friend";
+import { firstNamed, isNotFriend } from "@/features/reactions/people";
 import type { Person } from "@/features/reactions/types";
 import { LIKE_NOT_SAVED, useInstantLikes, type InstantLikes } from "@/features/reactions/use-likes";
 
@@ -26,13 +28,12 @@ import { LIKE_NOT_SAVED, useInstantLikes, type InstantLikes } from "@/features/r
 // and 3 others" (tap it for the full list). You can't like your own post.
 //
 // Liking is instant on screen and saved in the background; if saving fails,
-// the heart goes back and a short note says so. The database decides which
-// likes you see: only those from people you're connected to (and your own),
-// or every like on your own post. What it shares with the Midweek Mix's likes
-// is in src/features/reactions.
+// the heart goes back and a short note says so. Everyone who can see the post
+// sees every like on it. What it shares with the Midweek Mix's likes is in
+// src/features/reactions.
 
-// Someone who liked a post. `name` is null for someone whose profile you
-// can no longer see (only on your own post, after they've unfriended you).
+// Someone who liked a post. `name` is null for someone who couldn't be looked
+// up.
 export type Liker = Person;
 
 type Likes = InstantLikes & { you: Liker; canLike: boolean; author: string };
@@ -169,8 +170,9 @@ export function LikedBy() {
   if (!likes) return null;
   const { likers, you, failed } = likes;
 
-  // Name someone else if anyone else liked it, otherwise you.
-  const named = likers.find((person) => person.id !== you.id) ?? likers[0];
+  // A friend if one liked it, otherwise someone else, otherwise you.
+  const named = firstNamed(likers, you.id);
+  const notFriend = named !== null && isNotFriend(named, you.id);
   const faces = named ? [named, ...likers.filter((person) => person !== named)].slice(0, 3) : [];
   const others = likers.length - 1;
 
@@ -196,7 +198,9 @@ export function LikedBy() {
             ))}
           </span>
           <span className="min-w-0">
-            Liked by <span className="font-semibold">{nameOf(named, you)}</span>
+            Liked by{" "}
+            <span className="font-semibold">{nameOf(named, you)}</span>
+            {notFriend && <NotFriendNote />}
             {others > 0 && (
               <>
                 {" "}

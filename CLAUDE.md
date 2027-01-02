@@ -49,19 +49,20 @@ Detailed rules for each area are in `.claude/rules/`. They load automatically wh
     - a friend request that's accepted (found by searching names on People).
   - **Groups** have their own invite code and `/join/CODE` link, and each gets its own colour. The creator can remove members and replace the code. A person can be in several groups.
   - **The owner account** (Lewis) is set in the one-row `app_settings` table. While its switch is on, every new account automatically becomes Lewis's friend.
-- **Social.** Posts have likes and comments. Both follow the visibility rule, except that a post's owner sees every like on it.
-- **Golden records** (from the reveal on 3 January 2027). Each week, each person gives one to their favourite of the songs other people picked, and can move it or take it back until the next reveal. The post turns gold for them, everyone who sees the post sees how many it has, and the person who picked the song is told who gave it. Names show only to people connected to the giver, and to the pick's owner.
+- **Social.** Posts have likes and comments. Everyone who can see a post sees all of them, whoever made them.
+- **Golden records** (from the reveal on 3 January 2027). Each week, each person gives one to their favourite of the songs other people picked, and can move it or take it back until the next reveal. The post turns gold for them, everyone who sees the post sees how many it has, and the person who picked the song is told who gave it. Everyone who sees the post can see who gave it one.
 - **Notifications.** Web Push notifications: the Saturday 1pm last call and the Sunday 10am reminder (both only if you haven't picked, and both say how many of your friends have and name up to three, closest first), the 1pm reveal, the Midweek Mix opening and closing, friend requests, accepted requests, comments on your song and golden records given to it. Each kind has a switch (the two reminders share one, as do the two Midweek Mix ones).
 - **Phone-first.** Designed for a phone screen about 390px wide, and installable on the Home Screen like an app, with a first-run setup on each device. It should still look fine on desktop.
 
 ## Privacy and security
 
-- **Visibility rule.** You can see someone's songs, profile, past picks, comments, likes and streak only if you're connected to them. Row-level security enforces this.
+- **Visibility rule.** You can see someone's songs, profile, past picks and streak only if you're connected to them. Row-level security enforces this.
+  - **What's on a post** (Lewis, 2 January 2027): if you can see a post or a Midweek Mix answer, you see every like, comment, reply and golden record on it, and who made them, connected to you or not. Everyone sees the same numbers. People who aren't your friends are marked.
 - **Before the reveal,** nobody may read another person's pick.
   - **The one exception is "locked in":** your friends and group-mates can see whether you've picked for the upcoming reveal (yes or no only), never which song.
   - Only three database functions give this out: `group_lock_ins` (for groups you're in), `friend_lock_ins` (for your own friends) and `reminder_friends` (for the pick reminders: each person's own friends, and only the app's server may call it). The picks table's own rules are unchanged.
   - Strangers can't see even that.
-- **Strangers** see only your name and current profile photo, through name search and friend requests. Anyone can find anyone by name, and there's no setting to hide.
+- **Strangers** see only your name, current profile photo and the friends you have in common, through name search, friend requests and what you've liked or written on a post they can see. Their view of your profile has nothing else but "Add friend". Anyone can find anyone by name, and there's no setting to hide.
 - **Personal codes** can be read only by their owner.
 - **Accounts are created only by the app's server, or by Google login.**
   - Supabase's "Allow new users to sign up" is on (Google needs it), but the `before_user_created` auth hook refuses every sign-up through the public key except Google ones. (It doesn't run for the server's own sign-ups, which use the secret key.) Email confirmation stays off.

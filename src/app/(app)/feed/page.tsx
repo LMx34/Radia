@@ -17,6 +17,7 @@ import { isFirstGoldenWeek, shouldShowGoldenIntro } from "@/features/golden-reco
 import { FeedMixBar } from "@/features/mix/feed-bar";
 import { PostCard, type Post } from "@/features/posts/card";
 import { toPost } from "@/features/posts/to-post";
+import { loadPeople } from "@/features/reactions/load-people";
 import { toComment } from "@/features/reactions/rows";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { RefreshAt } from "@/features/reveal/refresh-at";
@@ -105,26 +106,28 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   // record's introduction, as it may have been seen).
   // "Leave feedback" is loaded here too, so it arrives with the posts and
   // never pushes them down.
-  // And the week's golden records (none before the first week).
+  // And the week's golden records (none before the first week), and the names of
+  // everyone who liked or commented.
   // And whether to ask for feedback, which depends on the preferences.
   const loadingPreferences = loadPreferencesIfKnown();
-  const [streaks, songCounts, listenCounts, preferences, feedbackPrompt, golden, feedbackAsk] = await Promise.all([
+  const [streaks, songCounts, listenCounts, preferences, feedbackPrompt, golden, people, feedbackAsk] = await Promise.all([
     getStreaks(rows.map((row) => row.user_id)),
     getSongCounts(rows.map((row) => row.id)),
     getListenCounts(rows.map((row) => row.id)),
     loadingPreferences,
     FeedbackPrompt(),
     getGoldenWeek({ revealAt: previous, latestReveal: previous, pickIds: rows.map((row) => row.id), viewerId: user.id }),
+    loadPeople(supabase, rows.flatMap((row) => [...row.likes, ...row.comments].map(({ user_id }) => user_id))),
     loadingPreferences.then((known) => loadFeedbackAsk(user.id, previous, known)),
   ]);
   const viewer = { id: user.id, name: user.displayName, photo: user.photo };
   const posts: Post[] = rows.map((row) => ({
-    ...toPost(row, viewer),
+    ...toPost(row, viewer, people),
     streak: streaks.get(row.user_id),
     groups: sharedGroups.get(row.user_id),
     songCounts: withLatestWeek(songCounts.get(row.id), true),
     listeners: listenCounts.get(row.id),
-    comments: { list: row.comments.map(toComment), now },
+    comments: { list: row.comments.map((comment) => toComment(comment, people)), now },
     golden: golden?.posts.get(row.id),
   }));
 

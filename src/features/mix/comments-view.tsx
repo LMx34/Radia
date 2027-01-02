@@ -1,9 +1,12 @@
 "use client";
 
 import type { Ref } from "react";
+import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { CommentGifImage } from "@/features/gifs/comment-gif";
 import { CommentThreads, postedAgo } from "@/features/reactions/comment-threads";
+import { AddFriend, NotFriendNote } from "@/features/reactions/not-friend";
+import { authorOf, isNotFriend } from "@/features/reactions/people";
 import { ReplyButton } from "@/features/reactions/replies";
 import type { Comment } from "@/features/reactions/types";
 import type { OpenThreads } from "@/features/reactions/use-comments";
@@ -16,16 +19,18 @@ import type { OpenThreads } from "@/features/reactions/use-comments";
 // focus.
 //
 // They work as on Feed posts (src/features/reactions), but can't be deleted,
-// names aren't links (the stories stay open), and only someone replied to is
-// notified.
+// and only someone replied to is notified. Names lead to profiles, leaving the
+// stories: Back returns to the Mix.
 export function MixCommentList({
   comments,
+  youId,
   now,
   ref,
   threads,
   onReply,
 }: {
   comments: Comment[];
+  youId: string;
   now: number;
   ref?: Ref<HTMLElement>;
   threads: OpenThreads;
@@ -38,27 +43,59 @@ export function MixCommentList({
         Comments
       </h3>
       <CommentThreads comments={comments} threads={threads} indent="pl-[2.375rem]" className="flex flex-col gap-3.5">
-        {(comment) => <MixComment comment={comment} now={now} onReply={onReply} />}
+        {(comment) => <MixComment comment={comment} youId={youId} now={now} onReply={onReply} />}
       </CommentThreads>
     </section>
   );
 }
 
-function MixComment({ comment, now, onReply }: { comment: Comment; now: number; onReply: (comment: Comment) => void }) {
+function MixComment({
+  comment,
+  youId,
+  now,
+  onReply,
+}: {
+  comment: Comment;
+  youId: string;
+  now: number;
+  onReply: (comment: Comment) => void;
+}) {
+  const notFriend = isNotFriend(authorOf(comment), youId);
+  const profile = comment.name === null ? null : `/people/${comment.authorId}`;
+  const photo = <Avatar name={comment.name ?? "?"} photo={comment.photo} size="sm" />;
   return (
-    <div data-comment className={`flex gap-2.5 ${comment.pending ? "opacity-60" : ""}`}>
-      <Avatar name={comment.name ?? "?"} photo={comment.photo} size="sm" />
+    <div
+      data-comment
+      data-not-friend={notFriend ? "" : undefined}
+      className={`flex gap-2.5 ${comment.pending ? "opacity-60" : ""}`}
+    >
+      {profile ? (
+        <Link href={profile} tabIndex={-1} aria-hidden="true" className="shrink-0 self-start">
+          {photo}
+        </Link>
+      ) : (
+        photo
+      )}
       <div className="min-w-0 flex-1">
         <p className="text-sm leading-snug break-words whitespace-pre-line">
-          <span className="font-semibold">{comment.name ?? "Someone"}</span> <span className="text-text-2">{comment.body}</span>
+          {profile ? (
+            <Link href={profile} className="font-semibold hover:text-lilac-hover">
+              {comment.name}
+              {notFriend && <NotFriendNote />}
+            </Link>
+          ) : (
+            <span className="font-semibold">Someone</span>
+          )}{" "}
+          <span className="text-text-2">{comment.body}</span>
         </p>
         {comment.gif && <CommentGifImage gif={comment.gif} />}
-        <p className="mt-0.5 flex items-center gap-3 text-xs text-text-muted">
+        <div className="mt-0.5 flex items-center gap-3 text-xs text-text-muted">
           <span>
             {comment.pending ? "Posting…" : postedAgo(comment.postedAt, now)}
           </span>
           {!comment.pending && <ReplyButton onReply={() => onReply(comment)} />}
-        </p>
+          {notFriend && <AddFriend key={comment.relation} person={authorOf(comment)} />}
+        </div>
       </div>
     </div>
   );

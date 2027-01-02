@@ -36,14 +36,6 @@ export function shouldShowGoldenIntro({
   return hasGoldenRecords(latestReveal) && othersPosts > 0 && preferences.goldenRecordIntro !== "seen";
 }
 
-// The last line of who gave one: how many aren't named, as you're not
-// connected to them. Null when everyone is.
-export function hiddenGiversLine(total: number, named: number): string | null {
-  const hidden = total - named;
-  if (hidden <= 0) return null;
-  return `and ${hidden === 1 ? "1 person" : `${hidden} people`} you’re not connected to`;
-}
-
 // For screen readers: "1 golden record", "3 golden records", or "" with none.
 export function goldenRecordsLabel(count: number): string {
   if (count <= 0) return "";

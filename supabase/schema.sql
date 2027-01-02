@@ -1774,6 +1774,31 @@ COMMENT ON FUNCTION "public"."before_user_created"("event" "jsonb") IS 'Auth hoo
 
 
 
+CREATE OR REPLACE FUNCTION "public"."can_see_posts_of"("p_viewer" "uuid", "p_owner" "uuid") RETURNS boolean
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select coalesce(p_viewer = p_owner, false)
+    or exists (
+      select 1 from public.friendships
+      where friendships.user_id = p_viewer and friendships.friend_id = p_owner
+    )
+    or exists (
+      select 1
+      from public.group_members as mine
+      join public.group_members as theirs on theirs.group_id = mine.group_id
+      where mine.user_id = p_viewer and theirs.user_id = p_owner
+    )
+$$;
+
+
+ALTER FUNCTION "public"."can_see_posts_of"("p_viewer" "uuid", "p_owner" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."can_see_posts_of"("p_viewer" "uuid", "p_owner" "uuid") IS 'Whether p_viewer is p_owner, their friend, or in a group with them. Secret key only: asked before notifying someone about a reply.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."cancel_friend_request"("p_person_id" "uuid") RETURNS "text"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -2475,6 +2500,40 @@ COMMENT ON FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") IS 'The calle
 
 
 
+CREATE OR REPLACE FUNCTION "public"."mutual_friends"("p_person_id" "uuid") RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if p_person_id = me
+    or not exists (select 1 from public.profiles where profiles.id = p_person_id and profiles.name_confirmed)
+  then
+    return;
+  end if;
+  return query
+    select profiles.id, profiles.display_name, profiles.avatar_url
+    from public.friendships as mine
+    join public.friendships as theirs on theirs.friend_id = mine.friend_id and theirs.user_id = p_person_id
+    join public.profiles on profiles.id = mine.friend_id
+    where mine.user_id = me
+      and profiles.name_confirmed
+    order by lower(profiles.display_name), profiles.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."mutual_friends"("p_person_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."mutual_friends"("p_person_id" "uuid") IS 'The caller''s own friends who are also friends with this person: ID, name and photo, by name.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."my_friend_requests"() RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text", "requested_at" timestamp with time zone, "connected" boolean)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -2617,6 +2676,35 @@ $$;
 
 
 ALTER FUNCTION "public"."password_reset_allowed"("p_email" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."people_cards"("person_ids" "uuid"[]) RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text", "relation" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if cardinality(person_ids) > 200 then
+    raise exception 'At most 200 people at a time' using errcode = '22023';
+  end if;
+  return query
+    select profiles.id, profiles.display_name, profiles.avatar_url, private.relation(me, profiles.id)
+    from public.profiles
+    where profiles.id = any (person_ids)
+      and profiles.name_confirmed;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."people_cards"("person_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."people_cards"("person_ids" "uuid"[]) IS 'Name, current photo and the caller''s link (friend, received, sent or none) for these confirmed accounts, at most 200. Nothing else about them.';
+
 
 
 CREATE OR REPLACE FUNCTION "public"."pick_streaks"("people" "uuid"[], "latest" timestamp with time zone, "step" interval DEFAULT '7 days'::interval) RETURNS TABLE("user_id" "uuid", "streak" integer)
@@ -4005,7 +4093,7 @@ CREATE TABLE IF NOT EXISTS "public"."comments" (
 ALTER TABLE "public"."comments" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."comments" IS 'Comments on revealed picks. Readable by everyone signed in once the pick is revealed.';
+COMMENT ON TABLE "public"."comments" IS 'Comments on revealed picks. Readable by everyone who can see the pick.';
 
 
 
@@ -4216,7 +4304,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_comments" (
 ALTER TABLE "public"."mix_comments" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."mix_comments" IS 'Comments on Midweek Mix answers. Readable if you can read the answer and are connected to the commenter.';
+COMMENT ON TABLE "public"."mix_comments" IS 'Comments on Midweek Mix answers. Readable if you can read the answer.';
 
 
 
@@ -4250,7 +4338,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_likes" (
 ALTER TABLE "public"."mix_likes" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."mix_likes" IS 'Likes on Midweek Mix answers: one per person per answer, never on your own. Readable if you can read the answer and are connected to the liker, or it''s your answer.';
+COMMENT ON TABLE "public"."mix_likes" IS 'Likes on Midweek Mix answers: one per person per answer, never on your own. Readable if you can read the answer.';
 
 
 
@@ -5325,6 +5413,30 @@ CREATE POLICY "See the friend requests you've sent or been sent" ON "public"."fr
 
 
 
+CREATE POLICY "See every comment on answers you can see" ON "public"."mix_comments" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."mix_answers"
+  WHERE ("mix_answers"."id" = "mix_comments"."answer_id"))));
+
+
+
+CREATE POLICY "See every comment on picks you can see" ON "public"."comments" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."picks"
+  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people"))))));
+
+
+
+CREATE POLICY "See every like on answers you can see" ON "public"."mix_likes" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."mix_answers"
+  WHERE ("mix_answers"."id" = "mix_likes"."answer_id"))));
+
+
+
+CREATE POLICY "See every like on picks you can see" ON "public"."likes" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
+   FROM "public"."picks"
+  WHERE (("picks"."id" = "likes"."pick_id") AND (("picks"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people"))))))));
+
+
+
 CREATE POLICY "See the groups you're in" ON "public"."groups" FOR SELECT TO "authenticated" USING (("id" IN ( SELECT "private"."my_group_ids"() AS "my_group_ids")));
 
 
@@ -5361,33 +5473,9 @@ CREATE POLICY "See your own pick, and your people's once revealed" ON "public"."
 
 
 
-CREATE POLICY "See your own, your people's on picks you can see, and every one" ON "public"."golden_records" FOR SELECT TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (EXISTS ( SELECT 1
+CREATE POLICY "See your own, and every one on picks you can see" ON "public"."golden_records" FOR SELECT TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (EXISTS ( SELECT 1
    FROM "public"."picks"
-  WHERE (("picks"."id" = "golden_records"."pick_id") AND (("picks"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND ("golden_records"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))))));
-
-
-
-CREATE POLICY "See your people's comments on answers you can see" ON "public"."mix_comments" FOR SELECT TO "authenticated" USING ((("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND (EXISTS ( SELECT 1
-   FROM "public"."mix_answers"
-  WHERE ("mix_answers"."id" = "mix_comments"."answer_id"))) AND (("parent_id" IS NULL) OR "private"."can_see_mix_comment_thread"("parent_id", "answer_id"))));
-
-
-
-CREATE POLICY "See your people's comments on picks you can see" ON "public"."comments" FOR SELECT TO "authenticated" USING ((("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND (EXISTS ( SELECT 1
-   FROM "public"."picks"
-  WHERE (("picks"."id" = "comments"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people"))))) AND (("parent_id" IS NULL) OR "private"."can_see_comment_thread"("parent_id", "pick_id"))));
-
-
-
-CREATE POLICY "See your people's likes on answers you can see, and every like " ON "public"."mix_likes" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
-   FROM "public"."mix_answers"
-  WHERE (("mix_answers"."id" = "mix_likes"."answer_id") AND (("mix_answers"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("mix_likes"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR ("mix_likes"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
-
-
-
-CREATE POLICY "See your people's likes on picks you can see, and every like on" ON "public"."likes" FOR SELECT TO "authenticated" USING ((EXISTS ( SELECT 1
-   FROM "public"."picks"
-  WHERE (("picks"."id" = "likes"."pick_id") AND (("picks"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND ("likes"."user_id" IN ( SELECT "private"."my_people"() AS "my_people"))))))));
+  WHERE (("picks"."id" = "golden_records"."pick_id") AND (("picks"."user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))))));
 
 
 
@@ -5745,6 +5833,11 @@ GRANT ALL ON FUNCTION "public"."before_user_created"("event" "jsonb") TO "servic
 
 
 
+REVOKE ALL ON FUNCTION "public"."can_see_posts_of"("p_viewer" "uuid", "p_owner" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."can_see_posts_of"("p_viewer" "uuid", "p_owner" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."cancel_friend_request"("p_person_id" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."cancel_friend_request"("p_person_id" "uuid") TO "authenticated";
 
@@ -5862,6 +5955,11 @@ GRANT ALL ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time z
 
 
 
+REVOKE ALL ON FUNCTION "public"."mutual_friends"("p_person_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."mutual_friends"("p_person_id" "uuid") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."my_preferences"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."my_preferences"() TO "authenticated";
 
@@ -5884,6 +5982,11 @@ GRANT ALL ON FUNCTION "public"."notification_keys"() TO "service_role";
 
 REVOKE ALL ON FUNCTION "public"."password_reset_allowed"("p_email" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."password_reset_allowed"("p_email" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."people_cards"("person_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."people_cards"("person_ids" "uuid"[]) TO "authenticated";
 
 
 

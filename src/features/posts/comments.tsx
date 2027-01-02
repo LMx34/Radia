@@ -12,6 +12,8 @@ import { CommentGifImage, GifLabel } from "@/features/gifs/comment-gif";
 import { CommentBox } from "@/features/reactions/comment-box";
 import { CommentThreads, postedAgo } from "@/features/reactions/comment-threads";
 import { EMPTY_DRAFT, restoreDraft, threadOf, type CommentDraft } from "@/features/reactions/draft";
+import { AddFriend, NotFriendNote } from "@/features/reactions/not-friend";
+import { authorOf, isNotFriend } from "@/features/reactions/people";
 import { ReplyButton } from "@/features/reactions/replies";
 import type { Comment, Person } from "@/features/reactions/types";
 import { useInstantComments, useOpenThreads, type OpenThreads } from "@/features/reactions/use-comments";
@@ -243,7 +245,7 @@ export function CommentsPreview() {
     >
       {latest.map((comment) => (
         <span key={comment.id} className="line-clamp-2 break-words text-text-muted">
-          <span className="font-semibold text-lilac">{comment.name ?? "Someone"}</span>{" "}
+          <PreviewName comment={comment} you={comments.you} />{" "}
           {comment.body.replace(/\s+/g, " ")}
           {comment.gif && <GifLabel />}
         </span>
@@ -251,6 +253,16 @@ export function CommentsPreview() {
       {all.length > latest.length && <span className="block text-text-muted">View all {all.length} comments</span>}
       {all.length === 0 && <span className="block text-text-muted/80">Add a comment…</span>}
     </button>
+  );
+}
+
+function PreviewName({ comment, you }: { comment: PostComment; you: Person }) {
+  const notFriend = isNotFriend(authorOf(comment), you.id);
+  return (
+    <>
+      <span className="font-semibold text-lilac">{comment.name ?? "Someone"}</span>
+      {notFriend && <NotFriendNote />}
+    </>
   );
 }
 
@@ -320,9 +332,14 @@ function CommentItem({ comment }: { comment: PostComment }) {
   if (!comments) return null;
   const name = comment.name ?? "Someone";
   const profile = comment.name === null ? null : `/people/${comment.authorId}`;
+  const notFriend = isNotFriend(authorOf(comment), comments.you.id);
   const canDelete = !comment.pending && (comment.authorId === comments.you.id || comments.isYourPick);
   return (
-    <div data-comment className={`flex gap-3 ${comment.pending ? "opacity-60" : ""}`}>
+    <div
+      data-comment
+      data-not-friend={notFriend ? "" : undefined}
+      className={`flex gap-3 ${comment.pending ? "opacity-60" : ""}`}
+    >
       {profile ? (
         <Link href={profile} onClick={comments.close} tabIndex={-1} aria-hidden="true" className="shrink-0">
           <Avatar name={name} photo={comment.photo} size="sm" />
@@ -331,10 +348,15 @@ function CommentItem({ comment }: { comment: PostComment }) {
         <Avatar name="?" photo={null} size="sm" />
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-sm">
+        <NameLine aside={notFriend && <AddFriend key={comment.relation} person={authorOf(comment)} />}>
           {profile ? (
-            <Link href={profile} onClick={comments.close} className="font-semibold hover:text-lilac-hover">
+            <Link
+              href={profile}
+              onClick={comments.close}
+              className="font-semibold hover:text-lilac-hover"
+            >
               {name}
+              {notFriend && <NotFriendNote />}
             </Link>
           ) : (
             <span className="font-semibold">{name}</span>
@@ -349,7 +371,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
               </time>
             )}
           </span>
-        </p>
+        </NameLine>
         {comment.body && <p className="mt-0.5 break-words whitespace-pre-line text-text-2">{comment.body}</p>}
         {comment.gif && <CommentGifImage gif={comment.gif} />}
         {!comment.pending && comments.canComment && (
@@ -379,6 +401,18 @@ function CommentItem({ comment }: { comment: PostComment }) {
           </svg>
         </button>
       )}
+    </div>
+  );
+}
+
+// A comment's first line: who and when, with "+ Add" beside it for someone who
+// isn't your friend. (A form can't go inside a paragraph.)
+function NameLine({ aside, children }: { aside: ReactNode; children: ReactNode }) {
+  if (!aside) return <p className="text-sm">{children}</p>;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2">
+      <p className="text-sm">{children}</p>
+      {aside}
     </div>
   );
 }

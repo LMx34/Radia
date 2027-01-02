@@ -233,6 +233,38 @@ describe("a post's own page", () => {
   });
 });
 
+describe("who gave one, when you aren't connected to them", () => {
+  // Nobody's profile but your people's can be read with their golden record;
+  // people_cards() gives everyone's name, photo and link to you.
+  const STRANGER = { id: "56785678-5678-4678-8678-567856785678", name: "Casey", photo: "casey/face.jpg" };
+  const hidden = { ...STRANGER, name: null, photo: null };
+  const cards = [
+    { person_id: STRANGER.id, person_name: "Casey", person_photo: STRANGER.photo, relation: "none" },
+    { person_id: SAM.id, person_name: "Sam", person_photo: SAM.photo, relation: "friend" },
+  ];
+  const DRAWN = [
+    ["the Feed", drawFeed],
+    ["the post's own page", () => drawPost(THEOS)],
+  ] as const;
+  beforeEach(() => {
+    hold({ [THEOS]: [{ by: SAM, minutes: 5 }, { by: hidden, minutes: 9 }] }, { [THEOS]: 2 });
+    database.gives("people_cards", ({ person_ids }: { person_ids: string[] }) => cards.filter((card) => person_ids.includes(card.person_id)));
+  });
+
+  it.each(DRAWN)("%s has their name and photo, and how you're linked to each", async (_, drawIt) => {
+    await drawIt();
+    expect(goldenGiven(THEOS)!.givers).toEqual([{ ...STRANGER, relation: "none" }, { ...person(SAM), relation: "friend" }]);
+  });
+
+  it.each(DRAWN)("%s still has the post and its golden records when names can't be loaded", async (_, drawIt) => {
+    await drawIt();
+    expect(goldenGiven(THEOS)!.givers.map(({ name }) => name)).toEqual(["Casey", "Sam"]);
+    database.fail("people_cards");
+    expect(goldenOf(await drawIt(), THEOS).count).toBe("2");
+    expect(goldenGiven(THEOS)!.givers.map(({ name }) => name)).toEqual([null, "Sam"]);
+  });
+});
+
 describe("a profile's grid", () => {
   const cover = (page: Node, pickId: string) => {
     const [link] = all(page, (one) => one.tag === "a" && one.attributes.href === `/posts/${pickId}`);

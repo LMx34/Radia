@@ -48,6 +48,7 @@ const gifColumns = (gif: CommentGif) => ({
 beforeEach(() => {
   dbs.yours = createReplyDb();
   dbs.server = createReplyDb();
+  (dbs.server as ReplyDb).gives("can_see_posts_of", true);
   yours().holds("picks", [{ id: PICK, user_id: OWNER, reveal_at: "2026-12-20T03:00:00+00:00" }]);
   yours().holds("comments", [
     { id: SAMS_COMMENT, pick_id: PICK, user_id: SAM, parent_id: null, body: "Some words", created_at: "2026-12-20T04:00:00+00:00" },

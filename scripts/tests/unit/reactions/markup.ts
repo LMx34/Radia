@@ -22,6 +22,15 @@ export function outlineOf(drawn: string | Node): string {
   });
 }
 
+// The same markup with each comment and each person in a "Likes" sheet left
+// empty: for outlines where who's in them, and where they lead, is checked by
+// other tests (the Midweek Mix's stories).
+export function withoutPeople(drawn: string | Node): Node {
+  const tree = typeof drawn === "string" ? parse(drawn) : drawn;
+  const isPeople = ({ attributes }: Node) => "data-comment" in attributes || "data-likers" in attributes;
+  return { ...tree, children: isPeople(tree) ? [] : tree.children.map((child) => (typeof child === "string" ? child : withoutPeople(child))) };
+}
+
 export function expectMarkup(name: string, drawn: string | Node) {
   const file = new URL(`./expected/${name}.txt`, import.meta.url);
   expect(outlineOf(drawn)).toBe(readFileSync(file, "utf8").replaceAll("\r\n", "\n").trimEnd());

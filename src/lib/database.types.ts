@@ -1032,6 +1032,9 @@ isOneToOne: false
 "before_user_created":
 { Args: { "event": Json }; Returns: Json
                            },
+"can_see_posts_of":
+{ Args: { "p_owner": string,"p_viewer": string }; Returns: boolean
+                           },
 "cancel_friend_request":
 { Args: { "p_person_id": string }; Returns: string
                            },
@@ -1105,6 +1108,11 @@ isOneToOne: false
 "leave_group":
 { Args: { "p_group_id": string }; Returns: undefined
                            },
+"mutual_friends":
+{ Args: { "p_person_id": string }; Returns: {
+              "person_id": string,"person_name": string,"person_photo": string
+            }[]
+                           },
 "mix_answerers":
 { Args: { "p_prompt_id": string }; Returns: {
               "person_id": string,"person_name": string,"person_photo": string
@@ -1136,6 +1144,11 @@ isOneToOne: false
                            },
 "password_reset_allowed":
 { Args: { "p_email": string }; Returns: boolean
+                           },
+"people_cards":
+{ Args: { "person_ids": (string)[] }; Returns: {
+              "person_id": string,"person_name": string,"person_photo": string,"relation": string
+            }[]
                            },
 "pick_streaks":
 { Args: { "latest": string,"people": (string)[],"step"?: string }; Returns: {

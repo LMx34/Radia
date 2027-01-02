@@ -7,6 +7,7 @@ import { getGoldenWeek } from "@/features/golden-record/load";
 import { PostCard } from "@/features/posts/card";
 import { CommentsSection, PostComments } from "@/features/posts/comments";
 import { toPost } from "@/features/posts/to-post";
+import { loadPeople } from "@/features/reactions/load-people";
 import { toComment } from "@/features/reactions/rows";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { isUuid } from "@/lib/ids";
@@ -66,11 +67,13 @@ async function Post({ id }: { id: string }) {
     getListenCounts([id]),
   ]);
   if (!row) notFound();
+  // The names of everyone who liked it or commented.
+  const people = await loadPeople(supabase, [...row.likes, ...comments].map(({ user_id }) => user_id));
 
   const revealAt = Date.parse(row.reveal_at);
   const revealed = revealAt <= now;
   const viewer = { id: user.id, name: user.displayName, photo: user.photo };
-  const post = toPost(row, viewer);
+  const post = toPost(row, viewer, people);
 
   return (
     <>
@@ -84,7 +87,7 @@ async function Post({ id }: { id: string }) {
       <PostComments
         pickId={row.id}
         author={post.authorName}
-        comments={comments.map(toComment)}
+        comments={comments.map((comment) => toComment(comment, people))}
         you={viewer}
         isYourPick={post.isYou}
         canComment={revealed}

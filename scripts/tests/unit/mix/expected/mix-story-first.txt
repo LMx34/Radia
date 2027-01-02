@@ -77,26 +77,8 @@
         <ul class="flex flex-col gap-3.5" data-comments="true">
           <li data-thread="true">
             <div class="flex gap-2.5" data-comment="true">
-              <span aria-hidden="true" class="bg-avatar font-semibold grid place-items-center ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm text-text"> "A"
-              <div class="flex-1 min-w-0">
-                <p class="break-words leading-snug text-sm whitespace-pre-line">
-                  <span class="font-semibold"> "Alex"
-                  " "
-                  <span class="text-text-2"> "What a tune"
-                <p class="flex gap-3 items-center mt-0.5 text-text-muted text-xs">
-                  <span> "7h"
-                  <button class="after:-inset-x-2 after:-inset-y-3.5 after:absolute after:content-[''] focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:text-text relative rounded-full text-text-muted text-xs transition" data-part="reply" type="button"> "Reply"
           <li data-thread="true">
             <div class="flex gap-2.5" data-comment="true">
-              <span aria-hidden="true" class="bg-avatar font-semibold grid place-items-center ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm text-text"> "R"
-              <div class="flex-1 min-w-0">
-                <p class="break-words leading-snug text-sm whitespace-pre-line">
-                  <span class="font-semibold"> "Riley"
-                  " "
-                  <span class="text-text-2"> "No shot you picked this\nagain"
-                <p class="flex gap-3 items-center mt-0.5 text-text-muted text-xs">
-                  <span> "6h"
-                  <button class="after:-inset-x-2 after:-inset-y-3.5 after:absolute after:content-[''] focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:text-text relative rounded-full text-text-muted text-xs transition" data-part="reply" type="button"> "Reply"
             <div class="pl-[2.375rem]">
               <button aria-expanded="false" class="flex focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold gap-2 hover:text-text items-center min-h-11 relative text-text-muted text-xs transition" data-part="view-replies" type="button">
                 <span aria-hidden="true" class="bg-line-strong h-px w-6">
