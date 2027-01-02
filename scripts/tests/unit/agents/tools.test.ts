@@ -2,7 +2,8 @@
 // database for, and that an answer is always text the agent can use, never
 // too long, never thrown, and never with a key or a stack trace in it. The
 // limits on SQL are the database's (scripts/tests/database/rules.mjs).
-// get_figures' own figures are in figures-tool.test.ts.
+// get_figures' own figures are in figures-tool.test.ts, and save_plan is in
+// save-plan.test.ts.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AGENT_TOOLS, runAgentTool } from "@/features/agents/tools";
 import { NOTIFICATIONS } from "../admin/figures";
@@ -49,8 +50,8 @@ beforeEach(() => {
 });
 
 describe("the list of tools", () => {
-  it("is the four, each with a name, a description and an input schema", () => {
-    expect(AGENT_TOOLS.map((one) => one.name).sort()).toEqual(["get_figures", "query_analytics", "read_pull_request", "search_pull_requests"]);
+  it("is the five, each with a name, a description and an input schema", () => {
+    expect(AGENT_TOOLS.map((one) => one.name).sort()).toEqual(["get_figures", "query_analytics", "read_pull_request", "save_plan", "search_pull_requests"]);
     for (const one of AGENT_TOOLS) {
       expect(one.description, one.name).toMatch(/\S/);
       expect(one.input_schema, one.name).toMatchObject({ type: "object", properties: expect.any(Object) });

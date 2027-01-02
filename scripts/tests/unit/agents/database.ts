@@ -10,14 +10,15 @@
 //   database.answer("agent_query", (args) => [...rows])
 //   database.fail("agent_query", { code: "42501", message: "Not allowed" })
 //   database.throwFrom("agent_query", new Error("fetch failed"))
+//   database.handle("agent_query", (args, by) => ({ data, error }))
 type Args = Record<string, unknown>;
 type DatabaseError = { code?: string; message: string };
-type Result = { data: unknown; error: DatabaseError | null };
-type Client = "user" | "server";
+export type Result = { data: unknown; error: DatabaseError | null };
+export type Client = "user" | "server";
 type Rows = unknown[] | ((args: Args) => unknown[]);
 export type Call = { name: string; args: Args; by: Client };
 
-const state = { answers: new Map<string, (args: Args) => Result>(), calls: [] as Call[] };
+const state = { answers: new Map<string, (args: Args, by: Client) => Result>(), calls: [] as Call[] };
 
 export const database = {
   reset() {
@@ -39,6 +40,10 @@ export const database = {
     state.answers.set(name, () => {
       throw error;
     });
+  },
+  // Everything about the answer, an error included, from the arguments and who's asking.
+  handle(name: string, answer: (args: Args, by: Client) => Result) {
+    state.answers.set(name, answer);
   },
   notAnAdmin() {
     state.answers.set("is_admin", () => ({ data: false, error: null }));
@@ -70,11 +75,11 @@ function request(answer: () => Result) {
 const clientOf = (by: Client) => ({
   rpc(name: string, args: Args = {}) {
     state.calls.push({ name, args, by });
-    return request(() => state.answers.get(name)?.(args) ?? { data: null, error: null });
+    return request(() => state.answers.get(name)?.(args, by) ?? { data: null, error: null });
   },
   from(table: string) {
     state.calls.push({ name: `table:${table}`, args: {}, by });
-    return request(() => state.answers.get(`table:${table}`)?.({}) ?? { data: [], error: null });
+    return request(() => state.answers.get(`table:${table}`)?.({}, by) ?? { data: [], error: null });
   },
 });
 

@@ -1,4 +1,4 @@
-// "Sync now" on the Radia Agents page (src/features/agents/actions.ts): for
+// "Sync now" on Radia Agents' "Data and spending" page (src/features/agents/actions.ts): for
 // admins only, checked before anything else.
 import { beforeEach, expect, it, vi } from "vitest";
 import { syncNow } from "@/features/agents/actions";
