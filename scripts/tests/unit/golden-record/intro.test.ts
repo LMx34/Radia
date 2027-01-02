@@ -36,7 +36,7 @@ describe("the golden record's introduction", () => {
     const { page } = await open();
     expect(all(page.tree(), "h2").concat(all(page.tree(), "h1")).length).toBeGreaterThan(0);
     expect(page.words()).toContain("Meet the Golden Record");
-    expect(page.words()).toContain("Every week you get one Golden Record to give to your favourite song someone nominated.");
+    expect(page.words()).toContain("Every week you get one Golden Record to give to your favourite song someone picked.");
     expect(page.words()).toContain("Show me the songs");
     expect(all(page.tree(), (one) => one.tag === "svg" || one.tag === "img").length).toBeGreaterThan(0);
   });
