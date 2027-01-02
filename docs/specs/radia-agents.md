@@ -24,7 +24,7 @@ An assistant for Radia's admins, inside the admin centre. It answers questions a
 | GitHub history | **Merged and open pull requests**, kept in Supabase. Updated nightly, just before the report, and by "Sync now". |
 | Product knowledge | **A short product guide** in the repo, sent with every chat. |
 | Layout | **One "Radia Agents" tab** with Chat, Reports and Plans. Each report has "Ask about this report". |
-| Previews and tests | **Fake replies, no paid calls** A separate key with a small limit can be used on your own computer. |
+| Previews and tests | **Fake replies, no paid calls.** A separate key with a small limit can be used on your own computer. |
 
 ## Run 1: data and spending (`radia-agents-data`)
 
