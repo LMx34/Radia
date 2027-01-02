@@ -66,15 +66,6 @@
         <ul class="flex flex-col gap-3.5" data-comments="true">
           <li data-thread="true">
             <div class="flex gap-2.5" data-comment="true">
-              <img alt="" class="bg-avatar object-cover ring-1 ring-line-strong rounded-full shrink-0 size-8 text-sm" data-unoptimized="true" height="32" loading="eager" src="/api/avatars/sam/face.jpg" width="32">
-              <div class="flex-1 min-w-0">
-                <p class="break-words leading-snug text-sm whitespace-pre-line">
-                  <span class="font-semibold"> "Sam"
-                  " "
-                  <span class="text-text-2"> "Love it"
-                <p class="flex gap-3 items-center mt-0.5 text-text-muted text-xs">
-                  <span> "5m"
-                  <button class="after:-inset-x-2 after:-inset-y-3.5 after:absolute after:content-[''] focus-visible:outline-2 focus-visible:outline-lilac focus-visible:outline-offset-2 font-semibold hover:text-text relative rounded-full text-text-muted text-xs transition" data-part="reply" type="button"> "Reply"
     <form class="border-divider border-t pb-2 pt-2 px-4 shrink-0" data-comment-box="true">
       <label class="sr-only" for="mix-comment"> "Add a comment"
       <div class="flex gap-2 items-end">

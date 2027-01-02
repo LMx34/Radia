@@ -1,9 +1,10 @@
 // Commenting on a Midweek Mix answer on screen: a new comment shows at once
 // and comes back to that answer's box if it can't be saved, each answer keeps
-// its own draft, and names aren't links. Taps are followed with
+// its own draft, and names and photos lead to profiles. Taps are followed with
 // ../posts/hooks-kit.ts (see ./screen.ts). Threads and reply mode are in
 // ../mix/story-replies-taps.test.ts.
 import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { postMixComment } from "@/features/mix/view-actions";
 import { settle, type Found } from "../posts/hooks-kit";
@@ -147,14 +148,23 @@ describe("each answer's draft", () => {
 });
 
 describe("a comment on an answer", () => {
-  it("has its time under the words, and no links on any name", () => {
+  it("has its time under the words, and a name and photo that lead to their profile", () => {
     const view = open();
     expect(view.comments()).toEqual([
       "A Alex No shot you picked this 2h Reply",
       "Test Person The album art goes hard 1h Reply",
       "? Someone Words from the past 1h Reply",
     ]);
-    expect(view.inside((found) => found.props["data-part"] === "comments", (found: Found) => found.type === "a")).toEqual([]);
+    for (const comment of [ALEXS, MINE]) {
+      const links = view.inside(view.row(comment.body), (found: Found) => found.type === "a");
+      expect(links.length, comment.body).toBeGreaterThan(0);
+      expect(new Set(links.map((link) => link.props.href))).toEqual(new Set([`/people/${comment.authorId}`]));
+      expect(links.map(view.text).join(" ")).toContain(comment.name);
+    }
+    const yours = view.inside(view.row(MINE.body), (found: Found) => found.type === "a");
+    expect(yours.map((link) => renderToStaticMarkup(link.props.children)).join(""), "your photo").toContain("you/me.jpg");
+    // Someone whose name can't be looked up has no profile to open.
+    expect(view.inside(view.row(GHOSTS.body), (found: Found) => found.type === "a")).toEqual([]);
   });
 
   it("never has a delete button, on your own comments or your own answer", () => {

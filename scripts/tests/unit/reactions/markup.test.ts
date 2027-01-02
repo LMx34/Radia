@@ -1,7 +1,9 @@
 // What likes and comments draw, for set posts and answers, compared with the
 // outlines in ./expected (see ./markup.ts): a post card on the Feed, its
 // comments and "Likes" sheets, and a Midweek Mix story with its likes and
-// comments. The pages themselves are in ./pages.test.ts.
+// comments (who's in a story's comments and "Likes" sheet is left out here:
+// see ./mix-comments.test.ts, ./mix-likes.test.ts and ./everyone.test.ts).
+// The pages themselves are in ./pages.test.ts.
 import type { ReactNode } from "react";
 import { beforeEach, describe, it, vi } from "vitest";
 import { setMixLike } from "@/features/mix/actions";
@@ -9,7 +11,7 @@ import { postMixComment } from "@/features/mix/view-actions";
 import type { Post } from "@/features/posts/card";
 import { postComment as post } from "@/features/posts/actions";
 import type { Found } from "../posts/hooks-kit";
-import { expectMarkup } from "./markup";
+import { expectMarkup, withoutPeople } from "./markup";
 import { ALEX, CASEY, DANCE, GHOST, mixComment, mixLike, NOW, postComment, RILEY, RILEYS, SAM, SAMS, WAVE, YOU, YOURS } from "./people";
 import { feedPost, freshScreen, postPage, RECENT, stories, type Screen } from "./screen";
 
@@ -137,7 +139,7 @@ describe("a story", () => {
     view.replyTo("Such a good song");
     view.type("Me too");
     view.chooseGif(DANCE.id);
-    expectMarkup("story-full", view.markup());
+    expectMarkup("story-full", withoutPeople(view.markup()));
   });
 
   it("is unchanged while a comment and a like are being saved", () => {
@@ -145,7 +147,7 @@ describe("a story", () => {
     view.tap(part("like"));
     view.type("What a tune");
     view.submit();
-    expectMarkup("story-posting", view.markup());
+    expectMarkup("story-posting", withoutPeople(view.markup()));
   });
 
   it("is unchanged with no likes or comments", () => {
@@ -154,12 +156,12 @@ describe("a story", () => {
 
   it("is unchanged on your own answer", () => {
     const comments = [mixComment("c-1", YOURS, SAM, "Love it", 5)];
-    expectMarkup("story-yours", stories({ queue: [YOURS], comments, likes: [mixLike(YOURS, SAM, 3)] }).markup());
+    expectMarkup("story-yours", withoutPeople(stories({ queue: [YOURS], comments, likes: [mixLike(YOURS, SAM, 3)] }).markup()));
   });
 
   it("is unchanged with its “Likes” sheet open", () => {
     const view = story();
     view.tap(part("like-count"));
-    expectMarkup("story-likes-sheet", view.markup());
+    expectMarkup("story-likes-sheet", withoutPeople(view.markup()));
   });
 });

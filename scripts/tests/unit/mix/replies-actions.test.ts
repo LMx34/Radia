@@ -8,6 +8,8 @@
 // - only the person replied to is told ("… replied to your comment: …",
 //   opening the stories at that answer, under the comments switch), never
 //   you about your own reply, and never the answer's owner as such;
+// - someone who can no longer see the owner's answers isn't told (the
+//   server's key asks the database), nor are they when that can't be checked;
 // - people are looked up with your own login, and if they can't be, or
 //   sending fails, the reply stands.
 // (Original comments on answers still tell nobody: view-actions.test.ts.)
@@ -51,9 +53,10 @@ const comment = (id: string, userId: string, parentId: string | null = null) => 
   created_at: "2026-12-16T03:00:00+00:00",
 });
 
-function setUp({ owner = OWNER } = {}) {
+function setUp({ owner = OWNER, gone = [] as string[] } = {}) {
   dbs.yours = createReplyDb();
   dbs.server = createReplyDb();
+  server().gives("can_see_posts_of", stillSees(owner, gone));
   yours().holds("mix_answers", [{ id: ANSWER, prompt_id: PROMPT, user_id: owner }]);
   yours().holds("mix_comments", [
     comment(SAMS_COMMENT, SAM),
@@ -63,6 +66,10 @@ function setUp({ owner = OWNER } = {}) {
   ]);
   yours().givesIds("mix_comments", NEW_REPLY);
 }
+
+// Whether someone can still see the owner's posts, as the database says.
+const stillSees = (owner: string, gone: string[]) => (asked: { p_viewer: string; p_owner: string }) =>
+  asked.p_owner === owner && !gone.includes(asked.p_viewer);
 
 beforeEach(() => {
   setUp();
@@ -156,6 +163,31 @@ describe("who is told about a reply on an answer", () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it("doesn't tell the person replied to once they can no longer see the answer", async () => {
+    setUp({ gone: [SAM] });
+    expect(await postMixComment(ANSWER, "Totally agree", SAMS_COMMENT)).toEqual({});
+    expect(yours().insertsInto("mix_comments")).toEqual([reply("Totally agree", SAMS_COMMENT)]);
+    await runAfter();
+    expect(sends()).toEqual([]);
+  });
+
+  it("doesn't tell the person replied to when it can't be checked whether they can still see the answer", async () => {
+    server().failRpc("can_see_posts_of", { code: "XX000", message: "down" });
+    expect(await postMixComment(ANSWER, "Totally agree", SAMS_COMMENT)).toEqual({});
+    expect(yours().insertsInto("mix_comments")).toEqual([reply("Totally agree", SAMS_COMMENT)]);
+    expect(nextState.refreshes).toBe(1);
+    await runAfter();
+    expect(sends()).toEqual([]);
+  });
+
+  it("asks about the person replied to and the answer's owner, with the server's key, and tells them when they can see it", async () => {
+    await postMixComment(ANSWER, "Ha, same", ALEXS_REPLY);
+    await runAfter();
+    expect(server().rpcCalls("can_see_posts_of")).toContainEqual({ p_viewer: ALEX, p_owner: OWNER });
+    expect(yours().rpcCalls("can_see_posts_of")).toEqual([]);
+    expect(sends()).toEqual([{ to: [ALEX], kind: "comment", message: replyMessage(testUser.displayName, "Ha, same") }]);
+  });
+
   it("looks people up with your own login, never the server's key", async () => {
     await postMixComment(ANSWER, "Totally agree", SAMS_COMMENT);
     await runAfter();
@@ -171,6 +203,7 @@ describe("who is told about a reply on an answer", () => {
     expect(yours().insertsInto("mix_comments")).toEqual([reply("Totally agree", SAMS_COMMENT)]);
     expect(nextState.refreshes).toBe(1);
     await runAfter().catch(() => {});
+    expect(sends()).toEqual([]); // it can't be checked who still sees it
   });
 
   it("still saves the reply when the notification can't be sent", async () => {

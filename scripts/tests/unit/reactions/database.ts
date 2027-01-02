@@ -6,6 +6,9 @@
 //
 // A row holds its embedded rows under their table's name:
 //   { id, body, profiles: { display_name, avatar_url } }
+//
+// A function answers with the rows it's given, or with what a test works out
+// from its arguments (throw a Refusal to have it refuse).
 type Row = Record<string, unknown>;
 type Failure = { code: string; message: string };
 type Asked = { select: string; tests: ((row: Row) => boolean)[]; orders: { by: string; up: boolean; within?: string }[]; one: "maybe" | "must" | null; head: boolean; limit: number };
@@ -29,9 +32,20 @@ export const database = {
   requests: () => requests.reduce<Record<string, number>>((all, name) => ({ ...all, [name]: (all[name] ?? 0) + 1 }), {}),
 };
 
+// What a function throws to refuse, as the database would.
+export class Refusal extends Error {
+  constructor(readonly code: string) {
+    super(`refused (${code})`);
+  }
+}
+
 export const createClient = async () => ({
   from: (table: string) => query(table, () => tables.get(table) ?? []),
-  rpc: (name: string) => query(name, () => functions.get(name) ?? null),
+  rpc: (name: string, args: Record<string, unknown> = {}) =>
+    query(name, () => {
+      const given = functions.get(name) ?? null;
+      return typeof given === "function" ? given(args) : given;
+    }),
 });
 
 // "id, author:profiles!fk(name, photo)" as [["id"], ["author", "profiles", "name, photo"]].
@@ -94,7 +108,13 @@ function query(name: string, held: () => unknown) {
   function answer() {
     const failure = failures.get(name);
     if (failure) return { data: null, error: failure, count: null };
-    const rows = held();
+    let rows: unknown;
+    try {
+      rows = held();
+    } catch (refusal) {
+      if (!(refusal instanceof Refusal)) throw refusal;
+      return { data: null, error: { code: refusal.code, message: refusal.message }, count: null };
+    }
     if (!Array.isArray(rows)) return { data: rows, error: null, count: null };
     const found = sorted(rows.filter((row: Row) => asked.tests.every((test) => test(row))), asked.orders.filter((order) => !order.within)).slice(0, asked.limit);
     const data = asked.head ? null : found.map((row) => shaped(row, asked.select, asked.orders));

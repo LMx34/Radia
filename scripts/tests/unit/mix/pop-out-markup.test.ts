@@ -2,7 +2,8 @@
 // the Sunday picker's confirm screen draws, compared with the outlines in
 // ./expected, taken before the pop-out's two big files were split up. An
 // outline has one element a line, with its classes as a set and its
-// attributes in alphabetical order (see ../reactions/markup.ts).
+// attributes in alphabetical order (see ../reactions/markup.ts). What's in
+// each comment is left out (see ../reactions/mix-comments.test.ts).
 import { readFileSync } from "node:fs";
 import { createElement, type ComponentProps } from "react";
 import { describe, expect, it } from "vitest";
@@ -28,11 +29,11 @@ import { answerRow, SATURDAY_MORNING, songData } from "./answer-kit";
 import { device, type PageElement } from "./page-dom";
 import { ALREADY_ANSWERED, MIX_CLOSED } from "@/features/mix/messages";
 import { ConfirmSong } from "@/features/pick/confirm";
-import { outlineOf } from "../reactions/markup";
+import { outlineOf, withoutPeople } from "../reactions/markup";
 
 function expectMarkup(name: string, element: PageElement) {
   const file = new URL(`./expected/${name}.txt`, import.meta.url);
-  const drawn = outlineOf({ tag: "", attributes: {}, children: [element.outline()] });
+  const drawn = outlineOf({ tag: "", attributes: {}, children: [withoutPeople(element.outline())] });
   expect(drawn).toBe(readFileSync(file, "utf8").replaceAll("\r\n", "\n").trimEnd());
 }
 

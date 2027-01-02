@@ -2,7 +2,7 @@
 // be changed, when the introduction shows, and the words for counts.
 import { describe, expect, it } from "vitest";
 import { GOLDEN_RECORD_FROM } from "@/config";
-import { canChangeGoldenRecord, goldenRecordsLabel, hiddenGiversLine, shouldShowGoldenIntro } from "@/features/golden-record/rules";
+import { canChangeGoldenRecord, goldenRecordsLabel, shouldShowGoldenIntro } from "@/features/golden-record/rules";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const FIRST = Date.parse("2027-01-03T03:00:00Z"); // Sunday 3 January 2027, 1pm in Brisbane
@@ -58,22 +58,6 @@ describe("whether the introduction shows", () => {
 
   it("waits for a Feed with someone else's song", () => {
     expect([show({ othersPosts: 1 }), show({ othersPosts: 0 })]).toEqual([true, false]);
-  });
-});
-
-describe("the last line of who gave one", () => {
-  it("counts the people you're not connected to", () => {
-    expect(hiddenGiversLine(3, 2)).toBe("and 1 person you’re not connected to");
-    expect(hiddenGiversLine(5, 3)).toBe("and 2 people you’re not connected to");
-    expect(hiddenGiversLine(4, 0)).toBe("and 4 people you’re not connected to");
-  });
-
-  it("isn't there when everyone is named", () => {
-    expect([hiddenGiversLine(3, 2), hiddenGiversLine(3, 3), hiddenGiversLine(0, 0)]).toEqual([
-      "and 1 person you’re not connected to",
-      null,
-      null,
-    ]);
   });
 });
 
