@@ -14,9 +14,10 @@ const MAX_PAGES = 100;
 // of it was read. What pull requests say is never logged.
 export async function syncPullRequests(): Promise<SyncResult> {
   const db = createAdminClient();
+  const readAt = new Date().toISOString();
   try {
     const { keep, remove } = await readPullRequests();
-    const { error } = await db.rpc("agent_save_sync", { p_pull_requests: keep as unknown as Json, p_remove: remove });
+    const { error } = await db.rpc("agent_save_sync", { p_pull_requests: keep as unknown as Json, p_remove: remove, p_read_at: readAt });
     if (error) throw new SyncError(`the database refused them (${error.code})`);
     return { ok: true, saved: keep.length, removed: remove.length };
   } catch (error) {

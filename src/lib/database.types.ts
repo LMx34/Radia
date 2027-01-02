@@ -999,7 +999,7 @@ isOneToOne: false
                            },
 "agent_query":
 { Args: { "p_sql": string }; Returns: {
-              "rows": Json,"truncated": boolean
+              "problem": string,"rows": Json,"truncated": boolean
             }[]
                            },
 "agent_read_pull_request":
@@ -1008,7 +1008,7 @@ isOneToOne: false
             }[]
                            },
 "agent_save_sync":
-{ Args: { "p_pull_requests": Json,"p_remove": (number)[] }; Returns: undefined
+{ Args: { "p_pull_requests": Json,"p_read_at"?: string,"p_remove": (number)[] }; Returns: undefined
                            },
 "agent_search_pull_requests":
 { Args: { "p_from": string,"p_state": string,"p_to": string,"p_words": string }; Returns: {

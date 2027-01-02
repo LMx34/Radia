@@ -60,7 +60,9 @@ create index agent_pull_requests_opened_at_idx on public.agent_pull_requests (op
 create table private.agent_sync (
   id boolean primary key default true check (id),
   last_synced_at timestamptz,
-  last_failed_at timestamptz
+  last_failed_at timestamptz,
+  -- When the last sync that saved began reading GitHub.
+  last_read_at timestamptz
 );
 
 comment on table private.agent_sync is 'One row: when the pull requests were last synced, and when that last failed.';
@@ -72,41 +74,55 @@ alter table private.agent_sync enable row level security;
 revoke all on table public.agent_pull_requests, private.agent_sync from public, anon, authenticated;
 grant all on table public.agent_pull_requests to service_role;
 
-create function public.agent_save_sync(p_pull_requests jsonb, p_remove integer[])
+create function public.agent_save_sync(p_pull_requests jsonb, p_remove integer[], p_read_at timestamptz default null)
 returns void
 language plpgsql
 volatile
 security definer
 set search_path = ''
 as $$
+declare
+  -- Never later than now, or a wrong clock could block the syncs after it.
+  read_at constant timestamptz := least(coalesce(p_read_at, now()), now());
 begin
   -- One sync at a time, so two can't wait on each other's rows.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('radia-agent-sync'));
 
-  insert into public.agent_pull_requests as kept
-    (number, title, description, author, labels, state, opened_at, merged_at, updated_at)
-  select distinct on (given.number)
-         given.number, given.title, given.description, given.author, coalesce(given.labels, '{}'),
-         given.state, given.opened_at, given.merged_at, given.updated_at
-    from pg_catalog.jsonb_to_recordset(coalesce(p_pull_requests, '[]'::jsonb)) as given(
-      number integer, title text, description text, author text, labels text[], state text,
-      opened_at timestamptz, merged_at timestamptz, updated_at timestamptz)
-    order by given.number, given.updated_at desc
-  on conflict (number) do update
-    set title = excluded.title, description = excluded.description, author = excluded.author,
-        labels = excluded.labels, state = excluded.state, opened_at = excluded.opened_at,
-        merged_at = excluded.merged_at, updated_at = excluded.updated_at
-    -- A slower sync never puts back an older copy.
-    where excluded.updated_at >= kept.updated_at;
+  -- A sync that began reading before the last one saved has older news, so
+  -- it's ignored: it could bring back one that has closed since.
+  if read_at < (select sync.last_read_at from private.agent_sync as sync) then
+    return;
+  end if;
 
-  delete from public.agent_pull_requests as gone where gone.number = any (coalesce(p_remove, '{}'));
+  begin
+    insert into public.agent_pull_requests as kept
+      (number, title, description, author, labels, state, opened_at, merged_at, updated_at)
+    select distinct on (given.number)
+           given.number, given.title, given.description, given.author, coalesce(given.labels, '{}'),
+           given.state, given.opened_at, given.merged_at, given.updated_at
+      from pg_catalog.jsonb_to_recordset(coalesce(p_pull_requests, '[]'::jsonb)) as given(
+        number integer, title text, description text, author text, labels text[], state text,
+        opened_at timestamptz, merged_at timestamptz, updated_at timestamptz)
+      order by given.number, given.updated_at desc
+    on conflict (number) do update
+      set title = excluded.title, description = excluded.description, author = excluded.author,
+          labels = excluded.labels, state = excluded.state, opened_at = excluded.opened_at,
+          merged_at = excluded.merged_at, updated_at = excluded.updated_at
+      -- A slower sync never puts back an older copy.
+      where excluded.updated_at >= kept.updated_at;
 
-  update private.agent_sync set last_synced_at = now() where id;
+    delete from public.agent_pull_requests as gone where gone.number = any (coalesce(p_remove, '{}'));
+  exception when others then
+    -- Postgres's own message can quote the pull request, and would be logged.
+    raise exception 'The pull requests couldn''t be saved' using errcode = sqlstate;
+  end;
+
+  update private.agent_sync set last_synced_at = now(), last_read_at = read_at where id;
 end;
 $$;
 
-comment on function public.agent_save_sync(jsonb, integer[]) is
-  'The app''s server only: adds or updates these pull requests, removes the numbers in p_remove, and records that the sync worked.';
+comment on function public.agent_save_sync(jsonb, integer[], timestamptz) is
+  'The app''s server only: adds or updates these pull requests, removes the numbers in p_remove, and records that the sync worked. Does nothing if a sync that began reading GitHub after p_read_at has already saved.';
 
 create function public.agent_sync_failed()
 returns void
@@ -229,8 +245,12 @@ grant select on all tables in schema reporting to radia_agent;
 -- function it really refers to, by ID, however they were written. Only the
 -- reporting views and harmless built-in functions are allowed. Then that same
 -- view is read, so what was checked is exactly what runs.
+--
+-- Postgres logs every error that leaves a function, with the query it was
+-- running. So nothing of the query or its results is in an error: refusals
+-- have fixed words, and a mistake in the query is given back as `problem`.
 create function private.agent_run_query(p_sql text)
-returns table (rows jsonb, truncated boolean)
+returns table (rows jsonb, truncated boolean, problem text)
 language plpgsql
 volatile
 security definer
@@ -238,6 +258,8 @@ set search_path = ''
 as $$
 declare
   most constant integer := 200;
+  -- In bytes, well above what the agent is shown (20,000 characters).
+  most_bytes constant integer := 200000;
   -- Built-in functions that depend on the time zone or date style, which
   -- Postgres therefore calls "stable". The rest of that kind includes ones
   -- that read settings and tables, so only these are allowed.
@@ -249,47 +271,58 @@ declare
     'transaction_timestamp'];
   parsed text;
   own oid;
-  refused text;
+  answer refcursor;
   one jsonb;
+  size bigint := 0;
   found_rows jsonb[] := '{}';
+  more boolean := false;
+  mistake text;
 begin
   begin
     execute 'create temporary view radia_agent_query as ' || p_sql;
   exception
-    when undefined_table or invalid_schema_name then
-      raise exception 'Only the reporting views can be read, each with its schema (reporting.people): %', sqlerrm using errcode = '42501';
-    when syntax_error or feature_not_supported or invalid_table_definition then
-      raise exception 'Only a single select is allowed: %', sqlerrm using errcode = '22023';
+    when undefined_table or invalid_schema_name or insufficient_privilege then
+      raise exception 'Only the reporting views can be read, each with its schema (reporting.people)' using errcode = '42501';
+    when feature_not_supported or invalid_table_definition then
+      raise exception 'Only a single select is allowed, and each column needs its own name' using errcode = '22023';
+    when query_canceled then
+      raise exception 'The query took too long' using errcode = '57014';
+    when others then
+      if sqlstate !~ '^(21|22|42)' then
+        raise exception 'The query couldn''t be run' using errcode = sqlstate;
+      end if;
+      return query select '[]'::jsonb, false, sqlerrm;
+      return;
   end;
 
   own := 'pg_temp.radia_agent_query'::pg_catalog.regclass;
   select rewrite.ev_action::text into strict parsed from pg_catalog.pg_rewrite as rewrite where rewrite.ev_class = own;
 
   -- Tables and views.
-  select relation.oid::pg_catalog.regclass::text into refused
-    from pg_catalog.regexp_matches(parsed, ':relid (\d+)', 'g') as mentioned(id)
-    left join pg_catalog.pg_class as relation on relation.oid = mentioned.id[1]::oid
-    where mentioned.id[1] <> '0'
-      and relation.oid is distinct from own
-      and not coalesce(relation.relkind = 'v' and relation.relnamespace = 'reporting'::pg_catalog.regnamespace, false)
-    limit 1;
-  if found then
-    raise exception 'Only the reporting views can be read, not %', coalesce(refused, 'that') using errcode = '42501';
+  if exists (
+    select 1
+      from pg_catalog.regexp_matches(parsed, ':relid (\d+)', 'g') as mentioned(id)
+      left join pg_catalog.pg_class as relation on relation.oid = mentioned.id[1]::oid
+      where mentioned.id[1] <> '0'
+        and relation.oid is distinct from own
+        and not coalesce(relation.relkind = 'v' and relation.relnamespace = 'reporting'::pg_catalog.regnamespace, false)
+  ) then
+    raise exception 'Only the reporting views can be read, each with its schema (reporting.people)' using errcode = '42501';
   end if;
 
   -- Functions, aggregates and window functions.
-  select coalesce(routine.proname::text, 'that function') into refused
-    from pg_catalog.regexp_matches(parsed, ':(?:funcid|aggfnoid|winfnoid) (\d+)', 'g') as mentioned(id)
-    left join pg_catalog.pg_proc as routine on routine.oid = mentioned.id[1]::oid
-    where not coalesce(
-      routine.pronamespace = 'pg_catalog'::pg_catalog.regnamespace
-      and not routine.prosecdef
-      and (routine.prokind in ('a', 'w')
-           or (routine.provolatile = 'i' and routine.proname !~ '^(pg_|xml)')
-           or (routine.provolatile = 's' and routine.proname = any (allowed))), false)
-    limit 1;
-  if found then
-    raise exception 'The function % isn''t allowed', refused using errcode = '42501';
+  if exists (
+    select 1
+      from pg_catalog.regexp_matches(parsed, ':(?:funcid|aggfnoid|winfnoid) (\d+)', 'g') as mentioned(id)
+      left join pg_catalog.pg_proc as routine on routine.oid = mentioned.id[1]::oid
+      where not coalesce(
+        routine.pronamespace = 'pg_catalog'::pg_catalog.regnamespace
+        and not routine.prosecdef
+        and (routine.prokind in ('a', 'w')
+             or (routine.provolatile = 'i' and routine.proname !~ '^(pg_|xml)')
+             or (routine.provolatile = 's' and routine.proname = any (allowed))), false)
+  ) then
+    raise exception 'That query uses a function that isn''t allowed: only common built-in ones are' using errcode = '42501';
   end if;
 
   -- Operators: the built-in ones only.
@@ -302,24 +335,48 @@ begin
     raise exception 'That operator isn''t allowed' using errcode = '42501';
   end if;
 
-  -- Nor the types that look things up in the system catalogues (regclass and
-  -- the like turn an ID into a table's name).
+  -- Built-in types only (and the views' own rows), and not the ones that look
+  -- things up in the system catalogues: regclass and the like turn an ID into
+  -- a table's name, and aclitem into a role's.
   if exists (
     select 1
-      from pg_catalog.regexp_matches(parsed, ':(?:consttype|resulttype) (\d+)', 'g') as mentioned(id)
+      from pg_catalog.regexp_matches(parsed, ':\w*type(?:id)? (\d+)', 'g') as mentioned(id)
       join pg_catalog.pg_type as kind on kind.oid = mentioned.id[1]::oid
-      where kind.typnamespace = 'pg_catalog'::pg_catalog.regnamespace and kind.typname ~ '^_?reg'
+      where kind.typnamespace not in ('pg_catalog'::pg_catalog.regnamespace, 'reporting'::pg_catalog.regnamespace)
+         or kind.typname ~ '^_?(reg|aclitem)'
   ) then
     raise exception 'That type isn''t allowed' using errcode = '42501';
   end if;
 
-  -- One more than the most, to know whether there were more.
-  for one in execute pg_catalog.format('select pg_catalog.to_jsonb(answer) from pg_temp.radia_agent_query as answer limit %s', most + 1) loop
-    found_rows := found_rows || one;
-  end loop;
+  -- One row at a time, so it stops as soon as there's enough: one more than
+  -- the most, to know whether there were more, or too much to hold.
+  begin
+    open answer for execute 'select pg_catalog.to_jsonb(answer) from pg_temp.radia_agent_query as answer';
+    loop
+      fetch answer into one;
+      exit when not found;
+      size := size + pg_catalog.pg_column_size(one);
+      more := pg_catalog.cardinality(found_rows) = most or size > most_bytes;
+      exit when more;
+      found_rows := found_rows || one;
+    end loop;
+    close answer;
+  exception when others then
+    if sqlstate !~ '^(21|22|42)' then
+      raise exception 'The query couldn''t be run' using errcode = sqlstate;
+    end if;
+    mistake := sqlerrm;
+  end;
   drop view pg_temp.radia_agent_query;
 
-  return query select pg_catalog.to_jsonb(found_rows[1:most]), pg_catalog.cardinality(found_rows) > most;
+  if mistake is null and more and pg_catalog.cardinality(found_rows) = 0 then
+    mistake := 'a single row of the answer is too big: ask for shorter values';
+  end if;
+  if mistake is not null then
+    return query select '[]'::jsonb, false, mistake;
+  else
+    return query select pg_catalog.to_jsonb(found_rows), more, null::text;
+  end if;
 end;
 $$;
 
@@ -340,7 +397,7 @@ revoke all on schema private from radia_agent;
 --
 -- PostgREST applies the function's own statement_timeout to the whole call.
 create function public.agent_query(p_sql text)
-returns table (rows jsonb, truncated boolean)
+returns table (rows jsonb, truncated boolean, problem text)
 language plpgsql
 volatile
 security definer
@@ -372,12 +429,12 @@ begin
     raise exception 'Comments, dollar quotes and escaped text aren''t allowed: use plain quotes' using errcode = '22023';
   end if;
 
-  return query select answer.rows, answer.truncated from private.agent_run_query(query) as answer;
+  return query select answer.rows, answer.truncated, answer.problem from private.agent_run_query(query) as answer;
 end;
 $$;
 
 comment on function public.agent_query(text) is
-  'Admins and the server: runs one select on the reporting views, as radia_agent, for 10 seconds at most. Gives at most 200 rows, and whether there were more.';
+  'Admins and the server: runs one select on the reporting views, as radia_agent, for 10 seconds at most. Gives at most 200 rows, and whether there were more, or what was wrong with the query (problem), which is never raised as an error because Postgres would log the query with it.';
 
 -- --- Spending ------------------------------------------------------------------------
 
@@ -504,7 +561,7 @@ revoke all on function
   public.agent_read_pull_request(integer),
   public.agent_sync_status(),
   public.agent_month_spending(),
-  public.agent_save_sync(jsonb, integer[]),
+  public.agent_save_sync(jsonb, integer[], timestamptz),
   public.agent_sync_failed(),
   public.agent_set_aside(text, text, bigint),
   public.agent_settle(uuid, bigint)
@@ -519,7 +576,7 @@ grant execute on function
 to authenticated, service_role;
 
 grant execute on function
-  public.agent_save_sync(jsonb, integer[]),
+  public.agent_save_sync(jsonb, integer[], timestamptz),
   public.agent_sync_failed(),
   public.agent_set_aside(text, text, bigint),
   public.agent_settle(uuid, bigint)

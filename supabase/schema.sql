@@ -1495,7 +1495,7 @@ COMMENT ON FUNCTION "public"."agent_month_spending"() IS 'Admins and the server:
 
 
 
-CREATE OR REPLACE FUNCTION "public"."agent_query"("p_sql" "text") RETURNS TABLE("rows" "jsonb", "truncated" boolean)
+CREATE OR REPLACE FUNCTION "public"."agent_query"("p_sql" "text") RETURNS TABLE("rows" "jsonb", "truncated" boolean, "problem" "text")
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
     SET "statement_timeout" TO '10s'
@@ -1525,7 +1525,7 @@ begin
     raise exception 'Comments, dollar quotes and escaped text aren''t allowed: use plain quotes' using errcode = '22023';
   end if;
 
-  return query select answer.rows, answer.truncated from private.agent_run_query(query) as answer;
+  return query select answer.rows, answer.truncated, answer.problem from private.agent_run_query(query) as answer;
 end;
 $_$;
 
@@ -1533,7 +1533,7 @@ $_$;
 ALTER FUNCTION "public"."agent_query"("p_sql" "text") OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."agent_query"("p_sql" "text") IS 'Admins and the server: runs one select on the reporting views, as radia_agent, for 10 seconds at most. Gives at most 200 rows, and whether there were more.';
+COMMENT ON FUNCTION "public"."agent_query"("p_sql" "text") IS 'Admins and the server: runs one select on the reporting views, as radia_agent, for 10 seconds at most. Gives at most 200 rows, and whether there were more, or what was wrong with the query (problem), which is never raised as an error because Postgres would log the query with it.';
 
 
 
@@ -1558,41 +1558,55 @@ COMMENT ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) IS 'A
 
 
 
-CREATE OR REPLACE FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) RETURNS "void"
+CREATE OR REPLACE FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[], "p_read_at" timestamp with time zone DEFAULT NULL::timestamp with time zone) RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
     AS $$
+declare
+  -- Never later than now, or a wrong clock could block the syncs after it.
+  read_at constant timestamptz := least(coalesce(p_read_at, now()), now());
 begin
   -- One sync at a time, so two can't wait on each other's rows.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('radia-agent-sync'));
 
-  insert into public.agent_pull_requests as kept
-    (number, title, description, author, labels, state, opened_at, merged_at, updated_at)
-  select distinct on (given.number)
-         given.number, given.title, given.description, given.author, coalesce(given.labels, '{}'),
-         given.state, given.opened_at, given.merged_at, given.updated_at
-    from pg_catalog.jsonb_to_recordset(coalesce(p_pull_requests, '[]'::jsonb)) as given(
-      number integer, title text, description text, author text, labels text[], state text,
-      opened_at timestamptz, merged_at timestamptz, updated_at timestamptz)
-    order by given.number, given.updated_at desc
-  on conflict (number) do update
-    set title = excluded.title, description = excluded.description, author = excluded.author,
-        labels = excluded.labels, state = excluded.state, opened_at = excluded.opened_at,
-        merged_at = excluded.merged_at, updated_at = excluded.updated_at
-    -- A slower sync never puts back an older copy.
-    where excluded.updated_at >= kept.updated_at;
+  -- A sync that began reading before the last one saved has older news, so
+  -- it's ignored: it could bring back one that has closed since.
+  if read_at < (select sync.last_read_at from private.agent_sync as sync) then
+    return;
+  end if;
 
-  delete from public.agent_pull_requests as gone where gone.number = any (coalesce(p_remove, '{}'));
+  begin
+    insert into public.agent_pull_requests as kept
+      (number, title, description, author, labels, state, opened_at, merged_at, updated_at)
+    select distinct on (given.number)
+           given.number, given.title, given.description, given.author, coalesce(given.labels, '{}'),
+           given.state, given.opened_at, given.merged_at, given.updated_at
+      from pg_catalog.jsonb_to_recordset(coalesce(p_pull_requests, '[]'::jsonb)) as given(
+        number integer, title text, description text, author text, labels text[], state text,
+        opened_at timestamptz, merged_at timestamptz, updated_at timestamptz)
+      order by given.number, given.updated_at desc
+    on conflict (number) do update
+      set title = excluded.title, description = excluded.description, author = excluded.author,
+          labels = excluded.labels, state = excluded.state, opened_at = excluded.opened_at,
+          merged_at = excluded.merged_at, updated_at = excluded.updated_at
+      -- A slower sync never puts back an older copy.
+      where excluded.updated_at >= kept.updated_at;
 
-  update private.agent_sync set last_synced_at = now() where id;
+    delete from public.agent_pull_requests as gone where gone.number = any (coalesce(p_remove, '{}'));
+  exception when others then
+    -- Postgres's own message can quote the pull request, and would be logged.
+    raise exception 'The pull requests couldn''t be saved' using errcode = sqlstate;
+  end;
+
+  update private.agent_sync set last_synced_at = now(), last_read_at = read_at where id;
 end;
 $$;
 
 
-ALTER FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) OWNER TO "postgres";
+ALTER FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[], "p_read_at" timestamp with time zone) OWNER TO "postgres";
 
 
-COMMENT ON FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) IS 'The app''s server only: adds or updates these pull requests, removes the numbers in p_remove, and records that the sync worked.';
+COMMENT ON FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[], "p_read_at" timestamp with time zone) IS 'The app''s server only: adds or updates these pull requests, removes the numbers in p_remove, and records that the sync worked. Does nothing if a sync that began reading GitHub after p_read_at has already saved.';
 
 
 
@@ -5693,8 +5707,8 @@ GRANT ALL ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) TO 
 
 
 
-REVOKE ALL ON FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) TO "service_role";
+REVOKE ALL ON FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[], "p_read_at" timestamp with time zone) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[], "p_read_at" timestamp with time zone) TO "service_role";
 
 
 

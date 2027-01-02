@@ -76,6 +76,8 @@ reporting.tracking (one row): reveal_opens_since, mix_metrics_since. Before thes
       const { data, error } = await (await createClient()).rpc("agent_query", { p_sql: sql });
       if (error) throw new ToolError(describeQueryError(error));
       const answer = data?.[0];
+      // A mistake in the query comes back as data, as the database would log an error.
+      if (answer?.problem) throw new ToolError(queryRefused(answer.problem));
       const rows = (answer?.rows ?? []) as Record<string, unknown>[];
       if (rows.length === 0) return "No rows.";
       return asTable(rows) + (answer?.truncated ? `\n[There were more rows: these are the first ${rows.length}.]` : "");
@@ -157,13 +159,15 @@ function failure(tool: string, error: DatabaseError): Error {
   return new Error("The database failed");
 }
 
+const queryRefused = (why: string) => `The query was refused: ${why.split("\n")[0].slice(0, 400)}`;
+
 // What's wrong with a query, in Postgres's own words when they're about the
 // query itself, so the agent can correct it. Anything else stays general.
 function describeQueryError(error: DatabaseError): string {
   const code = error.code ?? "";
   if (code === "57014") return "That query took longer than 10 seconds, so it was stopped. Ask for less, or group earlier.";
   // 42501: our own refusals. Classes 21, 22 and 42: mistakes in the query.
-  if (/^(21|22|42)/.test(code)) return `The query was refused: ${error.message.split("\n")[0].slice(0, 400)}`;
+  if (/^(21|22|42)/.test(code)) return queryRefused(error.message);
   console.error("The agent's query_analytics tool failed:", code);
   return "That query couldn't be run. Try once more, then carry on without it.";
 }
