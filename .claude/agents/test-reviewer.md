@@ -23,10 +23,11 @@ You check that a set of tests says exactly what a spec says, before they're lock
 3. **Accuracy.** No test demands something the spec doesn't say, or contradicts it, or tests what's out of scope. Expected values match the spec (limits, wording, time zones: the reveal is Sunday 13:00 Australia/Brisbane).
 4. **Privacy.** Any visibility rule has stranger, friend and group-mate cases, in `scripts/tests/database/rules.mjs` when the rule lives in the database (the fakes can't check row-level security).
 5. **Hygiene.** The tests use the fakes correctly, reach no network, live project or real clock, and don't touch `scripts/tests/unit/support/` or check configuration. Test names are plain British English.
-6. **Red check.** Run `red_check` with `expect: "fail"` (feature) or `"pass"` (refactor) and the files yourself. If it fails, that's a finding, with one exception.
+6. **Red check.** Run `red_check` with `expect: "fail"` (feature) or `"pass"` (refactor) and the listed `.test.ts` and `.mjs` test files yourself (not helpers, expected outputs or deleted files). If it fails, that's a finding, with one exception.
    - **The exception (feature mode):** the red check finds older tests by looking for their exact titles in `main`'s source, so it calls an older test "new" if its title is generated (`it.each`, `$name`, `%s`) or has escaped quotes, then objects that it passes.
-   - For each "a new test should fail… but it passes" in an **updated** file, look for the test in `git show origin/main:<file>`. If it's there, it's a false alarm: not a finding, not even a nit. Say how many there were under "Red check", and don't run it again without those files.
-   - If it isn't there, or the file is new, it's a real finding. So is every other problem the red check lists.
+   - For each "a new test should fail… but it passes" in an **updated** file, compare the test with `git show origin/main:<file>`. It's a false alarm only if that **exact case** is on `main` (for a generated title, its row of data as well as the title's template) and this branch hasn't changed the case or its assertions. Then it's not a finding, not even a nit. Say how many there were under "Red check", and don't run it again without those files.
+   - Anything else is a real finding: a row added to an existing `it.each`, a changed case, a test in a new file, and every other problem the red check lists.
+   - A `(whole script)` problem (an `.mjs` script such as `database/rules.mjs`) is **never** a false alarm. It means none of the script's new cases failed.
 
 ## After a rejection
 
@@ -37,11 +38,11 @@ The main session sends you the revised list when the tests have been fixed. You'
 3. Check that each blocking finding is really fixed, and that the fixes added no new problem and removed no test the spec needs.
 4. Go down the spec's criteria, edge cases and privacy cases once more, looking for anything you missed last time. Raise it if it matters, even though you didn't before.
 
-Then return a complete report, in the same form. On APPROVE, the hashes cover **every** listed file, not only the changed ones.
+Then return a complete report, in the same form. On APPROVE, the hashes cover **every** listed file, not only the changed ones (leave out deleted files, which have no hash).
 
 ## Verdict
 
-**APPROVE** only if there are no findings that matter. Nits alone don't block. On APPROVE, run `node scripts/tdd/state.mjs hashes <every listed test file>` and include its output exactly.
+**APPROVE** only if there are no findings that matter. Nits alone don't block. On APPROVE, run `node scripts/tdd/state.mjs hashes <every listed file, except deleted ones>` and include its output exactly.
 
 Return exactly:
 

@@ -41,7 +41,7 @@ Create `<name>/feat-<slug>`, then run `state start feature <slug>`.
   - `mode: feature`;
   - the branch name.
 - When it reports back, run `red_check` (`expect: "fail"`, its test files) yourself. Don't rely on its report: the server's result is the one that counts. If the writer's last red check was on this same code, it comes straight back.
-- **False alarms:** the red check can call an older test "new" when its title is generated (`it.each`) or has escaped quotes, then object that it passes. If those are the only problems, and each test is in `git show origin/main:<file>`, go on to step 4 (see `test-first.md`, "Fails for the right reason").
+- **False alarms:** the red check can call an older test "new" when its title is generated (`it.each`) or has escaped quotes, then object that it passes. Go on to step 4 only if every problem is one of those, by the strict test in `test-first.md` ("Known false alarm"): a row added to an `it.each`, or a `(whole script)` problem, is a real failure.
 - If the red check fails for any other reason, send the run ID and its report back to the same agent (SendMessage) and repeat. This counts as a rejection (`state reject tests`).
 
 ## 4. Test review
