@@ -16,9 +16,10 @@ const PUBLIC_PATHS = ["/login", "/signup", "/forgot-password"];
 const RESET_PASSWORD = "/reset-password";
 
 // Called from outside the app with their own password instead of a login:
-// the database's timer (see src/app/api/notifications/scheduled) and the
-// one-off announcement's GitHub Actions schedule (…/announcement).
-const TIMER_PATHS = ["/api/notifications/scheduled", "/api/notifications/announcement"];
+// the database's timers (see src/app/api/notifications/scheduled and
+// src/app/api/agents/sync) and the one-off announcement's GitHub Actions
+// schedule (…/announcement).
+const TIMER_PATHS = ["/api/notifications/scheduled", "/api/notifications/announcement", "/api/agents/sync"];
 
 // Where Supabase sends people back from Google's login. It finishes the
 // login itself, so it's reached logged in or out and never redirected.

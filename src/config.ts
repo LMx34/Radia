@@ -62,6 +62,8 @@ export const ONBOARDING_FROM: string = "2027-01-01T00:00:00+10:00";
 // introduction waits for it.
 export const GOLDEN_RECORD_FROM: string = "2027-01-03T13:00:00+10:00";
 
-// Stub for /feature radia-agents-data: replaced by the implementation.
-export const AGENT_MONTHLY_LIMIT_USD: number = 0;
-export const AGENT_REPORT_RESERVE_USD: number = 0;
+// Radia Agents: the most its Claude calls may cost in a calendar month
+// (Brisbane time), and how much of that only the weekly reports may use. The
+// database enforces them (agent_set_aside), so change them in a migration too.
+export const AGENT_MONTHLY_LIMIT_USD = 10;
+export const AGENT_REPORT_RESERVE_USD = 3;
