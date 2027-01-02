@@ -216,7 +216,10 @@ async function save(run: Run, { figures = null, messages = [], cost = 0 }: { fig
 
 async function publish(run: Run, words: ReportWords): Promise<void> {
   const { error } = await callAsServer("publish a report", "agent_publish_report", { p_report_id: run.reportId, p_run_id: run.runId, p_words: canonical(words) });
-  if (error) throw new Problem("It couldn’t be published.");
+  if (!error) return;
+  // With no code, the database never answered: it may have published it.
+  const report = error.code ? null : await loadReport(run.revealDate, { asServer: true }).catch(() => null);
+  if (report?.status !== "published") throw new Problem("It couldn’t be published.");
 }
 
 // Once. The report is out by now, so it isn't tried again if it can't be sent.
