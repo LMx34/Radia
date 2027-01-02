@@ -445,8 +445,10 @@ function tabs(path: string) {
 
 describe("the admin nav", () => {
   it("has a fourth tab, \"Midweek Mix\", at /admin/mix", () => {
-    // (The Notifications tab is checked in notifications-data.test.ts, and Feedback in feedback-data.test.ts.)
-    const others = tabs("/admin").filter(({ href }) => href !== "/admin/notifications" && href !== "/admin/feedback");
+    // (The Notifications tab is checked in notifications-data.test.ts, Feedback in feedback-data.test.ts,
+    // and Radia Agents in agents-tab.test.ts.)
+    const later = ["/admin/notifications", "/admin/feedback", "/admin/agents"];
+    const others = tabs("/admin").filter(({ href }) => !later.includes(href ?? ""));
     expect(others.map(({ href, label }) => [href, label])).toEqual([
       ["/admin", "Overview"],
       ["/admin/users", "Users"],

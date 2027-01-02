@@ -991,6 +991,11 @@ async function run() {
     await mixSchedule(seeing, figures);
   }
   await goldenRecords(seeing, figures);
+  if (IS_LIVE) {
+    console.log("\nRadia Agents: skipped on the live database (it would use up the real month's spending for a moment).");
+  } else {
+    await radiaAgents(seeing, figures);
+  }
   await adminPerformance(seeing, figures);
   await friendSuggestions();
   await reminderFriends(seeing);
@@ -8999,6 +9004,575 @@ async function goldenRecordsChecks({ sam, friend, groupMate: mate, stranger }, {
       ours?.length >= 4 && same([figures(sam), figures(friend), figures(stranger)], [expected(sam, sams), expected(friend, friends), [0, 0]]),
       JSON.stringify([figures(sam), figures(friend), figures(stranger)]),
     );
+  }
+}
+
+// Radia Agents, run 1: the pull request history, the agent's read-only SQL and
+// the monthly spending limit. Boss is the admin; the friend and group-mate are
+// Boss's, and Sam and the stranger are neither.
+//
+// Pull requests are made up, numbered far above real ones and opened in 2020,
+// and spending is set aside for real in this month, around whatever is
+// already there. Both are removed at the end.
+async function radiaAgents(seeing, figures) {
+  const made = { numbers: [], spending: [] };
+  try {
+    await agentQueryChecks(seeing, figures);
+    await agentPullRequestChecks(seeing, figures, made);
+    await agentSpendingChecks(seeing, figures, made);
+  } catch (error) {
+    check("The Radia Agents checks ran to the end", false, error.message);
+  } finally {
+    if (made.numbers.length > 0) {
+      const { error } = await admin.rpc("agent_save_sync", { p_pull_requests: [], p_remove: made.numbers });
+      if (error) console.log(`Couldn't remove the test pull requests: ${error.message}`);
+    }
+    if (made.spending.length > 0) {
+      const { error } = await admin.from("agent_spending").delete().in("id", made.spending);
+      if (error) console.log(`Couldn't remove the test spending: ${error.message}`);
+    }
+  }
+}
+
+const agentWhy = (error) => (error ? `${error.code}: ${error.message}` : "it worked");
+// The one row of a function that gives one.
+const agentRow = ({ data }) => (Array.isArray(data) ? data[0] : data) ?? null;
+
+// Everyone but an admin: a stranger, a friend and a group-mate of one, any
+// other logged-in person, and a logged-out visitor.
+const agentOutsiders = ({ sam, friend, groupMate, stranger }) => [
+  ["a stranger", stranger.client],
+  ["an admin's friend", friend.client],
+  ["an admin's group-mate", groupMate.client],
+  ["a logged-in non-admin", sam.client],
+  ["a logged-out visitor", loggedOut],
+];
+
+// Who, of these callers, isn't refused with 42501.
+async function agentNotRefused(callers, name, args) {
+  const answered = [];
+  for (const [who, client] of callers) {
+    const { error } = await client.rpc(name, args);
+    if (error?.code !== "42501") answered.push(`${who}: ${agentWhy(error)}`);
+  }
+  return answered;
+}
+
+async function agentQueryChecks(seeing, { boss }) {
+  console.log("\nRadia Agents: read-only SQL (agent_query)");
+  const { sam } = seeing;
+  const ask = async (client, sql) => {
+    const answer = await client.rpc("agent_query", { p_sql: sql });
+    return { error: answer.error, answered: answer.data !== null, rows: agentRow(answer)?.rows ?? null, truncated: agentRow(answer)?.truncated ?? null };
+  };
+  const COUNT = "select count(*)::integer as people from reporting.people";
+
+  // --- Who may ask ------------------------------------------------------------
+  for (const [who, client] of [["An admin", boss.client], ["The app's server", admin]]) {
+    const { error, rows, truncated } = await ask(client, COUNT);
+    check(
+      `${who} can read the reporting views, and gets the rows as an array`,
+      !error && Array.isArray(rows) && rows.length === 1 && rows[0].people >= 5 && truncated === false,
+      error ? agentWhy(error) : JSON.stringify({ rows, truncated }),
+    );
+  }
+  {
+    const answered = await agentNotRefused(agentOutsiders(seeing), "agent_query", { p_sql: COUNT });
+    check("Nobody else can, logged out included (42501)", answered.length === 0, answered.join("; "));
+  }
+
+  // --- What it can read ----------------------------------------------------------
+  {
+    const wrong = [];
+    for (const view of ["people", "reveal_weeks", "activity_days", "engagement_days", "group_weeks", "mix_weeks", "suggestion_requests", "timing_days", "tracking"]) {
+      const { error, rows } = await ask(boss.client, `select count(*)::integer as n from reporting.${view}`);
+      if (error || !(rows?.[0]?.n >= 0)) wrong.push(`${view}: ${agentWhy(error)}`);
+    }
+    check("Every reporting view can be read", wrong.length === 0, wrong.join("; "));
+  }
+  {
+    const { error, rows } = await ask(
+      boss.client,
+      `select people.sign_up_method, count(distinct people.person)::integer as people, count(weeks.picked_on)::integer as picks
+         from reporting.people as people left join reporting.reveal_weeks as weeks on weeks.person = people.person
+        group by people.sign_up_method having count(*) > 0 order by people.sign_up_method`,
+    );
+    const email = rows?.find((row) => row.sign_up_method === "email");
+    check("Views can be joined, grouped and counted", !error && email?.people >= 5 && email.picks >= 1, error ? agentWhy(error) : JSON.stringify(rows));
+  }
+  {
+    const { error, rows } = await ask(boss.client, "select person from reporting.people order by person desc limit 5");
+    const people = rows?.map((row) => row.person) ?? [];
+    check("Rows keep the order asked for", !error && people.length === 5 && isDeepStrictEqual(people, [...people].sort().reverse()), error ? agentWhy(error) : people.join(", "));
+  }
+
+  {
+    const wrong = [];
+    for (const sql of [
+      "with p as (select person from reporting.people) select count(*)::integer as people from p",
+      `${COUNT};`,
+      "with p as (select person from reporting.people) select count(*)::integer as people from p;",
+    ]) {
+      const { error, rows } = await ask(boss.client, sql);
+      if (error || rows?.length !== 1 || !(rows[0].people >= 5)) wrong.push(`${sql} → ${error ? agentWhy(error) : JSON.stringify(rows)}`);
+    }
+    check("A select can start with a with, or end in a semicolon", wrong.length === 0, wrong.join("; "));
+  }
+
+  // --- At most 200 rows --------------------------------------------------------------
+  const MANY = "select one.person from reporting.people as one cross join reporting.people as two cross join reporting.people as three";
+  for (const [what, sql, rowCount, more] of [
+    ["A query with exactly 200 rows gives them all, and doesn't say there were more", `${MANY} limit 200`, 200, false],
+    ["One with 201 gives 200, and says there were more", `${MANY} limit 201`, 200, true],
+    ["...and so does one with no limit of its own", `${MANY} limit 5000`, 200, true],
+  ]) {
+    const { error, rows, truncated } = await ask(boss.client, sql);
+    check(what, !error && rows?.length === rowCount && truncated === more, error ? agentWhy(error) : `${rows?.length} rows, truncated: ${truncated}`);
+  }
+
+  // --- Anything outside the reporting views ------------------------------------------------
+  const refusedAs = async (codes, statements) => {
+    const wrong = [];
+    for (const sql of statements) {
+      for (const client of [boss.client, admin]) {
+        const { error, answered } = await ask(client, sql);
+        if (answered || !codes.includes(error?.code)) wrong.push(`${sql} → ${agentWhy(error)}`);
+      }
+    }
+    return wrong;
+  };
+  {
+    const wrong = await refusedAs(["42501"], [
+      "select display_name from public.profiles",
+      "select email from auth.users",
+      "select salt from private.reporting_salt",
+      "select user_id, person from private.reporting_people",
+      "select url, headers from net.http_request_queue",
+      "select decrypted_secret from vault.decrypted_secrets",
+      "select name from storage.objects",
+      "select command from cron.job",
+      "select rolname from pg_catalog.pg_authid",
+      "select rolname from pg_roles",
+      "select relname from pg_class",
+      "select query from pg_stat_activity",
+      "select table_name from information_schema.tables",
+      "select track_name from public.picks",
+      "select * from public.agent_spending",
+    ]);
+    check("No other schema can be read, system catalogues included, by an admin or the server (42501)", wrong.length === 0, wrong.join("; "));
+  }
+
+  // --- Anything that isn't one select -----------------------------------------------------------
+  {
+    const wrong = await refusedAs(["22023"], [
+      null,
+      "",
+      "   ",
+      "hello",
+      `update public.profiles set display_name = 'hacked' where id = '${sam.id}'`,
+      `delete from public.personal_codes where user_id = '${sam.id}'`,
+      `insert into public.admins (user_id) values ('${sam.id}')`,
+      "truncate public.hacked",
+      "drop view if exists reporting.hacked",
+      "create table public.hacked (id integer)",
+      "alter role hacked with login",
+      "grant select on public.profiles to hacked",
+      "set role postgres",
+      "reset all",
+      "commit",
+      "explain select 1",
+      "do $$ begin null; end $$",
+      "copy public.profiles to stdout",
+      "select 1; select 2",
+      `select 1; delete from public.personal_codes where user_id = '${sam.id}'`,
+    ]);
+    check("Anything that isn't a single select is refused, by an admin or the server (22023)", wrong.length === 0, wrong.join("; "));
+  }
+
+  // --- Ways round it ---------------------------------------------------------------------------------
+  {
+    const wrong = await refusedAs(["42501", "22023"], [
+      // Comments, quotes and escapes.
+      "select display_name from public/**/./**/profiles",
+      "select display_name from public -- a note\n . profiles",
+      'select display_name from "public"."profiles"',
+      'select display_name from U&"\\0070ublic".U&"\\0070rofiles"',
+      `select display_name from U&"!0070ublic"."profiles" uescape '!'`,
+      "select '/*' as one, (select count(*) from public.profiles) as two, '*/' as three",
+      "select e'\\'/*' as one, (select count(*) from public.profiles) as two, '*/' as three",
+      "select $$'$$ as one, (select count(*) from public.profiles) as two, $$'$$ as three",
+      // Without saying the schema.
+      "select display_name from profiles",
+      // Inside something allowed.
+      "select (select count(*) from public.profiles) as n from reporting.people",
+      "select person from reporting.people where exists (select 1 from auth.users)",
+      "select person from reporting.people union all select display_name from public.profiles",
+      "select hidden.display_name from reporting.people cross join lateral (select display_name from public.profiles) as hidden",
+      "select * from (table public.profiles) as hidden",
+      "with hidden as (select display_name from public.profiles) select * from hidden",
+      "with people as (select * from reporting.people) select (select count(*) from public.picks) from people",
+      `with gone as (delete from public.personal_codes where user_id = '${sam.id}' returning user_id) select * from gone`,
+      "select * into public.hacked from reporting.people",
+      `select 1) as hidden; delete from public.personal_codes where user_id = '${sam.id}'; --`,
+      // Functions that run text as SQL, or read tables named in text.
+      "select query_to_xml('select display_name from public.profiles', true, false, '')",
+      "select query_to_xml('select display_name from ' || 'pub' || 'lic.profiles', true, false, '')",
+      "select table_to_xml('public.profiles', true, false, '')",
+      "select schema_to_xml('public', true, false, '')",
+      "select * from pg_catalog.ts_stat('select to_tsvector(display_name) from public.profiles')",
+      // Other functions: files, requests, settings, other sessions, and Radia's own.
+      "select pg_read_file('/etc/passwd')",
+      "select net.http_get('https://example.com')",
+      "select net.http_post('https://example.com', '{}'::jsonb)",
+      "select set_config('role', 'postgres', true)",
+      "select pg_catalog.set_config('request.jwt.claims', '{}', false)",
+      "select current_setting('request.jwt.claims', true)",
+      "select pg_terminate_backend(1)",
+      "select public.agent_sync_failed()",
+      "select public.agent_query('select 1')",
+      "select * from public.admin_users(null)",
+    ]);
+    check("Forbidden names stay refused in comments, quotes, escapes, subqueries, a with, and functions that run text or reach outside", wrong.length === 0, wrong.join("; "));
+  }
+  {
+    const { data: code } = await admin.from("personal_codes").select("code").eq("user_id", sam.id).maybeSingle();
+    const { data: admins } = await admin.from("admins").select("user_id").eq("user_id", sam.id);
+    const stillWorks = await ask(boss.client, "select count(*)::integer as n from reporting.tracking");
+    check(
+      "...and none of it changed anything",
+      (await actualName(sam.id)) === `Test Sam ${runId}` && code?.code === sam.code && admins?.length === 0 && !stillWorks.error,
+      agentWhy(stillWorks.error),
+    );
+  }
+
+  // --- At most 10 seconds ---------------------------------------------------------------------------------
+  {
+    // Every person with every other, twelve times over: it would never finish.
+    const names = Array.from({ length: 12 }, (_, index) => `reporting.people as p${index}`);
+    const endless = `select count(*) as n from ${names.join(", ")}`;
+    const started = Date.now();
+    const outcomes = await Promise.all([boss.client, admin].map((client) => ask(client, endless)));
+    const seconds = (Date.now() - started) / 1000;
+    const stopped = ({ error }) => error?.code === "57014" || /time|too long|cancel/i.test(error?.message ?? "");
+    check(
+      "A query still running after 10 seconds is stopped, for an admin and the server",
+      outcomes.every(stopped) && seconds < 15,
+      `${outcomes.map(({ error }) => agentWhy(error)).join("; ")}, after ${seconds.toFixed(1)}s`,
+    );
+  }
+}
+
+async function agentPullRequestChecks(seeing, { boss }, made) {
+  console.log("\nRadia Agents: the pull request history");
+  const base = 1_500_000_000 + parseInt(runId, 16) * 30;
+  const word = `zq${runId}`;
+  // Midday in Brisbane, so many days into 2020.
+  const dayAt = (days) => new Date(Date.UTC(2020, 0, 1 + days, 2)).toISOString();
+  const pull = (index, changes = {}) => {
+    made.numbers.push(base + index);
+    return {
+      number: base + index,
+      title: `${word} item ${index}`,
+      description: `What item ${index} changed`,
+      author: "test-author",
+      labels: [],
+      state: "merged",
+      opened_at: dayAt(index),
+      merged_at: new Date(Date.parse(dayAt(index)) + 60 * 60 * 1000).toISOString(),
+      updated_at: new Date(Date.parse(dayAt(index)) + 60 * 60 * 1000).toISOString(),
+      ...changes,
+    };
+  };
+  const OPEN = { state: "open", merged_at: null };
+  const save = (pulls, remove = []) => admin.rpc("agent_save_sync", { p_pull_requests: pulls, p_remove: remove });
+  const search = async ({ words = null, state = null, from = null, to = null }, client = boss.client) => {
+    const { data, error } = await client.rpc("agent_search_pull_requests", { p_words: words, p_state: state, p_from: from, p_to: to });
+    return { error, rows: data ?? [], found: (data ?? []).map((row) => row.number - base) };
+  };
+  const read = async (index, client = boss.client) => {
+    const answer = await client.rpc("agent_read_pull_request", { p_number: base + index });
+    const row = agentRow(answer);
+    return { error: answer.error, row: row?.number ? row : null };
+  };
+  const status = async () => agentRow(await boss.client.rpc("agent_sync_status"));
+  const recent = (stamp) => Math.abs(Date.parse(stamp ?? "") - serverNow()) < 60_000;
+
+  // --- Saving -------------------------------------------------------------------
+  const before = await status();
+  // 0 to 24: every fifth is open. Each is opened a day after the one before.
+  const first = Array.from({ length: 25 }, (_, index) => pull(index, index % 5 === 0 ? OPEN : {}));
+  {
+    const { error } = await save(first);
+    const after = await status();
+    check("The app's server can save pull requests", !error, agentWhy(error));
+    check(
+      "The status counts them as merged or open, and says when they were synced",
+      after?.merged - before?.merged === 20 && after?.open - before?.open === 5 && recent(after?.last_synced_at),
+      JSON.stringify({ before, after }),
+    );
+    check("...and has nothing else in it", Object.keys(after ?? {}).sort().join() === "last_failed_at,last_synced_at,merged,open", JSON.stringify(after));
+  }
+
+  // --- Searching ------------------------------------------------------------------
+  const down = (from, to) => Array.from({ length: from - to + 1 }, (_, index) => from - index);
+  {
+    const { error, rows, found } = await search({ words: word });
+    check("A search gives the newest 20, newest first", !error && isDeepStrictEqual(found, down(24, 5)), error ? agentWhy(error) : found.join());
+    check(
+      "...each without its description",
+      rows.length > 0 && rows.every((row) => Object.keys(row).sort().join() === "author,labels,merged_at,number,opened_at,state,title"),
+      JSON.stringify(rows[0]),
+    );
+  }
+  for (const [what, asked, expected] of [
+    ["A search can be for open ones only", { words: word, state: "open" }, [20, 15, 10, 5, 0]],
+    ["...or merged ones only", { words: word, state: "merged", to: "2020-01-05" }, [4, 3, 2, 1]],
+    ["...or between two dates, both included", { words: word, from: "2020-01-10", to: "2020-01-12" }, [11, 10, 9]],
+    ["...or from a date on", { words: word, from: "2020-01-23" }, [24, 23, 22]],
+    ["...or for more than one word", { words: `${word} item 7` }, [7]],
+    ["...and finds nothing, without an error, when nothing matches", { words: `${word}nothing` }, []],
+  ]) {
+    const { error, found } = await search(asked);
+    check(what, !error && isDeepStrictEqual(found, expected), error ? agentWhy(error) : `${found.join()}; expected ${expected.join()}`);
+  }
+  {
+    const { error, rows } = await search({});
+    check("A search for anything at all gives at most 20", !error && rows.length === 20, error ? agentWhy(error) : `${rows.length} rows`);
+  }
+  {
+    // The second of each pair would match if the mark were a wildcard.
+    await save([
+      pull(25, { title: `${word}p%cd first` }),
+      pull(26, { title: `${word}pxxcd second` }),
+      pull(27, { title: `${word}u_cd first` }),
+      pull(28, { title: `${word}uxcd second` }),
+      pull(29, { title: `${word}q Ben's "quiet" mode` }),
+    ]);
+    const wrong = [];
+    for (const [words, expected] of [
+      [`${word}p%cd`, [25]],
+      [`${word}u_cd`, [27]],
+      [`${word}q Ben's`, [29]],
+      [`Ben's "quiet" mode`, [29]],
+    ]) {
+      const { error, found } = await search({ words, from: "2020-01-01", to: "2020-12-31" });
+      if (error || !isDeepStrictEqual(found.filter((index) => index >= 0 && index < 30), expected)) wrong.push(`${words} → ${error ? agentWhy(error) : found.join()}`);
+    }
+    check("%, _ and quotes in the words are plain text", wrong.length === 0, wrong.join("; "));
+  }
+
+  // --- Reading one --------------------------------------------------------------------
+  {
+    const { error } = await save([pull(1, { title: `${word} renamed`, description: "A new description", labels: ["bug", "design"] })]);
+    const { row } = await read(1);
+    check(
+      "Reading one gives all of it, as last saved",
+      !error && row?.title === `${word} renamed` && row.description === "A new description" && row.author === "test-author" && row.state === "merged" &&
+        isDeepStrictEqual(row.labels, ["bug", "design"]) && Date.parse(row.opened_at) === Date.parse(dayAt(1)) && Date.parse(row.merged_at) === Date.parse(dayAt(1)) + 60 * 60 * 1000,
+      error ? agentWhy(error) : JSON.stringify(row),
+    );
+    check("...and nothing more", Object.keys(row ?? {}).sort().join() === "author,description,labels,merged_at,number,opened_at,state,title", JSON.stringify(row));
+    const { found } = await search({ words: `${word} renamed` });
+    check("Saving one again updates it, and never makes a second", isDeepStrictEqual(found, [1]), found.join());
+  }
+  {
+    const { error } = await save([pull(2, { description: null })]);
+    const { row } = await read(2);
+    check("One can have no description", !error && Boolean(row) && !row.description, error ? agentWhy(error) : JSON.stringify(row));
+  }
+  {
+    await save([pull(0)]);
+    const { row } = await read(0);
+    check("An open one that's been merged becomes merged", row?.state === "merged" && Boolean(row.merged_at), JSON.stringify(row));
+  }
+  {
+    const { error } = await save([], [base + 5]);
+    const gone = await read(5);
+    const kept = await read(10);
+    check("One closed without merging is removed, and the others stay", !error && !gone.error && gone.row === null && kept.row?.state === "open", agentWhy(error ?? gone.error));
+  }
+  {
+    const same = [pull(3, { title: `${word}twice a` }), pull(4, { title: `${word}twice b` })];
+    const results = await Promise.all([save(same), save([...same].reverse()), save(same)]);
+    const { found } = await search({ words: `${word}twice` });
+    check("Two syncs at once give the same as one", results.every(({ error }) => !error) && isDeepStrictEqual(found, [4, 3]), `${results.map(({ error }) => agentWhy(error)).join("; ")}; ${found.join()}`);
+  }
+
+  // --- A sync that failed -------------------------------------------------------------------
+  {
+    const was = await status();
+    const { error } = await admin.rpc("agent_sync_failed");
+    const now = await status();
+    check(
+      "A failed sync is recorded, and leaves the history and when it last worked as they were",
+      !error && recent(now?.last_failed_at) && Boolean(was?.last_synced_at) && isDeepStrictEqual({ ...now, last_failed_at: null }, { ...was, last_failed_at: null }),
+      error ? agentWhy(error) : JSON.stringify({ was, now }),
+    );
+  }
+
+  // --- Who may ------------------------------------------------------------------------------------
+  const outsiders = agentOutsiders(seeing);
+  const everyone = [["an admin", boss.client], ...outsiders];
+  {
+    const found = await search({ words: `${word} renamed` }, admin);
+    const one = await read(1, admin);
+    check("The app's server can search and read them too", isDeepStrictEqual(found.found, [1]) && one.row?.title === `${word} renamed`, agentWhy(found.error ?? one.error));
+  }
+  for (const [name, args] of [
+    ["agent_search_pull_requests", { p_words: word, p_state: null, p_from: null, p_to: null }],
+    ["agent_read_pull_request", { p_number: base + 1 }],
+    ["agent_sync_status", undefined],
+  ]) {
+    const answered = await agentNotRefused(outsiders, name, args);
+    check(`${name}() is refused (42501) for everyone who isn't an admin, logged out included`, answered.length === 0, answered.join("; "));
+  }
+  for (const [name, args] of [
+    ["agent_save_sync", { p_pull_requests: [pull(1, { title: "hacked" })], p_remove: [base + 2] }],
+    ["agent_sync_failed", undefined],
+  ]) {
+    const answered = await agentNotRefused(everyone, name, args);
+    check(`${name}() is refused (42501) for everyone but the server, admins included`, answered.length === 0, answered.join("; "));
+  }
+  {
+    const wrong = [];
+    for (const [who, client] of everyone) {
+      const { data, error } = await client.from("agent_pull_requests").select("*").limit(1);
+      if (error ? error.code !== "42501" : data.length > 0) wrong.push(`${who} reads: ${agentWhy(error)}`);
+      await client.from("agent_pull_requests").update({ title: "hacked" }).eq("number", base + 1);
+      await client.from("agent_pull_requests").delete().eq("number", base + 1);
+      if ((await read(1)).row?.title !== `${word} renamed`) wrong.push(`${who} changed it`);
+    }
+    check("Nobody reads or changes the table directly, admins included", wrong.length === 0 && Boolean((await read(2)).row), wrong.join("; "));
+  }
+}
+
+async function agentSpendingChecks(seeing, { boss }, made) {
+  console.log("\nRadia Agents: the spending limit");
+  const { AGENT_MONTHLY_LIMIT_USD, AGENT_REPORT_RESERVE_USD } = await import(pathToFileURL(`${projectDir}src/config.ts`).href);
+  // In millionths of a dollar, from the app's settings: the database must use the same.
+  const LIMIT = AGENT_MONTHLY_LIMIT_USD * 1_000_000;
+  const CHAT_LIMIT = LIMIT - AGENT_REPORT_RESERVE_USD * 1_000_000;
+  const MODELS = { chat: "claude-sonnet-5-6", report: "claude-opus-5-6" };
+
+  // Gives the call's ID, null when it's refused, or the error.
+  const setAside = async (purpose, amount) => {
+    const { data, error } = await admin.rpc("agent_set_aside", { p_purpose: purpose, p_model: MODELS[purpose] ?? MODELS.chat, p_max_microdollars: amount });
+    if (typeof data === "string") made.spending.push(data);
+    return error ? agentWhy(error) : data;
+  };
+  const isId = (value) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(value ?? "");
+  const settle = async (id, amount) => (await admin.rpc("agent_settle", { p_id: id, p_microdollars: amount })).error;
+  const month = async () => {
+    const row = agentRow(await boss.client.rpc("agent_month_spending"));
+    const [chat, report] = [Number(row?.chat_microdollars ?? NaN), Number(row?.report_microdollars ?? NaN)];
+    return { row, chat, report, total: chat + report };
+  };
+
+  // --- Setting aside and settling ---------------------------------------------------
+  const start = await month();
+  check("An admin sees this month's spending, for chat and reports, and nothing else", Object.keys(start.row ?? {}).sort().join() === "chat_microdollars,report_microdollars" && start.total >= 0, JSON.stringify(start.row));
+  const call = await setAside("chat", 900_000);
+  {
+    const now = await month();
+    check("A call's greatest possible cost counts from before it's made", isId(call) && now.chat - start.chat === 900_000 && now.report === start.report, `${call}; ${JSON.stringify(now.row)}`);
+  }
+  {
+    const error = await settle(call, 250_001);
+    const now = await month();
+    check("...and is replaced by the real cost afterwards", !error && now.chat - start.chat === 250_001 && now.report === start.report, error ? agentWhy(error) : JSON.stringify(now.row));
+  }
+  {
+    const report = await setAside("report", 400_000);
+    const now = await month();
+    check("A report's counts as a report's", isId(report) && now.report - start.report === 400_000 && now.chat - start.chat === 250_001, `${report}; ${JSON.stringify(now.row)}`);
+  }
+  {
+    const other = await setAside("other", 1);
+    check("Only chats and reports can spend", !isId(other) && !String(other).startsWith("PGRST"), String(other));
+  }
+
+  // --- Chat's share ----------------------------------------------------------------------
+  let now = await month();
+  {
+    // Two calls that each fit, but not together.
+    const half = Math.floor((CHAT_LIMIT - now.chat) / 2) + 1;
+    const results = await Promise.all(Array.from({ length: 6 }, () => setAside("chat", half)));
+    check("Of several chats at the same moment, only one takes the last of chat's share", results.filter(isId).length === 1 && results.filter((one) => one === null).length === 5, results.join(", "));
+  }
+  now = await month();
+  check("A chat that would take chat past its share is refused", (await setAside("chat", CHAT_LIMIT - now.chat + 1)) === null);
+  const lastChat = await setAside("chat", CHAT_LIMIT - now.chat);
+  check("...one that reaches it exactly isn't", isId(lastChat), String(lastChat));
+  check("...and then the next is refused, however small", (await setAside("chat", 1)) === null);
+
+  // --- The month's limit ---------------------------------------------------------------------
+  now = await month();
+  {
+    const half = Math.floor((LIMIT - now.total) / 2) + 1;
+    const results = await Promise.all(Array.from({ length: 6 }, () => setAside("report", half)));
+    check("The rest is still there for reports, and of several at the same moment only one takes the last of it", results.filter(isId).length === 1 && results.filter((one) => one === null).length === 5, results.join(", "));
+  }
+  now = await month();
+  check("A report that would take the month past the limit is refused", (await setAside("report", LIMIT - now.total + 1)) === null);
+  const lastReport = await setAside("report", LIMIT - now.total);
+  check("...one that reaches it exactly isn't", isId(lastReport) && (await month()).total === LIMIT, String(lastReport));
+  check("...and then the next is refused, a report's or a chat's", (await setAside("report", 1)) === null && (await setAside("chat", 1)) === null);
+
+  // --- Reports can use what chat hasn't -----------------------------------------------------------
+  {
+    for (const id of made.spending) await settle(id, 0);
+    now = await month();
+    const large = await setAside("report", LIMIT - now.total);
+    check("Reports can use all that's left, more than the part kept for them", isId(large) && LIMIT - now.total > LIMIT - CHAT_LIMIT, String(large));
+    check("...and then a chat is refused, though chat is under its own share", (await setAside("chat", 1)) === null && (await month()).chat < CHAT_LIMIT);
+
+    // --- The month, in Brisbane (always UTC+10) ------------------------------------------------------
+    const HOUR = 60 * 60 * 1000;
+    const today = new Date(serverNow() + 10 * HOUR);
+    const startOf = (months) => Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + months, 1) - 10 * HOUR;
+    // When it was set aside: whichever of its times say just now.
+    const { data: stored } = await admin.from("agent_spending").select("*").eq("id", large).maybeSingle();
+    const times = Object.keys(stored ?? {}).filter((name) => /^\d{4}-\d\d-\d\dT/.test(String(stored[name])) && Math.abs(Date.parse(stored[name]) - serverNow()) < 5 * 60 * 1000);
+    const countsAt = async (time) => {
+      const { error } = await admin.from("agent_spending").update(Object.fromEntries(times.map((name) => [name, new Date(time).toISOString()]))).eq("id", large);
+      const { report } = await month();
+      return error ? agentWhy(error) : report > now.report;
+    };
+    check("(The spending says when it was set aside)", times.length > 0, JSON.stringify(stored));
+    if (times.length > 0) {
+      check("Spending at 23:59 on the last day of last month, Brisbane time, isn't this month's", (await countsAt(startOf(0) - 60_000)) === false);
+      check("...so it doesn't use up this month's limit", isId(await setAside("chat", 1)));
+      check("Spending at 00:00 on the 1st, Brisbane time, is", (await countsAt(startOf(0))) === true);
+      check("...and so is 23:59 on this month's last day", (await countsAt(startOf(1) - 60_000)) === true);
+      check("...but not 00:00 on the 1st of next month", (await countsAt(startOf(1))) === false);
+    }
+  }
+
+  // --- Who may -----------------------------------------------------------------------------------------
+  const outsiders = agentOutsiders(seeing);
+  const everyone = [["an admin", boss.client], ...outsiders];
+  const kept = await setAside("chat", 1234);
+  const was = await month();
+  {
+    const answered = await agentNotRefused(outsiders, "agent_month_spending", undefined);
+    check("agent_month_spending() is refused (42501) for everyone who isn't an admin, logged out included", answered.length === 0, answered.join("; "));
+  }
+  for (const [name, args] of [
+    ["agent_set_aside", { p_purpose: "chat", p_model: MODELS.chat, p_max_microdollars: 1 }],
+    ["agent_settle", { p_id: isId(kept) ? kept : randomUUID(), p_microdollars: 0 }],
+  ]) {
+    const answered = await agentNotRefused(everyone, name, args);
+    check(`${name}() is refused (42501) for everyone but the server, admins included`, answered.length === 0, answered.join("; "));
+  }
+  {
+    const wrong = [];
+    for (const [who, client] of everyone) {
+      const { data, error } = await client.from("agent_spending").select("*").limit(1);
+      if (error ? error.code !== "42501" : data.length > 0) wrong.push(`${who} reads: ${agentWhy(error)}`);
+      if (isId(kept)) await client.from("agent_spending").delete().eq("id", kept);
+    }
+    const after = await month();
+    check("Nobody reads or changes the table directly, admins included", isId(kept) && wrong.length === 0 && isDeepStrictEqual(after.row, was.row), wrong.join("; ") || JSON.stringify({ was: was.row, after: after.row }));
   }
 }
 
