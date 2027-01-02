@@ -19,7 +19,7 @@ Radia is a "song of the week" web app for groups of friends, a bit like BeReal f
 - New accounts automatically become friends with the owner account while that setting is on, so "has a friend" says little on its own.
 
 ## Posts
-- A revealed pick can be played for 30 seconds, opened in Spotify, Apple Music or Deezer, liked, and commented on. Comments can have replies and GIFs.
+- A revealed pick can be played for 30 seconds, opened in Spotify, Apple Music or Deezer, liked, and commented on. Comments can have replies and GIFs, and can be liked.
 - Golden records (since January 2027): each week, each person gives one to their favourite of the songs other people picked. They can move it or take it back until the next reveal. The post turns gold, and the person who picked the song is told who gave it.
 
 ## The Midweek Mix

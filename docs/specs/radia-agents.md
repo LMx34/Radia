@@ -34,6 +34,14 @@ The pull request history and its sync, the agent's tools, the spending limit, an
 
 Shared chats with streamed answers, the product guide, saved plans, and the 90-day clean-up. The first run that needs the Claude API key.
 
+**As built:**
+
+- **The pages** are Chat (`/admin/agents`), Plans and "Data and spending", under the one tab. The code is in `src/features/agents/`: `answer.ts` runs an answer, and only `claude.ts` calls Claude.
+- **What Claude is told** is in `instructions.ts` (how to behave) and `guide.ts` (what Radia is). **Keep the guide true when Radia changes.** Both go with every call, so nothing in them may change by itself, such as a date.
+- **The limits** are in `limits.ts`: 10 rounds of look-ups and 4 minutes a question, and 60,000 tokens a chat.
+- **Setting it up.** The live site needs `ANTHROPIC_API_KEY` in Vercel, for Production only, from a Claude Console workspace with its own US$10 monthly limit. Without it, the chat says it isn't set up yet. Previews always give test replies, and so does your own computer without a key.
+- **A call that breaks off part-way** never says what it cost, so everything set aside for it counts towards the month.
+
 ## Run 3: weekly reports (`radia-agents-reports`)
 
 The Monday report, its page and notification, recommendations and their follow-up, "Ask about this report", and importing the earlier ones. Vercel stops a server run at 5 minutes, so the report must be able to continue in steps.
