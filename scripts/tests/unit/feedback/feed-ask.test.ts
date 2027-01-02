@@ -216,6 +216,14 @@ describe("who sees the ask", () => {
     expect(saveAsk).toHaveBeenCalledExactlyOnceWith("done");
   });
 
+  it("still only asks twice when the first answer couldn't be saved", async () => {
+    saveAsk.mockResolvedValueOnce({ saved: false });
+    await tap(await openFeed(phone, { preferences: SEEN }), "Maybe later");
+    await tap(await openFeed(phone, { at: FIRST + WEEK, preferences: SEEN }), "Maybe later");
+    expect(saveAsk.mock.calls).toEqual([[iso(FIRST)], ["done"]]);
+    expect(showing(await openFeed(phone, { at: FIRST + 2 * WEEK, preferences: SEEN }))).toEqual([]);
+  });
+
   it("is remembered on this device when it can't be saved", async () => {
     saveAsk.mockRejectedValue(new Error("offline"));
     await tap(await openFeed(phone, { preferences: SEEN }), "Maybe later");

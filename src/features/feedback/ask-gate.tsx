@@ -3,6 +3,7 @@
 import { useContext, useState, useSyncExternalStore, type ReactNode } from "react";
 import { RevealHeld } from "@/features/reveal/held";
 import { saveFeedbackAsk } from "./actions";
+import { askOnDevice } from "./ask";
 import { FeedbackAsk } from "./ask-window";
 import { useFeedbackSheet } from "./sheet";
 
@@ -22,13 +23,14 @@ export function FeedbackAskGate({ ask, userId, children }: { ask: string | null;
     () => answeredHere(userId),
     () => "checking",
   );
-  const waiting = ask !== null && ask !== answered && ask !== device;
+  const due = askOnDevice(ask, answered ?? device);
+  const waiting = due !== null;
 
   function answer() {
-    if (ask === null) return;
-    setAnswered(ask);
-    rememberHere(userId, ask);
-    void saveFeedbackAsk(ask).catch(() => {});
+    if (due === null) return;
+    setAnswered(due);
+    rememberHere(userId, due);
+    void saveFeedbackAsk(due).catch(() => {});
   }
 
   return (

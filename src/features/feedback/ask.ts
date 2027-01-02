@@ -36,6 +36,14 @@ export async function nextFeedbackAsk({
   return joined !== null && Date.parse(joined) < from ? new Date(latestReveal).toISOString() : null;
 }
 
+// The same, once this device's own note of the last answer is counted too, as
+// the account may not have been saved. An earlier week's note means this is
+// the second time.
+export function askOnDevice(ask: string | null, noted: string | null): string | null {
+  if (ask === null || noted === ask || noted === ASKED_TWICE) return null;
+  return isRevealTime(noted) && ask !== ASKED_TWICE ? ASKED_TWICE : ask;
+}
+
 // Whether something (a server action can be called with anything) can be
 // saved as `feedbackAsk`.
 export function isFeedbackAsk(value: unknown): value is string {
