@@ -9,6 +9,8 @@ import { AGENT_TOOLS } from "./tools";
 // The only place that calls Claude.
 
 export const CHAT_MODEL: AgentModel = "claude-sonnet-5-6";
+// Stub for /feature radia-agents-reports: replaced by the implementation.
+export const REPORT_MODEL = undefined as unknown as AgentModel;
 
 // - "test": made-up replies, never a call. Every preview (they're public),
 //   and anywhere without a key that isn't the live site.

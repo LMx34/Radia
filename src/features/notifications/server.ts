@@ -665,3 +665,9 @@ async function peopleWithoutAPick(revealAt: number, onlyFor?: string[]): Promise
   const picked = new Set(picks.map((pick) => pick.user_id));
   return people.filter((id) => !picked.has(id));
 }
+
+// Stub for /feature radia-agents-reports: replaced by the implementation.
+export async function sendReportReady(revealDate: string, headline: string): Promise<number> {
+  void [revealDate, headline];
+  return 0;
+}

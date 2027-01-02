@@ -36,3 +36,14 @@ function deleted(what: string, error: { code?: string } | null): { error?: strin
   refresh();
   return {};
 }
+
+// Stub for /feature radia-agents-reports: replaced by the implementation.
+export async function writeReportNow(): Promise<{ error?: string }> {
+  return {};
+}
+
+// Stub for /feature radia-agents-reports: replaced by the implementation.
+export async function markRecommendation(id: string, status: "open" | "done" | "dropped", note: string): Promise<{ error?: string }> {
+  void [id, status, note];
+  return {};
+}
