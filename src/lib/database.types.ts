@@ -91,6 +91,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"comment_likes": {
+                  Row: {
+                    "comment_id": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "comment_id": string,"created_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "comment_id"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "comment_likes_comment_id_fkey"
+      columns: ["comment_id"]
+isOneToOne: false
+      referencedRelation: "comments"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"comments": {
                   Row: {
                     "body": string,"created_at": string,"gif_height": number | null,"gif_id": string | null,"gif_title": string | null,"gif_width": number | null,"id": string,"parent_id": string | null,"pick_id": string,"user_id": string
@@ -368,6 +388,26 @@ isOneToOne: false
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mix_comment_likes": {
+                  Row: {
+                    "comment_id": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "comment_id": string,"created_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "comment_id"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mix_comment_likes_comment_id_fkey"
+      columns: ["comment_id"]
+isOneToOne: false
+      referencedRelation: "mix_comments"
       referencedColumns: ["id"]
     }
                   ]
@@ -983,6 +1023,11 @@ isOneToOne: false
               "giver_id": string,"giver_name": string,"owner_id": string,"pick_id": string
             }[]
                            },
+"comment_like_counts":
+{ Args: { "comment_ids": (string)[] }; Returns: {
+              "comment_id": string,"liked_by_author": boolean,"liked_by_you": boolean,"likes": number
+            }[]
+                           },
 "confirm_my_name":
 { Args: { "p_name": string }; Returns: undefined
                            },
@@ -1042,6 +1087,11 @@ isOneToOne: false
                            },
 "leave_group":
 { Args: { "p_group_id": string }; Returns: undefined
+                           },
+"mix_comment_like_counts":
+{ Args: { "comment_ids": (string)[] }; Returns: {
+              "comment_id": string,"liked_by_author": boolean,"liked_by_you": boolean,"likes": number
+            }[]
                            },
 "mutual_friends":
 { Args: { "p_person_id": string }; Returns: {

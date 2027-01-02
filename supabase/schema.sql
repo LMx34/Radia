@@ -1642,6 +1642,34 @@ COMMENT ON FUNCTION "public"."claim_golden_record_notifications"("p_now" timesta
 
 
 
+CREATE OR REPLACE FUNCTION "public"."comment_like_counts"("comment_ids" "uuid"[]) RETURNS TABLE("comment_id" "uuid", "likes" integer, "liked_by_you" boolean, "liked_by_author" boolean)
+    LANGUAGE "plpgsql" STABLE
+    SET "search_path" TO ''
+    AS $$
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if cardinality(comment_ids) > 200 then
+    raise exception 'At most 200 comments at a time' using errcode = '22023';
+  end if;
+  return query
+    select said.id, totals.likes, totals.liked_by_you, totals.liked_by_author
+    from public.comments as said
+    cross join lateral private.comment_like_totals(said.id) as totals
+    where said.id = any (comment_ids)
+      and totals.likes > 0;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."comment_like_counts"("comment_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."comment_like_counts"("comment_ids" "uuid"[]) IS 'How many people like each of these comments on picks, whether the caller does, and whether the pick''s owner does (never for their own comment). Only comments the caller can see that have likes, at most 200. Never who.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."confirm_my_name"("p_name" "text") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -2229,6 +2257,34 @@ ALTER FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") OWNER TO "postgres
 
 
 COMMENT ON FUNCTION "public"."mix_answerers"("p_prompt_id" "uuid") IS 'The caller''s connections who have answered a Midweek Mix prompt, earliest first: ID, name and photo only, never the song. Nothing for a prompt that hasn''t opened.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."mix_comment_like_counts"("comment_ids" "uuid"[]) RETURNS TABLE("comment_id" "uuid", "likes" integer, "liked_by_you" boolean, "liked_by_author" boolean)
+    LANGUAGE "plpgsql" STABLE
+    SET "search_path" TO ''
+    AS $$
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if cardinality(comment_ids) > 200 then
+    raise exception 'At most 200 comments at a time' using errcode = '22023';
+  end if;
+  return query
+    select said.id, totals.likes, totals.liked_by_you, totals.liked_by_author
+    from public.mix_comments as said
+    cross join lateral private.mix_comment_like_totals(said.id) as totals
+    where said.id = any (comment_ids)
+      and totals.likes > 0;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."mix_comment_like_counts"("comment_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."mix_comment_like_counts"("comment_ids" "uuid"[]) IS 'How many people like each of these comments on Midweek Mix answers, whether the caller does, and whether the answer''s owner does (never for their own comment). Only comments the caller can see that have likes, at most 200. Never who.';
 
 
 
@@ -3764,6 +3820,20 @@ COMMENT ON COLUMN "public"."app_settings"."reveal_tracking_started_at" IS 'When 
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."comment_likes" (
+    "comment_id" "uuid" NOT NULL,
+    "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."comment_likes" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."comment_likes" IS 'Likes on comments on picks, replies included: one per person per comment. You read only your own; comment_like_counts() gives the numbers.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."comments" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "pick_id" "uuid" NOT NULL,
@@ -3972,6 +4042,20 @@ COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix 
 
 
 COMMENT ON COLUMN "public"."mix_answers"."music" IS 'The song''s details as versioned JSON, as in picks.music (see SongDetails in src/lib/music/schema.ts).';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."mix_comment_likes" (
+    "comment_id" "uuid" NOT NULL,
+    "user_id" "uuid" DEFAULT "auth"."uid"() NOT NULL,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+);
+
+
+ALTER TABLE "public"."mix_comment_likes" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."mix_comment_likes" IS 'Likes on comments on Midweek Mix answers, replies included: one per person per comment. You read only your own; mix_comment_like_counts() gives the numbers.';
 
 
 
@@ -4356,6 +4440,11 @@ ALTER TABLE ONLY "public"."app_settings"
 
 
 
+ALTER TABLE ONLY "public"."comment_likes"
+    ADD CONSTRAINT "comment_likes_pkey" PRIMARY KEY ("comment_id", "user_id");
+
+
+
 ALTER TABLE ONLY "public"."comments"
     ADD CONSTRAINT "comments_pkey" PRIMARY KEY ("id");
 
@@ -4418,6 +4507,11 @@ ALTER TABLE ONLY "public"."mix_answers"
 
 ALTER TABLE ONLY "public"."mix_answers"
     ADD CONSTRAINT "mix_answers_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."mix_comment_likes"
+    ADD CONSTRAINT "mix_comment_likes_pkey" PRIMARY KEY ("comment_id", "user_id");
 
 
 
@@ -4544,6 +4638,10 @@ CREATE INDEX "activity_hours_day_idx" ON "public"."activity_hours" USING "btree"
 
 
 
+CREATE INDEX "comment_likes_user_id_idx" ON "public"."comment_likes" USING "btree" ("user_id");
+
+
+
 CREATE INDEX "comments_parent_id_idx" ON "public"."comments" USING "btree" ("parent_id");
 
 
@@ -4605,6 +4703,10 @@ CREATE INDEX "likes_user_id_idx" ON "public"."likes" USING "btree" ("user_id");
 
 
 CREATE INDEX "mix_answers_user_id_idx" ON "public"."mix_answers" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "mix_comment_likes_user_id_idx" ON "public"."mix_comment_likes" USING "btree" ("user_id");
 
 
 
@@ -4772,6 +4874,16 @@ ALTER TABLE ONLY "public"."app_settings"
 
 
 
+ALTER TABLE ONLY "public"."comment_likes"
+    ADD CONSTRAINT "comment_likes_comment_id_fkey" FOREIGN KEY ("comment_id") REFERENCES "public"."comments"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."comment_likes"
+    ADD CONSTRAINT "comment_likes_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."comments"
     ADD CONSTRAINT "comments_parent_id_fkey" FOREIGN KEY ("parent_id") REFERENCES "public"."comments"("id") ON DELETE CASCADE;
 
@@ -4874,6 +4986,16 @@ ALTER TABLE ONLY "public"."mix_answers"
 
 ALTER TABLE ONLY "public"."mix_answers"
     ADD CONSTRAINT "mix_answers_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "public"."profiles"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_comment_likes"
+    ADD CONSTRAINT "mix_comment_likes_comment_id_fkey" FOREIGN KEY ("comment_id") REFERENCES "public"."mix_comments"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."mix_comment_likes"
+    ADD CONSTRAINT "mix_comment_likes_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
 
 
 
@@ -5049,6 +5171,18 @@ CREATE POLICY "Like answers you can see, as yourself, except your own" ON "publi
 
 
 
+CREATE POLICY "Like comments you can see, as yourself" ON "public"."comment_likes" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."comments"
+  WHERE ("comments"."id" = "comment_likes"."comment_id")))));
+
+
+
+CREATE POLICY "Like comments you can see, as yourself" ON "public"."mix_comment_likes" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
+   FROM "public"."mix_comments"
+  WHERE ("mix_comments"."id" = "mix_comment_likes"."comment_id")))));
+
+
+
 CREATE POLICY "Like revealed picks you can see, as yourself, except your own" ON "public"."likes" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND (EXISTS ( SELECT 1
    FROM "public"."picks"
   WHERE (("picks"."id" = "likes"."pick_id") AND ("picks"."reveal_at" <= "now"()) AND ("picks"."user_id" <> ( SELECT "auth"."uid"() AS "uid")) AND ("picks"."user_id" IN ( SELECT "private"."my_people"() AS "my_people")))))));
@@ -5121,6 +5255,14 @@ CREATE POLICY "See who's in your groups" ON "public"."group_members" FOR SELECT 
 
 
 
+CREATE POLICY "See your own likes on comments" ON "public"."comment_likes" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "See your own likes on comments" ON "public"."mix_comment_likes" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
 CREATE POLICY "See your own answers, and your people's once you may" ON "public"."mix_answers" FOR SELECT TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) OR (("user_id" IN ( SELECT "private"."my_people"() AS "my_people")) AND ("prompt_id" IN ( SELECT "private"."my_mix_prompt_ids"() AS "my_mix_prompt_ids")))));
 
 
@@ -5151,6 +5293,14 @@ CREATE POLICY "See your own, and every one on picks you can see" ON "public"."go
 
 
 
+CREATE POLICY "Unlike: remove your own likes on comments" ON "public"."comment_likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
+CREATE POLICY "Unlike: remove your own likes on comments" ON "public"."mix_comment_likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
+
+
+
 CREATE POLICY "Unlike: remove your own likes" ON "public"."likes" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
 
 
@@ -5169,6 +5319,9 @@ ALTER TABLE "public"."admins" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."app_settings" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."comment_likes" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."comments" ENABLE ROW LEVEL SECURITY;
@@ -5202,6 +5355,9 @@ ALTER TABLE "public"."likes" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."mix_answers" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."mix_comment_likes" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."mix_comments" ENABLE ROW LEVEL SECURITY;
@@ -5470,6 +5626,11 @@ GRANT ALL ON FUNCTION "public"."claim_golden_record_notifications"("p_now" times
 
 
 
+REVOKE ALL ON FUNCTION "public"."comment_like_counts"("comment_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."comment_like_counts"("comment_ids" "uuid"[]) TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."confirm_my_name"("p_name" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."confirm_my_name"("p_name" "text") TO "authenticated";
 
@@ -5568,6 +5729,11 @@ GRANT ALL ON FUNCTION "public"."my_friend_requests"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."my_group_streaks"("latest" timestamp with time zone, "step" interval) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."mix_comment_like_counts"("comment_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."mix_comment_like_counts"("comment_ids" "uuid"[]) TO "authenticated";
 
 
 
@@ -5801,6 +5967,19 @@ GRANT ALL ON TABLE "public"."app_settings" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."comment_likes" TO "service_role";
+GRANT SELECT,DELETE ON TABLE "public"."comment_likes" TO "authenticated";
+
+
+
+GRANT INSERT("comment_id") ON TABLE "public"."comment_likes" TO "authenticated";
+
+
+
+GRANT INSERT("user_id") ON TABLE "public"."comment_likes" TO "authenticated";
+
+
+
 GRANT ALL ON TABLE "public"."comments" TO "service_role";
 GRANT SELECT,INSERT,DELETE ON TABLE "public"."comments" TO "authenticated";
 
@@ -5909,6 +6088,19 @@ GRANT INSERT("music") ON TABLE "public"."mix_answers" TO "authenticated";
 
 
 GRANT INSERT("caption"),UPDATE("caption") ON TABLE "public"."mix_answers" TO "authenticated";
+
+
+
+GRANT ALL ON TABLE "public"."mix_comment_likes" TO "service_role";
+GRANT SELECT,DELETE ON TABLE "public"."mix_comment_likes" TO "authenticated";
+
+
+
+GRANT INSERT("comment_id") ON TABLE "public"."mix_comment_likes" TO "authenticated";
+
+
+
+GRANT INSERT("user_id") ON TABLE "public"."mix_comment_likes" TO "authenticated";
 
 
 
