@@ -8,10 +8,9 @@ import {
   loadRetention,
   type ActivityRange,
 } from "@/features/admin/data";
-import { loadRow } from "@/features/admin/data/call";
+import { clientFor, loadRow, type LoadAs } from "@/features/admin/data/call";
 import { firstDayOf } from "@/features/admin/data/range";
 import { brisbaneDay } from "@/features/admin/dates";
-import { createClient } from "@/lib/supabase/server";
 import { asTable } from "./text";
 
 // The admin centre's figures as text for the agent, one section at a time.
@@ -30,9 +29,9 @@ const day = (instant: number) => brisbaneDay(instant);
 const round = (value: number | null) => (value === null ? null : Math.round(value * 100) / 100);
 const newestFirst = <Row>(rows: readonly Row[]) => [...rows].reverse();
 
-const SECTIONS: Record<FigureSection, (range: ActivityRange) => Promise<string>> = {
-  async overview(range) {
-    const { totals, activity, weeklyPicks, latency, playbacks, spotifyOpens, suggestionFriends, gifComments, churn } = await loadOverview(range);
+const SECTIONS: Record<FigureSection, (range: ActivityRange, as?: LoadAs) => Promise<string>> = {
+  async overview(range, as) {
+    const { totals, activity, weeklyPicks, latency, playbacks, spotifyOpens, suggestionFriends, gifComments, churn } = await loadOverview(range, as);
     const plays = new Map(playbacks.daily.map((row) => [row.day, row.plays]));
     const opens = new Map(spotifyOpens.daily.map((row) => [row.day, row.opens]));
     const gifs = new Map(gifComments.daily.map((row) => [row.day, row.gifComments]));
@@ -66,8 +65,8 @@ const SECTIONS: Record<FigureSection, (range: ActivityRange) => Promise<string>>
     );
   },
 
-  async retention(range) {
-    const { pickedAgain, firstPicks, revealOpens, opensTrackedSince, cohorts } = await loadRetention(range);
+  async retention(range, as) {
+    const { pickedAgain, firstPicks, revealOpens, opensTrackedSince, cohorts } = await loadRetention(range, as);
     const weekly = (rows: typeof pickedAgain) => asTable(newestFirst(rows).map((row) => ({ reveal: day(row.revealAt), count: row.count, out_of: row.outOf })));
     return lines(
       "Of the people who picked the week before, those who picked again:",
@@ -81,9 +80,9 @@ const SECTIONS: Record<FigureSection, (range: ActivityRange) => Promise<string>>
     );
   },
 
-  async mix(range) {
+  async mix(range, as) {
     const from = firstDayOf(range, brisbaneDay(Date.now()));
-    const closed = (await loadMixPrompts()).filter((mix) => Date.parse(mix.closesAt) <= Date.now() && (from === null || mix.opensOn >= from));
+    const closed = (await loadMixPrompts(as)).filter((mix) => Date.parse(mix.closesAt) <= Date.now() && (from === null || mix.opensOn >= from));
     return lines(
       "Midweek Mixes that have closed (one still open is left out). Blank means it wasn't recorded then.",
       asTable(
@@ -107,8 +106,8 @@ const SECTIONS: Record<FigureSection, (range: ActivityRange) => Promise<string>>
     );
   },
 
-  async notifications() {
-    const { people, confirmed, later, declined, noAnswer, lost, devices, switchedOff } = await loadNotificationStats();
+  async notifications(_range, as) {
+    const { people, confirmed, later, declined, noAnswer, lost, devices, switchedOff } = await loadNotificationStats(as);
     return lines(
       "As things stand now, whatever the period.",
       `Of ${people} people: ${confirmed} have notifications on, ${later} said maybe later, ${declined} said don't ask again, ${noAnswer} haven't answered (${lost} of those had them on, but no device is left).`,
@@ -117,8 +116,8 @@ const SECTIONS: Record<FigureSection, (range: ActivityRange) => Promise<string>>
     );
   },
 
-  async performance(range) {
-    const { from, to, areas } = await loadPerformance(range === "30" ? 30 : 90);
+  async performance(range, as) {
+    const { from, to, areas } = await loadPerformance(range === "30" ? 30 : 90, as);
     return lines(
       `From ${from} to ${to}, in milliseconds.${range === "all" ? " Timings are kept for 90 days, so this is all there is." : ""}`,
       asTable(
@@ -133,8 +132,8 @@ const SECTIONS: Record<FigureSection, (range: ActivityRange) => Promise<string>>
     );
   },
 
-  async golden_records(range) {
-    const { weeks, daily, thisMonth, lastMonth } = await loadGoldenRecords(range);
+  async golden_records(range, as) {
+    const { weeks, daily, thisMonth, lastMonth } = await loadGoldenRecords(range, as);
     return lines(
       `Golden records given this month so far: ${thisMonth}, last month: ${lastMonth}.`,
       "\nPer reveal, people who gave one, out of those who could:",
@@ -146,8 +145,8 @@ const SECTIONS: Record<FigureSection, (range: ActivityRange) => Promise<string>>
 
   // Straight from the summary, as the Feedback page's loader also reads what
   // people wrote.
-  async feedback_ratings() {
-    const summary = await loadRow(await createClient(), "the feedback summary", "admin_feedback_summary", undefined as never);
+  async feedback_ratings(_range, as) {
+    const summary = await loadRow(await clientFor(as), "the feedback summary", "admin_feedback_summary", undefined as never);
     const rating = (average: number | null | undefined, count: number | undefined) => (count ? `${round(average ?? null)} from ${count} people` : "no answers yet");
     return lines(
       "Over every response, whatever the period. What people wrote isn't available here.",
@@ -161,4 +160,4 @@ const SECTIONS: Record<FigureSection, (range: ActivityRange) => Promise<string>>
 
 const lines = (...parts: string[]) => parts.join("\n");
 
-export const figuresFor = (section: FigureSection, range: ActivityRange): Promise<string> => SECTIONS[section](range);
+export const figuresFor = (section: FigureSection, range: ActivityRange, as?: LoadAs): Promise<string> => SECTIONS[section](range, as);

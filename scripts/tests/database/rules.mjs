@@ -9482,23 +9482,25 @@ async function goldenRecordsChecks({ sam, friend, groupMate: mate, stranger }, {
 }
 
 // Radia Agents: the pull request history, the agent's read-only SQL, the
-// monthly spending limit, and the shared chats with their plans. Boss is the admin; the friend and group-mate are
+// monthly spending limit, the shared chats with their plans, and the weekly reports. Boss is the admin; the friend and group-mate are
 // Boss's, and Sam and the stranger are neither.
 //
 // Pull requests are made up, numbered far above real ones and opened in 2020,
 // and spending is set aside for real in this month, around whatever is
-// already there. Chats and plans are made by test admins. All are removed at
-// the end.
+// already there. Chats and plans are made by test admins, and reports are for
+// reveals of years ago. All are removed at the end.
 async function radiaAgents(seeing, figures) {
-  const made = { numbers: [], spending: [], chats: [], plans: [] };
+  const made = { numbers: [], spending: [], chats: [], plans: [], reports: new Set() };
   try {
     await agentQueryChecks(seeing, figures);
     await agentPullRequestChecks(seeing, figures, made);
     await agentSpendingChecks(seeing, figures, made);
     await agentChatChecks(seeing, figures, made);
+    await agentReportChecks(seeing, figures, made);
   } catch (error) {
     check("The Radia Agents checks ran to the end", false, error.message);
   } finally {
+    await restoreSettings();
     if (made.numbers.length > 0) {
       const { error } = await admin.rpc("agent_save_sync", { p_pull_requests: [], p_remove: made.numbers });
       if (error) console.log(`Couldn't remove the test pull requests: ${error.message}`);
@@ -9513,7 +9515,24 @@ async function radiaAgents(seeing, figures) {
         if (error) console.log(`Couldn't remove the test rows in ${table}: ${error.message}`);
       }
     }
+    if (made.reports.size > 0) await removeTestReports(made.reports);
   }
+}
+
+const brisbaneDateOf = (time) => new Date(time + 10 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+// Removes the reports for these reveal dates, and their recommendations.
+async function removeTestReports(dates) {
+  const { data, error } = await admin.from("agent_reports").select("*");
+  const isTheirs = (row) => Object.entries(row).some(([name, value]) => /reveal/.test(name) && dates.has(/T/.test(String(value)) ? brisbaneDateOf(Date.parse(value)) : value));
+  const ids = (data ?? []).filter(isTheirs).map((row) => row.id);
+  const { data: suggested } = await admin.rpc("agent_list_recommendations", { p_reveal_date: null });
+  const theirs = (suggested ?? []).filter((row) => dates.has(row.reveal_date)).map((row) => row.id);
+  const removing = [
+    theirs.length > 0 && (await admin.from("agent_recommendations").delete().in("id", theirs)).error,
+    ids.length > 0 && (await admin.from("agent_reports").delete().in("id", ids)).error,
+  ];
+  for (const problem of [error, ...removing]) if (problem) console.log(`Couldn't remove the test reports: ${problem.message}`);
 }
 
 const agentWhy = (error) => (error ? `${error.code}: ${error.message}` : "it worked");
@@ -9644,6 +9663,10 @@ async function agentQueryChecks(seeing, { boss }) {
       "select * from public.agent_messages",
       "select * from public.agent_plans",
       "select * from reporting.agent_chats",
+      "select * from public.agent_reports",
+      "select * from public.agent_recommendations",
+      "select * from reporting.agent_reports",
+      "select * from reporting.agent_recommendations",
     ]);
     check("No other schema can be read, system catalogues included, by an admin or the server (42501)", wrong.length === 0, wrong.join("; "));
   }
@@ -10376,6 +10399,401 @@ async function agentChatChecks(seeing, { boss }, made) {
     );
   }
   await admin.from("admins").delete().eq("user_id", deputy.id);
+}
+
+// Radia Agents, run 3: the weekly reports and their recommendations, and the
+// figures functions the app's server may call to write one. Boss is an admin,
+// and so is Auditor, who deletes their account. The reports are for reveals
+// of years ago, a different set each run, and are removed by radiaAgents().
+async function agentReportChecks(seeing, { boss }, made) {
+  console.log("\nRadia Agents: weekly reports");
+  const MINUTE = 60_000;
+  const WEEK = 7 * DAY;
+  const isId = (value) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(value ?? "");
+  const iso = (time) => new Date(time).toISOString();
+  const { previous: latest } = weeklyTimesAround(serverNow(), REVEAL_SCHEDULE);
+  // A reveal from 6 to 13 years ago, and the weeks after it.
+  const first = latest - (320 + Math.floor(Math.random() * 350)) * WEEK;
+  const reveal = (week) => {
+    const at = first + week * WEEK;
+    const date = brisbaneDateOf(at);
+    made.reports.add(date);
+    return { at: iso(at), date };
+  };
+  const recent = (stamp) => Math.abs(Date.parse(stamp ?? "") - serverNow()) < 2 * MINUTE;
+
+  const auditor = await createTestPerson("Auditor");
+  {
+    const { error } = await admin.from("admins").insert({ user_id: auditor.id });
+    check("(Auditor is an admin too)", !error, error?.message);
+  }
+
+  const start = async ({ at }, { again = false, origin = "written" } = {}) => {
+    const { data, error } = await admin.rpc("agent_start_report", { p_reveal_at: at, p_origin: origin, p_again: again });
+    const rows = Array.isArray(data) ? data : data ? [data] : [];
+    return { error, rows, row: rows[0] ?? null, report: rows[0]?.report_id ?? null, run: rows[0]?.run_id ?? null };
+  };
+  const save = async ({ report, run }, { figures = null, messages = [], cost = 0 } = {}) =>
+    (await admin.rpc("agent_save_report_step", { p_report_id: report, p_run_id: run, p_figures: figures, p_messages: messages, p_microdollars: cost })).error;
+  const publish = async ({ report, run }, words) => (await admin.rpc("agent_publish_report", { p_report_id: report, p_run_id: run, p_words: words })).error;
+  const fail = async ({ report, run }, problem) => (await admin.rpc("agent_report_failed", { p_report_id: report, p_run_id: run, p_problem: problem })).error;
+  const list = async (client = boss.client) => {
+    const { data, error } = await client.rpc("agent_list_reports");
+    return { error, rows: data ?? [] };
+  };
+  const listed = async ({ date }, client) => (await list(client)).rows.find((row) => row.reveal_date === date) ?? null;
+  const read = async (date, client = boss.client) => {
+    const answer = await client.rpc("agent_read_report", { p_reveal_date: date });
+    return { error: answer.error, rows: answer.data ?? [], row: agentRow(answer) };
+  };
+  const recommendations = async (date, client = boss.client) => {
+    const { data, error } = await client.rpc("agent_list_recommendations", { p_reveal_date: date });
+    return { error, rows: data ?? [] };
+  };
+  const mark = async (id, status, note = null, client = boss.client) => (await client.rpc("agent_mark_recommendation", { p_id: id, p_status: status, p_note: note })).error;
+
+  const suggestion = (title, changes = {}) => ({
+    title, what: `Do ${title}`, evidence: `Why ${title}`, measure: "At least 50 people pick", check_on: "2031-02-03", area: "Product", effort: "Low", confidence: "Medium", ...changes,
+  });
+  const wordsOf = (headline, actions = []) => ({
+    headline, summary: ["One.", "Two.", "Three."], actions, follow_ups: [], insights: { retention: ["Steady."], engagement: [], growth: [] }, tables: [],
+  });
+  const parts = (row) => Object.fromEntries(Object.keys(suggestion("")).map((key) => [key, row?.[key]]));
+  // Makes a report's run as it would be this much later: every time kept with
+  // it moves back by that much, but not the reveal it's for.
+  const moveBack = async ({ report }, by) => {
+    const { data, error } = await admin.from("agent_reports").select("*").eq("id", report ?? randomUUID());
+    const moved = Object.entries(data?.[0] ?? {}).filter(([name, value]) => !/reveal/.test(name) && /^\d{4}-\d\d-\d\dT/.test(String(value)));
+    const changed = moved.length === 0 ? null : await admin.from("agent_reports").update(Object.fromEntries(moved.map(([name, value]) => [name, iso(Date.parse(value) - by)]))).eq("id", report);
+    if (error || !changed || changed.error) check("(A report can be made older)", false, agentWhy(error ?? changed?.error));
+  };
+
+  // --- Starting one ----------------------------------------------------------------------
+  const week1 = reveal(0);
+  const starts = await Promise.all([start(week1), start(week1), start(week1)]);
+  const one = starts.find(({ row }) => row) ?? starts[0];
+  check(
+    "Of three starts for a reveal at the same moment, one writes its report",
+    starts.every(({ error }) => !error) && starts.filter(({ row }) => row).length === 1 && isId(one.report) && isId(one.run),
+    starts.map(({ error, rows }) => (error ? agentWhy(error) : `${rows.length} rows`)).join("; "),
+  );
+  check(
+    "A new report has no messages and has cost nothing",
+    Boolean(one.row) && !one.row.figures && isDeepStrictEqual(one.row.messages ?? [], []) && Number(one.row.microdollars) === 0 && Object.keys(one.row).sort().join() === "figures,messages,microdollars,report_id,run_id",
+    JSON.stringify(one.row),
+  );
+  {
+    const { error, rows } = await list();
+    const same = rows.filter((row) => row.reveal_date === week1.date);
+    check(
+      "The list has it once, as being written",
+      !error && same.length === 1 && same[0].status === "writing" && same[0].origin === "written" && same[0].headline === null && same[0].published_at === null,
+      error ? agentWhy(error) : JSON.stringify(same),
+    );
+  }
+  {
+    const answers = [];
+    for (const ago of [0, 60 * MINUTE, DAY - 5 * MINUTE, -WEEK]) answers.push((await start({ at: iso(serverNow() - ago) })).error);
+    check("A reveal less than 24 hours old, or still to come, is refused (22023)", answers.every((error) => error?.code === "22023"), answers.map(agentWhy).join("; "));
+  }
+
+  // --- Its steps, and carrying on ------------------------------------------------------------
+  const FIGURES = { headline: { visits: { now: 12, before: 9 } } };
+  const ASKED = [{ role: "user", content: "Write the report." }, { role: "assistant", content: [{ type: "text", text: "Looking." }] }];
+  const FOUND = [{ role: "user", content: [{ type: "text", text: "Found 12." }] }];
+  {
+    const errors = [await save(one, { figures: FIGURES }), await save(one, { messages: ASKED, cost: 1200 }), await save(one, { messages: FOUND, cost: 3400 })];
+    const { error, rows } = await start(week1);
+    check("Each step of a report is saved", errors.every((each) => !each), errors.map(agentWhy).join("; "));
+    check("A report that's being written isn't started again", !error && rows.length === 0, error ? agentWhy(error) : `${rows.length} rows`);
+  }
+  {
+    await moveBack(one, 4 * MINUTE);
+    const soon = await start(week1);
+    check("...nor after 4 minutes", !soon.error && soon.rows.length === 0 && Boolean(one.run), agentWhy(soon.error));
+    await moveBack(one, 2 * MINUTE + 10_000);
+  }
+  const two = await start(week1);
+  check(
+    "After 6 minutes it can be, by a new run, which carries on from the last step saved",
+    !two.error && two.report === one.report && isId(two.run) && two.run !== one.run && isDeepStrictEqual(two.row.figures, FIGURES) && isDeepStrictEqual(two.row.messages, [...ASKED, ...FOUND]) && Number(two.row.microdollars) === 4600,
+    two.error ? agentWhy(two.error) : JSON.stringify(two.row),
+  );
+  {
+    const late = [await save(one, { messages: FOUND, cost: 1 }), await publish(one, wordsOf("Too late."))];
+    await fail(one, "Too late");
+    const again = await start(week1);
+    check("The run that stopped can't save a step or publish (55000)", late.every((error) => error?.code === "55000") && (await listed(week1))?.status === "writing", late.map(agentWhy).join("; "));
+    check("...nor end the new one", Boolean(two.run) && !again.error && again.rows.length === 0, again.error ? agentWhy(again.error) : `${again.rows.length} rows`);
+  }
+
+  // --- Publishing ---------------------------------------------------------------------------------
+  const TWO = [suggestion("the first"), suggestion("the second", { area: "Outreach", effort: "High", confidence: "Low", check_on: "2031-03-04" })];
+  const WORDS = wordsOf("Three in four people picked.", TWO);
+  {
+    const error = await publish(two, wordsOf("Half a report.", [suggestion("a whole one"), {}]));
+    const { rows, error: reading } = await recommendations(week1.date);
+    check(
+      "With a broken action, nothing is published and no recommendation is made",
+      Boolean(error) && !error.code.startsWith("PGRST") && !reading && rows.length === 0 && (await listed(week1))?.status === "writing",
+      `${agentWhy(error)}; ${rows.length} made`,
+    );
+  }
+  {
+    const error = await publish(two, WORDS);
+    const found = await read(week1.date);
+    const { row } = found;
+    check(
+      "A published report can be read, with its figures, words and cost",
+      !error && !found.error && found.rows.length === 1 && row.reveal_date === week1.date && row.status === "published" && row.origin === "written" && isDeepStrictEqual(row.figures, FIGURES) && isDeepStrictEqual(row.words, WORDS) && Number(row.microdollars) === 4600 && recent(row.published_at),
+      error ? agentWhy(error) : JSON.stringify(row),
+    );
+    check("...and nothing else, such as what was said with Claude", Object.keys(row ?? {}).sort().join() === "figures,microdollars,origin,problem,published_at,reveal_date,status,words", Object.keys(row ?? {}).join());
+    const line = await listed(week1);
+    check("The list has its headline", line?.status === "published" && line.headline === WORDS.headline && recent(line.published_at) && Object.keys(line).sort().join() === "headline,origin,problem,published_at,reveal_date,status", JSON.stringify(line));
+  }
+  const suggested = (await recommendations(week1.date)).rows;
+  check(
+    "Its actions become recommendations, in order, each open",
+    suggested.length === 2 && suggested.every((row) => isId(row.id) && row.reveal_date === week1.date && row.status === "open" && row.note === null && row.decided_by_name === null && row.decided_at === null) &&
+      suggested[0].place < suggested[1].place && isDeepStrictEqual(suggested.map(parts), TWO),
+    JSON.stringify(suggested),
+  );
+  check(
+    "...with nothing else about them",
+    Object.keys(suggested[0] ?? {}).sort().join() === "area,check_on,confidence,decided_at,decided_by_name,effort,evidence,id,measure,note,place,reveal_date,status,title,what",
+    Object.keys(suggested[0] ?? {}).join(),
+  );
+  {
+    const again = [await start(week1), await start(week1, { again: true })];
+    const late = [await publish(two, wordsOf("Changed.")), await save(two, { figures: { headline: {} } })];
+    const { row } = await read(week1.date);
+    check("A published report is never written again", again.every(({ error, rows }) => !error && rows.length === 0), again.map(({ error, rows }) => (error ? agentWhy(error) : `${rows.length} rows`)).join("; "));
+    check("...nor changed: its run is over (55000)", late.every((error) => error?.code === "55000") && isDeepStrictEqual(row?.words, WORDS) && isDeepStrictEqual(row?.figures, FIGURES), late.map(agentWhy).join("; "));
+  }
+
+  // --- Three failed tries ------------------------------------------------------------------------------
+  const week2 = reveal(1);
+  {
+    const seen = [];
+    let run = await start(week2);
+    const report = run.report;
+    await save(run, { figures: FIGURES, messages: ASKED, cost: 700 });
+    for (const problem of ["Claude was busy.", "Claude was busy again.", "This month’s money is used up."]) {
+      const error = await fail(run, problem);
+      seen.push(error ? agentWhy(error) : (await listed(week2))?.status);
+      run = await start(week2);
+      seen.push(run.error ? agentWhy(run.error) : run.rows.length);
+      if (run.row && !(run.report === report && isDeepStrictEqual(run.row.messages, ASKED))) seen.push("started from nothing");
+    }
+    check("A failed try can be followed by another straight away, from the last step saved; the third is the last", isDeepStrictEqual(seen, ["writing", 1, "writing", 1, "failed", 0]), seen.join(", "));
+    const row = await listed(week2);
+    check("A failed report says why, and isn't published", row?.status === "failed" && row.problem === "This month’s money is used up." && row.published_at === null, JSON.stringify(row));
+    const again = await start(week2, { again: true });
+    check("...and can be tried again when an admin asks", !again.error && again.rows.length === 1 && again.report === report && (await listed(week2))?.status === "writing", agentWhy(again.error));
+    const error = await publish(again, wordsOf("Better late."));
+    check("...and published", !error && (await listed(week2))?.headline === "Better late.", agentWhy(error));
+  }
+
+  // --- A test report, and an earlier one ------------------------------------------------------------------
+  const week3 = reveal(2);
+  {
+    const run = await start(week3, { origin: "test" });
+    const error = await publish(run, wordsOf("Made up."));
+    check("A test report is marked as one", !run.error && !error && (await listed(week3))?.origin === "test", agentWhy(run.error ?? error));
+  }
+  const week0 = reveal(-1);
+  const importing = (words, recommended) =>
+    admin.rpc("agent_import_report", { p_reveal_date: week0.date, p_published_at: "2019-01-02T03:04:05.000Z", p_figures: FIGURES, p_words: words, p_recommendations: recommended });
+  {
+    const PAST = [{ ...suggestion("a shipped one"), status: "done", note: "It went out." }, { ...suggestion("an open one"), status: "open", note: null }];
+    const { error } = await importing(wordsOf("An earlier week."), PAST);
+    const { row } = await read(week0.date);
+    check(
+      "An earlier report can be added, marked as imported, published when it was, and costing nothing",
+      !error && row?.status === "published" && row.origin === "imported" && Date.parse(row.published_at) === Date.parse("2019-01-02T03:04:05.000Z") && Number(row.microdollars) === 0 && row.words?.headline === "An earlier week." && isDeepStrictEqual(row.figures, FIGURES),
+      error ? agentWhy(error) : JSON.stringify(row),
+    );
+    const { rows } = await recommendations(week0.date);
+    check(
+      "...with its recommendations and what became of them",
+      isDeepStrictEqual(rows.map((each) => [each.title, each.status, each.note]), [["a shipped one", "done", "It went out."], ["an open one", "open", null]]),
+      JSON.stringify(rows),
+    );
+    await importing(wordsOf("Changed."), [suggestion("another")]);
+    const after = await recommendations(week0.date);
+    check("Adding it again changes nothing", rows.length === 2 && isDeepStrictEqual(after.rows, rows) && (await read(week0.date)).row?.words?.headline === "An earlier week.", JSON.stringify(after.rows));
+  }
+
+  // --- Reading them -----------------------------------------------------------------------------------------
+  const MINE = [week3.date, week2.date, week1.date, week0.date];
+  for (const [who, client] of [["An admin", boss.client], ["Another admin", auditor.client], ["The app's server", admin]]) {
+    const { error, rows } = await list(client);
+    const mine = rows.map((row) => row.reveal_date).filter((date) => MINE.includes(date));
+    const dates = rows.map((row) => row.reveal_date);
+    check(`${who} can list every report, newest first`, !error && isDeepStrictEqual(mine, MINE) && isDeepStrictEqual(dates, [...dates].sort().reverse()), error ? agentWhy(error) : dates.join());
+    const newest = rows.find((row) => row.status === "published")?.reveal_date;
+    const [given, latestOne, all] = [await read(week1.date, client), await read(null, client), await recommendations(null, client)];
+    check(`${who} can read one, and the latest published without a date`, given.row?.words?.headline === WORDS.headline && Boolean(newest) && latestOne.rows.length === 1 && latestOne.row.reveal_date === newest, agentWhy(given.error ?? latestOne.error));
+    check(`${who} can list every report's recommendations at once`, !all.error && [week0.date, week1.date].every((date) => all.rows.filter((row) => row.reveal_date === date).length === 2), agentWhy(all.error));
+  }
+  {
+    const nothing = [await read(reveal(40).date), await recommendations(reveal(40).date)];
+    check("A date with no report gives nothing", nothing.every(({ error, rows }) => !error && rows.length === 0), nothing.map(({ error }) => agentWhy(error)).join("; "));
+  }
+
+  // --- Marking a recommendation ---------------------------------------------------------------------------------
+  const target = suggested[0]?.id ?? randomUUID();
+  const marked = async () => (await recommendations(week1.date)).rows.find((row) => row.id === target) ?? null;
+  {
+    const error = await mark(target, "done", "Shipped on Tuesday");
+    const row = await marked();
+    check("An admin can mark one done, with a note, and it says who and when", !error && row?.status === "done" && row.note === "Shipped on Tuesday" && row.decided_by_name === `Test Boss ${runId}` && recent(row.decided_at), error ? agentWhy(error) : JSON.stringify(row));
+    const second = await mark(target, "dropped", "Not worth it", auditor.client);
+    const then = await marked();
+    check("When two admins mark the same one, the last counts", !second && then?.status === "dropped" && then.note === "Not worth it" && then.decided_by_name === `Test Auditor ${runId}`, second ? agentWhy(second) : JSON.stringify(then));
+    const reopened = await mark(target, "open", null);
+    const open = await marked();
+    check("One can be open again, and the other stays as it was", !reopened && open?.status === "open" && !open.note && (await recommendations(week1.date)).rows.find((each) => each.id !== target)?.decided_at === null, reopened ? agentWhy(reopened) : JSON.stringify(open));
+  }
+  {
+    const longest = await mark(target, "done", "é".repeat(500));
+    const errors = [await mark(target, "done", "n".repeat(501)), await mark(target, "finished", "Hm"), await mark(target, null, "Hm")];
+    const row = await marked();
+    check("A note can be 500 characters", !longest && row?.note === "é".repeat(500), agentWhy(longest));
+    check("A longer note, or another status, is refused (22023) and changes nothing", errors.every((error) => error?.code === "22023") && row?.status === "done", errors.map(agentWhy).join("; "));
+    const unknown = await mark(randomUUID(), "done");
+    check("Marking one that doesn't exist is refused (P0002)", unknown?.code === "P0002", agentWhy(unknown));
+  }
+
+  // --- Who may --------------------------------------------------------------------------------------------------------
+  // Sam owns Radia for these, without being an admin. radiaAgents() puts the
+  // real owner back, even if this stops part-way.
+  {
+    const { data: settings, error } = await admin.from("app_settings").select("owner_id, auto_friend_owner").single();
+    if (error) throw new Error(`Couldn't read app_settings: ${error.message}`);
+    settingsToRestore = { owner_id: settings.owner_id, auto_friend_owner: settings.auto_friend_owner };
+    const { error: changing } = await admin.from("app_settings").update({ owner_id: seeing.sam.id, auto_friend_owner: false }).eq("id", true);
+    const { data: now } = await admin.from("app_settings").select("owner_id").single();
+    check("(Sam is the owner, and not an admin)", !changing && now?.owner_id === seeing.sam.id, changing?.message);
+  }
+  const outsiders = agentOutsiders(seeing).map(([who, client]) => [client === seeing.sam.client ? "the owner, who isn't an admin" : who, client]);
+  const everyone = [["an admin", boss.client], ["another admin", auditor.client], ...outsiders];
+  const was = { report: (await read(week1.date)).row, recommendations: (await recommendations(week1.date)).rows };
+  for (const [name, args] of [
+    ["agent_list_reports", undefined],
+    ["agent_read_report", { p_reveal_date: week1.date }],
+    ["agent_read_report", { p_reveal_date: null }],
+    ["agent_list_recommendations", { p_reveal_date: null }],
+    ["agent_mark_recommendation", { p_id: target, p_status: "dropped", p_note: "hacked" }],
+  ]) {
+    const answered = await agentNotRefused(outsiders, name, args);
+    check(`${name}(${Object.values(args ?? {})[0] === null ? "null" : ""}) is refused (42501) for everyone who isn't an admin, logged out included`, answered.length === 0, answered.join("; "));
+  }
+  {
+    const error = await mark(target, "dropped", "By nobody", admin);
+    check("The app's server can't mark a recommendation (42501)", error?.code === "42501", agentWhy(error));
+  }
+  const ids = { p_report_id: two.report ?? randomUUID(), p_run_id: two.run ?? randomUUID() };
+  for (const [name, args] of [
+    ["agent_start_report", { p_reveal_at: reveal(3).at, p_origin: "written", p_again: true }],
+    ["agent_save_report_step", { ...ids, p_figures: {}, p_messages: [], p_microdollars: 0 }],
+    ["agent_publish_report", { ...ids, p_words: wordsOf("hacked") }],
+    ["agent_report_failed", { ...ids, p_problem: "hacked" }],
+    ["agent_import_report", { p_reveal_date: reveal(3).date, p_published_at: iso(serverNow()), p_figures: {}, p_words: wordsOf("hacked"), p_recommendations: [] }],
+  ]) {
+    const answered = await agentNotRefused(everyone, name, args);
+    check(`${name}() is refused (42501) for everyone but the server, admins included`, answered.length === 0, answered.join("; "));
+  }
+  {
+    const wrong = [];
+    for (const [who, client] of everyone) {
+      for (const [table, id, change] of [["agent_reports", two.report, { status: "failed" }], ["agent_recommendations", target, { title: "hacked" }]]) {
+        const tried = [
+          await client.from(table).select("*").limit(1),
+          await client.from(table).update(change).eq("id", id ?? randomUUID()),
+          await client.from(table).delete().eq("id", id ?? randomUUID()),
+          await client.from(table).insert(change),
+        ];
+        if (tried.some(({ error }) => error?.code !== "42501")) wrong.push(`${who}, ${table}: ${tried.map(({ error }) => agentWhy(error)).join(", ")}`);
+      }
+    }
+    const now = { report: (await read(week1.date)).row, recommendations: (await recommendations(week1.date)).rows };
+    check("Nobody reads or changes the tables directly, admins included (42501)", wrong.length === 0 && was.recommendations.length === 2 && isDeepStrictEqual(now, was), wrong.slice(0, 4).join("; "));
+  }
+
+  // --- The figures a report is made from ----------------------------------------------------------------------------------
+  {
+    const days = { p_from: "2020-03-01", p_to: "2020-03-05" };
+    const weeks = { p_latest: "2020-03-08T03:00:00.000Z", p_weeks: 1 };
+    const since = { p_since: iso(serverNow() - 7 * DAY) };
+    const needed = [
+      ["admin_user_totals", undefined], ["admin_daily_activity", days], ["admin_pick_rate", { p_reveal_at: iso(latest) }], ["admin_churn", { p_reveal_at: iso(latest) }],
+      ["admin_timing_summary", since], ["admin_timing_daily", { p_kind: "preview-start", ...days }], ["admin_timing_breakdown", { p_kind: "preview-start", ...since }],
+      ["admin_daily_playbacks", days], ["admin_playback_months", { p_today: "2020-03-05" }], ["admin_daily_spotify_opens", days], ["admin_spotify_open_months", { p_today: "2020-03-05" }],
+      ["admin_daily_suggestion_friends", days], ["admin_suggestion_friend_totals", undefined], ["admin_gif_comment_counts", days], ["admin_gif_comment_total", undefined],
+      ["admin_retention_weeks", weeks], ["admin_cohorts", weeks], ["admin_mix_prompts", undefined], ["admin_notification_stats", undefined],
+      ["admin_golden_record_weeks", weeks], ["admin_daily_golden_records", days], ["admin_golden_record_months", { p_today: "2020-03-05" }], ["admin_feedback_summary", undefined],
+    ];
+    for (const [name, args] of needed) {
+      const { data, error } = await admin.rpc(name, args);
+      check(`The app's server can call ${name}(), for the report's figures`, !error && data !== undefined, agentWhy(error));
+    }
+  }
+  {
+    const answered = [];
+    for (const [name, args] of [
+      ["admin_users", undefined], ["admin_users", { p_latest: iso(latest) }], ["admin_feedback", undefined], ["admin_mix_schedule", undefined], ["admin_save_mix_draft", { p_opens_on: "2020-03-03", p_prompt: "hacked" }], ["admin_confirm_mix_prompt", { p_opens_on: "2020-03-03", p_prompt: "hacked" }],
+      ["admin_unconfirm_mix_prompt", { p_opens_on: "2020-03-03" }], ["admin_usage_heatmap", { p_from: "2020-03-01", p_to: "2020-03-05" }], ["admin_mix_timeline", { p_prompt_id: randomUUID() }],
+    ]) {
+      const { error } = await admin.rpc(name, args);
+      if (error?.code !== "42501") answered.push(`${name}: ${agentWhy(error)}`);
+    }
+    // Only meaningful once it can call the others.
+    const { error } = await admin.rpc("admin_user_totals");
+    check("...but not the Users page's (admin_users), what people wrote in the survey, the Midweek Mix schedule, or any other (42501)", answered.length === 0 && !error, answered.join("; ") || agentWhy(error));
+  }
+
+  // --- When accounts joined, without who they are ------------------------------------------------------------------------------
+  {
+    // Either side of midnight in Brisbane, on days nobody else joined.
+    const early = await createTestPerson("Early", { logIn: false });
+    const later = await createTestPerson("Later", { logIn: false });
+    const problems = [
+      (await admin.from("profiles").update({ created_at: "2019-05-04T13:59:00.000Z" }).eq("id", early.id)).error,
+      (await admin.from("profiles").update({ created_at: "2019-05-04T14:00:00.000Z" }).eq("id", later.id)).error,
+    ].filter(Boolean);
+    const { data, error } = await admin.rpc("agent_join_days");
+    const { data: users, error: usersError } = await boss.client.rpc("admin_users");
+    const counts = new Map();
+    for (const { created_at } of users ?? []) counts.set(brisbaneDateOf(Date.parse(created_at)), (counts.get(brisbaneDateOf(Date.parse(created_at))) ?? 0) + 1);
+    const expected = [...counts].sort(([one], [other]) => (one < other ? -1 : 1)).map(([day, accounts]) => ({ day, accounts }));
+    check(
+      "agent_join_days() gives the app's server how many accounts joined each Brisbane day, oldest first, and nothing else",
+      !error && !usersError && problems.length === 0 && counts.get("2019-05-04") === 1 && counts.get("2019-05-05") === 1 && isDeepStrictEqual(data, expected),
+      error || usersError || problems.length > 0 ? agentWhy(error ?? usersError ?? problems[0]) : JSON.stringify({ data: data?.slice(0, 4), expected: expected.slice(0, 4) }),
+    );
+    const answered = await agentNotRefused(everyone, "agent_join_days", undefined);
+    check("agent_join_days() is refused (42501) for everyone but the server, admins included", answered.length === 0, answered.join("; "));
+    const pages = await boss.client.rpc("admin_users", { p_latest: iso(latest) });
+    check("...and the Users page still works for an admin, once the server has its own", !error && !pages.error && pages.data.length > 0, agentWhy(pages.error ?? error));
+    await deletePerson(early);
+    await deletePerson(later);
+  }
+  await restoreSettings();
+
+  // --- An account that goes --------------------------------------------------------------------------------------------------
+  {
+    const error = await mark(target, "done", "Mine", auditor.client);
+    const before = (await marked())?.decided_by_name;
+    await deletePerson(auditor);
+    const row = await marked();
+    check(
+      "When the admin who marked one goes, it stays as it was, and names no one",
+      !error && before === `Test Auditor ${runId}` && row?.status === "done" && row.note === "Mine" && row.decided_by_name === null && Boolean(row.decided_at),
+      error ? agentWhy(error) : JSON.stringify({ before, row }),
+    );
+  }
 }
 
 // The admin centre's Performance page: admin_timing_daily and

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { requireAdmin } from "@/features/admin/access";
+import { isDay } from "@/features/admin/dates";
 import { loadOrNull } from "@/features/admin/load-or-null";
 import { describeMixMoment } from "@/features/admin/mix-schedule";
 import { EmptyPanel, LoadFailed, LoadingBlock, PageHeader, RAISED_CARD } from "@/features/admin/ui";
@@ -11,9 +12,10 @@ import { MAX_TITLE } from "@/features/agents/limits";
 import { titleOf } from "@/features/agents/messages";
 
 // Radia Agents' chat (admins only, checked here and in the layout): everyone's
-// chats, and the open one (?chat=<id>) or a new one. The plan is
+// chats, and the open one (?chat=<id>) or a new one, which can be about a
+// weekly report (?report=<its reveal's date>). The plan is
 // docs/specs/radia-agents.md.
-type Search = Promise<{ chat?: string | string[] }>;
+type Search = Promise<{ chat?: string | string[]; report?: string | string[] }>;
 
 export default function AdminAgentsPage({ searchParams }: { searchParams: Search }) {
   return (
@@ -25,8 +27,9 @@ export default function AdminAgentsPage({ searchParams }: { searchParams: Search
 
 async function ChatContent({ searchParams }: { searchParams: Search }) {
   const user = await requireAdmin();
-  const { chat: given } = await searchParams;
+  const { chat: given, report } = await searchParams;
   const id = typeof given === "string" ? given : null;
+  const reportDate = id === null && typeof report === "string" && isDay(report) ? report : undefined;
   const [chats, open] = await Promise.all([
     loadOrNull(loadChats),
     // (Its own result is null when there's no such chat.)
@@ -70,7 +73,7 @@ async function ChatContent({ searchParams }: { searchParams: Search }) {
         ) : id !== null && !open?.turns ? (
           <EmptyPanel>This chat can’t be found. It may have been deleted.</EmptyPanel>
         ) : (
-          <Chat chatId={id} turns={open?.turns ?? []} answering={summary?.answering ?? false} me={user.displayName} />
+          <Chat chatId={id} reportDate={reportDate} turns={open?.turns ?? []} answering={summary?.answering ?? false} me={user.displayName} />
         )}
       </section>
     </div>

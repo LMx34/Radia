@@ -1,6 +1,7 @@
 import { after, type NextRequest } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/features/admin/access";
+import { isDay } from "@/features/admin/dates";
 import { answerQuestion, type ChatEvent } from "@/features/agents/answer";
 import { MAX_QUESTION } from "@/features/agents/limits";
 import { getCurrentUser } from "@/features/auth/current-user";
@@ -16,6 +17,8 @@ const BODY = z
   .object({
     chatId: z.guid().nullable(),
     question: z.string().max(MAX_QUESTION).refine((text) => text.trim() !== "").nullable(),
+    // The weekly report a new chat is about.
+    reportDate: z.string().refine(isDay).optional(),
   })
   .refine(({ chatId, question }) => chatId !== null || question !== null);
 

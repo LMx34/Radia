@@ -22,6 +22,8 @@ export function lookingAt(tool: string, input: unknown): string {
       return "Searching what has shipped…";
     case "read_pull_request":
       return Number.isInteger(given.number) ? `Reading pull request #${given.number}…` : "Reading a pull request…";
+    case "read_report":
+      return "Reading the weekly report…";
     case "save_plan":
       return "Saving the plan…";
     default:

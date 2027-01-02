@@ -1,11 +1,12 @@
 import "server-only";
-import type { ContentBlock, MessageParam, ToolResultBlockParam } from "@anthropic-ai/sdk/resources/messages";
+import type { MessageParam, ToolResultBlockParam } from "@anthropic-ai/sdk/resources/messages";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { callClaude, CHAT_MODEL, ClaudeError, claudeMode, SENT_EVERY_TIME } from "./claude";
-import { costInMicrodollars } from "./cost";
+import { claudeMode } from "./claude";
 import { LAST_CALL_MS, MAX_ANSWER_TOKENS, MAX_CHAT_TOKENS, MAX_QUESTION, MAX_ROUNDS, MAX_TITLE, STOP_MS } from "./limits";
 import { lookingAt } from "./looking";
-import { canonical, isAnswer, isEmpty, isQuestion, mostTokens, questionContent, roughTokens, textOf, titleOf } from "./messages";
+import { canonical, isAnswer, isEmpty, isQuestion, questionContent, roughTokens, textOf, titleOf } from "./messages";
+import { NoReply, payForCall, type PaidReply } from "./paid-call";
+import { callAsServer } from "./server-functions";
 import { testReply } from "./test-reply";
 import { storable } from "./text";
 import { runAgentTool } from "./tools";
@@ -24,7 +25,8 @@ export type ChatEvent =
   | { type: "done"; cents: number }
   | { type: "problem"; message: string; canRetry: boolean };
 
-type Input = { chatId: string | null; question: string | null; askedBy: string; send: (event: ChatEvent) => void };
+// `reportDate` is the weekly report a new chat is about, if it's about one.
+type Input = { chatId: string | null; question: string | null; reportDate?: string; askedBy: string; send: (event: ChatEvent) => void };
 type Send = Input["send"];
 
 // Why it stopped, in words for the person.
@@ -54,7 +56,7 @@ export async function answerQuestion({ send, ...input }: Input): Promise<void> {
 }
 
 // Gives what the whole answer cost, in millionths of a US dollar.
-async function answer({ chatId, question, askedBy }: Omit<Input, "send">, tell: Send): Promise<number> {
+async function answer({ chatId, question, reportDate, askedBy }: Omit<Input, "send">, tell: Send): Promise<number> {
   const began = Date.now();
   if (claudeMode() === "off") throw new Problem("Radia Agents isn’t set up yet: it needs a key for Claude.", false);
 
@@ -66,13 +68,13 @@ async function answer({ chatId, question, askedBy }: Omit<Input, "send">, tell: 
     throw new Problem("This chat has reached its longest, as all of it is sent with every question. Please start a new one.", false);
   }
 
-  const chat = await startAnswer(chatId, question === null ? null : storable(question), askedBy, began);
+  const chat = await startAnswer(chatId, question === null ? null : storable(question), askedBy, began, reportDate);
   tell({ type: "chat", id: chat.chatId });
   try {
     return await writeAnswer(chat, askedBy, question === null, began, tell);
   } finally {
     // If this fails, the chat frees itself after 6 minutes.
-    await call("finish an answer", "agent_finish_answer", { p_chat_id: chat.chatId, p_answer_id: chat.answerId });
+    await callAsServer("finish an answer", "agent_finish_answer", { p_chat_id: chat.chatId, p_answer_id: chat.answerId });
   }
 }
 
@@ -139,38 +141,19 @@ async function writeAnswer(chat: Chat, askedBy: string, carryingOn: boolean, beg
 
 // --- Claude, and what it costs ---------------------------------------------------
 
-type Reply = { content: ContentBlock[]; stop_reason: string | null; microdollars: number };
-
-async function ask(messages: MessageParam[], signal: AbortSignal, onText: (text: string) => void): Promise<Reply> {
+async function ask(messages: MessageParam[], signal: AbortSignal, onText: (text: string) => void): Promise<PaidReply> {
   if (claudeMode() !== "real") return { ...(await testReply(messages, onText)), microdollars: 0 };
-
-  // The dearest it can be: everything sent written to the cache, and the
-  // longest answer. (The extra is what Claude adds around messages and tools.)
-  const most = costInMicrodollars(CHAT_MODEL, {
-    input_tokens: 0,
-    cache_creation_input_tokens: mostTokens(SENT_EVERY_TIME, messages) + 1_000,
-    output_tokens: MAX_ANSWER_TOKENS,
-  });
-  const { data: paidFrom, error } = await call("set money aside", "agent_set_aside", { p_purpose: "chat", p_model: CHAT_MODEL, p_max_microdollars: most });
-  if (error) throw new Problem("The spending limit couldn’t be checked, so nothing was sent to Claude. Please try again.", true);
-  if (!paidFrom) throw new Problem(`Chat’s share of this month’s money is used up. It starts again on ${startOfNextMonth()}.`, false);
-
-  const settle = (microdollars: number) => call("settle what a call cost", "agent_settle", { p_id: paidFrom, p_microdollars: microdollars });
   try {
-    const { content, stop_reason, usage } = await callClaude({ messages, maxTokens: MAX_ANSWER_TOKENS, onText, signal });
-    const microdollars = costInMicrodollars(CHAT_MODEL, usage);
-    await settle(microdollars);
-    return { content, stop_reason, microdollars };
+    return await payForCall({ purpose: "chat", messages, maxTokens: MAX_ANSWER_TOKENS, onText, signal });
   } catch (thrown) {
-    if (!(thrown instanceof ClaudeError)) throw thrown;
-    // One that broke off part-way was paid for, but it never said how much,
-    // so everything set aside for it still counts.
-    if (thrown.turnedAway) await settle(0);
+    if (!(thrown instanceof NoReply)) throw thrown;
+    if (thrown.reason === "spent") throw new Problem(`Chat’s share of this month’s money is used up. It starts again on ${startOfNextMonth()}.`, false);
     throw new Problem(WHAT_HAPPENED[thrown.reason], true);
   }
 }
 
 const WHAT_HAPPENED = {
+  unchecked: "The spending limit couldn’t be checked, so nothing was sent to Claude. Please try again.",
   busy: "Claude is busy just now. Please try again in a minute.",
   refused: "Claude turned that down. If it keeps happening, a co-owner needs to check Radia’s account with Claude, such as its monthly limit.",
   key: "Claude didn’t accept Radia’s key. A co-owner needs to check it, then you can try again.",
@@ -185,29 +168,12 @@ function startOfNextMonth(): string {
 
 // --- The chat in the database ------------------------------------------------------
 
-type DatabaseError = { code?: string; message: string };
-
-// Calls one of the app server's own functions. An error is given back, never
-// thrown, and only its code is logged: its words could repeat the chat.
-async function call(what: string, name: string, args: Record<string, unknown>): Promise<{ data: unknown; error: DatabaseError | null }> {
-  let answered: { data: unknown; error: DatabaseError | null };
-  try {
-    answered = await createAdminClient().rpc(name as never, args as never);
-  } catch {
-    answered = { data: null, error: { message: "It couldn't be reached" } };
-  }
-  if (answered.error && !EXPECTED.has(answered.error.code ?? "")) console.error(`Radia Agents couldn't ${what}:`, answered.error.code ?? "unreachable");
-  return answered;
-}
-// Someone else is asking, the chat has gone, or this answer isn't its own any more.
-const EXPECTED = new Set(["55006", "P0002", "55000"]);
-
-async function startAnswer(chatId: string | null, question: string | null, askedBy: string, now: number): Promise<Chat> {
-  const { data, error } = await call("start an answer", "agent_start_answer", {
+async function startAnswer(chatId: string | null, question: string | null, askedBy: string, now: number, reportDate?: string): Promise<Chat> {
+  const { data, error } = await callAsServer("start an answer", "agent_start_answer", {
     p_chat_id: chatId,
     p_asked_by: askedBy,
     p_title: question === null ? null : titleOf(question, MAX_TITLE),
-    p_content: question === null ? null : canonical(questionContent(question, now)),
+    p_content: question === null ? null : canonical(questionContent(question, now, chatId === null ? reportDate : undefined)),
   });
   // Nothing was saved, so only carrying on can be tried again as it is.
   const canRetry = question === null;
@@ -222,7 +188,7 @@ async function startAnswer(chatId: string | null, question: string | null, asked
 // The chat as it has gone so far, what the question it's on has cost, and that
 // question's position in the chat.
 async function readChat(chatId: string): Promise<{ messages: MessageParam[]; spent: number; questionAt: number }> {
-  const { data, error } = await call("read a chat", "agent_read_chat", { p_chat_id: chatId });
+  const { data, error } = await callAsServer("read a chat", "agent_read_chat", { p_chat_id: chatId });
   if (error) throw new Problem("The chat couldn’t be loaded. Please try again.", true);
   const rows = (data ?? []) as { position: number; role: MessageParam["role"]; content: MessageParam["content"]; microdollars: number | null }[];
   const all = rows.map(({ role, content }) => canonical({ role, content }) as MessageParam);
@@ -251,7 +217,7 @@ async function whoAsked(chatId: string, position: number, carriedOnBy: string): 
 
 type Step = (MessageParam & { microdollars: number | null })[];
 const saveMessages = ({ chatId, answerId }: Chat, messages: Step) =>
-  call("save a step", "agent_add_messages", { p_chat_id: chatId, p_answer_id: answerId, p_messages: messages });
+  callAsServer("save a step", "agent_add_messages", { p_chat_id: chatId, p_answer_id: answerId, p_messages: messages });
 
 async function addMessages(chat: Chat, messages: Step): Promise<void> {
   const { error } = await saveMessages(chat, messages);

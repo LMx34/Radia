@@ -17,3 +17,6 @@ export const MAX_ANSWER_TOKENS = 12_000;
 
 // A chat this long takes no more questions, as all of it is sent every time.
 export const MAX_CHAT_TOKENS = 60_000;
+
+// An admin's note on a report's recommendation, in characters.
+export const MAX_NOTE = 500;

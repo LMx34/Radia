@@ -1,6 +1,15 @@
 import "server-only";
 import { DbError, type Db } from "@/lib/db";
 import type { Database } from "@/lib/database.types";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+
+// Who the figures are for. Pages always load them as the logged-in person, so
+// the database checks that they're an admin. `asServer` is only for Radia
+// Agents' weekly report, which is written with nobody logged in.
+export type LoadAs = { asServer?: boolean };
+
+export const clientFor = async ({ asServer = false }: LoadAs = {}): Promise<Db> => (asServer ? createAdminClient() : createClient());
 
 type Functions = Database["public"]["Functions"];
 // The functions that answer with rows.
@@ -9,8 +18,7 @@ type RowOf<N extends RowsFunction> = Functions[N]["Returns"] extends (infer Row)
 
 // Runs one of the database's admin_* functions and gives its rows. `what`
 // says what's being loaded, for the log. A failure is logged (never with any
-// counts or names) and thrown. Pass the logged-in person's own client, never
-// the secret key's, so the function can check for itself that they're an admin.
+// counts or names) and thrown. Get the client from clientFor.
 export async function loadRows<N extends RowsFunction>(
   db: Db,
   what: string,
