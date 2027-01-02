@@ -7,6 +7,8 @@ import { EmptyPanel, LoadFailed, LoadingBlock, PageHeader, RAISED_CARD } from "@
 import { Chat } from "@/features/agents/chat";
 import { loadChat, loadChats, type ChatSummary } from "@/features/agents/chats";
 import { DeleteButton } from "@/features/agents/delete-button";
+import { MAX_TITLE } from "@/features/agents/limits";
+import { titleOf } from "@/features/agents/messages";
 
 // Radia Agents' chat (admins only, checked here and in the layout): everyone's
 // chats, and the open one (?chat=<id>) or a new one. The plan is
@@ -45,10 +47,7 @@ async function ChatContent({ searchParams }: { searchParams: Search }) {
 
       <section className="min-w-0 max-w-3xl">
         {id === null ? (
-          <>
-            <PageHeader title="Radia Agents" />
-            <Chat key="new" chatId={null} turns={[]} answering={false} me={user.displayName} />
-          </>
+          <PageHeader title="Radia Agents" />
         ) : (
           <>
             <div className="mb-4 flex justify-between gap-3 lg:hidden">
@@ -56,17 +55,22 @@ async function ChatContent({ searchParams }: { searchParams: Search }) {
                 ← All chats
               </Link>
             </div>
-            {!open ? (
-              <LoadFailed what="this chat" />
-            ) : !open.turns ? (
-              <EmptyPanel>This chat can’t be found. It may have been deleted.</EmptyPanel>
-            ) : (
-              <>
-                <PageHeader title={summary?.title ?? "Chat"}>{summary?.startedBy === user.id && <DeleteButton what="chat" id={id} />}</PageHeader>
-                <Chat key={id} chatId={id} turns={open.turns} answering={summary?.answering ?? false} me={user.displayName} />
-              </>
+            {/* (A chat that isn't among the latest 100 has no summary.) */}
+            {open?.turns && (
+              <PageHeader title={summary?.title ?? titleOf(open.turns[0]?.question ?? "Chat", MAX_TITLE)}>
+                {summary?.startedBy === user.id && <DeleteButton what="chat" id={id} />}
+              </PageHeader>
             )}
           </>
+        )}
+        {/* In one place for a new chat and an open one, so a new one that has
+            just been saved stays as it is (see Chat). */}
+        {id !== null && !open ? (
+          <LoadFailed what="this chat" />
+        ) : id !== null && !open?.turns ? (
+          <EmptyPanel>This chat can’t be found. It may have been deleted.</EmptyPanel>
+        ) : (
+          <Chat chatId={id} turns={open?.turns ?? []} answering={summary?.answering ?? false} me={user.displayName} />
         )}
       </section>
     </div>

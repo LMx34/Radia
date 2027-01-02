@@ -1,19 +1,26 @@
 import type { ContentBlock, ContentBlockParam, MessageParam } from "@anthropic-ai/sdk/resources/messages";
+import { storable } from "./text";
 
 // A chat's messages, in Claude's own format, as they're sent and kept. Pure.
 
 // The same value with each object's keys in the order Postgres keeps them
 // (jsonb: shortest first, then by their bytes). Messages are put in this order
 // before they're first sent, so what's read back later is the same to the
-// byte and Claude's prompt cache still matches.
+// byte and Claude's prompt cache still matches. Every text in it is made
+// storable too: Postgres refuses a null character, and would log what's round it.
 export function canonical<T>(value: T): T {
+  if (typeof value === "string") return storable(value) as T;
   if (Array.isArray(value)) return value.map(canonical) as T;
   if (typeof value !== "object" || value === null) return value;
   const bytes = (key: string) => Buffer.from(key, "utf8");
   const entries = Object.entries(value).filter(([, held]) => held !== undefined);
   entries.sort(([one], [other]) => bytes(one).length - bytes(other).length || Buffer.compare(bytes(one), bytes(other)));
-  return Object.fromEntries(entries.map(([key, held]) => [key, canonical(held)])) as T;
+  return Object.fromEntries(entries.map(([key, held]) => [storable(key), canonical(held)])) as T;
 }
+
+// An attempt that was paid for but gave nothing to keep (cut off, say) is
+// saved as an empty message, for its cost. Claude is never sent one.
+export const isEmpty = ({ content }: MessageParam) => content.length === 0;
 
 const blocksOf = ({ content }: MessageParam): ContentBlockParam[] => (typeof content === "string" ? [{ type: "text", text: content }] : content);
 

@@ -33,7 +33,7 @@ export const SENT_EVERY_TIME = { system: SYSTEM, tools: TOOLS };
 // so it cost nothing. Claude's own words are left out, here and in the logs.
 export class ClaudeError extends Error {
   constructor(
-    readonly reason: "busy" | "key" | "broke",
+    readonly reason: "busy" | "key" | "refused" | "broke",
     readonly turnedAway: boolean,
   ) {
     super(`Claude didn't answer (${reason})`);
@@ -79,6 +79,8 @@ export async function callClaude(input: {
     console.error("Calling Claude failed:", status ?? "it broke off");
     if (status === 401 || status === 403) throw new ClaudeError("key", true);
     if (status === 429 || status === 503 || status === 529) throw new ClaudeError("busy", true);
+    // Anything else it won't accept: trying again may not help.
+    if (typeof status === "number" && status < 500) throw new ClaudeError("refused", true);
     throw new ClaudeError("broke", typeof status === "number");
   }
 }

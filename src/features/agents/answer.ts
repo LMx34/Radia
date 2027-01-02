@@ -5,7 +5,7 @@ import { callClaude, CHAT_MODEL, ClaudeError, claudeMode, SENT_EVERY_TIME } from
 import { costInMicrodollars } from "./cost";
 import { LAST_CALL_MS, MAX_ANSWER_TOKENS, MAX_CHAT_TOKENS, MAX_QUESTION, MAX_ROUNDS, MAX_TITLE, STOP_MS } from "./limits";
 import { lookingAt } from "./looking";
-import { canonical, isAnswer, isQuestion, mostTokens, questionContent, roughTokens, textOf, titleOf } from "./messages";
+import { canonical, isAnswer, isEmpty, isQuestion, mostTokens, questionContent, roughTokens, textOf, titleOf } from "./messages";
 import { testReply } from "./test-reply";
 import { storable } from "./text";
 import { runAgentTool } from "./tools";
@@ -69,7 +69,7 @@ async function answer({ chatId, question, askedBy }: Omit<Input, "send">, tell: 
   const chat = await startAnswer(chatId, question === null ? null : storable(question), askedBy, began);
   tell({ type: "chat", id: chat.chatId });
   try {
-    return await writeAnswer(chat, askedBy, began, tell);
+    return await writeAnswer(chat, askedBy, question === null, began, tell);
   } finally {
     // If this fails, the chat frees itself after 6 minutes.
     await call("finish an answer", "agent_finish_answer", { p_chat_id: chat.chatId, p_answer_id: chat.answerId });
@@ -78,11 +78,12 @@ async function answer({ chatId, question, askedBy }: Omit<Input, "send">, tell: 
 
 type Chat = { chatId: string; answerId: string };
 
-async function writeAnswer(chat: Chat, askedBy: string, began: number, tell: Send): Promise<number> {
-  const { messages, spent: earlier } = await readChat(chat.chatId);
+async function writeAnswer(chat: Chat, askedBy: string, carryingOn: boolean, began: number, tell: Send): Promise<number> {
+  const { messages, spent: earlier, questionAt } = await readChat(chat.chatId);
   if (messages.length === 0) throw new Problem("This chat has been deleted.", false);
   if (isAnswer(messages[messages.length - 1])) throw new Problem("That question has already been answered. Reload the page to see it.", false);
 
+  const planFor = carryingOn ? await whoAsked(chat.chatId, questionAt, askedBy) : askedBy;
   const signal = AbortSignal.timeout(Math.max(STOP_MS - (Date.now() - began), 1));
   let spent = earlier;
   let written = false;
@@ -99,26 +100,32 @@ async function writeAnswer(chat: Chat, askedBy: string, began: number, tell: Sen
     written ||= started;
     spent += reply.microdollars;
     const message = { role: "assistant" as const, content: canonical(reply.content) };
+    // It was paid for, so its cost is kept with the question even though what
+    // it wrote isn't.
+    const giveUp = async (why: string, canRetry: boolean): Promise<never> => {
+      if (reply.microdollars > 0) await saveMessages(chat, [{ role: "assistant", content: [], microdollars: reply.microdollars }]);
+      throw new Problem(why, canRetry);
+    };
 
     if (reply.stop_reason === "end_turn" || reply.stop_reason === "stop_sequence") {
       // (Claude can't be sent an empty message, so one is never kept.)
-      if (!textOf(reply.content) || !isAnswer(message)) throw new Problem("The agent stopped without an answer. Please try again.", true);
+      if (!textOf(message.content) || !isAnswer(message)) return giveUp("The agent stopped without an answer. Please try again.", true);
       await addMessages(chat, [{ ...message, microdollars: reply.microdollars }]);
       return spent;
     }
-    if (reply.stop_reason === "refusal") throw new Problem("The agent can’t help with that one. Try asking it another way, or start a new chat.", false);
-    if (reply.stop_reason === "max_tokens") throw new Problem("The answer was cut off because it was too long. Try again, or ask for something shorter.", true);
+    if (reply.stop_reason === "refusal") return giveUp("The agent can’t help with that one. Try asking it another way, or start a new chat.", false);
+    if (reply.stop_reason === "max_tokens") return giveUp("The answer was cut off because it was too long. Try again, or ask for something shorter.", true);
     // Only a finished request to look something up is ever run.
-    if (reply.stop_reason !== "tool_use") throw new Problem("The answer didn’t finish. Please try again.", true);
+    if (reply.stop_reason !== "tool_use") return giveUp("The answer didn’t finish. Please try again.", true);
     if (rounds === MAX_ROUNDS) {
-      throw new Problem(`That needed more than ${MAX_ROUNDS} look-ups, so it stopped here. What it found is kept: try again to carry on.`, true);
+      return giveUp(`That needed more than ${MAX_ROUNDS} look-ups, so it stopped here. What it found is kept: try again to carry on.`, true);
     }
 
     const results: ToolResultBlockParam[] = [];
-    for (const block of reply.content) {
+    for (const block of message.content) {
       if (block.type !== "tool_use") continue;
       tell({ type: "looking", what: lookingAt(block.name, block.input) });
-      const { ok, content } = await runAgentTool(block.name, block.input, { chatId: chat.chatId, askedBy });
+      const { ok, content } = await runAgentTool(block.name, block.input, { chatId: chat.chatId, askedBy: planFor });
       results.push({ type: "tool_result", tool_use_id: block.id, content, ...(ok ? {} : { is_error: true }) });
     }
     const found = { role: "user" as const, content: canonical(results) };
@@ -162,6 +169,7 @@ async function ask(messages: MessageParam[], signal: AbortSignal, onText: (text:
 
 const WHAT_HAPPENED = {
   busy: "Claude is busy just now. Please try again in a minute.",
+  refused: "Claude turned that down. If it keeps happening, a co-owner needs to check Radia’s account with Claude, such as its monthly limit.",
   key: "Claude didn’t accept Radia’s key. A co-owner needs to check it, then you can try again.",
   broke: "The connection to Claude broke off. Please try again.",
 } as const;
@@ -208,18 +216,42 @@ async function startAnswer(chatId: string | null, question: string | null, asked
   return { chatId: row.chat_id, answerId: row.answer_id };
 }
 
-// The chat as it has gone so far, and what the question it's on has cost.
-async function readChat(chatId: string): Promise<{ messages: MessageParam[]; spent: number }> {
+// The chat as it has gone so far, what the question it's on has cost, and that
+// question's position in the chat.
+async function readChat(chatId: string): Promise<{ messages: MessageParam[]; spent: number; questionAt: number }> {
   const { data, error } = await call("read a chat", "agent_read_chat", { p_chat_id: chatId });
   if (error) throw new Problem("The chat couldn’t be loaded. Please try again.", true);
-  const rows = (data ?? []) as { role: MessageParam["role"]; content: MessageParam["content"]; microdollars: number | null }[];
-  const messages = rows.map(({ role, content }) => canonical({ role, content }) as MessageParam);
-  const question = messages.findLastIndex(isQuestion);
-  return { messages, spent: rows.slice(question + 1).reduce((sum, { microdollars }) => sum + (microdollars ?? 0), 0) };
+  const rows = (data ?? []) as { position: number; role: MessageParam["role"]; content: MessageParam["content"]; microdollars: number | null }[];
+  const all = rows.map(({ role, content }) => canonical({ role, content }) as MessageParam);
+  const question = all.findLastIndex(isQuestion);
+  return {
+    messages: all.filter((message) => !isEmpty(message)),
+    spent: rows.slice(question + 1).reduce((sum, { microdollars }) => sum + (microdollars ?? 0), 0),
+    questionAt: rows[question]?.position ?? 0,
+  };
 }
 
-async function addMessages({ chatId, answerId }: Chat, messages: (MessageParam & { microdollars: number | null })[]): Promise<void> {
-  const { error } = await call("save a step", "agent_add_messages", { p_chat_id: chatId, p_answer_id: answerId, p_messages: messages });
+// "Try again" can be pressed by any admin, but a plan belongs to whoever asked
+// for it. If they've gone, or aren't an admin now, it's whoever carried on.
+async function whoAsked(chatId: string, position: number, carriedOnBy: string): Promise<string> {
+  const db = createAdminClient();
+  const question = await db.from("agent_messages").select("asked_by").eq("chat_id", chatId).eq("position", position).maybeSingle();
+  const asker = question.data?.asked_by;
+  const admin = asker && asker !== carriedOnBy ? await db.from("admins").select("user_id").eq("user_id", asker).maybeSingle() : null;
+  const error = question.error ?? admin?.error;
+  if (error) {
+    console.error("Radia Agents couldn't look up who asked:", error.code);
+    throw new Problem("The chat couldn’t be loaded. Please try again.", true);
+  }
+  return admin?.data?.user_id ?? carriedOnBy;
+}
+
+type Step = (MessageParam & { microdollars: number | null })[];
+const saveMessages = ({ chatId, answerId }: Chat, messages: Step) =>
+  call("save a step", "agent_add_messages", { p_chat_id: chatId, p_answer_id: answerId, p_messages: messages });
+
+async function addMessages(chat: Chat, messages: Step): Promise<void> {
+  const { error } = await saveMessages(chat, messages);
   if (error?.code === "55000") throw new Problem("This chat was deleted, or carried on somewhere else, so this answer stopped.", false);
   if (error) throw new Problem("The answer couldn’t be saved. Please try again.", true);
 }

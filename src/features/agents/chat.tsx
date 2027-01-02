@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { FIELD } from "@/features/admin/ui";
 import { BUTTON } from "./buttons";
@@ -31,17 +31,32 @@ type Live = {
   canRetry: boolean;
 };
 
+type Props = { chatId: string | null; turns: Turn[]; answering: boolean; me: string };
+
+// The chat at this address. It starts afresh when another is opened, "New
+// chat" included, but not when a new chat gets its own address part-way
+// through its first answer, or that answer (or why it failed) would be lost.
+export function Chat(props: Props) {
+  const address = useSearchParams().get("chat");
+  const [held, setHeld] = useState({ round: 0, address, started: null as string | null });
+  if (held.address !== address) {
+    const same = address !== null && address === held.started;
+    setHeld({ round: same ? held.round : held.round + 1, address, started: same ? held.started : null });
+  }
+  return <OpenChat key={held.round} {...props} onStarted={(started) => setHeld((now) => ({ ...now, started }))} />;
+}
+
 // An open chat, or a new one (no chatId): its questions and answers, and the
 // message box. `answering` is when someone's question is being answered
 // elsewhere, or was when this page was closed.
-export function Chat({ chatId, turns, answering, me }: { chatId: string | null; turns: Turn[]; answering: boolean; me: string }) {
+function OpenChat({ chatId, turns, answering, me, onStarted }: Props & { onStarted: (chatId: string) => void }) {
   const router = useRouter();
   const [typed, setTyped] = useState("");
   const [live, setLive] = useState<Live | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const gone = useRef(false);
 
-  const loaded = live?.state === "done" && turns[live.earlier.length]?.finished;
+  const loaded = live !== null && live.state !== "going" && turns[live.earlier.length]?.finished;
   const now = loaded ? null : live;
   const shown = now ? [...now.earlier, now.turn] : turns;
   const busy = now?.state === "going";
@@ -120,7 +135,10 @@ export function Chat({ chatId, turns, answering, me }: { chatId: string | null; 
         if (event.type === "chat") {
           show({ chatId: event.id });
           // So reloading the page opens it.
-          if (chatId === null) window.history.replaceState(null, "", `/admin/agents?chat=${event.id}`);
+          if (openChat === null) {
+            onStarted(event.id);
+            window.history.replaceState(null, "", `/admin/agents?chat=${event.id}`);
+          }
         } else if (event.type === "text") {
           add(gap + event.text);
           gap = "";

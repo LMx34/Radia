@@ -3,7 +3,7 @@ import type { MessageParam } from "@anthropic-ai/sdk/resources/messages";
 import { z } from "zod";
 import { loadRows } from "@/features/admin/data/call";
 import { createClient } from "@/lib/supabase/server";
-import { answerBlocks, isAnswer, isQuestion, questionText, textOf } from "./messages";
+import { answerBlocks, isAnswer, isEmpty, isQuestion, questionText, textOf } from "./messages";
 import type { Turn } from "./turns";
 
 // The chats and plans, loaded as the logged-in person, so the database checks
@@ -35,8 +35,9 @@ export async function loadChat(id: string): Promise<Turn[] | null> {
     }
     const turn = turns.at(-1);
     if (!turn || message.role !== "assistant") continue;
-    turn.answer = [turn.answer, textOf(answerBlocks(message))].filter(Boolean).join("\n\n");
     turn.cents += ((row.microdollars as number | null) ?? 0) / 10_000;
+    if (isEmpty(message)) continue;
+    turn.answer = [turn.answer, textOf(answerBlocks(message))].filter(Boolean).join("\n\n");
     turn.finished = isAnswer(message);
   }
   return turns;
