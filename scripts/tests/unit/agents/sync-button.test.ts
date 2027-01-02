@@ -1,4 +1,4 @@
-// Pressing "Sync now" on the Radia Agents page syncs, and opening the page
+// Pressing "Sync now" on Radia Agents' "Data and spending" page syncs, and opening the page
 // doesn't. There's no browser here, so the page is drawn by ./server-tree.ts.
 // What syncNow itself does is in sync-now.test.ts.
 import { beforeEach, expect, it, vi } from "vitest";
@@ -17,7 +17,7 @@ vi.mock("@/lib/supabase/admin", () => import("./database"));
 const actions = vi.hoisted(() => ({ syncNow: vi.fn() }));
 vi.mock("@/features/agents/actions", () => actions);
 
-const { default: AdminAgentsPage } = await import("@/app/admin/agents/page");
+const { default: AgentsDataPage } = await import("@/app/admin/agents/data/page");
 
 beforeEach(() => {
   resetHooks();
@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 
 it("syncs once when Sync now is pressed, and not before", async () => {
-  const page = await openTree(AdminAgentsPage);
+  const page = await openTree(AgentsDataPage);
   expect(actions.syncNow).not.toHaveBeenCalled();
   await page.press("Sync now");
   expect(actions.syncNow).toHaveBeenCalledTimes(1);

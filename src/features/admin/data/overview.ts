@@ -2,12 +2,11 @@ import "server-only";
 import { LATENCY_TARGETS_MS } from "@/config";
 import { getRevealTimes } from "@/features/reveal/times";
 import type { Db } from "@/lib/db";
-import { createClient } from "@/lib/supabase/server";
 import { brisbaneDay, DAY_MS, shiftDay, startOfDay, WEEK_MS } from "../dates";
 import { overallRating, rateLatency, type LatencyRating } from "../latency";
 import { percentOf, sum } from "../numbers";
 import { countBetween, runningTotals } from "../overview";
-import { loadRow, loadRows } from "./call";
+import { clientFor, loadRow, loadRows, type LoadAs } from "./call";
 import { timingFigures } from "./performance";
 import { CHART_WEEKS, firstDayOf, type ActivityRange } from "./range";
 
@@ -81,8 +80,8 @@ const PICK_HISTORY_WEEKS = 8;
 
 // Everything the Overview shows except its retention figures. Each part below
 // loads one of them, so a new metric is a new part.
-export async function loadOverview(range: ActivityRange): Promise<Overview> {
-  const db = await createClient();
+export async function loadOverview(range: ActivityRange, as?: LoadAs): Promise<Overview> {
+  const db = await clientFor(as);
   const { now, previous, next } = await getRevealTimes();
   const today = brisbaneDay(now);
   const from = firstDayOf(range, today);
@@ -93,7 +92,7 @@ export async function loadOverview(range: ActivityRange): Promise<Overview> {
   const [totalUsers, joinedAt, activity, thisWeek, recentWeeks, latency, playbacks, spotifyOpens, suggestionFriends, gifComments, churn] =
     await Promise.all([
       loadRow(db, "the user totals", "admin_user_totals", undefined as never),
-      loadJoinDates(db),
+      as?.asServer ? loadJoinDays(db) : loadJoinDates(db),
       loadActivity(db, days),
       loadPickWeek(db, "this week's picks", next),
       Promise.all(revealsBack(previous, PICK_HISTORY_WEEKS).map((revealAt) => loadPickWeek(db, "recent weeks' picks", revealAt))),
@@ -151,6 +150,13 @@ function revealsBack(latest: number, count: number): number[] {
 async function loadJoinDates(db: Db): Promise<number[]> {
   const rows = await loadRows(db, "the users list", "admin_users", undefined as never);
   return rows.map((row) => Date.parse(row.created_at));
+}
+
+// The same for the server, which may not read admin_users, as it holds names:
+// the start of the day each account was made.
+async function loadJoinDays(db: Db): Promise<number[]> {
+  const rows = await loadRows(db, "the days people joined", "agent_join_days", undefined as never);
+  return rows.flatMap((row) => Array<number>(row.accounts).fill(startOfDay(row.day)));
 }
 
 async function loadActivity(db: Db, days: Days): Promise<DailyActivity[]> {

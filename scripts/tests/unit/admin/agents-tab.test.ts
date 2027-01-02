@@ -20,3 +20,8 @@ it("has a Radia Agents tab, marked as the current one only on its own page", () 
   expect(tab("/admin/agents")[0].attributes["aria-current"]).toBe("page");
   expect(tab("/admin")[0].attributes["aria-current"]).toBeUndefined();
 });
+
+it.each(["/admin/agents/plans", "/admin/agents/data"])("keeps the Radia Agents tab marked as the current one on %s", (path) => {
+  const current = tabs(path).filter((link) => link.attributes["aria-current"] === "page");
+  expect(current.map(wordsOf)).toEqual(["Radia Agents"]);
+});

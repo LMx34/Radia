@@ -157,8 +157,8 @@ export const ANNOUNCEMENT = {
   } satisfies PushMessage,
 };
 
-// The start of a comment, on one line: at most 40 characters as people see
-// them (an emoji, a flag or an accented letter is one, and is never cut in
+// The start of a comment (or of something longer), on one line: at most 40
+// characters, or `most`, as people see them (an emoji, a flag or an accented letter is one, and is never cut in
 // half), then "…" if there was more.
 const COMMENT_START = 40;
 const characters = new Intl.Segmenter("en", { granularity: "grapheme" });
@@ -168,11 +168,11 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function startOf(text: string): string {
+function startOf(text: string, most = COMMENT_START): string {
   const tidied = oneLine(text);
   const shown = Array.from(characters.segment(tidied), ({ segment }) => segment);
-  if (shown.length <= COMMENT_START) return tidied;
-  return `${shown.slice(0, COMMENT_START).join("").trimEnd()}…`;
+  if (shown.length <= most) return tidied;
+  return `${shown.slice(0, most).join("").trimEnd()}…`;
 }
 
 type Keys = { publicKey: string; privateKey: string; cronSecret: string };
@@ -214,15 +214,15 @@ const SEND_TIMEOUT_MS = 10_000;
 type Device = { endpoint: string; p256dh: string; auth: string; user_id: string };
 
 // Sends a message to every device of these people (or of everyone) who
-// have this kind of notification switched on (the test button and
-// announcements ignore the switches). Devices whose notification
+// have this kind of notification switched on (the test button,
+// announcements and the weekly report ignore the switches). Devices whose notification
 // service says they've gone (turned off, or the app was deleted) are
 // forgotten. Returns how many devices it reached, or 0 if notifications
 // couldn't be sent at all (the problem is logged). For friend requests and
 // the test button, where there's nobody to retry.
 export async function sendNotifications(
   people: string[] | "everyone",
-  kind: NotificationKind | "test",
+  kind: NotificationKind | "test" | "report",
   message: PushMessage,
   options: { timeToLiveSeconds?: number } = {},
 ): Promise<number> {
@@ -241,7 +241,7 @@ export async function sendNotifications(
 // several messages each).
 async function sendOrThrow(
   people: string[] | "everyone",
-  kind: NotificationKind | "test" | "announcement",
+  kind: NotificationKind | "test" | "announcement" | "report",
   message: PushMessage | ((userId: string) => PushMessage | PushMessage[]),
   { timeToLiveSeconds = TIME_TO_LIVE_SECONDS }: { timeToLiveSeconds?: number } = {},
 ): Promise<number> {
@@ -256,7 +256,7 @@ async function sendOrThrow(
 
   // People who've switched this kind off. (No settings row means all on.)
   let switchedOff = new Set<string>();
-  if (kind !== "test" && kind !== "announcement") {
+  if (kind !== "test" && kind !== "announcement" && kind !== "report") {
     const { data: settings, error: settingsError } = await admin
       .from("notification_settings")
       .select("user_id")
@@ -673,4 +673,20 @@ async function peopleWithoutAPick(revealAt: number, onlyFor?: string[]): Promise
   if (picksError) throw new Error(`Couldn't load picks: ${picksError.message}`);
   const picked = new Set(picks.map((pick) => pick.user_id));
   return people.filter((id) => !picked.has(id));
+}
+
+// Tells the admins, and nobody else, that Radia Agents' weekly report is out.
+// There's no switch for it, so it's sent whatever theirs say. Gives how many
+// devices it reached.
+export async function sendReportReady(revealDate: string, headline: string): Promise<number> {
+  const { data: admins, error } = await createAdminClient().from("admins").select("user_id");
+  if (error) {
+    console.error("Loading the admins for a notification failed:", error.code);
+    return 0;
+  }
+  return sendNotifications(
+    admins.map((row) => row.user_id),
+    "report",
+    { title: "The weekly report is ready", body: startOf(headline, 200), url: `/admin/agents/reports/${revealDate}`, tag: `weekly-report-${revealDate}` },
+  );
 }

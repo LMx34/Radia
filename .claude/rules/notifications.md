@@ -88,6 +88,10 @@ One-off app updates, sent once to every device with notifications on, whatever i
 - **The address** is `POST /api/notifications/announcement`, with `Authorization: Bearer <ANNOUNCEMENT_SECRET>`. That password lives only in Vercel (Production) and in the repository's Actions secrets, and anything shorter than 32 characters refuses everyone. It sends only when called with no query string: anything else (such as `?dry=1`) is a dry run, which sends and records nothing and says how many devices it would reach and whether it has already gone. "Already sent" comes with the device count, which is empty while another call is still sending (or if it stopped part way).
 - **The schedule** is `.github/workflows/announcement.yml` (GitHub Actions, which only runs schedules from `main`). It can also be run by hand from the Actions tab, as a dry run (the default) or a real send. GitHub can start a scheduled run some minutes late. Remove it once the announcement has gone out.
 
+## The weekly report
+
+Radia Agents' weekly report tells every admin, and nobody else, once it's published (`sendReportReady`, 2 January 2027): "The weekly report is ready", with its headline, opening the report's page. Like announcements, it isn't one of the kinds above and has no switch. Test and imported reports never send it.
+
 ## Switches
 
 - **Turning them on.** Each person turns notifications on per device, in the first-run setup or in Settings. Both use `src/features/notifications/push-device.ts`, and both save the account's answer (see "Step 2" in `first-run-setup.md`). They can't be on by default: the phone always asks first.

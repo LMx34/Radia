@@ -1,9 +1,8 @@
 import "server-only";
 import { GOLDEN_RECORD_FROM } from "@/config";
 import { getRevealTimes } from "@/features/reveal/times";
-import { createClient } from "@/lib/supabase/server";
 import { brisbaneDay, startOfDay, WEEK_MS } from "../dates";
-import { loadRow, loadRows } from "./call";
+import { clientFor, loadRow, loadRows, type LoadAs } from "./call";
 import { CHART_WEEKS, firstDayOf, type ActivityRange } from "./range";
 
 export type GoldenRecords = {
@@ -20,8 +19,8 @@ export type GoldenRecords = {
 
 // Loaded apart from loadOverview, so if it can't be loaded the rest of the
 // Overview still shows. Counts only.
-export async function loadGoldenRecords(range: ActivityRange): Promise<GoldenRecords> {
-  const db = await createClient();
+export async function loadGoldenRecords(range: ActivityRange, as?: LoadAs): Promise<GoldenRecords> {
+  const db = await clientFor(as);
   const { now, previous } = await getRevealTimes();
   const today = brisbaneDay(now);
   const from = firstDayOf(range, today);

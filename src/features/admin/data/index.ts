@@ -1,8 +1,9 @@
 import "server-only";
 
-// The admin centre's data, one file per page or part of one. Every call goes
-// through the logged-in person's own client (never the secret key), so the
-// database's admin_* functions check for themselves that they're an admin.
+// The admin centre's data, one file per page or part of one. Every page's call
+// goes through the logged-in person's own client, so the database's admin_*
+// functions check for themselves that they're an admin. Only Radia Agents'
+// weekly report uses the server's (see LoadAs in call.ts).
 // Pages import from here, not from the files.
 export { loadAdminUsers } from "./users";
 export { loadFeedback } from "./feedback";

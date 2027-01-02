@@ -1,11 +1,10 @@
 import "server-only";
 import { LATENCY_TARGETS_MS } from "@/config";
 import type { TimingKind } from "@/features/analytics/timings";
-import { createClient } from "@/lib/supabase/server";
 import { brisbaneDay, shiftDay, startOfDay } from "../dates";
 import { rateLatency, type LatencyRating } from "../latency";
 import { PERFORMANCE_AREAS, type PerformanceArea, type PerformancePeriod } from "../performance";
-import { loadRows } from "./call";
+import { clientFor, loadRows, type LoadAs } from "./call";
 
 export type TimingFigures = {
   samples: number;
@@ -51,8 +50,8 @@ export function timingFigures(
 
 // Everything the Performance page shows, for the last `period` Brisbane days
 // (today included).
-export async function loadPerformance(period: PerformancePeriod): Promise<Performance> {
-  const db = await createClient();
+export async function loadPerformance(period: PerformancePeriod, as?: LoadAs): Promise<Performance> {
+  const db = await clientFor(as);
   const to = brisbaneDay(Date.now());
   const from = shiftDay(to, 1 - period);
   const since = new Date(startOfDay(from)).toISOString();

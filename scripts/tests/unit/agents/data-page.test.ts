@@ -1,10 +1,10 @@
-// The admin centre's Radia Agents page (src/app/admin/agents/page.tsx), for
-// admins only: this month's spending, and the pull request history with when
+// Radia Agents' "Data and spending" page (src/app/admin/agents/data/page.tsx),
+// for admins only: this month's spending, and the pull request history with when
 // it was last synced. The database is a pretend one; the page is the real one.
 import { createElement } from "react";
 import { renderToReadableStream } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import AdminAgentsPage from "@/app/admin/agents/page";
+import AgentsDataPage from "@/app/admin/agents/data/page";
 import { all, parse, wordsOf } from "../admin/outline";
 import { signOut } from "../support/user";
 import { database } from "./database";
@@ -18,7 +18,7 @@ vi.mock("next/navigation", async () => {
   const { Redirect } = await import("../support/next");
   return {
     ...navigation,
-    usePathname: () => "/admin/agents",
+    usePathname: () => "/admin/agents/data",
     redirect: (url: string) => {
       throw new Redirect(url);
     },
@@ -50,7 +50,7 @@ async function open() {
   let markup = "";
   try {
     const props = { searchParams: Promise.resolve({}), params: Promise.resolve({}) };
-    const stream = await renderToReadableStream(createElement(AdminAgentsPage as never, props as never), {
+    const stream = await renderToReadableStream(createElement(AgentsDataPage as never, props as never), {
       onError: (error) => void thrown.push(error),
       progressiveChunkSize: Number.MAX_SAFE_INTEGER,
     });

@@ -82,7 +82,7 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
 
 ## Later: Radia Agents (2 January 2027)
 
-- **Radia Agents page** (`/admin/agents`): this month's spending on Claude and the pull request history, to start with. Its own plan is `radia-agents.md`, and its code is in `src/features/agents/`.
+- **Radia Agents page** (`/admin/agents`): the chat, the weekly reports, saved plans, this month's spending on Claude and the pull request history. Its own plan is `radia-agents.md`, and its code is in `src/features/agents/`.
 
 ## Privacy
 

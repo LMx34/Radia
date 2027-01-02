@@ -42,9 +42,9 @@ export function withAsyncComponents<T extends Record<string, unknown>>(runtime: 
   return Object.fromEntries(changed) as T;
 }
 
-export async function openTree(Page: unknown) {
+export async function openTree(Page: unknown, search: Record<string, string> = {}) {
   loading = [];
-  const view = render(createElement(asOrdinary(Page) as never, { searchParams: Promise.resolve({}), params: Promise.resolve({}) } as never), renderToStaticMarkup);
+  const view = render(createElement(asOrdinary(Page) as never, { searchParams: Promise.resolve(search), params: Promise.resolve({}) } as never), renderToStaticMarkup);
   view.tree();
   // One round for each async component inside another.
   for (let round = 0; loading.length > 0; round += 1) {
@@ -61,6 +61,8 @@ export async function openTree(Page: unknown) {
     return test({ type: String(type), props }) || holds(props.children, test);
   };
   return {
+    // The page as it is now.
+    view,
     // Presses a button as a browser would: its own handler, then, if it's a
     // form's, sending the form.
     async press(label: string) {
