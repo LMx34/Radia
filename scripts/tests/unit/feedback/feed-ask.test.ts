@@ -6,7 +6,7 @@ import { cloneElement, createElement, isValidElement, type ReactNode } from "rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveFeedbackAsk } from "@/features/feedback/actions";
 import { saveGoldenIntroSeen } from "@/features/golden-record/actions";
-import { all } from "../admin/outline";
+import { all, wordsOf } from "../admin/outline";
 import { database } from "../reactions/database";
 import { newPhone, openPage, type Page, type Phone } from "../golden-record/kit";
 import { COVER, SAM, YOU } from "../reactions/people";
@@ -31,7 +31,6 @@ vi.mock("next/font/google", () => ({ Bebas_Neue: () => ({ className: "bebas", st
 vi.mock("@/features/golden-record/actions", () => ({ setGoldenRecord: vi.fn(), saveGoldenIntroSeen: vi.fn() }));
 vi.mock("@/features/feedback/actions", () => ({ saveFeedbackAsk: vi.fn(), sendFeedback: vi.fn() }));
 vi.mock("@/components/pull-to-refresh", () => ({ PullToRefresh: () => null }));
-vi.mock("@/features/feedback/prompt", () => ({ FeedbackPrompt: async () => null }));
 vi.mock("@/features/festive/backdrop", () => ({ FestiveBackdrop: () => null }));
 vi.mock("@/features/first-friends/card", () => ({ FirstFriends: () => null }));
 vi.mock("@/features/first-run/feed-pill-slot", () => ({ FeedNotificationsPill: () => null }));
@@ -166,6 +165,19 @@ describe("the two steps", () => {
     expect(saveAsk).toHaveBeenCalledExactlyOnceWith(iso(FIRST));
   });
 
+  it("keeps the survey's answers for “Leave feedback” if it's closed by accident", async () => {
+    const page = await openFeed(phone, { preferences: SEEN });
+    await tap(page, "Give feedback");
+    await tap(page, "4");
+    const chosen = () => all(page.tree(), (one) => one.attributes["aria-pressed"] === "true" && one.tag === "button").map((one) => wordsOf(one));
+    expect(chosen()).toEqual(["4"]);
+    await tap(page, "Close");
+    expect(showing(page)).toEqual([]);
+    await tap(page, "Leave feedback");
+    expect(showing(page)).toEqual([SURVEY]);
+    expect(chosen()).toEqual(["4"]);
+  });
+
   it("shows only the ask to someone who left after the golden record", async () => {
     expect(showing(await openFeed(phone, { preferences: SEEN }))).toEqual([ASK]);
   });
@@ -222,6 +234,12 @@ describe("who sees the ask", () => {
     await tap(await openFeed(phone, { at: FIRST + WEEK, preferences: SEEN }), "Maybe later");
     expect(saveAsk.mock.calls).toEqual([[iso(FIRST)], ["done"]]);
     expect(showing(await openFeed(phone, { at: FIRST + 2 * WEEK, preferences: SEEN }))).toEqual([]);
+  });
+
+  it("doesn't come back after an unsaved answer if they've sent feedback since", async () => {
+    saveAsk.mockResolvedValue({ saved: false });
+    await tap(await openFeed(phone, { preferences: SEEN }), "Maybe later");
+    expect(showing(await openFeed(phone, { at: FIRST + WEEK, preferences: SEEN, sent: true }))).toEqual([]);
   });
 
   it("is remembered on this device when it can't be saved", async () => {

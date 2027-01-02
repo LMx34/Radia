@@ -1,7 +1,7 @@
 "use client";
 
 import { SECONDARY_BUTTON } from "@/components/buttons";
-import { useFeedbackSheet } from "./sheet";
+import { useFeedbackSurvey } from "./shared-survey";
 
 const LOOKS = {
   // Home and the Feed: a small, quiet pill with a thin dusky red outline, used
@@ -13,7 +13,7 @@ const LOOKS = {
 
 // "Leave feedback", and the survey it opens in a slide-up sheet.
 export function FeedbackButton({ look }: { look: "prompt" | "settings" }) {
-  const survey = useFeedbackSheet();
+  const survey = useFeedbackSurvey();
   return (
     <>
       <button type="button" onClick={survey.open} className={LOOKS[look]}>

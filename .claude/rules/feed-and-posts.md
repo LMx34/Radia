@@ -105,7 +105,7 @@ Each week, each person gives one golden record to their favourite of the songs o
   - **Who:** accounts from before the 3 January 2027 reveal, even if they've sent feedback before, on their first Feed with someone else's song on it.
   - **Once more** after the next reveal, unless they've sent feedback by then, then never again. Opening the survey without sending it counts as "Maybe later".
   - **Remembered** as `feedbackAsk` in the account's preferences (the reveal's time, then `"done"`), and on the device (localStorage `radia:feedback-ask:<user ID>`).
-  - **Code:** `src/features/feedback/ask.ts` (the rules), `load-ask.ts`, `ask-gate.tsx`, `ask-window.tsx` and `sheet.tsx` (the survey's sheet, shared with "Leave feedback"). Both windows are `src/components/pop-up.tsx`.
+  - **Code:** `src/features/feedback/ask.ts` (the rules), `load-ask.ts`, `ask-gate.tsx`, `ask-window.tsx` and `sheet.tsx` (the survey's sheet). On the Feed, the ask and "Leave feedback" share one survey (`shared-survey.tsx`), so closing it by accident loses nothing. Both windows are `src/components/pop-up.tsx`.
 
 ## Comments
 

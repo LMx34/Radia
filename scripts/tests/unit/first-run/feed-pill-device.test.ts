@@ -25,6 +25,7 @@ vi.mock("@/features/people/shared-groups", () => ({ getSharedGroupsByPerson: asy
 vi.mock("@/features/streaks/streaks", () => ({ getStreaks: async () => new Map() }));
 vi.mock("@/features/posts/load-song-counts", () => ({ getSongCounts: async () => new Map() }));
 vi.mock("@/features/posts/load-listen-counts", () => ({ getListenCounts: async () => new Map() }));
+vi.mock("@/features/feedback/shared-survey", () => ({ SharedFeedbackSurvey: ({ children }: { children: unknown }) => children }));
 vi.mock("@/features/feedback/ask-gate", () => ({ FeedbackAskGate: ({ children }: { children: unknown }) => children }));
 
 const NOT_ON = "They’re not on for this device yet";

@@ -5,7 +5,7 @@ import { RevealHeld } from "@/features/reveal/held";
 import { saveFeedbackAsk } from "./actions";
 import { askOnDevice } from "./ask";
 import { FeedbackAsk } from "./ask-window";
-import { useFeedbackSheet } from "./sheet";
+import { useFeedbackSurvey } from "./shared-survey";
 
 // Asks for feedback over the Feed, once anything before it ("Meet the golden
 // record") is closed, and holds the reveal back until it, and the survey if
@@ -13,9 +13,19 @@ import { useFeedbackSheet } from "./sheet";
 // (ask.ts), or null not to ask. Either button, Esc and the back gesture all
 // count as answering: saved on the account, and on this device in case that
 // fails.
-export function FeedbackAskGate({ ask, userId, children }: { ask: string | null; userId: string; children: ReactNode }) {
+export function FeedbackAskGate({
+  ask,
+  hasSent,
+  userId,
+  children,
+}: {
+  ask: string | null;
+  hasSent: boolean;
+  userId: string;
+  children: ReactNode;
+}) {
   const heldBefore = useContext(RevealHeld);
-  const survey = useFeedbackSheet();
+  const survey = useFeedbackSurvey();
   const [answered, setAnswered] = useState<string | null>(null);
   // The server can't know what this device remembers, so there it waits.
   const device = useSyncExternalStore(
@@ -23,7 +33,7 @@ export function FeedbackAskGate({ ask, userId, children }: { ask: string | null;
     () => answeredHere(userId),
     () => "checking",
   );
-  const due = askOnDevice(ask, answered ?? device);
+  const due = askOnDevice(ask, answered ?? device, hasSent);
   const waiting = due !== null;
 
   function answer() {

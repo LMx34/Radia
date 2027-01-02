@@ -8,13 +8,15 @@ import { sendFeedback } from "./actions";
 import { NO_ANSWERS } from "./rules";
 import { Survey } from "./survey";
 
+export type FeedbackSheet = { open: () => void; isOpen: boolean; sheet: ReactNode };
+
 // The feedback survey in a slide-up sheet, for whatever opens it: the "Leave
 // feedback" button, and the Feed's ask. Show `sheet` somewhere. The answers
 // are kept here rather than in the sheet, so closing it by accident loses
 // nothing. Once they're sent, the page is fetched again when the sheet closes
 // (never before, as that takes this button and its open sheet away), so the
 // button goes from Home and the Feed.
-export function useFeedbackSheet(): { open: () => void; isOpen: boolean; sheet: ReactNode } {
+export function useFeedbackSheet(): FeedbackSheet {
   const router = useRouter();
   const [isShown, setIsShown] = useState(false);
   const [answers, setAnswers] = useState(NO_ANSWERS);

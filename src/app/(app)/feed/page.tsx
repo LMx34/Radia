@@ -6,6 +6,7 @@ import { CAPS_LABEL, PRIMARY_BUTTON } from "@/components/buttons";
 import { Card } from "@/components/card";
 import { FeedbackAskGate } from "@/features/feedback/ask-gate";
 import { loadFeedbackAsk } from "@/features/feedback/load-ask";
+import { SharedFeedbackSurvey } from "@/features/feedback/shared-survey";
 import { FeedbackPrompt } from "@/features/feedback/prompt";
 import { FestiveBackdrop } from "@/features/festive/backdrop";
 import { FirstFriends } from "@/features/first-friends/card";
@@ -153,7 +154,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
   const ask = othersPosts > 0 ? feedbackAsk : null;
 
   return (
-    <>
+    <SharedFeedbackSurvey>
       <RefreshAt time={next} />
       <header className="mb-4 grid grid-cols-[1fr_auto] gap-x-3">
         <p className={`col-span-2 ${CAPS_LABEL}`}>
@@ -183,7 +184,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
           next={ask ? "Next" : undefined}
           userId={user.id}
         >
-          <FeedbackAskGate ask={ask} userId={user.id}>
+          <FeedbackAskGate ask={ask} hasSent={feedbackPrompt === null} userId={user.id}>
             <RevealSequence key={String(reveal)} revealAt={previous} play={reveal} after={pills}>
               {posts.map((post, index) => (
                 <PostCard key={post.id} post={post} first={index === 0} lights={index % 2 === 0} />
@@ -198,7 +199,7 @@ async function Feed({ play }: { play: Promise<boolean> }) {
           Pick your song
         </Link>
       </p>
-    </>
+    </SharedFeedbackSurvey>
   );
 }
 

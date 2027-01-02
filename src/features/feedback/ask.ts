@@ -38,10 +38,11 @@ export async function nextFeedbackAsk({
 
 // The same, once this device's own note of the last answer is counted too, as
 // the account may not have been saved. An earlier week's note means this is
-// the second time.
-export function askOnDevice(ask: string | null, noted: string | null): string | null {
+// the second time, which is only for people who haven't sent any.
+export function askOnDevice(ask: string | null, noted: string | null, hasSent: boolean): string | null {
   if (ask === null || noted === ask || noted === ASKED_TWICE) return null;
-  return isRevealTime(noted) && ask !== ASKED_TWICE ? ASKED_TWICE : ask;
+  if (ask === ASKED_TWICE || !isRevealTime(noted)) return ask;
+  return hasSent ? null : ASKED_TWICE;
 }
 
 // Whether something (a server action can be called with anything) can be
