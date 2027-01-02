@@ -61,3 +61,7 @@ export const ONBOARDING_FROM: string = "2027-01-01T00:00:00+10:00";
 // Brisbane). Earlier weeks' posts show nothing about them, and the
 // introduction waits for it.
 export const GOLDEN_RECORD_FROM: string = "2027-01-03T13:00:00+10:00";
+
+// Stub for /feature radia-agents-data: replaced by the implementation.
+export const AGENT_MONTHLY_LIMIT_USD: number = 0;
+export const AGENT_REPORT_RESERVE_USD: number = 0;
