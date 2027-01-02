@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { CAPS_LABEL } from "@/components/buttons";
-import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { postComment, removeComment, setCommentLike } from "@/features/posts/actions";
 import { Avatar } from "@/components/avatar";
@@ -11,7 +11,7 @@ import { ConfirmSheet } from "@/components/confirm-sheet";
 import { CommentGifImage, GifLabel } from "@/features/gifs/comment-gif";
 import { CommentBox } from "@/features/reactions/comment-box";
 import { CommentHeart, CommentLikeNotes } from "@/features/reactions/comment-heart";
-import { inOpenedOrder, mostLikedFirst } from "@/features/reactions/comment-order";
+import { inOpenedOrder, mostLikedFirst, whileClosed } from "@/features/reactions/comment-order";
 import { CommentThreads, postedAgo } from "@/features/reactions/comment-threads";
 import { EMPTY_DRAFT, restoreDraft, threadOf, type CommentDraft } from "@/features/reactions/draft";
 import { AddFriend, NotFriendNote } from "@/features/reactions/not-friend";
@@ -43,7 +43,8 @@ import { useInstantComments, useOpenThreads, type OpenThreads } from "@/features
 //
 // Likes on comments (Lewis, 2 January 2027): a small heart at the right of each
 // comment and reply, and the most liked comments first, here and in the
-// Feed's preview. The order is set when the sheet (or the post's page) opens.
+// Feed's preview. The order is set when the sheet (or the post's page) opens;
+// while the sheet is closed, the preview keeps up with new likes.
 //
 // What it shares with the Midweek Mix's comments (saving in the background,
 // threads, the box) is in src/features/reactions.
@@ -102,6 +103,14 @@ export function PostComments({
   const [deleting, setDeleting] = useState<PostComment | null>(null); // asking "Delete this comment?"
   const [replying, setReplying] = useState<PostComment | null>(null);
   const boxId = useId();
+
+  // Coming back to a post's page opens its comments again: Next keeps a page
+  // you've left, and its state, for when you return.
+  const openAgain = useEffectEvent(() => setOpened(mostLikedFirst(comments)));
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only when the page is shown again
+    if (inline) openAgain();
+  }, [inline]);
 
   function open(withKeyboard: boolean) {
     if (inline) {
@@ -165,7 +174,7 @@ export function PostComments({
     <CommentsContext
       value={{
         comments: shown,
-        opened,
+        opened: sheet || inline ? opened : whileClosed(shown, opened, you.id),
         you,
         author,
         isYourPick,

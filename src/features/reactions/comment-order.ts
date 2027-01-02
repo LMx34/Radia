@@ -17,6 +17,14 @@ export function mostLikedFirst(comments: Ordered[]): string[] {
     .map((comment) => comment.id);
 }
 
+// The same while they're closed (the Feed's preview), following every like as
+// it arrives. Yours since they were last opened (`opened`) are left out, so
+// inOpenedOrder() keeps them on top until they're opened again.
+export function whileClosed(comments: Ordered[], opened: readonly string[], youId: string): string[] {
+  const before = new Set(opened);
+  return mostLikedFirst(comments.filter((comment) => before.has(comment.id) || comment.authorId !== youId));
+}
+
 // Original comments in the order they were opened in (`opened`). Any since
 // then are yours, which go on top (newest first), or someone else's, which go
 // at the end.

@@ -164,6 +164,22 @@ describe("on the Feed", () => {
     expect(view.has(isHeart)).toBe(false);
   });
 
+  // The same list, changed in place, stands in for fresh data: the post stays
+  // on screen when the Feed refreshes.
+  it("keeps the preview up to date as the Feed refreshes, with the sheet closed", () => {
+    const fresh = [postComment("c-1", ALEX, "First", 50)];
+    const view = feedPost({ comments: { list: fresh, now: NOW } });
+    const preview = () => view.text(view.find((found) => "data-comments-preview" in found.props, "the preview"));
+    expect(preview()).toContain("First");
+    fresh.push(postComment("c-2", RILEY, "Second", 40), { ...postComment("c-3", SAM, "Third", 30), likes: likes(5) });
+    expect(preview()).toMatch(/Third.*First/);
+    fresh.push(postComment("c-4", YOU, "Brand new", 1));
+    expect(preview()).toMatch(/Brand new.*Third/);
+    openSheet(view);
+    view.tap((found) => "data-sheet-close" in found.props);
+    expect(preview()).toMatch(/Third.*First/);
+  });
+
   it("puts your new comment on top, in the sheet and the preview", () => {
     vi.mocked(post).mockReturnValue(new Promise(() => {}));
     const view = feedPost({ comments: { list, now: NOW } });
