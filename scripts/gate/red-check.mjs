@@ -11,7 +11,9 @@
 //   skipped      it was skipped or marked todo
 //
 // With --expect fail, every NEW test (one not on main) must be "assertion",
-// and tests that were already on main must pass or fail on an assertion. An
+// and tests that were already on main must pass or fail on an assertion.
+// They're told apart by their full names, as Vitest lists them for main's own
+// copy of the file (main-tests.mjs), so a row added to an it.each is new. An
 // older .mjs script that has changed since main counts as new: its new cases
 // must print at least one FAIL line.
 // With --expect pass, everything must pass. Vitest files (*.test.ts) are
@@ -26,14 +28,21 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { testsAt } from "./main-tests.mjs";
 import { PROJECT_DIR } from "./npm.mjs";
 
 const toRepoPath = (path) => relative(PROJECT_DIR, path).replaceAll("\\", "/");
 
 // The failures of one Vitest JSON report. `mainSourceOf(path)` returns the
-// file's text on main, or null if the file is new.
-/** @param {(path: string) => string | null} [mainSourceOf] */
-export function classifyVitest(report, mainSourceOf = () => null) {
+// file's text on main, or null if the file is new. `mainTests` has the tests
+// of main's files (main-tests.mjs); without it, a test is old if its title is
+// somewhere in main's text. If a name is used more often than on main, all
+// its tests count as new, as there's no telling which one was added.
+/**
+ * @param {(path: string) => string | null} [mainSourceOf]
+ * @param {Map<string, Map<string, number>> | null} [mainTests]
+ */
+export function classifyVitest(report, mainSourceOf = () => null, mainTests = null) {
   const results = [];
   for (const file of report.testResults ?? []) {
     const path = toRepoPath(file.name);
@@ -49,12 +58,16 @@ export function classifyVitest(report, mainSourceOf = () => null) {
       });
       continue;
     }
+    const nameOf = (test) => [...(test.ancestorTitles ?? []), test.title].join(" > ");
+    const count = (name) => file.assertionResults.filter((test) => nameOf(test) === name).length;
+    const isOld = (test) =>
+      mainTests ? count(nameOf(test)) <= (mainTests.get(path)?.get(nameOf(test)) ?? 0) : mainSource.includes(test.title);
     for (const test of file.assertionResults) {
       results.push({
         path,
-        test: [...(test.ancestorTitles ?? []), test.title].join(" > "),
+        test: nameOf(test),
         status: testStatus(test),
-        isNew: mainSource === null || !mainSource.includes(test.title),
+        isNew: mainSource === null || !isOld(test),
         detail: firstLine(test.failureMessages?.[0]),
       });
     }
@@ -169,7 +182,9 @@ async function main() {
   const mainSourceOf = (path) => gitShow(ref, path);
   const vitestFiles = files.filter((f) => /\.test\.ts$/.test(f));
   const scriptFiles = files.filter((f) => /\.mjs$/.test(f));
-  const results = vitestFiles.length ? classifyVitest(runVitest(vitestFiles), mainSourceOf) : [];
+  const main = testsAt({ projectDir: PROJECT_DIR, ref, files: vitestFiles.filter((f) => mainSourceOf(f) !== null) });
+  if (!main.tests) console.log(`Couldn't list main's tests (${main.problem}), so older tests are told by their titles alone.\n`);
+  const results = vitestFiles.length ? classifyVitest(runVitest(vitestFiles), mainSourceOf, main.tests) : [];
   for (const file of scriptFiles) {
     const { code, output } = runScript(file, args.includes("--shared"));
     if (code === NOT_RUN && file === DATABASE_RULES) {

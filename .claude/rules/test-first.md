@@ -52,10 +52,9 @@ Every check (the red check and the gate) runs through the test server, `radia-te
 | `skipped` | it was skipped or marked todo |
 
 - **Feature mode:** every new test (one not on `main`) must be `assertion`, and older tests may only pass or fail on an assertion.
-  - **Known false alarm:** it tells older tests by looking for their exact titles in `main`'s source. A title that's generated (`it.each`, `$name`, `%s`) or has escaped quotes never matches, so that older test counts as new, and the check fails because it passes.
-    - Ignore it only if that exact case is in `git show origin/main:<file>` (for a generated title, its row of data as well as the title's template) and the branch hasn't changed the case or its assertions. Don't change the test, or leave its file out.
-    - A row added to an existing `it.each` is a new test, so its failure is real.
-    - A `(whole script)` problem is always real: none of the script's new cases failed.
+  - **Telling them apart:** it lists the tests of `main`'s own copy of each file with Vitest, in a temporary folder (`scripts/gate/main-tests.mjs`), and compares full names (group and title, as they run). So a row added to an `it.each`, a renamed test and one moved to another group or file all count as new.
+  - If `main`'s copy can't be listed, it says so and goes by titles alone, which can call an older test new when its title is generated or has escaped quotes.
+  - An older `.mjs` script that changed counts as new as a whole: at least one of its cases must print FAIL.
 - **Refactor mode:** everything must pass.
 - **Stubs:** in a feature, the test-writer creates **stubs** for the interface the spec names, so imports resolve. They have the right signatures and return neutral values, so the tests fail on assertions, not on crashes. They're committed separately and replaced by the implementation.
 

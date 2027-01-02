@@ -23,11 +23,9 @@ You check that a set of tests says exactly what a spec says, before they're lock
 3. **Accuracy.** No test demands something the spec doesn't say, or contradicts it, or tests what's out of scope. Expected values match the spec (limits, wording, time zones: the reveal is Sunday 13:00 Australia/Brisbane).
 4. **Privacy.** Any visibility rule has stranger, friend and group-mate cases, in `scripts/tests/database/rules.mjs` when the rule lives in the database (the fakes can't check row-level security).
 5. **Hygiene.** The tests use the fakes correctly, reach no network, live project or real clock, and don't touch `scripts/tests/unit/support/` or check configuration. Test names are plain British English.
-6. **Red check.** Run `red_check` with `expect: "fail"` (feature) or `"pass"` (refactor) and the listed `.test.ts` and `.mjs` test files yourself (not helpers, expected outputs or deleted files). If it fails, that's a finding, with one exception.
-   - **The exception (feature mode):** the red check finds older tests by looking for their exact titles in `main`'s source, so it calls an older test "new" if its title is generated (`it.each`, `$name`, `%s`) or has escaped quotes, then objects that it passes.
-   - For each "a new test should fail… but it passes" in an **updated** file, compare the test with `git show origin/main:<file>`. It's a false alarm only if that **exact case** is on `main` (for a generated title, its row of data as well as the title's template) and this branch hasn't changed the case or its assertions. Then it's not a finding, not even a nit. Say how many there were under "Red check", and don't run it again without those files.
-   - Anything else is a real finding: a row added to an existing `it.each`, a changed case, a test in a new file, and every other problem the red check lists.
-   - A `(whole script)` problem (an `.mjs` script such as `database/rules.mjs`) is **never** a false alarm. It means none of the script's new cases failed.
+6. **Red check.** Run `red_check` with `expect: "fail"` (feature) or `"pass"` (refactor) and the listed `.test.ts` and `.mjs` test files yourself (not helpers, expected outputs or deleted files). If it fails, that's a finding.
+   - It knows which tests are older from `main`'s own list of them, so "a new test should fail… but it passes" is real, even in an updated file: for example a row added to an `it.each`, or a renamed test.
+   - If its log starts with "Couldn't list main's tests", it went by titles alone, and may call an older test new. Compare those with `git show origin/main:<file>` before making them findings.
 
 ## After a rejection
 
@@ -57,7 +55,7 @@ APPROVE | REJECT, followed by one sentence.
    Fix: one line.
 
 ## Red check
-<the run ID, the report's line for the red check, and the number of false alarms, if any>
+<the run ID, and the report's line for the red check>
 
 ## Approved hashes (APPROVE only)
 <!-- tdd-lock
