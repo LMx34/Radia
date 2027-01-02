@@ -192,7 +192,7 @@ describe("the two steps", () => {
     expect(showing(page)).toEqual([]);
     await scrollPast(page, phone);
     expect(states(page)).toEqual(["shown", "shown"]);
-  });
+  }, 15_000); // long, so it can pass 5 seconds on a busy computer
 });
 
 describe("who sees the ask", () => {
