@@ -1477,6 +1477,260 @@ COMMENT ON FUNCTION "public"."admin_users"("p_latest" timestamp with time zone) 
 
 
 
+CREATE OR REPLACE FUNCTION "public"."agent_month_spending"() RETURNS TABLE("chat_microdollars" bigint, "report_microdollars" bigint)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query select totals.chat, totals.report from private.agent_month_totals() as totals;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_month_spending"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_month_spending"() IS 'Admins and the server: this calendar month''s spending on chat and on reports, Brisbane time, in millionths of a US dollar.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_query"("p_sql" "text") RETURNS TABLE("rows" "jsonb", "truncated" boolean)
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    SET "statement_timeout" TO '10s'
+    AS $_$
+declare
+  query text := pg_catalog.btrim(coalesce(p_sql, ''), E' \t\r\n');
+  outside text;
+begin
+  perform private.require_admin_or_server();
+
+  if pg_catalog.right(query, 1) = ';' then
+    query := pg_catalog.rtrim(pg_catalog.left(query, -1), E' \t\r\n');
+  end if;
+  if query !~* '^(select|with)\y' then
+    raise exception 'Only a single select is allowed' using errcode = '22023';
+  end if;
+  if pg_catalog.length(query) > 10000 then
+    raise exception 'That query is too long' using errcode = '22023';
+  end if;
+
+  -- Each piece of quoted text becomes a lone quote mark.
+  outside := pg_catalog.regexp_replace(query, '''[^'']*''|"[^"]*"', '''', 'g');
+  if outside ~ ';' then
+    raise exception 'Only one statement at a time' using errcode = '22023';
+  end if;
+  if outside ~ '--|/\*|\$|\\|"' or outside ~* '(^|[^a-z0-9_])(e|u&)''' then
+    raise exception 'Comments, dollar quotes and escaped text aren''t allowed: use plain quotes' using errcode = '22023';
+  end if;
+
+  return query select answer.rows, answer.truncated from private.agent_run_query(query) as answer;
+end;
+$_$;
+
+
+ALTER FUNCTION "public"."agent_query"("p_sql" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_query"("p_sql" "text") IS 'Admins and the server: runs one select on the reporting views, as radia_agent, for 10 seconds at most. Gives at most 200 rows, and whether there were more.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_read_pull_request"("p_number" integer) RETURNS TABLE("number" integer, "title" "text", "author" "text", "state" "text", "labels" "text"[], "opened_at" timestamp with time zone, "merged_at" timestamp with time zone, "description" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query
+    select pull.number, pull.title, pull.author, pull.state, pull.labels, pull.opened_at, pull.merged_at, pull.description
+      from public.agent_pull_requests as pull
+      where pull.number = p_number;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_read_pull_request"("p_number" integer) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) IS 'Admins and the server: one pull request, with its description.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  -- One sync at a time, so two can't wait on each other's rows.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('radia-agent-sync'));
+
+  insert into public.agent_pull_requests as kept
+    (number, title, description, author, labels, state, opened_at, merged_at, updated_at)
+  select distinct on (given.number)
+         given.number, given.title, given.description, given.author, coalesce(given.labels, '{}'),
+         given.state, given.opened_at, given.merged_at, given.updated_at
+    from pg_catalog.jsonb_to_recordset(coalesce(p_pull_requests, '[]'::jsonb)) as given(
+      number integer, title text, description text, author text, labels text[], state text,
+      opened_at timestamptz, merged_at timestamptz, updated_at timestamptz)
+    order by given.number, given.updated_at desc
+  on conflict (number) do update
+    set title = excluded.title, description = excluded.description, author = excluded.author,
+        labels = excluded.labels, state = excluded.state, opened_at = excluded.opened_at,
+        merged_at = excluded.merged_at, updated_at = excluded.updated_at
+    -- A slower sync never puts back an older copy.
+    where excluded.updated_at >= kept.updated_at;
+
+  delete from public.agent_pull_requests as gone where gone.number = any (coalesce(p_remove, '{}'));
+
+  update private.agent_sync set last_synced_at = now() where id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) IS 'The app''s server only: adds or updates these pull requests, removes the numbers in p_remove, and records that the sync worked.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_search_pull_requests"("p_words" "text", "p_state" "text", "p_from" "date", "p_to" "date") RETURNS TABLE("number" integer, "title" "text", "author" "text", "state" "text", "labels" "text"[], "opened_at" timestamp with time zone, "merged_at" timestamp with time zone)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query
+    select pull.number, pull.title, pull.author, pull.state, pull.labels, pull.opened_at, pull.merged_at
+      from public.agent_pull_requests as pull
+      where (p_state is null or pull.state = p_state)
+        and (p_from is null or (pull.opened_at at time zone 'Australia/Brisbane')::date >= p_from)
+        and (p_to is null or (pull.opened_at at time zone 'Australia/Brisbane')::date <= p_to)
+        -- Every word must start a word somewhere in the title, description or
+        -- labels ("record" finds "records", "7" doesn't find "17"). Each mark
+        -- in it is escaped, so it's plain text.
+        and not exists (
+          select 1
+            from pg_catalog.regexp_split_to_table(pg_catalog.lower(coalesce(p_words, '')), '\s+') as wanted(word)
+            where wanted.word <> ''
+              and pg_catalog.lower(pg_catalog.concat_ws(' ', pull.title, pull.description, pg_catalog.array_to_string(pull.labels, ' ')))
+                !~ ((case when wanted.word ~ '^[[:alnum:]]' then '(^|[^[:alnum:]])' else '' end)
+                    || pg_catalog.regexp_replace(wanted.word, '([^[:alnum:]])', '\\\1', 'g')))
+      order by pull.opened_at desc, pull.number desc
+      limit 20;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_search_pull_requests"("p_words" "text", "p_state" "text", "p_from" "date", "p_to" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_search_pull_requests"("p_words" "text", "p_state" "text", "p_from" "date", "p_to" "date") IS 'Admins and the server: the latest 20 pull requests with all these words, in this state, opened between these Brisbane dates (both included). Null means any. Without descriptions.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_set_aside"("p_purpose" "text", "p_model" "text", "p_max_microdollars" bigint) RETURNS "uuid"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  -- The same as AGENT_MONTHLY_LIMIT_USD and AGENT_REPORT_RESERVE_USD in
+  -- src/config.ts (the database rules check that they are).
+  month_limit constant bigint := 10000000;
+  kept_for_reports constant bigint := 3000000;
+  spent record;
+  new_id uuid;
+begin
+  if p_purpose is null or p_purpose not in ('chat', 'report') or p_model is null
+     or p_max_microdollars is null or p_max_microdollars <= 0 then
+    raise exception 'That isn''t a call that can be paid for' using errcode = '22023';
+  end if;
+
+  -- One at a time, so two calls can't both take the last of the money.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('radia-agent-spending'));
+  select totals.chat, totals.report into spent from private.agent_month_totals() as totals;
+
+  if spent.chat + spent.report + p_max_microdollars > month_limit
+     or (p_purpose = 'chat' and spent.chat + p_max_microdollars > month_limit - kept_for_reports) then
+    return null;
+  end if;
+
+  insert into public.agent_spending (purpose, model, microdollars)
+    values (p_purpose, p_model, p_max_microdollars)
+    returning id into new_id;
+  return new_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_set_aside"("p_purpose" "text", "p_model" "text", "p_max_microdollars" bigint) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_set_aside"("p_purpose" "text", "p_model" "text", "p_max_microdollars" bigint) IS 'The app''s server only: sets aside the most a Claude call could cost, before it''s made. Null when that would pass the month''s limit, or chat''s share of it.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bigint) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  update public.agent_spending as spent
+    set microdollars = p_microdollars, settled_at = now()
+    where spent.id = p_id;
+  if not found then
+    raise exception 'There''s no such call' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bigint) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bigint) IS 'The app''s server only: replaces what was set aside for a call with what it cost.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_sync_failed"() RETURNS "void"
+    LANGUAGE "sql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  update private.agent_sync set last_failed_at = now() where id;
+$$;
+
+
+ALTER FUNCTION "public"."agent_sync_failed"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_sync_failed"() IS 'The app''s server only: records that a sync failed. The history stays as it was.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_sync_status"() RETURNS TABLE("last_synced_at" timestamp with time zone, "last_failed_at" timestamp with time zone, "merged" integer, "open" integer)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query
+    select sync.last_synced_at, sync.last_failed_at,
+           (select count(*) from public.agent_pull_requests as pull where pull.state = 'merged')::integer,
+           (select count(*) from public.agent_pull_requests as pull where pull.state = 'open')::integer
+      from private.agent_sync as sync;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_sync_status"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_sync_status"() IS 'Admins and the server: when the pull requests were last synced and last failed to, and how many are merged and open.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."before_user_created"("event" "jsonb") RETURNS "jsonb"
     LANGUAGE "plpgsql" STABLE
     SET "search_path" TO ''
@@ -3642,6 +3896,48 @@ COMMENT ON TABLE "public"."admins" IS 'Accounts that may open the admin centre (
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."agent_pull_requests" (
+    "number" integer NOT NULL,
+    "title" "text" NOT NULL,
+    "description" "text",
+    "author" "text" NOT NULL,
+    "labels" "text"[] DEFAULT '{}'::"text"[] NOT NULL,
+    "state" "text" NOT NULL,
+    "opened_at" timestamp with time zone NOT NULL,
+    "merged_at" timestamp with time zone,
+    "updated_at" timestamp with time zone NOT NULL,
+    CONSTRAINT "agent_pull_requests_check" CHECK ((("state" = 'merged'::"text") = ("merged_at" IS NOT NULL))),
+    CONSTRAINT "agent_pull_requests_number_check" CHECK (("number" > 0)),
+    CONSTRAINT "agent_pull_requests_state_check" CHECK (("state" = ANY (ARRAY['open'::"text", 'merged'::"text"])))
+);
+
+
+ALTER TABLE "public"."agent_pull_requests" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."agent_pull_requests" IS 'Radia''s pull requests, copied from GitHub for Radia Agents: every merged one, and the team''s open ones. Written only by agent_save_sync().';
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."agent_spending" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "purpose" "text" NOT NULL,
+    "model" "text" NOT NULL,
+    "microdollars" bigint NOT NULL,
+    "set_aside_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "settled_at" timestamp with time zone,
+    CONSTRAINT "agent_spending_microdollars_check" CHECK (("microdollars" >= 0)),
+    CONSTRAINT "agent_spending_purpose_check" CHECK (("purpose" = ANY (ARRAY['chat'::"text", 'report'::"text"])))
+);
+
+
+ALTER TABLE "public"."agent_spending" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."agent_spending" IS 'One row per Claude call Radia Agents makes: what it cost, or could cost at most until it reports back. Never what was asked. Written only by agent_set_aside() and agent_settle().';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."app_settings" (
     "id" boolean DEFAULT true NOT NULL,
     "owner_id" "uuid",
@@ -4263,6 +4559,16 @@ ALTER TABLE ONLY "public"."admins"
 
 
 
+ALTER TABLE ONLY "public"."agent_pull_requests"
+    ADD CONSTRAINT "agent_pull_requests_pkey" PRIMARY KEY ("number");
+
+
+
+ALTER TABLE ONLY "public"."agent_spending"
+    ADD CONSTRAINT "agent_spending_pkey" PRIMARY KEY ("id");
+
+
+
 ALTER TABLE ONLY "public"."app_settings"
     ADD CONSTRAINT "app_settings_pkey" PRIMARY KEY ("id");
 
@@ -4453,6 +4759,14 @@ CREATE INDEX "activity_days_day_idx" ON "public"."activity_days" USING "btree" (
 
 
 CREATE INDEX "activity_hours_day_idx" ON "public"."activity_hours" USING "btree" ("day");
+
+
+
+CREATE INDEX "agent_pull_requests_opened_at_idx" ON "public"."agent_pull_requests" USING "btree" ("opened_at" DESC, "number" DESC);
+
+
+
+CREATE INDEX "agent_spending_set_aside_at_idx" ON "public"."agent_spending" USING "btree" ("set_aside_at");
 
 
 
@@ -5080,6 +5394,12 @@ ALTER TABLE "public"."activity_hours" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."admins" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."agent_pull_requests" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."agent_spending" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."app_settings" ENABLE ROW LEVEL SECURITY;
 
 
@@ -5352,6 +5672,56 @@ GRANT ALL ON FUNCTION "public"."admin_user_totals"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."admin_users"("p_latest" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_users"("p_latest" timestamp with time zone) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_month_spending"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_month_spending"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_month_spending"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_query"("p_sql" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_query"("p_sql" "text") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_query"("p_sql" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_save_sync"("p_pull_requests" "jsonb", "p_remove" integer[]) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_search_pull_requests"("p_words" "text", "p_state" "text", "p_from" "date", "p_to" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_search_pull_requests"("p_words" "text", "p_state" "text", "p_from" "date", "p_to" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_search_pull_requests"("p_words" "text", "p_state" "text", "p_from" "date", "p_to" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_set_aside"("p_purpose" "text", "p_model" "text", "p_max_microdollars" bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_set_aside"("p_purpose" "text", "p_model" "text", "p_max_microdollars" bigint) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bigint) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_sync_failed"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_sync_failed"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_sync_status"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_sync_status"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_sync_status"() TO "service_role";
 
 
 
@@ -5694,6 +6064,14 @@ GRANT ALL ON TABLE "public"."admins" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."agent_pull_requests" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."agent_spending" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."app_settings" TO "service_role";
 
 
@@ -5936,7 +6314,13 @@ GRANT ALL ON TABLE "public"."timings" TO "service_role";
 
 
 
+
+
+
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQUENCES TO "postgres";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT UPDATE ON SEQUENCES TO "anon";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT UPDATE ON SEQUENCES TO "authenticated";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT UPDATE ON SEQUENCES TO "service_role";
 
 
 
