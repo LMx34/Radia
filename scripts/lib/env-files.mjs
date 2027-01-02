@@ -8,6 +8,10 @@
 //   scripts filled any gaps from `.env.local`, so a missing test file meant
 //   the live database.)
 //
+// - `npm run test:db` passes the local test database's settings in
+//   RADIA_LOCAL_DB_… (scripts/local-db/test-db.mjs). They only ever count for
+//   an address on this computer, and never with --live.
+//
 // `npm run dev` checks the same thing first (`check-test-settings.mjs`, the
 // "predev" script), because Next.js would otherwise use `.env.local`.
 import { existsSync, readFileSync } from "node:fs";
@@ -56,8 +60,23 @@ export function testSettings(projectDir = PROJECT_DIR) {
   return readEnvFile(projectDir, TEST_FILE);
 }
 
+// The local test database's settings, or null if this isn't a local run.
+/** @param {Record<string, string | undefined>} [vars] */
+export function localSettings(vars = process.env) {
+  const url = vars.RADIA_LOCAL_DB_URL;
+  if (!url) return null;
+  if (!URL.canParse(url) || !["127.0.0.1", "localhost"].includes(new URL(url).hostname)) {
+    throw new Error("RADIA_LOCAL_DB_URL must be an address on this computer.");
+  }
+  return {
+    NEXT_PUBLIC_SUPABASE_URL: url,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: vars.RADIA_LOCAL_DB_PUBLISHABLE_KEY,
+    SUPABASE_SECRET_KEY: vars.RADIA_LOCAL_DB_SECRET_KEY,
+  };
+}
+
 // The settings for a script: the live ones with --live, otherwise the test
-// ones (or stop).
+// ones (or stop), or the local database's when `npm run test:db` gives them.
 export function scriptSettings({ live = false, projectDir = PROJECT_DIR } = {}) {
-  return live ? liveSettings(projectDir) : testSettings(projectDir);
+  return live ? liveSettings(projectDir) : (localSettings() ?? testSettings(projectDir));
 }

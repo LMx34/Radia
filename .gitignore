@@ -58,3 +58,6 @@ CLAUDE.local.md
 
 # The test server's record of runs (scripts/test-server/): results, logs and diffs, local only
 .test-runs/
+
+# The local test database (scripts/local-db/): the folder its CLI works in
+.local-db/

@@ -5,7 +5,7 @@
 //   npm run gate                 lint, types, unit + logic tests, build, lock check, audit
 //   npm run gate -- --fast       lint, types and unit tests only (while coding)
 //   npm run gate -- --no-build   everything except the build
-//   npm run gate -- --db         also the database rules (npm run test:db, test project)
+//   npm run gate -- --db         also the database rules (npm run test:db, on the local database: needs Docker)
 //
 // The audit is for information only, as in CI: it warns but never fails.
 import { runNpm } from "./npm.mjs";

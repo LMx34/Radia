@@ -10,8 +10,9 @@
 // afterwards, and adds Midweek Mix prompts ("DB test …"),
 // which it removes again. Nothing else is changed.
 //
-// Run it with: npm run test:db          (the TEST database, like npm run dev)
-//         or:  npm run test:db -- --live (the live database)
+// Run it with: npm run test:db             (this computer's own database, in Docker)
+//         or:  npm run test:db -- --shared (the shared TEST project, like npm run dev)
+//         or:  npm run test:db -- --live   (the live database)
 
 import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";

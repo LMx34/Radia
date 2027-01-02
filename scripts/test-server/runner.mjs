@@ -9,12 +9,14 @@
 //   4. Before and after running, take the fingerprint again. If the files
 //      changed in between, the result is marked stale and isn't cached: it
 //      wouldn't be clear which code it was for.
+// A check that reads only some files (`inputs` in steps.mjs) is keyed, and
+// judged stale, by those files alone.
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, createWriteStream, existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { describePlace, diffFrom, envHash, workingTreeTree } from "./fingerprint.mjs";
+import { describePlace, diffFrom, envHash, partOfTree, workingTreeTree } from "./fingerprint.mjs";
 import { stripAnsi, tail } from "./parse.mjs";
-import { STEPS, ttlFor } from "./steps.mjs";
+import { NOT_RUN, STEPS, ttlFor } from "./steps.mjs";
 import { cacheKey, isAlive, isFresh, newRunId } from "./store.mjs";
 
 const MAX_KEPT_OUTPUT = 32 * 1024 * 1024;
@@ -118,13 +120,28 @@ export class Runner {
   keyFor(snap, step, args, extra = {}) {
     const def = STEPS[step];
     const k = { head: snap.head, main: snap.main, ...extra };
-    return cacheKey({ step, args, tree: snap.tree, env: snap.env, node: snap.node, extra: def.extraKey ? def.extraKey(k) : [] });
+    return cacheKey({
+      step,
+      args,
+      tree: this.codeFor(step, snap.tree),
+      env: def.usesEnvFiles === false ? "" : snap.env,
+      node: snap.node,
+      extra: def.extraKey ? def.extraKey(k) : [],
+    });
+  }
+
+  // The fingerprint of the code a check depends on: all of it, or its `inputs`.
+  codeFor(step, tree) {
+    const { inputs } = STEPS[step];
+    return inputs ? partOfTree(this.projectDir, tree, inputs) : tree;
   }
 
   // Starts a run. `steps` is [{ step, args, extra }], `fresh` maps a step to
-  // the reason it must run again even if a valid result exists.
+  // the reason it must run again even if a valid result exists. A step may be
+  // `after` an earlier one, whose result it reads, and a `supporting` step's
+  // failure isn't the run's failure.
   /**
-   * @param {{ dir: string, kind: string, steps: { step: string, args?: Record<string, any>, extra?: Record<string, string> }[],
+   * @param {{ dir: string, kind: string, steps: { step: string, args?: Record<string, any>, extra?: Record<string, string>, after?: string, supporting?: boolean }[],
    *   fresh?: Record<string, string>, requestedBy?: string | null }} request
    */
   start({ dir, kind, steps, fresh = {}, requestedBy }) {
@@ -150,6 +167,8 @@ export class Runner {
         key: this.keyFor(snap, s.step, s.args ?? {}, s.extra),
         status: "queued",
         freshReason: fresh[s.step] ?? null,
+        ...(s.after ? { after: s.after } : {}),
+        ...(s.supporting ? { supporting: true } : {}),
       })),
     };
     this.store.saveRun(run);
@@ -172,6 +191,16 @@ export class Runner {
     const requestedAt = Date.now();
     for (const [index, entry] of run.steps.entries()) {
       const usable = (result) => isFresh(result) && (!entry.freshReason || Date.parse(result.finishedAt) >= requestedAt);
+      const before = entry.after ? run.steps.find((s) => s.step === entry.after) : null;
+      if (before) {
+        if (!["pass", "fail"].includes(before.status) || before.stale) {
+          entry.status = "error";
+          entry.summary = `not run, because the ${before.label} didn't finish`;
+          continue;
+        }
+        entry.key = this.keyFor(snap, entry.step, entry.args, { before: before.fromRun });
+      }
+      const sameCode = () => this.codeFor(entry.step, workingTreeTree(dir)) === this.codeFor(entry.step, snap.tree);
       const found = this.store.getResult(entry.key);
       if (usable(found)) {
         this.#fill(entry, found, true);
@@ -187,7 +216,7 @@ export class Runner {
           this.#fill(entry, justRun, true);
           continue;
         }
-        if (workingTreeTree(dir) !== snap.tree) {
+        if (!sameCode()) {
           for (const later of run.steps.slice(index)) {
             later.status = "skipped";
             later.note = "The files changed after this run was asked for, so it stopped. Ask again to test the code as it is now.";
@@ -197,11 +226,11 @@ export class Runner {
         entry.status = "running";
         entry.startedAt = new Date().toISOString();
         this.store.saveRun(run);
-        const result = await this.#runStep(run, snap, dir, entry);
+        const result = await this.#runStep(run, snap, dir, entry, before);
         if (result.status === "error") {
           // A timeout or a check that couldn't start says nothing about the
           // code: keep it in this run only, so the next request runs it again.
-        } else if (workingTreeTree(dir) !== snap.tree) {
+        } else if (!sameCode()) {
           result.stale = true;
           result.note = "The files changed while this check ran, so it isn't recorded for either version. Ask again once the edits are done.";
         } else {
@@ -216,7 +245,7 @@ export class Runner {
     run.status = overallStatus(run.steps);
   }
 
-  async #runStep(run, snap, dir, entry) {
+  async #runStep(run, snap, dir, entry, before) {
     const def = STEPS[entry.step];
     const logDir = this.store.logDir(run.id);
     const artifact = (name) => join(logDir, `${entry.step}.${name}`);
@@ -224,6 +253,7 @@ export class Runner {
       dir,
       args: entry.args,
       artifact,
+      before: before && { passed: before.status === "pass", log: this.store.logPath(before.fromRun, `${before.step}.log`) },
       json: (name) => {
         try {
           return JSON.parse(readFileSync(artifact(name), "utf8"));
@@ -244,7 +274,8 @@ export class Runner {
     } catch (error) {
       parsed = { summary: `couldn't read the output (${error.message})`, failures: [] };
     }
-    const status = outcome.timedOut ? "error" : outcome.code === 0 ? "pass" : def.warnOnly ? "warn" : "fail";
+    const notRun = outcome.code === NOT_RUN;
+    const status = outcome.timedOut || notRun ? "error" : outcome.code === 0 ? "pass" : def.warnOnly ? "warn" : "fail";
     let failures = parsed.failures ?? [];
     if ((status === "fail" || status === "error") && !failures.length) {
       failures = [{ file: null, line: null, test: "(output)", message: tail(outcome.output, 25) }];
@@ -259,7 +290,7 @@ export class Runner {
       status,
       exitCode: outcome.code,
       seconds: outcome.seconds,
-      summary: outcome.timedOut ? `stopped after ${def.timeoutMinutes} minutes` : parsed.summary,
+      summary: outcome.timedOut ? `stopped after ${def.timeoutMinutes} minutes` : notRun ? "not run: this computer couldn't start it" : parsed.summary,
       failures,
       runId: run.id,
       tree: snap.tree,
@@ -302,7 +333,7 @@ export class Runner {
 export function overallStatus(steps) {
   const has = (status) => steps.some((s) => s.status === status);
   if (steps.some((s) => s.stale) || has("skipped")) return "stale";
-  if (has("fail") || has("error") || has("interrupted")) return "failed";
+  if (steps.some((s) => s.status === "fail" && !s.supporting) || has("error") || has("interrupted")) return "failed";
   if (has("warn")) return "passed with warnings";
   return "passed";
 }

@@ -4,12 +4,17 @@
 // `ttlMinutes: null` means a result is valid for as long as the code is the
 // same (the fingerprint covers it). Checks that also depend on something
 // outside the code get an expiry:
-//   - the shared test database (test:db, red-check on rules.mjs, review tests)
-//     can change under you when someone else applies a migration: 2 hours;
+//   - the shared test project (test:db -- --shared, review tests) can change
+//     under you when someone else applies a migration: 2 hours;
+//   - the local test database is built from this branch's migrations, so only
+//     the date and time can change a result: 24 hours;
 //   - the dev server or a preview (notifications, browser, link previews): 30 minutes;
 //   - npm audit's advice changes daily: 24 hours.
 // `extraKey` lists what else a result depends on besides the code: lock-check
 // reads the branch's commits, red-check compares with main.
+// `inputs` lists the only files a check reads. Its result is then kept for
+// those files rather than for the whole code, so editing a page doesn't throw
+// away a database result.
 import {
   parseAudit,
   parseBuild,
@@ -24,6 +29,22 @@ import {
 } from "./parse.mjs";
 
 export const DATABASE_TTL = 120;
+export const LOCAL_DATABASE_TTL = 24 * 60;
+// A script's exit code for "this computer couldn't run me" (test-db.mjs).
+export const NOT_RUN = 75;
+
+// Everything the database rules read, apart from the database itself. A test
+// checks that rules.mjs imports nothing outside this list.
+export const DATABASE_INPUTS = [
+  "scripts/tests/database/",
+  "scripts/local-db/",
+  "scripts/lib/",
+  "src/config.ts",
+  "src/features/reveal/weekly-time.ts",
+  "supabase/migrations/",
+  "package.json",
+  "package-lock.json",
+];
 export const LIVE_SERVER_TTL = 30;
 
 const NODE_SCRIPT = ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON"];
@@ -94,16 +115,30 @@ export const STEPS = {
     label: "database rules",
     command: () => ({ npm: ["run", "test:db"] }),
     read: (c) => parsePassFail(c.output),
+    inputs: DATABASE_INPUTS,
+    usesEnvFiles: false,
+    ttlMinutes: LOCAL_DATABASE_TTL,
+    timeoutMinutes: 20,
+  },
+  "db-shared": {
+    label: "database rules (shared)",
+    command: () => ({ npm: ["run", "test:db", "--", "--shared"] }),
+    read: (c) => parsePassFail(c.output),
+    inputs: DATABASE_INPUTS,
     ttlMinutes: DATABASE_TTL,
     timeoutMinutes: 20,
   },
   "red-check": {
     label: "red check",
-    command: (c) => ({ npm: ["run", "red-check", "--", "--expect", c.args.expect, ...c.args.files] }),
+    // It judges the database rules from the run before it (`after`), which the
+    // server made or already had, rather than running them a second time.
+    command: (c) => ({
+      npm: ["run", "red-check", "--", "--expect", c.args.expect, ...c.args.files],
+      env: c.before ? { RADIA_DB_RESULT: JSON.stringify(c.before) } : {},
+    }),
     read: (c) => parseRedCheck(c.output),
-    // The database rules script runs against the shared test project.
-    ttlMinutes: (args) => (args.files.some((f) => f.includes("tests/database/")) ? DATABASE_TTL : null),
-    extraKey: (k) => [`main:${k.main}`],
+    ttlMinutes: null,
+    extraKey: (k) => [`main:${k.main}`, ...(k.before ? [`database:${k.before}`] : [])],
     timeoutMinutes: 20,
   },
   notifications: {
@@ -155,7 +190,20 @@ export const PRESETS = {
 };
 
 // The steps run_checks accepts by name (the others have their own tools).
-export const CHECK_STEPS = ["lint", "typecheck", "unit", "logic", "build", "lock-check", "audit", "db"];
+export const CHECK_STEPS = ["lint", "typecheck", "unit", "logic", "build", "lock-check", "audit", "db", "db-shared"];
+
+const DATABASE_RULES = "scripts/tests/database/rules.mjs";
+
+// The steps of a red check: the database rules first, if they're among its
+// files. They're `supporting`: failing is often what a red check wants.
+/** @param {{ expect: string, files: string[], sharedDb?: boolean }} request */
+export function redCheckSteps({ expect, files: given, sharedDb = false }) {
+  const files = given.map((f) => f.replaceAll("\\", "/"));
+  const check = { step: "red-check", args: { expect, files } };
+  if (!files.includes(DATABASE_RULES)) return [check];
+  const database = sharedDb ? "db-shared" : "db";
+  return [{ step: database, args: {}, supporting: true }, { ...check, after: database }];
+}
 
 export function ttlFor(step, args) {
   const ttl = STEPS[step].ttlMinutes;

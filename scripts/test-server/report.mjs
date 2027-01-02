@@ -49,7 +49,7 @@ function failureLines(failures, max) {
 // A run as text. `step` limits it to one check and lists all its failures.
 export function renderRun(run, { code = null, step = null, now = Date.now(), holder = null } = {}) {
   const steps = step ? run.steps.filter((s) => s.step === step) : run.steps;
-  const failedNames = run.steps.filter((s) => ["fail", "error", "interrupted"].includes(s.status)).map((s) => s.label);
+  const failedNames = run.steps.filter((s) => ["fail", "error", "interrupted"].includes(s.status) && !(s.supporting && s.status === "fail")).map((s) => s.label);
   const headline =
     run.status === "running"
       ? "RUNNING"
@@ -70,6 +70,7 @@ export function renderRun(run, { code = null, step = null, now = Date.now(), hol
     if (s.cached) note = `  [reused from run ${s.fromRun}, ${ago(s.finishedAt, now)}${s.expiresAt ? `, valid until ${until(s.expiresAt)}` : ""}]`;
     else if (s.freshReason) note = `  [run fresh: ${s.freshReason}]`;
     out.push(`  ${mark} ${s.label.padEnd(width)}${String(s.status).padEnd(7)}${seconds}  ${s.summary ?? ""}${args}${note}`);
+    if (s.supporting) out.push("      (read by the red check, which decides whether these are the right failures)");
     if (s.stale) out.push(`      STALE: ${s.note}`);
     else if (s.note && s.status === "skipped") out.push(`      ${s.note}`);
     if (s.status === "waiting" && holder) out.push(`      waiting for run ${holder.runId} (${holder.step} on ${holder.branch}) to finish`);
@@ -81,7 +82,7 @@ export function renderRun(run, { code = null, step = null, now = Date.now(), hol
     out.push(`Still running. Call get_run({ run_id: "${run.id}", wait_seconds: 300 }) to wait for it.`);
   } else {
     const source = (name) => run.steps.find((s) => s.step === name)?.fromRun ?? run.id;
-    const firstBad = run.steps.find((s) => ["fail", "error", "warn"].includes(s.status));
+    const firstBad = run.steps.find((s) => ["fail", "error", "warn"].includes(s.status) && !(s.supporting && s.status === "fail"));
     if (run.status === "stale") {
       out.push("Not recorded: the code changed during the run. Ask again once the edits are finished.");
     } else if (firstBad) {

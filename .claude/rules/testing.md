@@ -15,6 +15,7 @@ Claude runs every check below through the test server, `radia-tests`, never the 
 | the gate (`npm run gate`) | `run_checks` with a preset |
 | `npm test` | `run_checks` with `steps: ["unit"]` (or `unit_files`) |
 | `test:db` | `run_checks` with `steps: ["db"]` |
+| `test:db -- --shared` | `run_checks` with `steps: ["db-shared"]` |
 | `red-check` | `red_check` |
 | `test:notifications`, `test:feed-position` and `test:link-previews` | `run_script` |
 | the code-reviewer's own scripts | `run_review_test` |
@@ -43,12 +44,13 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
   - `user.ts`: `getCurrentUser()` returns a test user; `signOut()` makes it a logged-out visitor.
   - `next.ts`: `redirect()` throws a `Redirect` (check with `rejects.toMatchObject({ url: "/login" })`), `after()` callbacks wait for `runAfter()`, and `setRequestHeaders()` sets what `headers()` returns.
 - **A bug fix starts with a test** that fails without the fix.
-- **These don't replace `test:db`.** The fakes can't check the database's rules, so privacy rules are still tested against the test project.
+- **These don't replace `test:db`.** The fakes can't check the database's rules, so privacy rules are still tested against a real one.
 - `npm test` goes through `scripts/lib/vitest.mjs`, which works around a Windows quirk (a terminal opened in `c:\` instead of `C:\`). Use it rather than `npx vitest`.
 
 ## Database rules
 
-- **`npm run test:db`** checks the database rules with temporary accounts, on the test project.
+- **`npm run test:db`** checks the database rules with temporary accounts, on a database of this computer's own, in Docker, built from this branch's migrations (`scripts/local-db/`, see `test-server.md`).
+- **`npm run test:db -- --shared`** runs the same checks on the shared test project: once before merging a migration, or when there's no Docker.
 - **Cases.** Every visibility rule needs cases for a stranger, a friend and a group-mate.
 
 ## Other checks
@@ -64,12 +66,12 @@ Scripts that aren't tests live beside it in `scripts/setup/`, `scripts/maintenan
 
 - **On every pull request,** GitHub Actions runs four required checks: `quality` (lint and `npm run typecheck`), `test` (`npm test` and `npm run test:logic`) and `build` (`next build`) in `.github/workflows/ci.yml`, and `tdd-lock` (locked tests from a `/feature` or `/refactor` run haven't changed, checked with the base branch's copy of the checker) in `.github/workflows/tdd-lock.yml`. A fifth, `audit`, is for information only.
 - **Locally,** `npm run gate` runs the same checks in one go (see `.claude/rules/test-first.md` for `red-check` and `lock-check`). Claude runs them through the test server's `run_checks`, with the same steps.
-- **Not in CI:** `test:db`, `test:notifications`, `test:feed-position` and `test:link-previews`. They need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications, the Feed or link previews.
+- **Not in CI:** `test:db`, `test:notifications`, `test:feed-position` and `test:link-previews`. `test:db` needs Docker and isn't set up there yet, and the others need the shared test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications, the Feed or link previews.
 - **CI runs on Linux,** where file names are case-sensitive. An import whose case doesn't match the file passes on Windows but fails there (and on Vercel).
 
 ## Things to know
 
-- **The test database is shared,** so two people running `test:db` at once can trip each other up. If a check fails oddly, run it again.
+- **The test project is shared,** so two people running `test:db -- --shared` at once can trip each other up. If a check fails oddly, run it again.
 - **`.browser-shots/`** isn't in `.gitignore` or the lint ignores (since #18). An old copy left in a working folder makes `npm run lint` crawl it for minutes, so delete or move it.
 - **Demo data.** The test project has demo accounts ("Sam (demo)", "Alex (demo)", "Jordan (demo)", "Riley (demo)", "Casey (demo)") and the "Radia Demo" group. Don't delete them.
 - **The code-reviewer's tests** stay in `.review-tests/`. They only confirm its findings, and it doesn't propose them for `scripts/tests/`. It runs them with the test server's `run_review_test`, which reads their `PASS`/`FAIL` lines.

@@ -81,6 +81,14 @@ export function diffTree(dir, base, diff) {
   });
 }
 
+// A fingerprint of only some files and folders of a tree, for a check that
+// reads nothing else: the same whenever those files are the same, whatever
+// the rest of the code looks like.
+/** @param {string} dir @param {string} tree @param {string[]} paths */
+export function partOfTree(dir, tree, paths) {
+  return sha256(git(dir, ["ls-tree", "-r", "--full-tree", tree, "--", ...paths]) ?? "").slice(0, 40);
+}
+
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 // A hash of the env files' contents (never the contents themselves).
