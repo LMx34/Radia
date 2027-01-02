@@ -462,3 +462,15 @@ body {
     font-size: max(16px, 1em);
   }
 }
+
+/* In the Midweek Mix, a commenter's name and photo sit above "Reply", whose tap
+   area (bigger than it looks) reaches over the line above it. Otherwise tapping
+   a name could start a reply instead of opening the profile. */
+[data-mix-popout] [data-comment] {
+  isolation: isolate;
+}
+
+[data-mix-popout] [data-comment] a[href^="/people/"] {
+  position: relative;
+  z-index: 1;
+}
