@@ -87,7 +87,8 @@ export async function joinGroupWithCode(
   return { error: "That code doesn’t match a group. Check it and try again.", values };
 }
 
-// "Create a group": you're its first member, and it gets a code to share.
+// "Create a group": you're its first member, and it gets a code to share. Its
+// page opens with the list of friends to add already up.
 export async function createGroup(
   _previous: GroupFormState,
   formData: FormData,
@@ -106,7 +107,7 @@ export async function createGroup(
     console.error("Creating a group failed:", error?.code, error?.message);
     return { error: WENT_WRONG, values };
   }
-  redirect(`/groups/${groupId}`);
+  redirect(`/groups/${groupId}?add=1`);
 }
 
 // A new personal code. The old one (and its QR code) stops working; existing

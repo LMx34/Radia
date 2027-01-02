@@ -105,7 +105,7 @@ describe("the comment switch", () => {
   it("comments are a kind of notification of their own, after the other four", () => {
     // (Golden records, which came later, have their own test in golden-record.test.ts.)
     const kinds = NOTIFICATION_KINDS.filter((kind) => String(kind) !== "golden_record");
-    expect(kinds).toEqual(["reminder", "reveal", "friend_request", "request_accepted", "comment", "mix"]);
+    expect(kinds).toEqual(["reminder", "reveal", "friend_request", "request_accepted", "group_add", "comment", "mix"]);
   });
 
   it("turning it off leaves you out of comment notifications, asking about that switch only", async () => {
@@ -161,15 +161,16 @@ describe("Settings", () => {
   const decode = (text: string) =>
     text.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
-  it("has a fifth switch, “Comments on your song”, with its hint, after the other four", () => {
+  it("has a switch, “Comments on your song”, with its hint, after the ones about friends and groups", () => {
     const shown = shownSwitches(allOn);
-    expect(shown).toHaveLength(7);
-    expect(shown[4]).toEqual({ name: "Comments on your song", hint: "When someone comments on your song", on: true });
+    expect(shown).toHaveLength(8);
+    expect(shown[5]).toEqual({ name: "Comments on your song", hint: "When someone comments on your song", on: true });
   });
 
-  it("shows it on or off as saved, whatever the other four are", () => {
+  it("shows it on or off as saved, whatever the others are", () => {
     const off = shownSwitches({ ...allOn, comment: false });
     expect(off.map((shown) => [shown.name, shown.on])).toEqual([
+      [expect.any(String), true],
       [expect.any(String), true],
       [expect.any(String), true],
       [expect.any(String), true],
@@ -180,6 +181,7 @@ describe("Settings", () => {
     ]);
     const onAlone = shownSwitches({ ...all(false), comment: true });
     expect(onAlone.map((shown) => [shown.name, shown.on])).toEqual([
+      [expect.any(String), false],
       [expect.any(String), false],
       [expect.any(String), false],
       [expect.any(String), false],

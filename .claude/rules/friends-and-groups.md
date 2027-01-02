@@ -9,6 +9,7 @@ paths:
   - "src/app/api/people/**"
   - "src/features/codes/**"
   - "src/features/people/**"
+  - "src/features/groups/**"
   - "src/features/first-friends/**"
   - "src/features/lock-ins/**"
   - "scripts/setup/set-owner.mjs"
@@ -50,12 +51,19 @@ paths:
 - **A stranger's profile** (Lewis, 2 January 2027; `src/features/people/stranger-profile.tsx`), opened from their name on a post, shows only their name, photo, the friends you have in common, the friend request buttons and "You’ll see each other’s songs once you’re friends.". Never their picks, how many, their streak, when they joined or their groups.
 - **Answering.** Accepting makes you mutual friends. Declining just removes the request, and the sender isn't told.
 - **Asking each other.** If two people ask each other, they become friends straight away.
-- **The dot.** A dot on the planet icon shows when a request is waiting.
+- **The dot.** A dot on the planet icon shows when a request is waiting, or when a friend has added you to a group you haven't opened.
 - **Unfriending.** "✓ Friends" on a profile offers "Remove friend" in a confirm sheet.
 
 ## Groups
 
 - Anyone can create a group or join one, and a person can be in several.
+- **Adding friends** (Lewis, 2 January 2027; `src/features/groups/`). Any member can add their own friends, who are in straight away, with nothing to accept. There's no limit on a group's size.
+  - **Where.** "Invite people" on the group's page has "Add friends" above the code and QR code, which work as before. Creating a group opens its page with the list already up (`?add=1`, tidied from the address at once); closing it skips it.
+  - **The list** has your friends who aren't in yet, A to Z, with a search box when there are more than 10. You tick several, then "Add". Someone who's turned it off is greyed out with "Send them the code instead".
+  - **"Friends can add me to groups"** (Settings, Groups) is on by default. Turned off, you only join with a code. It's the preference `friendsCanAddToGroups`.
+  - **Coming back.** Any member can add back a friend who left or was removed.
+  - **The person added** gets a notification (see `notifications.md`), a "New" tag on the group in People, and the dot, until they open the group. Joining with a code gives none of these.
+  - **Who added whom** is only in the notification.
 - Each group gets its own colour, assigned automatically. Its tag shows on Feed posts.
 - The creator can remove members and replace the code.
 - Leaving: if the creator leaves, the longest-standing member takes over. When the last member leaves, the group is deleted.

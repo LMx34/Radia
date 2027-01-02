@@ -11,7 +11,8 @@ import { createClient } from "@/lib/supabase/server";
 
 // The frame around every logged-in page: the name at the top, your avatar in
 // the top-right corner, and the bar along the bottom (with a dot on the
-// planet when a friend request is waiting). Home has its own header, with the
+// planet when a friend request is waiting, or a friend has added you to a
+// group you haven't opened). Home has its own header, with the
 // Midweek Mix CD (HomeHeader), so this one steps aside there
 // (HideSiteHeader hides [data-site-header]).
 //
@@ -42,18 +43,20 @@ export default function AppLayout({ children, modal }: { children: ReactNode; mo
   );
 }
 
-// The bottom bar, told how many friend requests are waiting for you. (It's
-// worked out when a page loads, and again whenever you answer a request.)
+// The bottom bar, told how many friend requests are waiting for you, and how
+// many groups you've been added to and haven't opened. (It's worked out when a
+// page loads, and again whenever you answer a request or open one.)
 async function BottomNavWithRequests() {
   const user = await getCurrentUser();
   if (!user) return <BottomNav />;
   const supabase = await createClient();
-  const { count, error } = await supabase
-    .from("friend_requests")
-    .select("*", { count: "exact", head: true })
-    .eq("to_id", user.id);
-  if (error) console.error("Counting friend requests failed:", error.code, error.message);
-  return <BottomNav friendRequests={count ?? 0} />;
+  const [requests, groups] = await Promise.all([
+    supabase.from("friend_requests").select("*", { count: "exact", head: true }).eq("to_id", user.id),
+    supabase.from("unseen_group_adds").select("*", { count: "exact", head: true }).eq("user_id", user.id),
+  ]);
+  if (requests.error) console.error("Counting friend requests failed:", requests.error.code, requests.error.message);
+  if (groups.error) console.error("Counting new groups failed:", groups.error.code, groups.error.message);
+  return <BottomNav friendRequests={requests.count ?? 0} newGroups={groups.count ?? 0} />;
 }
 
 // Keeps this device's notifications going to whoever is logged in.

@@ -100,7 +100,7 @@ describe("creating a group", () => {
 
   it("tidies the name and opens the new group", async () => {
     fake().answer("rpc:create_group", { data: GROUP });
-    await expect(create("  Sunday   Club ")).rejects.toMatchObject({ url: `/groups/${GROUP}` });
+    await expect(create("  Sunday   Club ")).rejects.toMatchObject({ url: `/groups/${GROUP}?add=1` });
     expect(fake().argsOf("rpc:create_group", "rpc")).toEqual([{ p_name: "Sunday Club" }]);
   });
 
@@ -108,7 +108,7 @@ describe("creating a group", () => {
     expect((await create("  ")).error).toBe("Please give your group a name.");
     expect((await create("a".repeat(31))).error).toBe("Please keep the name to 30 characters or fewer.");
     fake().answer("rpc:create_group", { data: GROUP });
-    await expect(create("🎸".repeat(30))).rejects.toMatchObject({ url: `/groups/${GROUP}` });
+    await expect(create("🎸".repeat(30))).rejects.toMatchObject({ url: `/groups/${GROUP}?add=1` });
   });
 });
 

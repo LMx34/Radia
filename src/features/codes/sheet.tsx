@@ -22,40 +22,57 @@ export function CodeSheetButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        type="button"
-        data-code-button
-        onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-3 rounded-[18px] border border-line bg-gradient-to-br from-avatar to-surface p-3.5 text-left transition hover:border-line-strong active:scale-[0.99]"
-      >
-        <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-lilac-tint text-lilac-tint-text">
-          <QrIcon />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold">{label}</span>
-          <span className="block font-mono text-base tracking-[2px] text-text-2" data-code={code}>
-            {shownCode}
-          </span>
-        </span>
-        <svg
-          viewBox="0 0 24 24"
-          aria-hidden="true"
-          className="size-5 shrink-0 text-text-muted"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M9 6l6 6-6 6" />
-        </svg>
-      </button>
+      <CodeRow label={label} code={code} shownCode={shownCode} onOpen={() => setOpen(true)} />
       {open && (
         <BottomSheet title={title} onClose={() => setOpen(false)}>
           {children}
         </BottomSheet>
       )}
     </>
+  );
+}
+
+// The row itself.
+export function CodeRow({
+  label,
+  code,
+  shownCode,
+  onOpen,
+}: {
+  label: string;
+  code: string;
+  shownCode: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-code-button
+      onClick={onOpen}
+      className="flex w-full items-center gap-3 rounded-[18px] border border-line bg-gradient-to-br from-avatar to-surface p-3.5 text-left transition hover:border-line-strong active:scale-[0.99]"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-lilac-tint text-lilac-tint-text">
+        <QrIcon />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{label}</span>
+        <span className="block font-mono text-base tracking-[2px] text-text-2" data-code={code}>
+          {shownCode}
+        </span>
+      </span>
+      <svg
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        className="size-5 shrink-0 text-text-muted"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </button>
   );
 }
 

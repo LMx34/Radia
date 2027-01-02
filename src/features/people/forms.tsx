@@ -229,7 +229,7 @@ function CreateGroupForm() {
         maxLength={typedLimit(MAX_GROUP_NAME_LENGTH)}
         placeholder="e.g. Uni crew"
         required
-        hint="You’ll get a code and QR code to invite people."
+        hint="Next, you can add friends. You’ll also get a code to share."
         defaultValue={state.values?.name}
       />
       <FormError message={state.error} />

@@ -161,6 +161,61 @@ $$;
 ALTER FUNCTION "public"."add_friend"("p_code" "text") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."add_friends_to_group"("p_group_id" "uuid", "p_friend_ids" "uuid"[]) RETURNS TABLE("added_id" "uuid")
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if cardinality(p_friend_ids) > 200 then
+    raise exception 'At most 200 friends at a time' using errcode = '22023';
+  end if;
+  -- Held until this is done, so the caller can't leave (and, as the last one
+  -- in, delete the group) halfway through.
+  perform 1 from public.group_members
+  where group_members.group_id = p_group_id and group_members.user_id = me
+  for key share;
+  if not found then
+    raise exception 'You''re not in that group.' using errcode = '42501';
+  end if;
+
+  return query
+    with added as (
+      insert into public.group_members (group_id, user_id)
+      select p_group_id, friendships.friend_id
+      from public.friendships
+      join public.profiles as friend on friend.id = friendships.friend_id
+      where friendships.user_id = me
+        and friendships.friend_id = any (p_friend_ids)
+        and friend.name_confirmed
+        and private.friends_can_add_to_groups(friendships.friend_id)
+      -- Always the same order, so two people adding the same friends at once
+      -- can't block each other.
+      order by friendships.friend_id
+      on conflict do nothing
+      returning group_members.user_id
+    ),
+    noted as (
+      insert into public.unseen_group_adds (group_id, user_id)
+      select p_group_id, added.user_id from added
+      on conflict do nothing
+    )
+    select added.user_id from added;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."add_friends_to_group"("p_group_id" "uuid", "p_friend_ids" "uuid"[]) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."add_friends_to_group"("p_group_id" "uuid", "p_friend_ids" "uuid"[]) IS 'Puts the caller''s friends in a group the caller is in, at most 200 at a time, and returns the ones really added. Leaves out anyone who isn''t their friend, has turned off being added, or is already in.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) RETURNS TABLE("ever_picked" integer, "active" integer, "at_risk" integer, "churned" integer, "came_back" integer, "watchers" integer)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -2818,6 +2873,45 @@ COMMENT ON FUNCTION "public"."friend_suggestions"("max_count" integer) IS 'Peopl
 
 
 
+CREATE OR REPLACE FUNCTION "public"."friends_to_add"("p_group_id" "uuid") RETURNS TABLE("person_id" "uuid", "person_name" "text", "person_photo" "text", "can_add" boolean)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  me uuid := (select auth.uid());
+begin
+  if me is null then
+    raise exception 'Please log in first.' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.group_members
+    where group_members.group_id = p_group_id and group_members.user_id = me
+  ) then
+    raise exception 'You''re not in that group.' using errcode = '42501';
+  end if;
+
+  return query
+    select friend.id, friend.display_name, friend.avatar_url, private.friends_can_add_to_groups(friend.id)
+    from public.friendships
+    join public.profiles as friend on friend.id = friendships.friend_id
+    where friendships.user_id = me
+      and friend.name_confirmed
+      and not exists (
+        select 1 from public.group_members
+        where group_members.group_id = p_group_id and group_members.user_id = friend.id
+      )
+    order by lower(friend.display_name), friend.id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."friends_to_add"("p_group_id" "uuid") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."friends_to_add"("p_group_id" "uuid") IS 'The caller''s friends who aren''t in this group yet, and whether each lets friends add them to groups. Members of the group only.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."give_golden_record"("p_pick_id" "uuid") RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -4387,7 +4481,7 @@ begin
     raise exception 'Please log in first.' using errcode = '42501';
   end if;
   if p_kind is null
-    or p_kind not in ('reminder', 'reveal', 'friend_request', 'request_accepted', 'comment', 'golden_record', 'mix')
+    or p_kind not in ('reminder', 'reveal', 'friend_request', 'request_accepted', 'group_add', 'comment', 'golden_record', 'mix')
     or p_on is null then
     raise exception 'There''s no such notification switch.' using errcode = '22023';
   end if;
@@ -4398,6 +4492,7 @@ begin
       reveal = case when p_kind = 'reveal' then p_on else reveal end,
       friend_request = case when p_kind = 'friend_request' then p_on else friend_request end,
       request_accepted = case when p_kind = 'request_accepted' then p_on else request_accepted end,
+      group_add = case when p_kind = 'group_add' then p_on else group_add end,
       comment = case when p_kind = 'comment' then p_on else comment end,
       golden_record = case when p_kind = 'golden_record' then p_on else golden_record end,
       mix = case when p_kind = 'mix' then p_on else mix end
@@ -5181,7 +5276,8 @@ CREATE TABLE IF NOT EXISTS "public"."notification_settings" (
     "updated_at" timestamp with time zone DEFAULT "now"() NOT NULL,
     "comment" boolean DEFAULT true NOT NULL,
     "mix" boolean DEFAULT true NOT NULL,
-    "golden_record" boolean DEFAULT true NOT NULL
+    "golden_record" boolean DEFAULT true NOT NULL,
+    "group_add" boolean DEFAULT true NOT NULL
 );
 
 
@@ -5415,6 +5511,19 @@ ALTER TABLE "public"."timings" ALTER COLUMN "id" ADD GENERATED ALWAYS AS IDENTIT
     NO MAXVALUE
     CACHE 1
 );
+
+
+
+CREATE TABLE IF NOT EXISTS "public"."unseen_group_adds" (
+    "group_id" "uuid" NOT NULL,
+    "user_id" "uuid" NOT NULL
+);
+
+
+ALTER TABLE "public"."unseen_group_adds" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."unseen_group_adds" IS 'Groups a friend has added someone to, until they open the group. Written only by add_friends_to_group(); each person reads and clears only their own.';
 
 
 
@@ -5673,6 +5782,11 @@ ALTER TABLE ONLY "public"."timings"
 
 
 
+ALTER TABLE ONLY "public"."unseen_group_adds"
+    ADD CONSTRAINT "unseen_group_adds_pkey" PRIMARY KEY ("group_id", "user_id");
+
+
+
 CREATE INDEX "activity_days_day_idx" ON "public"."activity_days" USING "btree" ("day");
 
 
@@ -5858,6 +5972,10 @@ CREATE INDEX "timings_recorded_at_idx" ON "public"."timings" USING "btree" ("rec
 
 
 CREATE INDEX "timings_user_id_idx" ON "public"."timings" USING "btree" ("user_id");
+
+
+
+CREATE INDEX "unseen_group_adds_user_id_idx" ON "public"."unseen_group_adds" USING "btree" ("user_id");
 
 
 
@@ -6223,6 +6341,11 @@ ALTER TABLE ONLY "public"."timings"
 
 
 
+ALTER TABLE ONLY "public"."unseen_group_adds"
+    ADD CONSTRAINT "unseen_group_adds_group_id_user_id_fkey" FOREIGN KEY ("group_id", "user_id") REFERENCES "public"."group_members"("group_id", "user_id") ON DELETE CASCADE;
+
+
+
 CREATE POLICY "Add your own pick before the reveal" ON "public"."picks" FOR INSERT TO "authenticated" WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"())));
 
 
@@ -6234,6 +6357,10 @@ CREATE POLICY "Answer as yourself, while the prompt is open" ON "public"."mix_an
 
 
 CREATE POLICY "Change your own pick before the reveal" ON "public"."picks" FOR UPDATE TO "authenticated" USING ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"()))) WITH CHECK ((("user_id" = ( SELECT "auth"."uid"() AS "uid")) AND ("reveal_at" > "now"())));
+
+
+
+CREATE POLICY "Clear your own once you've opened the group" ON "public"."unseen_group_adds" FOR DELETE TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
 
 
 
@@ -6342,6 +6469,10 @@ CREATE POLICY "See the groups you're in" ON "public"."groups" FOR SELECT TO "aut
 
 
 CREATE POLICY "See the profiles of people you're connected to" ON "public"."profiles" FOR SELECT TO "authenticated" USING (("id" IN ( SELECT "private"."my_people"() AS "my_people")));
+
+
+
+CREATE POLICY "See the groups you've just been added to" ON "public"."unseen_group_adds" FOR SELECT TO "authenticated" USING (("user_id" = ( SELECT "auth"."uid"() AS "uid")));
 
 
 
@@ -6535,6 +6666,9 @@ ALTER TABLE "public"."suggestion_friend_requests" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."timings" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."unseen_group_adds" ENABLE ROW LEVEL SECURITY;
+
+
 GRANT USAGE ON SCHEMA "public" TO "postgres";
 GRANT USAGE ON SCHEMA "public" TO "anon";
 GRANT USAGE ON SCHEMA "public" TO "authenticated";
@@ -6559,6 +6693,12 @@ GRANT ALL ON FUNCTION "public"."accept_friend_request"("p_person_id" "uuid") TO 
 
 REVOKE ALL ON FUNCTION "public"."add_friend"("p_code" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."add_friend"("p_code" "text") TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."add_friends_to_group"("p_group_id" "uuid", "p_friend_ids" "uuid"[]) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."add_friends_to_group"("p_group_id" "uuid", "p_friend_ids" "uuid"[]) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."add_friends_to_group"("p_group_id" "uuid", "p_friend_ids" "uuid"[]) TO "service_role";
 
 
 
@@ -6966,6 +7106,12 @@ GRANT ALL ON FUNCTION "public"."friend_lock_ins"("reveal" timestamp with time zo
 
 REVOKE ALL ON FUNCTION "public"."friend_suggestions"("max_count" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."friend_suggestions"("max_count" integer) TO "authenticated";
+
+
+
+REVOKE ALL ON FUNCTION "public"."friends_to_add"("p_group_id" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."friends_to_add"("p_group_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."friends_to_add"("p_group_id" "uuid") TO "service_role";
 
 
 
@@ -7556,6 +7702,14 @@ GRANT ALL ON TABLE "public"."timings" TO "service_role";
 GRANT UPDATE ON SEQUENCE "public"."timings_id_seq" TO "anon";
 GRANT UPDATE ON SEQUENCE "public"."timings_id_seq" TO "authenticated";
 GRANT UPDATE ON SEQUENCE "public"."timings_id_seq" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."unseen_group_adds" TO "service_role";
+GRANT SELECT,DELETE ON TABLE "public"."unseen_group_adds" TO "authenticated";
+
+
+
 
 
 

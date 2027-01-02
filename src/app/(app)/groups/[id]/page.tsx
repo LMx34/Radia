@@ -8,7 +8,9 @@ import { Avatar } from "@/components/avatar";
 import { PullToRefresh } from "@/components/pull-to-refresh";
 import { YouPill } from "@/components/you-pill";
 import { CodeCard } from "@/features/codes/card";
-import { CodeSheetButton } from "@/features/codes/sheet";
+import { byName } from "@/features/groups/friends";
+import { InvitePeople } from "@/features/groups/invite";
+import { GroupOpened } from "@/features/groups/opened";
 import { GroupDot } from "@/features/people/group-tag";
 import { ConfirmButton } from "@/features/people/forms";
 import { getCurrentUser } from "@/features/auth/current-user";
@@ -27,29 +29,31 @@ export const metadata: Metadata = { title: "Group" };
 // One of your groups: its streak (a flame beside the name, from 2 weeks in a
 // row with every member picking), who's locked in for the upcoming reveal
 // ("7/12 locked in", and a green ring around the photo of each member who's
-// picked, never showing which song), its invite code and QR code, and who's in it. The
+// picked, never showing which song), "Invite people" (add your friends, or
+// share its code and QR code), and who's in it. Just after you create it, the
+// list of friends to add is already open (?add=1). The
 // creator can replace the code and remove people; anyone can leave. Only
 // members can open this page (the database hides groups from everyone else).
-export default function GroupPage({ params }: PageProps<"/groups/[id]">) {
+export default function GroupPage({ params, searchParams }: PageProps<"/groups/[id]">) {
   return (
     <>
       <PullToRefresh />
       <Suspense fallback={<GroupSkeleton />}>
-        {params.then(({ id }) => (
-          <Group id={id} />
+        {Promise.all([params, searchParams]).then(([{ id }, { add }]) => (
+          <Group id={id} startAdding={add === "1"} />
         ))}
       </Suspense>
     </>
   );
 }
 
-async function Group({ id }: { id: string }) {
+async function Group({ id, startAdding }: { id: string; startAdding: boolean }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!isUuid(id)) notFound();
 
   const supabase = await createClient();
-  const [origin, lockIns, streak, { data: group, error }] = await Promise.all([
+  const [origin, lockIns, streak, { data: group, error }, friendsResult, newResult] = await Promise.all([
     getSiteOrigin(),
     getGroupLockIns(id),
     getGroupStreak(id),
@@ -60,9 +64,18 @@ async function Group({ id }: { id: string }) {
       )
       .eq("id", id)
       .maybeSingle(),
+    supabase.rpc("friends_to_add", { p_group_id: id }),
+    supabase.from("unseen_group_adds").select("group_id").eq("group_id", id).eq("user_id", user.id),
   ]);
   if (error) console.error("Loading a group failed:", error.code, error.message);
   if (!group) notFound();
+  // (Someone who isn't in the group is refused this, and has had "not found".)
+  if (friendsResult.error) console.error("Loading friends to add failed:", friendsResult.error.code, friendsResult.error.message);
+  if (newResult.error) console.error("Checking for a new group failed:", newResult.error.code, newResult.error.message);
+  const friends =
+    friendsResult.data
+      ?.map((row) => ({ id: row.person_id, name: row.person_name, photo: row.person_photo, canAdd: row.can_add }))
+      .sort(byName) ?? null;
 
   const members = group.group_members
     .flatMap(({ joined_at, member }) => (member ? [{ ...member, joinedAt: joined_at }] : []))
@@ -75,6 +88,7 @@ async function Group({ id }: { id: string }) {
 
   return (
     <>
+      {(newResult.data ?? []).length > 0 && <GroupOpened groupId={group.id} />}
       <Link href="/people" className="inline-flex min-h-11 items-center text-sm font-semibold text-lilac hover:underline">
         ← People
       </Link>
@@ -97,11 +111,13 @@ async function Group({ id }: { id: string }) {
         )}
       </header>
 
-      <CodeSheetButton
-        label="Invite people"
+      <InvitePeople
+        groupId={group.id}
+        groupName={group.name}
         code={group.invite_code}
         shownCode={formatCode(group.invite_code)}
-        title={`Invite people to ${group.name}`}
+        friends={friends}
+        startAdding={startAdding}
       >
         <CodeCard
           code={group.invite_code}
@@ -124,7 +140,7 @@ async function Group({ id }: { id: string }) {
             </ConfirmButton>
           )}
         </CodeCard>
-      </CodeSheetButton>
+      </InvitePeople>
 
       <section className="mt-6">
         <h2 className={`mb-3 ${CAPS_LABEL}`}>Members</h2>
