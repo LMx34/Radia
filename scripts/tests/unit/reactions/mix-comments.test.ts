@@ -60,7 +60,7 @@ describe("posting a comment on an answer", () => {
     expect(posted.mock.calls[0]!.slice(0, 2)).toEqual([SAMS_ANSWER, "  What a tune  "]);
     expect(posted.mock.calls[0]!.slice(2).filter(Boolean)).toEqual([]);
     expect(view.box()).toEqual(EMPTY_BOX);
-    expect(view.comments().at(-1)).toBe("Test Person What a tune Posting…");
+    expect(view.comments()[0]).toBe("Test Person What a tune Posting…");
     expect(view.inside(view.row("What a tune"), (found) => found.type === "button")).toEqual([]);
     save.finish({});
     await settle();

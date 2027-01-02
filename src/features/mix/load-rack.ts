@@ -2,6 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { getProfile, listMixAnswers, listMixComments, listMixLikes, listMixViewedIds } from "@/lib/db";
+import { loadCommentLikes } from "@/features/reactions/load-comment-likes";
 import { loadPeople } from "@/features/reactions/load-people";
 import { toAuthor, toComment, toPerson } from "@/features/reactions/rows";
 import type { Comment, Person } from "@/features/reactions/types";
@@ -70,7 +71,10 @@ export async function loadRackAndDetails(
       getProfile(db, user.id).catch(() => null),
       readClock(),
     ]);
-    const people = await loadPeople(db, [...likes, ...comments].map(({ user_id }) => user_id));
+    const [people, commentLikes] = await Promise.all([
+      loadPeople(db, [...likes, ...comments].map(({ user_id }) => user_id)),
+      loadCommentLikes(db, "mix_comment_like_counts", comments.map((comment) => comment.id)),
+    ]);
     const seen = new Set(viewed);
 
     const details: Record<string, AnswerDetails> = {};
@@ -98,7 +102,7 @@ export async function loadRackAndDetails(
           mine: row.user_id === user.id,
           viewed: seen.has(row.id),
         })),
-        comments: comments.map((comment) => ({ ...toComment(comment, people), answerId: comment.answer_id })),
+        comments: comments.map((comment) => ({ ...toComment(comment, people, commentLikes), answerId: comment.answer_id })),
         likes: likes
           .map((like) => {
             const { id: userId, name, photo, relation } = toPerson(like.user_id, like.author, people);

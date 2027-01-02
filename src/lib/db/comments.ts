@@ -31,7 +31,7 @@ export async function listComments(db: Db, pickId: string): Promise<CommentRow[]
     await db
       .from("comments")
       .select(
-        "id, user_id, parent_id, body, gif_id, gif_title, gif_width, gif_height, created_at, author:profiles(display_name, avatar_url)",
+        "id, user_id, parent_id, body, gif_id, gif_title, gif_width, gif_height, created_at, author:profiles!comments_user_id_fkey(display_name, avatar_url)",
       )
       .eq("pick_id", pickId)
       .order("created_at", { ascending: true }),

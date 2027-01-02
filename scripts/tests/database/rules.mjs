@@ -1444,6 +1444,8 @@ async function openReactionsChecks({ sam, friend, groupMate: mate, stranger, fri
       }
     }
 
+    await commentLikesChecks({ what, comments, column, id, there, sam, friend, mate, outsiders, strangers: [friendOfFriend, stranger] });
+
     // Before the reveal, or before the prompt opens.
     const early = await fill(hidden.id);
     if (hidden.prompt) {
@@ -1458,9 +1460,117 @@ async function openReactionsChecks({ sam, friend, groupMate: mate, stranger, fri
       for (const [who, person] of [["a friend", friend], ["a group-mate", mate]]) {
         const { error } = await person.client.from(comments).insert({ [column]: hidden.id, body: `Open: early from ${who}`, parent_id: early.friends });
         if (!replyRefused(error)) seen.push(`${who} replied`);
+        const liked = await person.client.from(COMMENT_LIKES[comments].table).insert({ comment_id: early.friends });
+        if (!replyRefused(liked.error)) seen.push(`${who} liked a comment`);
+      }
+      await admin.from(COMMENT_LIKES[comments].table).insert({ comment_id: early.friends, user_id: past.id });
+      for (const [who, client] of [...viewers.slice(1), ...outsiders]) {
+        const { data } = await client.rpc(COMMENT_LIKES[comments].counts, { comment_ids: early.all });
+        if (data?.length > 0) seen.push(`${who} counted a comment's likes`);
       }
       check(`Nobody but its owner sees or adds anything on ${hidden.what}, a friend and a group-mate included`, seen.length === 0, seen.join(", "));
     }
+  }
+}
+
+const COMMENT_LIKES = {
+  comments: { table: "comment_likes", counts: "comment_like_counts", totals: "comment_like_totals" },
+  mix_comments: { table: "mix_comment_likes", counts: "mix_comment_like_counts", totals: "mix_comment_like_totals" },
+};
+
+// Likes on the comments of a post that's showing: anyone who can see a comment
+// can like it, their own included, as themselves; everyone who can see it
+// gets the same number; and nobody can read who liked it.
+async function commentLikesChecks({ what, comments, column, id, there, sam, friend, mate, outsiders, strangers }) {
+  const { table, counts, totals } = COMMENT_LIKES[comments];
+  const { data: own } = await admin.from(comments).select("id").eq(column, id).eq("user_id", sam.id).single();
+  const like = async (person, comment, extra = {}) => (await person.client.from(table).insert({ comment_id: comment, ...extra })).error;
+  const stored = async (comment) => ((await admin.from(table).select("user_id").eq("comment_id", comment)).data ?? []).map((row) => row.user_id);
+  const counted = async (client, ids = there.all) => {
+    const { data, error } = await client.rpc(counts, { comment_ids: ids });
+    return { code: error?.code, rows: new Map((data ?? []).map((row) => [row.comment_id, [row.likes, row.liked_by_you, row.liked_by_author]])) };
+  };
+
+  // The friend's comment: liked by everyone who can see it. Sam's: by Sam.
+  const problems = [];
+  for (const [who, person, comment] of [
+    ["the owner, a friend's", sam, there.friends],
+    ["a friend, their own", friend, there.friends],
+    ["a group-mate, a friend's", mate, there.friends],
+    ["a friend, the GIF of someone who has unfriended the owner", friend, there.pasts],
+    ["the owner, their own", sam, own.id],
+  ]) {
+    const error = await like(person, comment);
+    if (error || !(await stored(comment)).includes(person.id)) problems.push(`${who}: ${error?.code ?? "not saved"}`);
+  }
+  check(`Everyone who sees a comment on ${what} can like it, as themselves, their own included`, problems.length === 0, problems.join("; "));
+
+  const wanted = (you) => new Map([
+    [there.friends, [3, true, true]],
+    [there.pasts, [1, you === friend, false]],
+    [own.id, [1, you === sam, false]],
+  ]);
+  for (const [who, person] of [["the owner", sam], ["a friend", friend], ["a group-mate", mate]]) {
+    const { rows } = await counted(person.client);
+    check(
+      `On ${what}, ${who} gets everyone's number of likes, whether they're one, and "by author" (never for the owner's own comment)`,
+      rows.size === 3 && [...wanted(person)].every(([comment, row]) => isDeepStrictEqual(rows.get(comment), row)),
+      JSON.stringify([...rows.values()]),
+    );
+  }
+
+  const twice = await like(friend, there.friends);
+  const asAnother = await like(friend, there.mates, { user_id: mate.id });
+  const dated = await like(friend, there.mates, { created_at: new Date(0).toISOString() });
+  check(
+    `A comment on ${what} can't be liked twice, as someone else, or with a made-up time`,
+    twice?.code === "23505" && asAnother?.code === "42501" && dated?.code === "42501" && (await stored(there.mates)).length === 0,
+    [twice, asAnother, dated].map((error) => error?.code ?? "saved").join(", "),
+  );
+  {
+    const seen = [];
+    for (const person of [sam, friend, mate]) {
+      const { data } = await person.client.from(table).select("user_id").in("comment_id", there.all);
+      if (!data?.length || data.some((row) => row.user_id !== person.id)) seen.push(person.label);
+    }
+    check(`...and nobody can read who else liked one, the post's owner included`, seen.length === 0, seen.join(", "));
+    const direct = await friend.client.rpc(totals, { p_comment_id: there.friends });
+    check("...or count one without the check that they can see it", Boolean(direct.error), "it answered");
+  }
+  {
+    const got = [];
+    for (const [who, client] of outsiders) {
+      const { error } = await client.from(table).insert({ comment_id: there.friends });
+      if (!error) got.push(`${who} liked it`);
+      const { code, rows } = await counted(client);
+      if (rows.size > 0) got.push(`${who} counted`);
+      if (client === loggedOut && code !== "42501") got.push(`${who} could ask`);
+    }
+    for (const person of strangers) if ((await stored(there.friends)).includes(person.id)) got.push(`${person.label} is stored`);
+    check(`A friend's friend, a stranger and a logged-out visitor can't like or count anything on ${what}`, got.length === 0, got.join("; "));
+  }
+  {
+    await sam.client.from(table).delete().eq("comment_id", there.friends).eq("user_id", friend.id);
+    const { error } = await friend.client.from(table).update({ comment_id: there.mates }).eq("comment_id", there.friends);
+    const kept = (await stored(there.friends)).length === 3;
+    await friend.client.from(table).delete().eq("comment_id", there.friends).eq("user_id", friend.id);
+    const left = await stored(there.friends);
+    check("You can remove your own like, never someone else's, and never move one", kept && Boolean(error) && left.length === 2 && !left.includes(friend.id), `${left.length} left`);
+  }
+  {
+    const { code } = await counted(friend.client, Array.from({ length: 201 }, () => randomUUID()));
+    check("At most 200 comments can be counted at a time", code === "22023", code ?? "it answered");
+    // The app asks for a comment's author this way: a second link from comments
+    // to profiles would make it refuse.
+    const { data, error } = await friend.client.from(comments).select("id, author:profiles(display_name)").eq("id", there.friends).maybeSingle();
+    check("A comment's author still loads without saying which link to use", !error && Boolean(data?.author), error?.code);
+  }
+  {
+    const { data: gone } = await admin.from(comments).insert({ [column]: id, user_id: friend.id, body: "Open: deleted" }).select("id").single();
+    await like(friend, gone.id);
+    const before = await stored(gone.id);
+    await admin.from(comments).delete().eq("id", gone.id);
+    check("Deleting a comment deletes its likes", before.length === 1 && (await stored(gone.id)).length === 0);
   }
 }
 

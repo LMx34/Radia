@@ -57,7 +57,7 @@ export async function listFeedPosts(db: Db, revealAt: Date | string): Promise<(P
     await db
       .from("picks")
       .select(
-        "id, user_id, track_name, artist_name, album_name, album_art_url, album_colour, spotify_url, preview_url, music, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, parent_id, body, gif_id, gif_title, gif_width, gif_height, created_at, author:profiles(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
+        "id, user_id, track_name, artist_name, album_name, album_art_url, album_colour, spotify_url, preview_url, music, caption, author:profiles!picks_user_id_fkey(display_name, avatar_url), comments(id, user_id, parent_id, body, gif_id, gif_title, gif_width, gif_height, created_at, author:profiles!comments_user_id_fkey(display_name, avatar_url)), likes(user_id, created_at, liker:profiles(display_name, avatar_url))",
       )
       .eq("reveal_at", revealKey(revealAt))
       .order("created_at", { ascending: true })

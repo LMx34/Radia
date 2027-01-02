@@ -1,5 +1,6 @@
 import type { Author, CommentRow } from "@/lib/db";
 import { gifFromColumns } from "@/lib/gifs";
+import type { LikesOnComments } from "./load-comment-likes";
 import type { People } from "./load-people";
 import type { Comment, Person } from "./types";
 
@@ -18,7 +19,7 @@ export function toAuthor(profile: Author): { name: string; photo: string | null 
   return { name: profile?.display_name ?? "Someone", photo: profile?.avatar_url ?? null };
 }
 
-export function toComment(row: CommentRow, people?: People): Comment {
+export function toComment(row: CommentRow, people?: People, likes?: LikesOnComments): Comment {
   const { id: authorId, name, photo, relation } = toPerson(row.user_id, row.author, people);
   return {
     id: row.id,
@@ -30,5 +31,6 @@ export function toComment(row: CommentRow, people?: People): Comment {
     parentId: row.parent_id,
     gif: gifFromColumns(row),
     relation,
+    likes: likes?.get(row.id),
   };
 }
