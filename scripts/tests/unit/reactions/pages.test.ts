@@ -341,7 +341,7 @@ describe("the “You” pill", () => {
     database.holds("groups", [
       { id: group, name: "Uni Crew", colour: "#5fd3a0", invite_code: "ABCD2345", created_by: SAM.id, group_members: [member(YOU, 10), member(SAM, 20)] },
     ]);
-    const page = await draw(GroupPage, { params: Promise.resolve({ id: group }) });
+    const page = await draw(GroupPage, { params: Promise.resolve({ id: group }), searchParams: Promise.resolve({}) });
     const members = all(page, (node) => "data-member" in node.attributes);
     expect(members.map((one) => [one.attributes["data-member"], all(one, isPill).length])).toEqual([
       [SAM.id, 0],

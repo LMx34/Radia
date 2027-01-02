@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
+import { Switch } from "@/components/switch";
 import { saveNotificationsAnswer } from "@/features/first-run/actions";
 import { pillDeclined } from "@/features/first-run/pill-device";
 import { sendTestNotification, setNotificationSwitch } from "@/features/notifications/actions";
@@ -18,6 +19,7 @@ const SWITCHES: { kind: NotificationKind; label: string; hint: (times: Times) =>
   { kind: "reveal", label: "The reveal", hint: (times) => `${times.reveal}, when everyone’s songs are out` },
   { kind: "friend_request", label: "Friend requests", hint: () => "When someone sends you a friend request" },
   { kind: "request_accepted", label: "Accepted requests", hint: () => "When someone accepts your friend request" },
+  { kind: "group_add", label: "Added to a group", hint: () => "When a friend adds you to a group" },
   { kind: "comment", label: "Comments on your song", hint: () => "When someone comments on your song" },
   { kind: "golden_record", label: "Golden records", hint: () => "When someone makes your song their golden record" },
   { kind: "mix", label: "Midweek Mix", hint: () => "When the Midweek Mix opens and closes" },
@@ -157,7 +159,7 @@ export function NotificationSettings({
         {SWITCHES.map(({ kind, label, hint }) => (
           <li key={kind}>
             <Switch
-              kind={kind}
+              id={kind}
               label={label}
               hint={hint(times)}
               on={switches[kind]}
@@ -198,52 +200,4 @@ function DeviceMessage({ device, ready }: { device: DeviceState; ready: boolean 
     case "on":
       return <p>Notifications are on for this device.</p>;
   }
-}
-
-function Switch({
-  kind,
-  label,
-  hint,
-  on,
-  onChange,
-}: {
-  kind: NotificationKind;
-  label: string;
-  hint: string;
-  on: boolean;
-  onChange: (on: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <span className="min-w-0">
-        <span id={`${id}-label`} className="block font-medium">
-          {label}
-        </span>
-        <span id={`${id}-hint`} className="block text-sm text-text-muted">
-          {hint}
-        </span>
-      </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-labelledby={`${id}-label`}
-        aria-describedby={`${id}-hint`}
-        data-switch={kind}
-        onClick={() => onChange(!on)}
-        // The track is 28px tall; the ::before layer makes the tap area 44px.
-        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lilac ${
-          on ? "bg-lilac" : "bg-surface-raised ring-1 ring-line-strong"
-        }`}
-      >
-        <span
-          aria-hidden="true"
-          className={`inline-block size-5 rounded-full shadow transition-transform motion-reduce:transition-none ${
-            on ? "translate-x-6 bg-bg" : "translate-x-1 bg-text-muted"
-          }`}
-        />
-      </button>
-    </div>
-  );
 }

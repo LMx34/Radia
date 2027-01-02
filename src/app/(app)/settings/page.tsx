@@ -8,6 +8,8 @@ import { BackLink } from "@/features/navigation/back-link";
 import { Card } from "@/components/card";
 import { FeedbackButton } from "@/features/feedback/button";
 import { NameForm } from "@/features/settings/name-form";
+import { loadPreferencesIfKnown } from "@/features/first-run/actions";
+import { GroupSettings } from "@/features/groups/settings";
 import { NotificationSettings } from "@/features/notifications/settings";
 import { PhotoForm } from "@/features/settings/photo-form";
 import { LAST_CALL_HOURS_BEFORE_REVEAL, REMINDER_HOURS_BEFORE_REVEAL, REVEAL_SCHEDULE } from "@/config";
@@ -21,7 +23,7 @@ export const metadata: Metadata = { title: "Settings" };
 
 const HOUR = 60 * 60 * 1000;
 
-// Your settings: your photo, your name, notifications, and logging out.
+// Your settings: your photo, your name, groups, notifications, and logging out.
 // "← Back" at the top returns to where you came from (usually your profile).
 export default function SettingsPage() {
   return (
@@ -42,14 +44,15 @@ async function Settings() {
   if (!user) redirect("/login");
 
   const supabase = await createClient();
-  const [keys, { data: settings, error }, { now }] = await Promise.all([
+  const [keys, { data: settings, error }, { now }, preferences] = await Promise.all([
     getNotificationKeys(),
     supabase
       .from("notification_settings")
-      .select("reminder, reveal, friend_request, request_accepted, comment, golden_record, mix")
+      .select("reminder, reveal, friend_request, request_accepted, group_add, comment, golden_record, mix")
       .eq("user_id", user.id)
       .maybeSingle(),
     getRevealTimes(),
+    loadPreferencesIfKnown(),
   ]);
   if (error) console.error("Loading notification settings failed:", error.code, error.message);
   // No settings yet means everything is on. The times come from the real
@@ -66,6 +69,9 @@ async function Settings() {
         <NameForm currentName={user.displayName} />
       </Card>
       <Card>
+        <GroupSettings friendsCanAdd={preferences && preferences.friendsCanAddToGroups !== false} />
+      </Card>
+      <Card>
         <NotificationSettings
           publicKey={keys?.publicKey ?? null}
           switches={{
@@ -73,6 +79,7 @@ async function Settings() {
             reveal: settings?.reveal ?? true,
             friend_request: settings?.friend_request ?? true,
             request_accepted: settings?.request_accepted ?? true,
+            group_add: settings?.group_add ?? true,
             comment: settings?.comment ?? true,
             golden_record: settings?.golden_record ?? true,
             mix: settings?.mix ?? true,

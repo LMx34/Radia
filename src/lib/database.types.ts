@@ -617,14 +617,14 @@ isOneToOne: false
                   ]
                 },"notification_settings": {
                   Row: {
-                    "comment": boolean,"friend_request": boolean,"golden_record": boolean,"mix": boolean,"reminder": boolean,"request_accepted": boolean,"reveal": boolean,"updated_at": string,"user_id": string
+                    "comment": boolean,"friend_request": boolean,"golden_record": boolean,"group_add": boolean,"mix": boolean,"reminder": boolean,"request_accepted": boolean,"reveal": boolean,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "comment"?: boolean,"friend_request"?: boolean,"golden_record"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id": string
+                    "comment"?: boolean,"friend_request"?: boolean,"golden_record"?: boolean,"group_add"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "comment"?: boolean,"friend_request"?: boolean,"golden_record"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id"?: string
+                    "comment"?: boolean,"friend_request"?: boolean,"golden_record"?: boolean,"group_add"?: boolean,"mix"?: boolean,"reminder"?: boolean,"request_accepted"?: boolean,"reveal"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -869,6 +869,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"unseen_group_adds": {
+                  Row: {
+                    "group_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "group_id": string,"user_id": string
+                  }
+                  Update: {
+                    "group_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "unseen_group_adds_group_id_user_id_fkey"
+      columns: ["group_id","user_id"]
+isOneToOne: true
+      referencedRelation: "group_members"
+      referencedColumns: ["group_id","user_id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -881,6 +901,11 @@ isOneToOne: false
 "add_friend":
 { Args: { "p_code": string }; Returns: {
               "status": string,"target_id": string,"target_name": string
+            }[]
+                           },
+"add_friends_to_group":
+{ Args: { "p_friend_ids": (string)[],"p_group_id": string }; Returns: {
+              "added_id": string
             }[]
                            },
 "admin_churn":
@@ -1121,6 +1146,11 @@ isOneToOne: false
 "friend_suggestions":
 { Args: { "max_count"?: number }; Returns: {
               "avatar_url": string,"display_name": string,"mutual_count": number,"user_id": string
+            }[]
+                           },
+"friends_to_add":
+{ Args: { "p_group_id": string }; Returns: {
+              "can_add": boolean,"person_id": string,"person_name": string,"person_photo": string
             }[]
                            },
 "give_golden_record":

@@ -998,6 +998,7 @@ async function run() {
     await radiaAgents(seeing, figures);
   }
   await adminPerformance(seeing, figures);
+  await addingFriendsToGroups(seeing);
   await friendSuggestions();
   await reminderFriends(seeing);
   if (IS_LIVE) {
@@ -1021,6 +1022,175 @@ async function run() {
     check("...but strangers still can't", !(await canSee(s.client, live.id)));
     await a.client.from("picks").update({ caption: "Too late" }).eq("id", live.id);
     check("...and it's locked for the owner", (await actualPick(live.id))?.caption === "Live reveal test");
+  }
+}
+
+// Adding friends straight to a group: friends_to_add(), add_friends_to_group(),
+// the "Friends can add me to groups" setting, unseen_group_adds and the
+// notification's switch. It reuses whoCanSeeWhat()'s people (Sam and the friend
+// are friends; the group-mate only shares a group with Sam), in two groups of
+// its own, deleted at the end.
+async function addingFriendsToGroups(seeing) {
+  console.log("\nAdding friends to groups");
+  const made = { groups: [] };
+  try {
+    await addingFriendsToGroupsChecks(seeing, made);
+  } catch (error) {
+    check("The checks on adding friends to groups ran to the end", false, error.message);
+  }
+  if (made.groups.length > 0) await admin.from("groups").delete().in("id", made.groups);
+  // In case they stopped halfway.
+  await seeing.friend.client.rpc("remove_friend", { p_friend_id: seeing.stranger.id });
+  await seeing.friend.client.rpc("set_my_preference", { key: "friendsCanAddToGroups", value: true });
+}
+
+async function addingFriendsToGroupsChecks(seeing, made) {
+  const { sam, friend, groupMate: mate, stranger } = seeing;
+  const SETTING = "friendsCanAddToGroups";
+  const why = (error) => (error ? `${error.code}: ${error.message}` : "no error");
+  const add = async (client, group, people) => {
+    const { data, error } = await client.rpc("add_friends_to_group", { p_group_id: group, p_friend_ids: people.map((person) => person.id ?? person) });
+    return { error, ids: (data ?? []).map((row) => row.added_id).sort() };
+  };
+  const list = async (client, group) => {
+    const { data, error } = await client.rpc("friends_to_add", { p_group_id: group });
+    return { error, rows: data ?? [], find: (person) => data?.find((row) => row.person_id === person.id) };
+  };
+  const only = (found, ...people) => isDeepStrictEqual(found, people.map((person) => person.id).sort());
+  const newGroup = async (label) => {
+    const { data, error } = await sam.client.rpc("create_group", { p_name: `${TEST_GROUP_PREFIX} ${runId} ${label}` });
+    if (error) throw new Error(`Couldn't create a group: ${error.message}`);
+    made.groups.push(data);
+    return data;
+  };
+  const unseen = async (client) => (await client.from("unseen_group_adds").select("group_id, user_id")).data ?? [];
+  const stored = async (group) => ((await admin.from("unseen_group_adds").select("user_id").eq("group_id", group)).data ?? []).map((row) => row.user_id).sort();
+  const group = await newGroup("Add");
+
+  // --- The list ------------------------------------------------------------------------------
+  {
+    const { error, rows, find } = await list(sam.client, group);
+    check("Your list of friends to add has your friends, who can be added unless they've said no", !error && find(friend)?.can_add === true, why(error));
+    check("...but not someone who only shares a group with you, a stranger or yourself", ![mate, stranger, sam].some(find), JSON.stringify(rows.map((row) => row.person_name)));
+    check(
+      "...and holds only their ID, name, photo and whether they can be added",
+      rows.length > 0 && rows.every((row) => isDeepStrictEqual(Object.keys(row).sort(), ["can_add", "person_id", "person_name", "person_photo"])),
+    );
+  }
+  {
+    const answers = [["a friend", friend.client], ["a stranger", stranger.client], ["a logged-out visitor", loggedOut]];
+    const wrong = [];
+    for (const [who, client] of answers) {
+      const seen = await list(client, group);
+      const added = await add(client, group, [sam, friend, mate]);
+      if (seen.error?.code !== "42501" || added.error?.code !== "42501") wrong.push(`${who}: ${why(seen.error)}; ${why(added.error)}`);
+    }
+    check("Nobody outside a group can see its list or add anyone to it, themselves included (42501)", wrong.length === 0 && !(await isMember(group, friend.id)), wrong.join("; "));
+  }
+
+  // --- Adding --------------------------------------------------------------------------------
+  {
+    const { error, ids } = await add(sam.client, group, [mate, stranger, randomUUID()]);
+    check(
+      "You can't add someone who isn't your friend, even if you share another group",
+      !error && ids.length === 0 && !(await isMember(group, mate.id)) && !(await isMember(group, stranger.id)),
+      why(error),
+    );
+  }
+  check("Before they're added, a friend can't see the group", ((await friend.client.from("groups").select("id").eq("id", group)).data ?? []).length === 0);
+  {
+    const { error, ids } = await add(sam.client, group, [friend, stranger, friend]);
+    check("You can add a friend, who's in straight away; anyone else asked for is left out", !error && only(ids, friend) && (await isMember(group, friend.id)) && !(await isMember(group, stranger.id)), why(error));
+    check("...and they can see the group", ((await friend.client.from("groups").select("id").eq("id", group)).data ?? []).length === 1);
+    check("...and aren't in your list any more", !(await list(sam.client, group)).find(friend));
+  }
+  {
+    const { error, ids } = await add(sam.client, group, [friend]);
+    check("Adding someone who's already in changes nothing, and says nobody was added", !error && ids.length === 0, why(error));
+  }
+  {
+    // The friend, who didn't make the group, adds a friend of their own.
+    await addFriend(stranger, friend.code);
+    const { error, ids } = await add(friend.client, group, [stranger]);
+    check("Any member can add their own friends, not just the creator", !error && only(ids, stranger) && (await isMember(group, stranger.id)), why(error));
+    await stranger.client.rpc("leave_group", { p_group_id: group });
+    await friend.client.rpc("remove_friend", { p_friend_id: stranger.id });
+  }
+
+  // --- New, until it's opened -----------------------------------------------------------------
+  {
+    const [theirs, adders, outsiders] = [await unseen(friend.client), await unseen(sam.client), await unseen(stranger.client)];
+    check("A group you've been added to is marked new for you", theirs.some((row) => row.group_id === group && row.user_id === friend.id), JSON.stringify(theirs));
+    check("...and nobody else can see that you haven't opened it", ![...adders, ...outsiders].some((row) => row.group_id === group), JSON.stringify([adders, outsiders]));
+    const { error } = await loggedOut.from("unseen_group_adds").select("group_id");
+    check("...nor can a logged-out visitor", Boolean(error), why(error));
+  }
+  {
+    await sam.client.from("unseen_group_adds").delete().eq("group_id", group);
+    check("Nobody else can clear it", only(await stored(group), friend));
+    const { error } = await sam.client.from("unseen_group_adds").insert({ group_id: group, user_id: sam.id });
+    const { error: changed } = await friend.client.from("unseen_group_adds").update({ user_id: sam.id }).eq("group_id", group);
+    check("Nobody can add or change one directly", Boolean(error) && Boolean(changed) && only(await stored(group), friend), `${why(error)}; ${why(changed)}`);
+  }
+  {
+    const { error } = await friend.client.from("unseen_group_adds").delete().eq("group_id", group).eq("user_id", friend.id);
+    check("Opening the group clears your own", !error && (await stored(group)).length === 0, why(error));
+  }
+
+  // --- Coming back ----------------------------------------------------------------------------
+  {
+    await friend.client.rpc("leave_group", { p_group_id: group });
+    const left = !(await isMember(group, friend.id));
+    const { ids } = await add(sam.client, group, [friend]);
+    check("Someone who left can be added again, and it's new to them again", left && only(ids, friend) && only(await stored(group), friend));
+    await sam.client.rpc("remove_group_member", { p_group_id: group, p_member_id: friend.id });
+    check("Being removed clears it", (await stored(group)).length === 0);
+    const again = await add(sam.client, group, [friend]);
+    check("Someone who was removed can be added again", only(again.ids, friend), why(again.error));
+    await friend.client.rpc("leave_group", { p_group_id: group });
+  }
+
+  // --- The setting ----------------------------------------------------------------------------
+  {
+    const { error: saving } = await friend.client.rpc("set_my_preference", { key: SETTING, value: false });
+    const seen = await list(sam.client, group);
+    const { error, ids } = await add(sam.client, group, [friend]);
+    check("Someone who's turned off being added is still in the list, but can't be added", !saving && !error && seen.find(friend)?.can_add === false && ids.length === 0 && !(await isMember(group, friend.id)), `${why(saving)}; ${why(error)}`);
+    const { data: joined } = await joinGroup(friend, (await groupRow(group)).invite_code);
+    check("...though they can still join with the code, and that isn't marked new", joined?.[0]?.status === "joined" && (await stored(group)).length === 0, joined?.[0]?.status);
+    await friend.client.rpc("leave_group", { p_group_id: group });
+    await friend.client.rpc("set_my_preference", { key: SETTING, value: true });
+    const back = await add(sam.client, group, [friend]);
+    check("...and once it's on again, they can be added", only(back.ids, friend), why(back.error));
+  }
+  {
+    const { error } = await sam.client.rpc("friends_can_add_to_groups", { person: friend.id });
+    check("The setting can't be asked about directly", Boolean(error), why(error));
+  }
+
+  // --- The edges ------------------------------------------------------------------------------
+  {
+    const many = (count) => Array.from({ length: count }, () => randomUUID());
+    const [most, tooMany, none] = [await add(sam.client, group, many(200)), await add(sam.client, group, many(201)), await add(sam.client, group, [])];
+    check("200 can be asked for at once, and more are refused (22023)", !most.error && tooMany.error?.code === "22023" && !none.error && none.ids.length === 0, [most, tooMany, none].map(({ error }) => why(error)).join("; "));
+  }
+  {
+    const second = await newGroup("Add 2");
+    await add(sam.client, second, [friend]);
+    await sam.client.rpc("leave_group", { p_group_id: second });
+    check("If the creator leaves, someone who was added takes over", (await groupRow(second))?.created_by === friend.id);
+    const { error } = await add(sam.client, second, [friend]);
+    check("...and the one who left can't add anyone", error?.code === "42501", why(error));
+    await friend.client.rpc("leave_group", { p_group_id: second });
+    check("When the last one leaves, the group still goes", (await groupRow(second)) === null);
+  }
+  {
+    const { error } = await friend.client.rpc("set_notification_setting", { p_kind: "group_add", p_on: false });
+    const row = async () => (await admin.from("notification_settings").select("*").eq("user_id", friend.id).maybeSingle()).data;
+    const off = await row();
+    await friend.client.rpc("set_notification_setting", { p_kind: "group_add", p_on: true });
+    const on = await row();
+    check("The notification has its own switch, which leaves the others alone", !error && off?.group_add === false && on?.group_add === true && isDeepStrictEqual({ ...off, group_add: true, updated_at: null }, { ...on, updated_at: null }), why(error));
   }
 }
 

@@ -32,7 +32,8 @@ export const metadata: Metadata = { title: "People" };
 // a group, then your groups and your friends. You see these
 // people's songs and they see yours; nobody else does. Friends who've
 // picked a song for the upcoming reveal have a green ring around their
-// photo (never showing which song).
+// photo (never showing which song). A group a friend has
+// added you to says "New" until you open it.
 export default function PeoplePage() {
   return (
     <>
@@ -53,7 +54,7 @@ async function People() {
   if (!user) redirect("/login");
 
   const supabase = await createClient();
-  const [origin, friendLockIns, groupStreaks, suggestions, codeResult, friendsResult, groupsResult, requestsResult] = await Promise.all([
+  const [origin, friendLockIns, groupStreaks, suggestions, codeResult, friendsResult, groupsResult, requestsResult, newGroupsResult] = await Promise.all([
     getSiteOrigin(),
     getFriendLockIns(),
     getMyGroupStreaks(),
@@ -65,8 +66,9 @@ async function People() {
       .eq("user_id", user.id),
     supabase.from("groups").select("id, name, colour, group_members(count)").order("name"),
     supabase.rpc("my_friend_requests"),
+    supabase.from("unseen_group_adds").select("group_id").eq("user_id", user.id),
   ]);
-  for (const { error } of [codeResult, friendsResult, groupsResult, requestsResult]) {
+  for (const { error } of [codeResult, friendsResult, groupsResult, requestsResult, newGroupsResult]) {
     if (error) console.error("Loading People failed:", error.code, error.message);
   }
 
@@ -75,12 +77,14 @@ async function People() {
   const friends = (friendsResult.data ?? [])
     .flatMap((row) => (row.friend ? [row.friend] : []))
     .sort((one, other) => one.display_name.localeCompare(other.display_name, "en-GB"));
+  const newGroups = new Set((newGroupsResult.data ?? []).map((row) => row.group_id));
   const groups = (groupsResult.data ?? []).map((group) => ({
     id: group.id,
     name: group.name,
     colour: group.colour,
     members: group.group_members[0]?.count ?? 0,
     streak: groupStreaks.get(group.id),
+    isNew: newGroups.has(group.id),
   }));
 
   return (
@@ -177,6 +181,14 @@ async function People() {
                     <span className="flex items-center gap-1.5">
                       <span className="min-w-0 truncate font-semibold">{group.name}</span>
                       <StreakFlame weeks={group.streak} />
+                      {group.isNew && (
+                        <span
+                          data-new-group
+                          className="shrink-0 rounded-full bg-lilac-tint px-2 py-0.5 text-[11px] font-medium text-lilac-tint-text"
+                        >
+                          New
+                        </span>
+                      )}
                     </span>
                     <span className="block text-sm text-text-muted">
                       {group.members === 1 ? "1 member" : `${group.members} members`}

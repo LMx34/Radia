@@ -79,6 +79,9 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 - **`groups` and `group_members`.**
   - If the creator leaves, the longest-standing member takes over.
   - When the last member leaves, the group is deleted.
+  - **Adding friends.** `add_friends_to_group(p_group_id, p_friend_ids)` (at most 200 at a time) refuses (42501) anyone who isn't in the group, quietly leaves out people who aren't the caller's friends, have turned it off or are already in, and returns the IDs really added. `friends_to_add(p_group_id)` gives a member their friends who aren't in yet: `person_id`, `person_name`, `person_photo` and `can_add`.
+  - **The setting** is `preferences.friendsCanAddToGroups`; only `false` turns it off. `can_add` is the only way anyone else learns it, and only your friends do.
+- **`unseen_group_adds`.** One row for each group a friend has added someone to, until they open it. Written only by `add_friends_to_group`; each person reads and deletes only their own. It hangs off the membership, so leaving or being removed clears it. It doesn't say who added them, and nothing else does.
 - **`friend_requests`.**
   - There's at most one per pair.
   - A request is removed once it's accepted, declined or cancelled, or once the two people become friends some other way.

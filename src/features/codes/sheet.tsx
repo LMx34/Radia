@@ -22,10 +22,33 @@ export function CodeSheetButton({
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
+      <CodeRow label={label} code={code} shownCode={shownCode} onOpen={() => setOpen(true)} />
+      {open && (
+        <BottomSheet title={title} onClose={() => setOpen(false)}>
+          {children}
+        </BottomSheet>
+      )}
+    </>
+  );
+}
+
+// The row itself.
+export function CodeRow({
+  label,
+  code,
+  shownCode,
+  onOpen,
+}: {
+  label: string;
+  code: string;
+  shownCode: string;
+  onOpen: () => void;
+}) {
+  return (
+    <button
         type="button"
         data-code-button
-        onClick={() => setOpen(true)}
+        onClick={onOpen}
         className="flex w-full items-center gap-3 rounded-[18px] border border-line bg-gradient-to-br from-avatar to-surface p-3.5 text-left transition hover:border-line-strong active:scale-[0.99]"
       >
         <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-lilac-tint text-lilac-tint-text">
@@ -49,13 +72,7 @@ export function CodeSheetButton({
         >
           <path d="M9 6l6 6-6 6" />
         </svg>
-      </button>
-      {open && (
-        <BottomSheet title={title} onClose={() => setOpen(false)}>
-          {children}
-        </BottomSheet>
-      )}
-    </>
+    </button>
   );
 }
 

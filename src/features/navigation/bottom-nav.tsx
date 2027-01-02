@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 
 // The bar along the bottom of every logged-in page, from Lewis's old designs:
 // music note → Feed, house → Home, planet → People (with a rose dot when a
-// friend request is waiting). The page you're on sits in a lilac pill.
+// friend request is waiting, or a friend has added you to a group you haven't
+// opened). The page you're on sits in a lilac pill.
 // Tapping the page you're already on scrolls it back to the top, as in
 // Instagram.
 // `also`: other pages that belong under the same icon.
@@ -15,17 +16,17 @@ const ITEMS = [
   { href: "/people", label: "People", Icon: PlanetIcon, also: ["/groups/", "/add/", "/join/"] },
 ];
 
-export function BottomNav({ friendRequests = 0 }: { friendRequests?: number }) {
-  return <NavBar pathname={usePathname()} friendRequests={friendRequests} />;
+export function BottomNav({ friendRequests = 0, newGroups = 0 }: { friendRequests?: number; newGroups?: number }) {
+  return <NavBar pathname={usePathname()} friendRequests={friendRequests} newGroups={newGroups} />;
 }
 
 // Shown for a moment while the page's address is still being worked out
 // (on pages like a profile), with nothing highlighted yet.
 export function BottomNavPlaceholder() {
-  return <NavBar pathname={null} friendRequests={0} />;
+  return <NavBar pathname={null} friendRequests={0} newGroups={0} />;
 }
 
-function NavBar({ pathname, friendRequests }: { pathname: string | null; friendRequests: number }) {
+function NavBar({ pathname, friendRequests, newGroups }: { pathname: string | null; friendRequests: number; newGroups: number }) {
   return (
     <nav
       aria-label="Main"
@@ -39,6 +40,7 @@ function NavBar({ pathname, friendRequests }: { pathname: string | null; friendR
               ? pathname === "/"
               : [href, ...also].some((prefix) => pathname.startsWith(prefix)));
           const waiting = href === "/people" ? friendRequests : 0;
+          const groups = href === "/people" ? newGroups : 0;
           return (
             <li key={href}>
               <Link
@@ -59,10 +61,11 @@ function NavBar({ pathname, friendRequests }: { pathname: string | null; friendR
               >
                 <span className="relative">
                   <Icon />
-                  {waiting > 0 && (
+                  {waiting + groups > 0 && (
                     <span
                       aria-hidden="true"
                       data-friend-requests={waiting}
+                      data-new-groups={groups}
                       className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-rose ring-2 ring-nav"
                     />
                   )}
@@ -70,6 +73,7 @@ function NavBar({ pathname, friendRequests }: { pathname: string | null; friendR
                 <span className="sr-only">
                   {label}
                   {waiting > 0 && `, ${waiting === 1 ? "1 friend request" : `${waiting} friend requests`}`}
+                  {groups > 0 && `, ${groups === 1 ? "1 new group" : `${groups} new groups`}`}
                 </span>
               </Link>
             </li>

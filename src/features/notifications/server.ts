@@ -18,7 +18,7 @@ import { describeClock, weeklyTimesAround } from "@/features/reveal/weekly-time"
 
 // The kinds people can switch on and off (Settings). "test" is the button
 // in Settings, which ignores the switches.
-export const NOTIFICATION_KINDS = ["reminder", "reveal", "friend_request", "request_accepted", "comment", "golden_record", "mix"] as const;
+export const NOTIFICATION_KINDS = ["reminder", "reveal", "friend_request", "request_accepted", "group_add", "comment", "golden_record", "mix"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export type PushMessage = {
@@ -74,6 +74,15 @@ export const MESSAGES = {
     body: `${name} accepted your friend request`,
     url: `/people/${personId}`,
     tag: `accepted-${personId}`,
+  }),
+  // A friend put you in a group (Lewis, 2 January 2027). Each time has its own
+  // tag, so being added again is never missed. Without the group's name (it
+  // couldn't be read) it says "a group".
+  groupAdd: (name: string, group: string | null, groupId: string, at: number): PushMessage => ({
+    title: "Radia",
+    body: `${name} added you to ${group === null ? "a group" : oneLine(group)}`,
+    url: `/groups/${groupId}`,
+    tag: `group-add-${groupId}-${at}`,
   }),
   test: (): PushMessage => ({
     title: "Radia",

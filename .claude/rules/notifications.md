@@ -23,6 +23,7 @@ Web Push, with the `web-push` library.
 | The reveal | At the reveal, to everyone | "They’re out! Come and see what songs your friends have been loving this week" | The Feed's reveal |
 | Friend request | When one is sent | "Sam sent you a friend request" | People |
 | Request accepted | When one is accepted | "Sam accepted your friend request" | The friend's profile |
+| Added to a group | When a friend adds someone to a group, each time (never for joining with a code) | "Sam added you to Sunday Club" | The group's page |
 | Comment | When someone comments on your song, to its owner only (never about your own comments) | "Sam commented on your song: [the start of the comment]" | The post's page |
 | Golden record | 15 to 30 minutes after someone gives your song theirs, if it's still there, to the song's owner only | "Sam made your song their golden record" | The post's page |
 | Midweek Mix out | From 8am Brisbane the morning after the prompt opens (Tuesday 8am) until it closes, never between midnight and 8am, once per prompt, to everyone | "Midweek Mix is out! Submit your answer to the prompt: “[the prompt]”" | `/mix` |
@@ -57,6 +58,15 @@ The last call and the Sunday reminder say how many of the person's friends have 
 - **GIF comments** (21 December 2026). A comment or reply with only a GIF reads "…: GIF" ("Sam commented on your song: GIF"); with words, the words show as usual.
 - **Privacy.** The pick's owner is looked up with the commenter's own login, so row-level security still applies. Comments are only possible after the reveal, so this never points at an unrevealed pick.
 - **The switch** is "Comments on your song" (it covers replies too) (Lewis's wording, 7 December 2026), `notification_settings.comment`.
+
+## Added to a group
+
+(Lewis, 2 January 2027.)
+
+- **When.** As they're added (`addFriendsToGroup`), after the person adding has their answer. Only the people `add_friends_to_group` says were really added are told, so adding someone who's already in tells nobody.
+- **Every time.** Being added back after leaving or being removed tells them again. Each has its own tag (`group-add-<group id>-<time>`), so a newer one never quietly replaces an older one.
+- **Who added them** is only ever in this notification. It isn't stored or shown anywhere else.
+- **The switch** is "Added to a group" (`notification_settings.group_add`). It's separate from "Friends can add me to groups" (see "Adding friends" in `friends-and-groups.md`).
 
 ## Golden records
 
