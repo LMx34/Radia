@@ -70,6 +70,24 @@ grant all on table public.agent_reports, public.agent_recommendations to service
 
 -- --- Reading ---------------------------------------------------------------------
 
+-- Why a report isn't being written, if it isn't: the last try's problem, or
+-- that it stopped without saying so. Null while one is under way, and once
+-- it's published.
+create function private.agent_report_problem(p_report public.agent_reports)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+    when p_report.status = 'writing' and not private.agent_still_answering(p_report.run_started_at)
+      then coalesce(p_report.problem, 'It stopped part-way.')
+    else p_report.problem
+  end;
+$$;
+
+revoke all on function private.agent_report_problem(public.agent_reports) from public, anon, authenticated;
+
 create function public.agent_list_reports()
 returns table (reveal_date date, status text, headline text, origin text, published_at timestamptz, problem text)
 language plpgsql
@@ -80,13 +98,13 @@ as $$
 begin
   perform private.require_admin_or_server();
   return query
-    select report.reveal_date, report.status, report.words ->> 'headline', report.origin, report.published_at, report.problem
+    select report.reveal_date, report.status, report.words ->> 'headline', report.origin, report.published_at, private.agent_report_problem(report)
       from public.agent_reports as report
       order by report.reveal_date desc;
 end;
 $$;
 
-comment on function public.agent_list_reports() is 'Admins and the server: every weekly report, newest first.';
+comment on function public.agent_list_reports() is 'Admins and the server: every weekly report, newest first. One being written has a problem only while no run is under way.';
 
 create function public.agent_read_report(p_reveal_date date)
 returns table (reveal_date date, status text, origin text, figures jsonb, words jsonb, microdollars bigint, published_at timestamptz, problem text)
@@ -98,7 +116,7 @@ as $$
 begin
   perform private.require_admin_or_server();
   return query
-    select report.reveal_date, report.status, report.origin, report.figures, report.words, report.microdollars, report.published_at, report.problem
+    select report.reveal_date, report.status, report.origin, report.figures, report.words, report.microdollars, report.published_at, private.agent_report_problem(report)
       from public.agent_reports as report
       where report.reveal_date = p_reveal_date or (p_reveal_date is null and report.status = 'published')
       order by report.reveal_date desc

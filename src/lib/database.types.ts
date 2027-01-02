@@ -10,6 +10,7 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: '17.1'
   }
+  
   "public": {
           Tables: {
             "activity_days": {
@@ -154,6 +155,46 @@ isOneToOne: false
                   }
                   Update: {
                     "author"?: string,"description"?: string | null,"labels"?: (string)[],"merged_at"?: string | null,"number"?: number,"opened_at"?: string,"state"?: string,"title"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"agent_recommendations": {
+                  Row: {
+                    "area": string,"check_on": string,"confidence": string,"decided_at": string | null,"decided_by": string | null,"effort": string,"evidence": string,"id": string,"measure": string,"note": string | null,"place": number,"report_id": string,"status": string,"title": string,"what": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "area": string,"check_on": string,"confidence": string,"decided_at"?: string | null,"decided_by"?: string | null,"effort": string,"evidence": string,"id"?: string,"measure": string,"note"?: string | null,"place": number,"report_id": string,"status"?: string,"title": string,"what": string
+                  }
+                  Update: {
+                    "area"?: string,"check_on"?: string,"confidence"?: string,"decided_at"?: string | null,"decided_by"?: string | null,"effort"?: string,"evidence"?: string,"id"?: string,"measure"?: string,"note"?: string | null,"place"?: number,"report_id"?: string,"status"?: string,"title"?: string,"what"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agent_recommendations_decided_by_fkey"
+      columns: ["decided_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "agent_recommendations_report_id_fkey"
+      columns: ["report_id"]
+isOneToOne: false
+      referencedRelation: "agent_reports"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"agent_reports": {
+                  Row: {
+                    "created_at": string,"failed_tries": number,"figures": Json | null,"id": string,"messages": NonNullable<Json>,"microdollars": number,"origin": string,"problem": string | null,"published_at": string | null,"reveal_date": string,"run_id": string | null,"run_started_at": string | null,"status": string,"words": Json | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"failed_tries"?: number,"figures"?: Json | null,"id"?: string,"messages"?: NonNullable<Json>,"microdollars"?: number,"origin": string,"problem"?: string | null,"published_at"?: string | null,"reveal_date": string,"run_id"?: string | null,"run_started_at"?: string | null,"status"?: string,"words"?: Json | null
+                  }
+                  Update: {
+                    "created_at"?: string,"failed_tries"?: number,"figures"?: Json | null,"id"?: string,"messages"?: NonNullable<Json>,"microdollars"?: number,"origin"?: string,"problem"?: string | null,"published_at"?: string | null,"reveal_date"?: string,"run_id"?: string | null,"run_started_at"?: string | null,"status"?: string,"words"?: Json | null
                   }
                   Relationships: [
                     
@@ -1117,6 +1158,14 @@ isOneToOne: false
 "agent_finish_answer":
 { Args: { "p_answer_id": string,"p_chat_id": string }; Returns: undefined
                            },
+"agent_import_report":
+{ Args: { "p_figures": Json,"p_published_at": string,"p_recommendations": Json,"p_reveal_date": string,"p_words": Json }; Returns: undefined
+                           },
+"agent_join_days":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "accounts": number,"day": string
+            }[]
+                           },
 "agent_list_chats":
 { Args: Record<PropertyKey, never>; Returns: {
               "answering": boolean,"id": string,"last_message_at": string,"started_by": string,"started_by_name": string,"title": string
@@ -1127,10 +1176,26 @@ isOneToOne: false
               "asked_by": string,"asked_by_name": string,"chat_id": string,"id": string,"plan": string,"title": string,"updated_at": string
             }[]
                            },
+"agent_list_recommendations":
+{ Args: { "p_reveal_date": string }; Returns: {
+              "area": string,"check_on": string,"confidence": string,"decided_at": string,"decided_by_name": string,"effort": string,"evidence": string,"id": string,"measure": string,"note": string,"place": number,"reveal_date": string,"status": string,"title": string,"what": string
+            }[]
+                           },
+"agent_list_reports":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "headline": string,"origin": string,"problem": string,"published_at": string,"reveal_date": string,"status": string
+            }[]
+                           },
+"agent_mark_recommendation":
+{ Args: { "p_id": string,"p_note": string,"p_status": string }; Returns: undefined
+                           },
 "agent_month_spending":
 { Args: Record<PropertyKey, never>; Returns: {
               "chat_microdollars": number,"report_microdollars": number
             }[]
+                           },
+"agent_publish_report":
+{ Args: { "p_report_id": string,"p_run_id": string,"p_words": Json }; Returns: undefined
                            },
 "agent_purge_chats":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -1150,8 +1215,19 @@ isOneToOne: false
               "author": string,"description": string,"labels": (string)[],"merged_at": string,"number": number,"opened_at": string,"state": string,"title": string
             }[]
                            },
+"agent_read_report":
+{ Args: { "p_reveal_date": string }; Returns: {
+              "figures": Json,"microdollars": number,"origin": string,"problem": string,"published_at": string,"reveal_date": string,"status": string,"words": Json
+            }[]
+                           },
+"agent_report_failed":
+{ Args: { "p_problem": string,"p_report_id": string,"p_run_id": string }; Returns: undefined
+                           },
 "agent_save_plan":
 { Args: { "p_asked_by": string,"p_chat_id": string,"p_plan": string,"p_plan_id": string,"p_title": string }; Returns: string
+                           },
+"agent_save_report_step":
+{ Args: { "p_figures": Json,"p_messages": Json,"p_microdollars": number,"p_report_id": string,"p_run_id": string }; Returns: undefined
                            },
 "agent_save_sync":
 { Args: { "p_pull_requests": Json,"p_read_at"?: string,"p_remove": (number)[] }; Returns: undefined
@@ -1170,6 +1246,11 @@ isOneToOne: false
 "agent_start_answer":
 { Args: { "p_asked_by": string,"p_chat_id": string,"p_content": Json,"p_title": string }; Returns: {
               "answer_id": string,"chat_id": string
+            }[]
+                           },
+"agent_start_report":
+{ Args: { "p_again": boolean,"p_origin": string,"p_reveal_at": string }; Returns: {
+              "figures": Json,"messages": Json,"microdollars": number,"report_id": string,"run_id": string
             }[]
                            },
 "agent_sync_failed":

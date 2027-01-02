@@ -27,6 +27,38 @@ SET default_tablespace = '';
 SET default_table_access_method = "heap";
 
 
+CREATE TABLE IF NOT EXISTS "public"."agent_reports" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "reveal_date" "date" NOT NULL,
+    "status" "text" DEFAULT 'writing'::"text" NOT NULL,
+    "origin" "text" NOT NULL,
+    "figures" "jsonb",
+    "messages" "jsonb" DEFAULT '[]'::"jsonb" NOT NULL,
+    "words" "jsonb",
+    "microdollars" bigint DEFAULT 0 NOT NULL,
+    "failed_tries" integer DEFAULT 0 NOT NULL,
+    "problem" "text",
+    "run_id" "uuid",
+    "run_started_at" timestamp with time zone,
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "published_at" timestamp with time zone,
+    CONSTRAINT "agent_reports_check" CHECK ((("run_id" IS NULL) = ("run_started_at" IS NULL))),
+    CONSTRAINT "agent_reports_check1" CHECK ((("status" = 'published'::"text") = ("published_at" IS NOT NULL))),
+    CONSTRAINT "agent_reports_check2" CHECK ((("status" <> 'published'::"text") OR ("words" IS NOT NULL))),
+    CONSTRAINT "agent_reports_messages_check" CHECK (("jsonb_typeof"("messages") = 'array'::"text")),
+    CONSTRAINT "agent_reports_microdollars_check" CHECK (("microdollars" >= 0)),
+    CONSTRAINT "agent_reports_origin_check" CHECK (("origin" = ANY (ARRAY['written'::"text", 'test'::"text", 'imported'::"text"]))),
+    CONSTRAINT "agent_reports_status_check" CHECK (("status" = ANY (ARRAY['writing'::"text", 'published'::"text", 'failed'::"text"])))
+);
+
+
+ALTER TABLE "public"."agent_reports" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."agent_reports" IS 'The weekly reports, one per reveal. Written only by the agent_* functions, and never changed once published.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."mix_prompts" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "opens_on" "date" NOT NULL,
@@ -141,7 +173,7 @@ declare
   first_day date := (p_reveal_at - interval '21 days') at time zone 'Australia/Brisbane';
   last_day date := p_reveal_at at time zone 'Australia/Brisbane';
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_reveal_at is null or p_reveal_at > now() then
     raise exception 'Churn is only worked out for a reveal that has happened'
       using errcode = '22023';
@@ -266,7 +298,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_t
 declare
   first_day date := p_from;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_to is null then
     raise exception 'An end date is needed' using errcode = '22023';
   end if;
@@ -307,7 +339,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_daily_golden_records"("p_from" "date"
 declare
   first_day date := p_from;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_to is null then
     raise exception 'An end date is needed' using errcode = '22023';
   end if;
@@ -351,7 +383,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_
 declare
   first_day date := p_from;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_to is null then
     raise exception 'An end date is needed' using errcode = '22023';
   end if;
@@ -390,7 +422,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date",
 declare
   first_day date := p_from;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_to is null then
     raise exception 'An end date is needed' using errcode = '22023';
   end if;
@@ -429,7 +461,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "d
 declare
   first_day date := p_from;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_to is null then
     raise exception 'An end date is needed' using errcode = '22023';
   end if;
@@ -509,7 +541,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_feedback_summary"() RETURNS TABLE("re
     SET "search_path" TO ''
     AS $$
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   return query
     select count(*)::integer,
            count(sent.enjoyment)::integer,
@@ -538,7 +570,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", 
 declare
   first_day date := p_from;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_to is null then
     raise exception 'An end date is needed' using errcode = '22023';
   end if;
@@ -593,7 +625,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_gif_comment_total"() RETURNS TABLE("g
     SET "search_path" TO ''
     AS $$
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   return query
     select ((select count(*) from public.comments where comments.gif_id is not null)
           + (select count(*) from public.mix_comments where mix_comments.gif_id is not null))::integer;
@@ -616,7 +648,7 @@ declare
   month_start date;
   last_month_start date;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_today is null then
     raise exception 'A date is needed' using errcode = '22023';
   end if;
@@ -700,7 +732,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_mix_prompts"() RETURNS TABLE("prompt_
 declare
   started timestamptz;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   select settings.mix_tracking_started_at into started from public.app_settings as settings limit 1;
 
   return query
@@ -886,7 +918,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_notification_stats"() RETURNS TABLE("
     AS $$
 #variable_conflict use_column
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   return query
     with devices as (
       select device.user_id as person,
@@ -942,7 +974,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp wi
     AS $$
 #variable_conflict use_column
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   return query
     select count(*)::integer,
            (count(*) filter (where exists (
@@ -971,7 +1003,7 @@ declare
   month_start date;
   last_month_start date;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_today is null then
     raise exception 'A date is needed' using errcode = '22023';
   end if;
@@ -1102,7 +1134,7 @@ declare
   month_start date;
   last_month_start date;
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   if p_today is null then
     raise exception 'A date is needed' using errcode = '22023';
   end if;
@@ -1130,7 +1162,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_suggestion_friend_totals"() RETURNS T
     SET "search_path" TO ''
     AS $$
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   return query
     select count(*)::integer,
            (count(*) filter (where records.accepted_at is not null))::integer
@@ -1152,7 +1184,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p
     AS $$
 #variable_conflict use_column
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   perform private.require_timing_kind(p_kind);
 
   return query
@@ -1184,7 +1216,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_fro
     AS $$
 #variable_conflict use_column
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   perform private.require_timing_kind(p_kind);
   if p_from is null or p_to is null or p_to < p_from or p_to - p_from > 365 then
     raise exception 'The range must run forwards, over at most 366 days' using errcode = '22023';
@@ -1222,7 +1254,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_timing_summary"("p_since" timestamp w
     AS $$
 #variable_conflict use_column
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   return query
     select timings.kind,
            (count(*) filter (where timings.ok))::integer,
@@ -1342,7 +1374,7 @@ CREATE OR REPLACE FUNCTION "public"."admin_user_totals"() RETURNS TABLE("total_u
     AS $$
 #variable_conflict use_column
 begin
-  perform private.require_admin();
+  perform private.require_admin_or_server();
   return query
     select count(*)::integer,
            (count(*) filter (where profiles.created_at >= now() - interval '7 days'))::integer,
@@ -1577,6 +1609,52 @@ COMMENT ON FUNCTION "public"."agent_finish_answer"("p_chat_id" "uuid", "p_answer
 
 
 
+CREATE OR REPLACE FUNCTION "public"."agent_import_report"("p_reveal_date" "date", "p_published_at" timestamp with time zone, "p_figures" "jsonb", "p_words" "jsonb", "p_recommendations" "jsonb") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  new_id uuid;
+begin
+  if p_reveal_date is null or p_published_at is null or coalesce(btrim(p_words ->> 'headline'), '') = '' then
+    raise exception 'A report needs its date, when it was published and its words' using errcode = '22023';
+  end if;
+  insert into public.agent_reports (reveal_date, status, origin, figures, words, published_at)
+    values (p_reveal_date, 'published', 'imported', p_figures, p_words, p_published_at)
+    on conflict (reveal_date) do nothing
+    returning agent_reports.id into new_id;
+  if new_id is not null then
+    perform private.agent_add_recommendations(new_id, coalesce(p_recommendations, '[]'));
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_import_report"("p_reveal_date" "date", "p_published_at" timestamp with time zone, "p_figures" "jsonb", "p_words" "jsonb", "p_recommendations" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_import_report"("p_reveal_date" "date", "p_published_at" timestamp with time zone, "p_figures" "jsonb", "p_words" "jsonb", "p_recommendations" "jsonb") IS 'The app''s server only: adds a report written before Radia Agents, with its recommendations (each may have a status and a note). Changes nothing if that reveal has a report.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_join_days"() RETURNS TABLE("day" "date", "accounts" integer)
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  select (person.created_at at time zone 'Australia/Brisbane')::date, count(*)::integer
+    from public.profiles as person
+    group by 1
+    order by 1;
+$$;
+
+
+ALTER FUNCTION "public"."agent_join_days"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_join_days"() IS 'The app''s server only: how many accounts joined on each Brisbane day anyone did, oldest first. It stands in for admin_users(), which holds names, when no admin is logged in.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."agent_list_chats"() RETURNS TABLE("id" "uuid", "title" "text", "started_by" "uuid", "started_by_name" "text", "last_message_at" timestamp with time zone, "answering" boolean)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1623,6 +1701,82 @@ COMMENT ON FUNCTION "public"."agent_list_plans"() IS 'Admins and the server: eve
 
 
 
+CREATE OR REPLACE FUNCTION "public"."agent_list_recommendations"("p_reveal_date" "date") RETURNS TABLE("id" "uuid", "reveal_date" "date", "place" integer, "title" "text", "what" "text", "evidence" "text", "measure" "text", "check_on" "date", "area" "text", "effort" "text", "confidence" "text", "status" "text", "note" "text", "decided_by_name" "text", "decided_at" timestamp with time zone)
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query
+    select suggested.id, report.reveal_date, suggested.place, suggested.title, suggested.what, suggested.evidence, suggested.measure,
+           suggested.check_on, suggested.area, suggested.effort, suggested.confidence, suggested.status, suggested.note,
+           person.display_name, suggested.decided_at
+      from public.agent_recommendations as suggested
+      join public.agent_reports as report on report.id = suggested.report_id
+      left join public.profiles as person on person.id = suggested.decided_by
+      where p_reveal_date is null or report.reveal_date = p_reveal_date
+      order by report.reveal_date desc, suggested.place;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_list_recommendations"("p_reveal_date" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_list_recommendations"("p_reveal_date" "date") IS 'Admins and the server: a report''s recommendations in order, or every report''s without a date. No name once whoever marked one is gone.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_list_reports"() RETURNS TABLE("reveal_date" "date", "status" "text", "headline" "text", "origin" "text", "published_at" timestamp with time zone, "problem" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query
+    select report.reveal_date, report.status, report.words ->> 'headline', report.origin, report.published_at, private.agent_report_problem(report)
+      from public.agent_reports as report
+      order by report.reveal_date desc;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_list_reports"() OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_list_reports"() IS 'Admins and the server: every weekly report, newest first. One being written has a problem only while no run is under way.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_mark_recommendation"("p_id" "uuid", "p_status" "text", "p_note" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin();
+  if p_status is null or p_status not in ('open', 'done', 'dropped') then
+    raise exception 'A recommendation is open, done or dropped' using errcode = '22023';
+  end if;
+  if char_length(p_note) > 500 then
+    raise exception 'A note can be 500 characters at most' using errcode = '22023';
+  end if;
+  update public.agent_recommendations as suggested
+    set status = p_status, note = nullif(btrim(p_note), ''), decided_by = (select auth.uid()), decided_at = now()
+    where suggested.id = p_id;
+  if not found then
+    raise exception 'There''s no such recommendation' using errcode = 'P0002';
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_mark_recommendation"("p_id" "uuid", "p_status" "text", "p_note" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_mark_recommendation"("p_id" "uuid", "p_status" "text", "p_note" "text") IS 'Admins: marks a recommendation as open, done or dropped, with a note. The last one counts. Refuses 22023 (status or note) and P0002 (no such one).';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."agent_month_spending"() RETURNS TABLE("chat_microdollars" bigint, "report_microdollars" bigint)
     LANGUAGE "plpgsql" STABLE SECURITY DEFINER
     SET "search_path" TO ''
@@ -1638,6 +1792,39 @@ ALTER FUNCTION "public"."agent_month_spending"() OWNER TO "postgres";
 
 
 COMMENT ON FUNCTION "public"."agent_month_spending"() IS 'Admins and the server: this calendar month''s spending on chat and on reports, Brisbane time, in millionths of a US dollar.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_publish_report"("p_report_id" "uuid", "p_run_id" "uuid", "p_words" "jsonb") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  current_figures jsonb;
+begin
+  select report.figures into current_figures
+    from public.agent_reports as report
+    where report.id = p_report_id and report.run_id = p_run_id
+    for update;
+  if not found then
+    raise exception 'That run isn''t the report''s current one' using errcode = '55000';
+  end if;
+  if coalesce(btrim(p_words ->> 'headline'), '') = '' then
+    raise exception 'A report needs its words' using errcode = '22023';
+  end if;
+
+  perform private.agent_add_recommendations(p_report_id, p_words -> 'actions');
+  update public.agent_reports as report
+    set status = 'published', words = p_words, published_at = now(), messages = '[]', problem = null, run_id = null, run_started_at = null
+    where report.id = p_report_id;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_publish_report"("p_report_id" "uuid", "p_run_id" "uuid", "p_words" "jsonb") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_publish_report"("p_report_id" "uuid", "p_run_id" "uuid", "p_words" "jsonb") IS 'The app''s server only: publishes a report and makes its actions recommendations, all or none. What was said with Claude isn''t kept. Refuses 55000 once the run isn''t the current one.';
 
 
 
@@ -1744,6 +1931,50 @@ COMMENT ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) IS 'A
 
 
 
+CREATE OR REPLACE FUNCTION "public"."agent_read_report"("p_reveal_date" "date") RETURNS TABLE("reveal_date" "date", "status" "text", "origin" "text", "figures" "jsonb", "words" "jsonb", "microdollars" bigint, "published_at" timestamp with time zone, "problem" "text")
+    LANGUAGE "plpgsql" STABLE SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  perform private.require_admin_or_server();
+  return query
+    select report.reveal_date, report.status, report.origin, report.figures, report.words, report.microdollars, report.published_at, private.agent_report_problem(report)
+      from public.agent_reports as report
+      where report.reveal_date = p_reveal_date or (p_reveal_date is null and report.status = 'published')
+      order by report.reveal_date desc
+      limit 1;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_read_report"("p_reveal_date" "date") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_read_report"("p_reveal_date" "date") IS 'Admins and the server: the report for a reveal, or the latest published one without a date. None if there isn''t one.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_report_failed"("p_report_id" "uuid", "p_run_id" "uuid", "p_problem" "text") RETURNS "void"
+    LANGUAGE "sql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+  update public.agent_reports as report
+    set failed_tries = report.failed_tries + 1,
+        status = case when report.failed_tries + 1 >= 3 then 'failed' else 'writing' end,
+        problem = left(p_problem, 500),
+        run_id = null,
+        run_started_at = null
+    where report.id = p_report_id and report.run_id = p_run_id;
+$$;
+
+
+ALTER FUNCTION "public"."agent_report_failed"("p_report_id" "uuid", "p_run_id" "uuid", "p_problem" "text") OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_report_failed"("p_report_id" "uuid", "p_run_id" "uuid", "p_problem" "text") IS 'The app''s server only: this try failed, so another may start; the third marks the report as failed. Does nothing once the run isn''t the current one.';
+
+
+
 CREATE OR REPLACE FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_plan_id" "uuid", "p_title" "text", "p_plan" "text") RETURNS "uuid"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO ''
@@ -1786,6 +2017,33 @@ ALTER FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid
 
 
 COMMENT ON FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_plan_id" "uuid", "p_title" "text", "p_plan" "text") IS 'The app''s server only: saves a plan from a chat for the admin who asked, or replaces one from the same chat. P0002 for a plan that isn''t from it.';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_save_report_step"("p_report_id" "uuid", "p_run_id" "uuid", "p_figures" "jsonb", "p_messages" "jsonb", "p_microdollars" bigint) RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+begin
+  if jsonb_typeof(coalesce(p_messages, '[]')) <> 'array' or coalesce(p_microdollars, 0) < 0 then
+    raise exception 'That isn''t a step of a report' using errcode = '22023';
+  end if;
+  update public.agent_reports as report
+    set figures = coalesce(p_figures, report.figures),
+        messages = report.messages || coalesce(p_messages, '[]'),
+        microdollars = report.microdollars + coalesce(p_microdollars, 0)
+    where report.id = p_report_id and report.run_id = p_run_id;
+  if not found then
+    raise exception 'That run isn''t the report''s current one' using errcode = '55000';
+  end if;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_save_report_step"("p_report_id" "uuid", "p_run_id" "uuid", "p_figures" "jsonb", "p_messages" "jsonb", "p_microdollars" bigint) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_save_report_step"("p_report_id" "uuid", "p_run_id" "uuid", "p_figures" "jsonb", "p_messages" "jsonb", "p_microdollars" bigint) IS 'The app''s server only: saves the figures (if given), adds messages in Claude''s format, and adds to what it has cost. Refuses 55000 once the run isn''t the current one.';
 
 
 
@@ -1991,6 +2249,52 @@ ALTER FUNCTION "public"."agent_start_answer"("p_chat_id" "uuid", "p_asked_by" "u
 
 
 COMMENT ON FUNCTION "public"."agent_start_answer"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_title" "text", "p_content" "jsonb") IS 'The app''s server only: saves an admin''s question and makes this answer the chat''s current one. A null chat starts a new one; null content carries on without a question. Refuses 42501 (not an admin), 55006 (being answered) and P0002 (no such chat).';
+
+
+
+CREATE OR REPLACE FUNCTION "public"."agent_start_report"("p_reveal_at" timestamp with time zone, "p_origin" "text", "p_again" boolean) RETURNS TABLE("report_id" "uuid", "run_id" "uuid", "figures" "jsonb", "messages" "jsonb", "microdollars" bigint)
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO ''
+    AS $$
+declare
+  reveal_day constant date := (p_reveal_at at time zone 'Australia/Brisbane')::date;
+  report public.agent_reports;
+begin
+  if p_reveal_at is null or p_reveal_at > now() - interval '24 hours' then
+    raise exception 'A report is only written for a reveal at least 24 hours old' using errcode = '22023';
+  end if;
+  if p_origin is null or p_origin not in ('written', 'test') then
+    raise exception 'A report is written or a test' using errcode = '22023';
+  end if;
+
+  insert into public.agent_reports (reveal_date, origin) values (reveal_day, p_origin)
+    on conflict (reveal_date) do nothing;
+  -- Held until the end, so of two starts at once only one goes through.
+  select * into report from public.agent_reports as one where one.reveal_date = reveal_day for update;
+  if report.status = 'published'
+     or private.agent_still_answering(report.run_started_at)
+     or (report.status = 'failed' and p_again is not true) then
+    return;
+  end if;
+
+  return query
+    update public.agent_reports as one
+      set status = 'writing',
+          origin = p_origin,
+          problem = null,
+          failed_tries = case when one.status = 'failed' then 0 else one.failed_tries end,
+          run_id = gen_random_uuid(),
+          run_started_at = now()
+      where one.id = report.id
+      returning one.id, one.run_id, one.figures, one.messages, one.microdollars;
+end;
+$$;
+
+
+ALTER FUNCTION "public"."agent_start_report"("p_reveal_at" timestamp with time zone, "p_origin" "text", "p_again" boolean) OWNER TO "postgres";
+
+
+COMMENT ON FUNCTION "public"."agent_start_report"("p_reveal_at" timestamp with time zone, "p_origin" "text", "p_again" boolean) IS 'The app''s server only: starts the report for a reveal, or carries on from its last saved step. No row when it''s published, being written (for 6 minutes at most), or failed and not asked for again. Refuses 22023 for a reveal under 24 hours old.';
 
 
 
@@ -4424,6 +4728,37 @@ COMMENT ON TABLE "public"."agent_pull_requests" IS 'Radia''s pull requests, copi
 
 
 
+CREATE TABLE IF NOT EXISTS "public"."agent_recommendations" (
+    "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
+    "report_id" "uuid" NOT NULL,
+    "place" integer NOT NULL,
+    "title" "text" NOT NULL,
+    "what" "text" NOT NULL,
+    "evidence" "text" NOT NULL,
+    "measure" "text" NOT NULL,
+    "check_on" "date" NOT NULL,
+    "area" "text" NOT NULL,
+    "effort" "text" NOT NULL,
+    "confidence" "text" NOT NULL,
+    "status" "text" DEFAULT 'open'::"text" NOT NULL,
+    "note" "text",
+    "decided_by" "uuid",
+    "decided_at" timestamp with time zone,
+    CONSTRAINT "agent_recommendations_area_check" CHECK (("area" = ANY (ARRAY['Product'::"text", 'Marketing'::"text", 'Outreach'::"text"]))),
+    CONSTRAINT "agent_recommendations_confidence_check" CHECK (("confidence" = ANY (ARRAY['High'::"text", 'Medium'::"text", 'Low'::"text"]))),
+    CONSTRAINT "agent_recommendations_effort_check" CHECK (("effort" = ANY (ARRAY['High'::"text", 'Medium'::"text", 'Low'::"text"]))),
+    CONSTRAINT "agent_recommendations_note_check" CHECK (("char_length"("note") <= 500)),
+    CONSTRAINT "agent_recommendations_status_check" CHECK (("status" = ANY (ARRAY['open'::"text", 'done'::"text", 'dropped'::"text"])))
+);
+
+
+ALTER TABLE "public"."agent_recommendations" OWNER TO "postgres";
+
+
+COMMENT ON TABLE "public"."agent_recommendations" IS 'The actions suggested in each weekly report, and what the admins say became of them.';
+
+
+
 CREATE TABLE IF NOT EXISTS "public"."agent_spending" (
     "id" "uuid" DEFAULT "gen_random_uuid"() NOT NULL,
     "purpose" "text" NOT NULL,
@@ -4694,7 +5029,7 @@ CREATE TABLE IF NOT EXISTS "public"."mix_answers" (
 ALTER TABLE "public"."mix_answers" OWNER TO "postgres";
 
 
-COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. While the prompt is open, only people who have answered it can read their connections'' answers.';
+COMMENT ON TABLE "public"."mix_answers" IS 'One song per person per Midweek Mix prompt. Once the prompt has opened, the person''s own connections can read their answer, whether or not they have answered it.';
 
 
 
@@ -5109,6 +5444,26 @@ ALTER TABLE ONLY "public"."agent_plans"
 
 ALTER TABLE ONLY "public"."agent_pull_requests"
     ADD CONSTRAINT "agent_pull_requests_pkey" PRIMARY KEY ("number");
+
+
+
+ALTER TABLE ONLY "public"."agent_recommendations"
+    ADD CONSTRAINT "agent_recommendations_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."agent_recommendations"
+    ADD CONSTRAINT "agent_recommendations_report_id_place_key" UNIQUE ("report_id", "place");
+
+
+
+ALTER TABLE ONLY "public"."agent_reports"
+    ADD CONSTRAINT "agent_reports_pkey" PRIMARY KEY ("id");
+
+
+
+ALTER TABLE ONLY "public"."agent_reports"
+    ADD CONSTRAINT "agent_reports_reveal_date_key" UNIQUE ("reveal_date");
 
 
 
@@ -5592,6 +5947,16 @@ ALTER TABLE ONLY "public"."agent_plans"
 
 
 
+ALTER TABLE ONLY "public"."agent_recommendations"
+    ADD CONSTRAINT "agent_recommendations_decided_by_fkey" FOREIGN KEY ("decided_by") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
+
+
+
+ALTER TABLE ONLY "public"."agent_recommendations"
+    ADD CONSTRAINT "agent_recommendations_report_id_fkey" FOREIGN KEY ("report_id") REFERENCES "public"."agent_reports"("id") ON DELETE CASCADE;
+
+
+
 ALTER TABLE ONLY "public"."app_settings"
     ADD CONSTRAINT "app_settings_owner_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "public"."profiles"("id") ON DELETE SET NULL;
 
@@ -6053,6 +6418,12 @@ ALTER TABLE "public"."agent_plans" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."agent_pull_requests" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."agent_recommendations" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."agent_reports" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."agent_spending" ENABLE ROW LEVEL SECURITY;
 
 
@@ -6166,6 +6537,10 @@ GRANT USAGE ON SCHEMA "public" TO "supabase_auth_admin";
 
 
 
+GRANT ALL ON TABLE "public"."agent_reports" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."mix_prompts" TO "service_role";
 GRANT SELECT ON TABLE "public"."mix_prompts" TO "authenticated";
 
@@ -6183,11 +6558,13 @@ GRANT ALL ON FUNCTION "public"."add_friend"("p_code" "text") TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_churn"("p_reveal_at" timestamp with time zone) TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_cohorts"("p_latest" timestamp with time zone, "p_weeks" integer) TO "service_role";
 
 
 
@@ -6198,26 +6575,31 @@ GRANT ALL ON FUNCTION "public"."admin_confirm_mix_prompt"("p_opens_on" "date", "
 
 REVOKE ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_daily_activity"("p_from" "date", "p_to" "date") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_daily_golden_records"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_golden_records"("p_from" "date", "p_to" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_daily_golden_records"("p_from" "date", "p_to" "date") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_daily_playbacks"("p_from" "date", "p_to" "date") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_daily_spotify_opens"("p_from" "date", "p_to" "date") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_daily_suggestion_friends"("p_from" "date", "p_to" "date") TO "service_role";
 
 
 
@@ -6228,31 +6610,37 @@ GRANT ALL ON FUNCTION "public"."admin_feedback"() TO "authenticated";
 
 REVOKE ALL ON FUNCTION "public"."admin_feedback_summary"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_feedback_summary"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_feedback_summary"() TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_gif_comment_counts"("p_from" "date", "p_to" "date") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_gif_comment_total"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_gif_comment_total"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_gif_comment_total"() TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_golden_record_months"("p_today" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_golden_record_months"("p_today" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_golden_record_months"("p_today" "date") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_golden_record_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_golden_record_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_golden_record_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_mix_prompts"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_mix_prompts"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_mix_prompts"() TO "service_role";
 
 
 
@@ -6268,21 +6656,25 @@ GRANT ALL ON FUNCTION "public"."admin_mix_timeline"("p_prompt_id" "uuid") TO "au
 
 REVOKE ALL ON FUNCTION "public"."admin_notification_stats"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_notification_stats"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_notification_stats"() TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_pick_rate"("p_reveal_at" timestamp with time zone) TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_playback_months"("p_today" "date") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_retention_weeks"("p_latest" timestamp with time zone, "p_weeks" integer) TO "service_role";
 
 
 
@@ -6293,26 +6685,31 @@ GRANT ALL ON FUNCTION "public"."admin_save_mix_draft"("p_opens_on" "date", "p_pr
 
 REVOKE ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_spotify_open_months"("p_today" "date") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_suggestion_friend_totals"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_suggestion_friend_totals"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_suggestion_friend_totals"() TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_timing_breakdown"("p_kind" "text", "p_since" timestamp with time zone) TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_from" "date", "p_to" "date") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_from" "date", "p_to" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_timing_daily"("p_kind" "text", "p_from" "date", "p_to" "date") TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_timing_summary"("p_since" timestamp with time zone) TO "service_role";
 
 
 
@@ -6329,6 +6726,7 @@ GRANT ALL ON FUNCTION "public"."admin_usage_heatmap"("p_from" "date", "p_to" "da
 
 REVOKE ALL ON FUNCTION "public"."admin_user_totals"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."admin_user_totals"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."admin_user_totals"() TO "service_role";
 
 
 
@@ -6357,6 +6755,16 @@ GRANT ALL ON FUNCTION "public"."agent_finish_answer"("p_chat_id" "uuid", "p_answ
 
 
 
+REVOKE ALL ON FUNCTION "public"."agent_import_report"("p_reveal_date" "date", "p_published_at" timestamp with time zone, "p_figures" "jsonb", "p_words" "jsonb", "p_recommendations" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_import_report"("p_reveal_date" "date", "p_published_at" timestamp with time zone, "p_figures" "jsonb", "p_words" "jsonb", "p_recommendations" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_join_days"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_join_days"() TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."agent_list_chats"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."agent_list_chats"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."agent_list_chats"() TO "service_role";
@@ -6369,9 +6777,31 @@ GRANT ALL ON FUNCTION "public"."agent_list_plans"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."agent_list_recommendations"("p_reveal_date" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_list_recommendations"("p_reveal_date" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_list_recommendations"("p_reveal_date" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_list_reports"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_list_reports"() TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_list_reports"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_mark_recommendation"("p_id" "uuid", "p_status" "text", "p_note" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_mark_recommendation"("p_id" "uuid", "p_status" "text", "p_note" "text") TO "authenticated";
+
+
+
 REVOKE ALL ON FUNCTION "public"."agent_month_spending"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."agent_month_spending"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."agent_month_spending"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_publish_report"("p_report_id" "uuid", "p_run_id" "uuid", "p_words" "jsonb") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_publish_report"("p_report_id" "uuid", "p_run_id" "uuid", "p_words" "jsonb") TO "service_role";
 
 
 
@@ -6398,8 +6828,24 @@ GRANT ALL ON FUNCTION "public"."agent_read_pull_request"("p_number" integer) TO 
 
 
 
+REVOKE ALL ON FUNCTION "public"."agent_read_report"("p_reveal_date" "date") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_read_report"("p_reveal_date" "date") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."agent_read_report"("p_reveal_date" "date") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_report_failed"("p_report_id" "uuid", "p_run_id" "uuid", "p_problem" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_report_failed"("p_report_id" "uuid", "p_run_id" "uuid", "p_problem" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_plan_id" "uuid", "p_title" "text", "p_plan" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."agent_save_plan"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_plan_id" "uuid", "p_title" "text", "p_plan" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_save_report_step"("p_report_id" "uuid", "p_run_id" "uuid", "p_figures" "jsonb", "p_messages" "jsonb", "p_microdollars" bigint) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_save_report_step"("p_report_id" "uuid", "p_run_id" "uuid", "p_figures" "jsonb", "p_messages" "jsonb", "p_microdollars" bigint) TO "service_role";
 
 
 
@@ -6426,6 +6872,11 @@ GRANT ALL ON FUNCTION "public"."agent_settle"("p_id" "uuid", "p_microdollars" bi
 
 REVOKE ALL ON FUNCTION "public"."agent_start_answer"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_title" "text", "p_content" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."agent_start_answer"("p_chat_id" "uuid", "p_asked_by" "uuid", "p_title" "text", "p_content" "jsonb") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."agent_start_report"("p_reveal_at" timestamp with time zone, "p_origin" "text", "p_again" boolean) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."agent_start_report"("p_reveal_at" timestamp with time zone, "p_origin" "text", "p_again" boolean) TO "service_role";
 
 
 
@@ -6820,6 +7271,10 @@ GRANT ALL ON TABLE "public"."agent_pull_requests" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."agent_recommendations" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."agent_spending" TO "service_role";
 
 
@@ -7092,7 +7547,16 @@ GRANT ALL ON TABLE "public"."timings" TO "service_role";
 
 
 
+GRANT UPDATE ON SEQUENCE "public"."timings_id_seq" TO "anon";
+GRANT UPDATE ON SEQUENCE "public"."timings_id_seq" TO "authenticated";
+GRANT UPDATE ON SEQUENCE "public"."timings_id_seq" TO "service_role";
+
+
+
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQUENCES TO "postgres";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT UPDATE ON SEQUENCES TO "anon";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT UPDATE ON SEQUENCES TO "authenticated";
+ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT UPDATE ON SEQUENCES TO "service_role";
 
 
 
