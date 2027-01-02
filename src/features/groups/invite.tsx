@@ -32,9 +32,11 @@ export function InvitePeople({
 }) {
   const [open, setOpen] = useState<"invite" | "add" | null>(startAdding ? "add" : null);
 
-  // So a refresh, or coming back to the page, doesn't open it again.
+  // So a refresh, or coming back to the page, doesn't open it again. (With no
+  // state of its own, Next.js updates its copy of the address too. Otherwise
+  // adding friends would put ?add=1 back, as a page of its own to go back to.)
   useEffect(() => {
-    if (startAdding) window.history.replaceState(window.history.state, "", window.location.pathname);
+    if (startAdding) window.history.replaceState(null, "", window.location.pathname);
   }, [startAdding]);
 
   return (
@@ -68,7 +70,9 @@ function AddFriends({
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [search, setSearch] = useState("");
   const all = friends ?? [];
-  const shown = matching(all, search);
+  const searchable = all.length > SEARCH_ABOVE;
+  // Without the box there's no search, even if the list has just got shorter.
+  const shown = searchable ? matching(all, search) : all;
   // Only people still in the list: it's refreshed after adding some.
   const chosen = all.filter((friend) => friend.canAdd && ticked.has(friend.id)).map((friend) => friend.id);
 
@@ -94,7 +98,7 @@ function AddFriends({
             : "You have no more friends to add. You can still share the group’s code from “Invite people”."}
         </p>
       )}
-      {all.length > SEARCH_ABOVE && (
+      {searchable && (
         <input
           type="search"
           aria-label="Search your friends"

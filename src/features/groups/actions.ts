@@ -49,7 +49,7 @@ export async function addFriendsToGroup(groupId: string, friendIds: string[]): P
     after(() => sendNotifications(added, "group_add", message));
   }
   refresh();
-  const missed = new Set(friendIds).size - added.length;
+  const missed = await stillOut(supabase, groupId, friendIds.filter((id) => !added.includes(id)));
   if (missed === 0) return { added: added.length };
   return {
     added: added.length,
@@ -58,6 +58,16 @@ export async function addFriendsToGroup(groupId: string, friendIds: string[]): P
         ? "They couldn’t be added. Try sending them the code instead."
         : `${missed === 1 ? "1 friend" : `${missed} friends`} couldn’t be added. Everyone else is in.`,
   };
+}
+
+// How many of these people aren't in the group. (Someone else may have just
+// added them, which is as good as adding them yourself.)
+async function stillOut(supabase: Awaited<ReturnType<typeof createClient>>, groupId: string, people: string[]): Promise<number> {
+  const asked = [...new Set(people)];
+  if (asked.length === 0) return 0;
+  const { data, error } = await supabase.from("group_members").select("user_id").eq("group_id", groupId).in("user_id", asked);
+  if (error) console.error("Checking who's in a group failed:", error.code, error.message);
+  return asked.length - (data?.length ?? 0);
 }
 
 // You've opened a group a friend added you to: its "New" tag and the dot go.

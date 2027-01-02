@@ -48,6 +48,14 @@ describe("adding friends to a group", () => {
     expect(notifications.sendNotifications.mock.calls.map(([people]) => people)).toEqual([[MIA]]);
   });
 
+  it("counts someone another member has just added as in, without telling them again", async () => {
+    fake().answer(ADD, added());
+    fake().answer("table:group_members", { data: [{ user_id: SAM }] });
+    expect(await addFriendsToGroup(GROUP, [SAM])).toEqual({ added: 0 });
+    await runAfter();
+    expect(notifications.sendNotifications).not.toHaveBeenCalled();
+  });
+
   it("tells nobody when nobody was added", async () => {
     fake().answer(ADD, added());
     expect(await addFriendsToGroup(GROUP, [SAM])).toEqual({ added: 0, error: "They couldn’t be added. Try sending them the code instead." });
