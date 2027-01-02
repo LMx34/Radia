@@ -133,7 +133,9 @@ export const AGENT_TOOLS: AgentTool[] = TOOLS.map(({ name, description, input_sc
 // Runs one tool as the logged-in admin. Every problem comes back as a short
 // message the agent can act on, never thrown. What's asked and answered is
 // never logged.
-export async function runAgentTool(name: string, input: unknown): Promise<AgentToolResult> {
+// Stub for /feature radia-agents-chat (the context, and save_plan): replaced by the implementation.
+export async function runAgentTool(name: string, input: unknown, context?: { chatId: string; askedBy: string }): Promise<AgentToolResult> {
+  void context;
   const tool = TOOLS.find((one) => one.name === name);
   if (!tool) return { ok: false, content: "There's no tool with that name." };
   // It answers a person without access with a "not found" or a redirect,

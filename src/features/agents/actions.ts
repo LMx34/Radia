@@ -12,3 +12,15 @@ export async function syncNow(): Promise<{ error?: string }> {
   refresh();
   return result.ok ? {} : { error: "That sync didn’t work. Please try again in a few minutes." };
 }
+
+// Stub for /feature radia-agents-chat: replaced by the implementation.
+export async function deleteChat(id: string): Promise<{ error?: string }> {
+  void id;
+  return {};
+}
+
+// Stub for /feature radia-agents-chat: replaced by the implementation.
+export async function deletePlan(id: string): Promise<{ error?: string }> {
+  void id;
+  return {};
+}
