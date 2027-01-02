@@ -10,7 +10,7 @@ export function HeadlineFigures({ figures: { picked, pickedAgain, dailyActive, v
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
       <ShareCard label="Picked a song" share={picked} who="people" />
-      <ShareCard label="Picked again" share={pickedAgain} who="of last week’s pickers" />
+      <ShareCard label="Picked again" share={pickedAgain} who="who picked the week before" />
       <CountCard label="People a day, on average" count={dailyActive} />
       <CountCard label="Visits" count={visits} />
       <CountCard label="Songs played" count={plays} />
