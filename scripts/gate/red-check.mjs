@@ -28,21 +28,20 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { testsAt } from "./main-tests.mjs";
+import { fullName, testsAt } from "./main-tests.mjs";
 import { PROJECT_DIR } from "./npm.mjs";
 
 const toRepoPath = (path) => relative(PROJECT_DIR, path).replaceAll("\\", "/");
 
 // The failures of one Vitest JSON report. `mainSourceOf(path)` returns the
 // file's text on main, or null if the file is new. `mainTests` has the tests
-// of main's files (main-tests.mjs); without it, a test is old if its title is
-// somewhere in main's text. If a name is used more often than on main, all
-// its tests count as new, as there's no telling which one was added.
+// of main's files (main-tests.mjs). For a file it doesn't have, a test is old
+// if its title is somewhere in main's text.
 /**
  * @param {(path: string) => string | null} [mainSourceOf]
- * @param {Map<string, Map<string, number>> | null} [mainTests]
+ * @param {Map<string, Map<string, number>>} [mainTests]
  */
-export function classifyVitest(report, mainSourceOf = () => null, mainTests = null) {
+export function classifyVitest(report, mainSourceOf = () => null, mainTests = new Map()) {
   const results = [];
   for (const file of report.testResults ?? []) {
     const path = toRepoPath(file.name);
@@ -58,16 +57,14 @@ export function classifyVitest(report, mainSourceOf = () => null, mainTests = nu
       });
       continue;
     }
-    const nameOf = (test) => [...(test.ancestorTitles ?? []), test.title].join(" > ");
-    const count = (name) => file.assertionResults.filter((test) => nameOf(test) === name).length;
-    const isOld = (test) =>
-      mainTests ? count(nameOf(test)) <= (mainTests.get(path)?.get(nameOf(test)) ?? 0) : mainSource.includes(test.title);
+    const onMain = mainTests.get(path);
+    const added = onMain ? addedTests(file.assertionResults, onMain) : null;
     for (const test of file.assertionResults) {
       results.push({
         path,
-        test: nameOf(test),
+        test: fullName(test),
         status: testStatus(test),
-        isNew: mainSource === null || !isOld(test),
+        isNew: mainSource === null || (added ? added.has(test) : !mainSource.includes(test.title)),
         detail: firstLine(test.failureMessages?.[0]),
       });
     }
@@ -77,6 +74,22 @@ export function classifyVitest(report, mainSourceOf = () => null, mainTests = nu
     }
   }
   return results;
+}
+
+// The tests a file has beyond main's. When several share a name, there's no
+// telling which was added, so those failing on an assertion are taken to be
+// the new ones, then the last ones: a problem is only raised if more of them
+// pass than main has.
+function addedTests(tests, onMain) {
+  const byName = new Map();
+  for (const test of tests) byName.set(fullName(test), [...(byName.get(fullName(test)) ?? []), test]);
+  const added = new Set();
+  for (const [name, same] of byName) {
+    const fails = (test) => testStatus(test) === "assertion";
+    const likeliestFirst = [...same.filter(fails), ...same.filter((test) => !fails(test)).reverse()];
+    for (const test of likeliestFirst.slice(0, Math.max(0, same.length - (onMain.get(name) ?? 0)))) added.add(test);
+  }
+  return added;
 }
 
 function testStatus(test) {
@@ -183,7 +196,7 @@ async function main() {
   const vitestFiles = files.filter((f) => /\.test\.ts$/.test(f));
   const scriptFiles = files.filter((f) => /\.mjs$/.test(f));
   const main = testsAt({ projectDir: PROJECT_DIR, ref, files: vitestFiles.filter((f) => mainSourceOf(f) !== null) });
-  if (!main.tests) console.log(`Couldn't list main's tests (${main.problem}), so older tests are told by their titles alone.\n`);
+  for (const [file, why] of main.problems) console.log(`Titles only: ${file} (couldn't list main's tests: ${why})`);
   const results = vitestFiles.length ? classifyVitest(runVitest(vitestFiles), mainSourceOf, main.tests) : [];
   for (const file of scriptFiles) {
     const { code, output } = runScript(file, args.includes("--shared"));

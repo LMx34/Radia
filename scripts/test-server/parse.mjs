@@ -170,7 +170,11 @@ export function parseRedCheck(output) {
     if (m) counts[m[1]] = (counts[m[1]] ?? 0) + 1;
   }
   const breakdown = Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(", ");
-  return { summary: [verdict.replace(/^Red check:\s*/, ""), breakdown].filter(Boolean).join(" · "), failures };
+  // Files whose older tests could only be told by their titles, which can
+  // call an older test new.
+  const titlesOnly = lines.map((l) => /^Titles only: (\S+)/.exec(l)?.[1]).filter(Boolean);
+  const note = titlesOnly.length ? `older tests told by title only in ${titlesOnly.join(", ")}` : "";
+  return { summary: [verdict.replace(/^Red check:\s*/, ""), breakdown, note].filter(Boolean).join(" · "), failures };
 }
 
 // scripts/gate/lock-check.mjs's output.

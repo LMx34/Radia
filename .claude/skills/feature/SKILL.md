@@ -41,6 +41,7 @@ Create `<name>/feat-<slug>`, then run `state start feature <slug>`.
   - `mode: feature`;
   - the branch name.
 - When it reports back, run `red_check` (`expect: "fail"`, its test files) yourself. Don't rely on its report: the server's result is the one that counts. If the writer's last red check was on this same code, it comes straight back.
+- If its summary says "older tests told by title only in <file>", it may object to an older test there that passes. If `git show origin/main:<file>` has that exact case, that isn't a failure.
 - If the red check fails, send the run ID and its report back to the same agent (SendMessage) and repeat. This counts as a rejection (`state reject tests`).
 
 ## 4. Test review

@@ -65,14 +65,12 @@ describe("classifying a Vitest report", () => {
 
 describe("telling new tests from older ones, by main's own list", () => {
   const path = "scripts/tests/unit/posts/likes.test.ts";
-  const newOnes = (titles: string[], onMain: string[]) => {
-    const listed = onMain.map((title) => ({ name: `likes > ${title}`, file: join(PROJECT_DIR, path) }));
-    const report = { testResults: [file(path, titles.map((title) => test(title, "passed")))] };
+  const onMainAs = (...tests: object[]) => countTests({ testResults: [file(path, tests)] }, PROJECT_DIR).tests;
+  const classify = (tests: object[], onMain: string[]) =>
     // Main's text has none of the titles as they run, as with it.each.
-    return classifyVitest(report, () => 'it.each(rows)("refuses %s", …)', countTests(listed, PROJECT_DIR))
-      .filter((r) => r.isNew)
-      .map((r) => r.test);
-  };
+    classifyVitest({ testResults: [file(path, tests)] }, () => 'it.each(rows)("refuses %s", …)', onMainAs(...onMain.map((title) => test(title, "skipped"))));
+  const newOnes = (titles: string[], onMain: string[]) =>
+    classify(titles.map((title) => test(title, "passed")), onMain).filter((r) => r.isNew).map((r) => r.test);
 
   it("knows an older test whose title is generated or has quotes", () => {
     expect(newOnes(["refuses a", 'says "hello"'], ["refuses a", 'says "hello"'])).toEqual([]);
@@ -83,19 +81,29 @@ describe("telling new tests from older ones, by main's own list", () => {
   });
 
   it("calls a test new when only another group on main has its title", () => {
-    const listed = [{ name: "comments > counts one", file: join(PROJECT_DIR, path) }];
+    const onMain = onMainAs({ ...test("counts one", "skipped"), ancestorTitles: ["comments"] });
     const report = { testResults: [file(path, [test("counts one", "passed")])] };
-    expect(classifyVitest(report, () => 'it("counts one")', countTests(listed, PROJECT_DIR))[0].isNew).toBe(true);
+    expect(classifyVitest(report, () => 'it("counts one")', onMain)[0].isNew).toBe(true);
   });
 
-  it("calls every test of a name new when there are more of them than on main", () => {
-    expect(newOnes(["refuses it", "refuses it"], ["refuses it"])).toHaveLength(2);
-    expect(newOnes(["refuses it", "refuses it"], ["refuses it", "refuses it"])).toEqual([]);
+  it("when tests share a name, objects only if more of them pass than main has", () => {
+    const failing = test("refuses it", "failed", "AssertionError: no");
+    const passing = test("refuses it", "passed");
+    const problems = (tests: object[]) => judge(classify(tests, ["refuses it"]), "fail");
+    expect(problems([passing])).toEqual([]);
+    expect(problems([failing, passing])).toEqual([]);
+    expect(problems([passing, failing])).toEqual([]);
+    expect(problems([passing, { ...passing }])).toHaveLength(1);
+  });
+
+  it("doesn't object to an older test that main skips too, but does to a new one", () => {
+    expect(judge(classify([test("later", "skipped")], ["later"]), "fail")).toEqual([]);
+    expect(judge(classify([test("later", "skipped")], []), "fail")).toHaveLength(1);
   });
 });
 
 describe("listing the tests main has", () => {
-  const withRepo = (use: (dir: string, write: (path: string, text: string) => void) => void) => {
+  const withRepo = (check: (dir: string, write: (path: string, text: string) => void) => void) => {
     const dir = mkdtempSync(join(tmpdir(), "radia-red-check-test-"));
     const write = (path: string, text: string) => {
       mkdirSync(dirname(join(dir, path)), { recursive: true });
@@ -111,13 +119,13 @@ describe("listing the tests main has", () => {
       write("package.json", '{ "type": "module" }');
       write("scripts/lib/vitest.mjs", readVitestStarter());
       write("rows.ts", 'export const rows = ["a", "b"];');
-      write("a.test.ts", 'import { expect, it } from "vitest";\nimport { rows } from "./rows";\nit.each(rows)("refuses %s", () => expect(1).toBe(1));\nit("says \\"hello\\"", () => {});\n');
+      write("a.test.ts", 'import { expect, it } from "vitest";\nimport { rows } from "./rows";\nit.each(rows)("refuses %s", () => expect(1).toBe(1));\nit("says \\"hello\\"", () => {});\nit.skip("later", () => {});\nit.todo("one day");\n');
       write("broken.test.ts", 'import "./missing";\n');
       git("init", "-q", "-b", "main");
       git("add", ".");
       git("commit", "-q", "-m", "main");
       symlinkSync(join(PROJECT_DIR, "node_modules"), packages, "junction");
-      use(dir, write);
+      check(dir, write);
     } finally {
       if (existsSync(packages)) unlinkSync(packages);
       rmSync(dir, { recursive: true, force: true });
@@ -125,27 +133,26 @@ describe("listing the tests main has", () => {
   };
   const readVitestStarter = () => readFileSync(join(PROJECT_DIR, "scripts/lib/vitest.mjs"), "utf8");
 
-  it("lists them as they run, from main's copy of the file and its helpers, and leaves the packages alone", () => {
+  it("lists them as they run, skipped ones too, from main's copy of the file and its helpers, and leaves the packages alone", () => {
     withRepo((dir, write) => {
       // The branch adds a row through a helper: main's list mustn't have it.
       write("rows.ts", 'export const rows = ["a", "b", "c"];');
-      const { tests, problem } = testsAt({ projectDir: dir, ref: "main", files: ["a.test.ts"] });
-      expect(problem).toBeUndefined();
-      expect([...(tests?.get("a.test.ts") ?? [])]).toEqual([["refuses a", 1], ["refuses b", 1], ['says "hello"', 1]]);
+      const { tests } = testsAt({ projectDir: dir, ref: "main", files: ["a.test.ts", "broken.test.ts"] });
+      expect([...(tests.get("a.test.ts") ?? [])]).toEqual([["refuses a", 1], ["refuses b", 1], ['says "hello"', 1], ["later", 1], ["one day", 1]]);
       expect(existsSync(join(PROJECT_DIR, "node_modules/vitest/package.json"))).toBe(true);
     });
   }, 60_000);
 
   it("says why when main's file doesn't load", () => {
     withRepo((dir) => {
-      const { tests, problem } = testsAt({ projectDir: dir, ref: "main", files: ["broken.test.ts"] });
-      expect(tests).toBeNull();
-      expect(problem).toMatch(/missing/);
+      const { tests, problems } = testsAt({ projectDir: dir, ref: "main", files: ["broken.test.ts"] });
+      expect(tests.size).toBe(0);
+      expect(problems.get("broken.test.ts")).toMatch(/missing/);
     });
   }, 60_000);
 
   it("has nothing to list when every file is new", () => {
-    expect(testsAt({ projectDir: PROJECT_DIR, ref: "main", files: [] })).toEqual({ tests: new Map() });
+    expect(testsAt({ projectDir: PROJECT_DIR, ref: "main", files: [] }).problems.size).toBe(0);
   });
 });
 

@@ -53,7 +53,7 @@ Every check (the red check and the gate) runs through the test server, `radia-te
 
 - **Feature mode:** every new test (one not on `main`) must be `assertion`, and older tests may only pass or fail on an assertion.
   - **Telling them apart:** it lists the tests of `main`'s own copy of each file with Vitest, in a temporary folder (`scripts/gate/main-tests.mjs`), and compares full names (group and title, as they run). So a row added to an `it.each`, a renamed test and one moved to another group or file all count as new.
-  - If `main`'s copy can't be listed, it says so and goes by titles alone, which can call an older test new when its title is generated or has escaped quotes.
+  - If `main`'s copy of a file doesn't load, its summary says "older tests told by title only in <file>", and it goes by titles alone there, which can call an older test new when its title is generated or has escaped quotes.
   - An older `.mjs` script that changed counts as new as a whole: at least one of its cases must print FAIL.
 - **Refactor mode:** everything must pass.
 - **Stubs:** in a feature, the test-writer creates **stubs** for the interface the spec names, so imports resolve. They have the right signatures and return neutral values, so the tests fail on assertions, not on crashes. They're committed separately and replaced by the implementation.

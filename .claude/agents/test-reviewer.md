@@ -25,7 +25,7 @@ You check that a set of tests says exactly what a spec says, before they're lock
 5. **Hygiene.** The tests use the fakes correctly, reach no network, live project or real clock, and don't touch `scripts/tests/unit/support/` or check configuration. Test names are plain British English.
 6. **Red check.** Run `red_check` with `expect: "fail"` (feature) or `"pass"` (refactor) and the listed `.test.ts` and `.mjs` test files yourself (not helpers, expected outputs or deleted files). If it fails, that's a finding.
    - It knows which tests are older from `main`'s own list of them, so "a new test should fail… but it passes" is real, even in an updated file: for example a row added to an `it.each`, or a renamed test.
-   - If its log starts with "Couldn't list main's tests", it went by titles alone, and may call an older test new. Compare those with `git show origin/main:<file>` before making them findings.
+   - If its summary says "older tests told by title only in <file>", it may call an older test in that file new. Compare those with `git show origin/main:<file>` before making them findings.
 
 ## After a rejection
 
