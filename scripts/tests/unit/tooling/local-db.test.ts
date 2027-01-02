@@ -69,9 +69,10 @@ describe("when the database is rebuilt", () => {
 
   it("tells a migration that won't apply from a computer that can't run it, and shows Postgres's error", () => {
     const progress = "Applying migration 1_a.sql...\nApplying migration 2_b.sql...\nStopping containers...";
-    const broken = startProblem("start", 'ERROR: syntax error at or near ";" (SQLSTATE 42601)', progress);
+    const broken = startProblem("start", '{"code":"MigrationApplyError","message":"ERROR: syntax error at or near (SQLSTATE 42601)"}', progress);
     expect(broken).toBeInstanceOf(MigrationError);
     expect(broken.message).toMatch(/2_b\.sql failed[^]*syntax error at or near/);
+    expect(startProblem("start", "the database system is starting up (SQLSTATE 57P03)", "")).toBeInstanceOf(LocalDbError);
     const port = startProblem("start", "", "port is already allocated");
     expect(port).toBeInstanceOf(LocalDbError);
     expect(port.message).toMatch(/port is already allocated/);
@@ -123,11 +124,11 @@ describe("what a database result depends on", () => {
   });
 });
 
-it("gives the red check the run the test server made, unless its log has gone", () => {
+it("gives the red check the run the test server made, and stops if its log has gone", () => {
   const log = join(dir, "db.log");
   writeFileSync(log, "  FAIL  not built yet\n");
   expect(recordedRun(JSON.stringify({ passed: false, log }))).toEqual({ code: 1, output: "  FAIL  not built yet\n" });
-  expect(recordedRun(JSON.stringify({ passed: true, log: join(dir, "gone.log") }))).toBeNull();
+  expect(recordedRun(JSON.stringify({ passed: true, log: join(dir, "gone.log") }))).toMatchObject({ code: 75 });
   expect(recordedRun(undefined)).toBeNull();
 });
 

@@ -131,11 +131,14 @@ const DATABASE_RULES = "scripts/tests/database/rules.mjs";
 const NOT_RUN = 75; // scripts/local-db/test-db.mjs: this computer couldn't run it
 
 // What the test server's own run of the database rules gave, if it made one.
+// If its log has gone, this stops rather than run them again, perhaps on
+// another database than the one asked for.
 /** @param {string | undefined} value */
 export function recordedRun(value) {
   if (!value) return null;
   const { passed, log } = JSON.parse(value);
-  return existsSync(log) ? { code: passed ? 0 : 1, output: readFileSync(log, "utf8") } : null;
+  if (!existsSync(log)) return { code: NOT_RUN, output: "Not run: the recorded database run's log has gone. Ask for a fresh run." };
+  return { code: passed ? 0 : 1, output: readFileSync(log, "utf8") };
 }
 
 function runScript(file, shared) {

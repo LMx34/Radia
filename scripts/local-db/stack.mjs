@@ -68,15 +68,15 @@ function supabase(projectDir, args) {
   return result.stdout;
 }
 
-// The CLI puts its error on stdout and its progress on stderr. Postgres's own
-// errors carry a SQLSTATE code: those come from a migration.
+// The CLI puts its error on stdout and its progress on stderr. It names a
+// migration that won't apply MigrationApplyError; anything else (a database
+// still starting up, say) is this computer's problem.
 export function startProblem(command, stdout, stderr) {
   const last = (text, count) => text.trim().split(/\r?\n/).slice(-count).join("\n");
   const error = last(stdout, 20) || last(stderr, 20);
-  if (!/SQLSTATE/.test(`${stdout}\n${stderr}`)) return new LocalDbError(`\`supabase ${command}\` failed:\n${error}`);
+  if (!/MigrationApplyError/.test(stdout)) return new LocalDbError(`\`supabase ${command}\` failed:\n${error}`);
   const migration = [...stderr.matchAll(/Applying migration (\S+?)\.\.\./g)].at(-1)?.[1];
-  const detail = /SQLSTATE/.test(error) ? error : stderr.split(/\r?\n/).filter((l) => /SQLSTATE|ERROR/.test(l)).join("\n");
-  return new MigrationError(`The migrations don't apply${migration ? `: ${migration} failed` : ""}.\n${detail}`);
+  return new MigrationError(`The migrations don't apply${migration ? `: ${migration} failed` : ""}.\n${error}`);
 }
 
 const sql = (statement) => run("docker", ["exec", DATABASE_CONTAINER, "psql", "-U", "postgres", "-d", "postgres", "-tAc", statement]);
