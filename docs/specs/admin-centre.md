@@ -80,6 +80,10 @@ The app's owners (Ben, Lewis, Sidd) want to see how Radia is used and how fast i
 - **The hour of each visit** is recorded in `activity_hours` from the day the migration went live, so visits start empty. Picks and Midweek Mix answers already had their times.
 - Counts only, from `admin_usage_heatmap()`, loaded apart from the rest, so if it fails, the Overview still shows.
 
+## Later: Radia Agents (2 January 2027)
+
+- **Radia Agents page** (`/admin/agents`): this month's spending on Claude and the pull request history, to start with. Its own plan is `radia-agents.md`, and its code is in `src/features/agents/`.
+
 ## Privacy
 
 - Admins see names, counts and timings. Never email addresses, songs, captions, comments' text or anyone's upcoming pick. The one exception is what people write in the feedback survey, which says who will read it.

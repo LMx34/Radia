@@ -61,3 +61,9 @@ export const ONBOARDING_FROM: string = "2027-01-01T00:00:00+10:00";
 // Brisbane). Earlier weeks' posts show nothing about them, and the
 // introduction waits for it.
 export const GOLDEN_RECORD_FROM: string = "2027-01-03T13:00:00+10:00";
+
+// Radia Agents: the most its Claude calls may cost in a calendar month
+// (Brisbane time), and how much of that only the weekly reports may use. The
+// database enforces them (agent_set_aside), so change them in a migration too.
+export const AGENT_MONTHLY_LIMIT_USD = 10;
+export const AGENT_REPORT_RESERVE_USD = 3;
