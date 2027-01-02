@@ -316,7 +316,11 @@ describe("a post's lines on the Feed", () => {
     expect(view.text(view.find(isLikedBy, "“Liked by”"))).toMatch(/Liked by Casey\b.* and 1 other$/);
   });
 
-  it("the latest comments name whoever wrote them, and are still one button", async () => {
+  it("the most liked comments name whoever wrote them, and are still one button", async () => {
+    database.gives("comment_like_counts", [
+      { comment_id: "c-casey", likes: 1, liked_by_you: false, liked_by_author: false },
+      { comment_id: "c-riley", likes: 2, liked_by_you: false, liked_by_author: false },
+    ]);
     const view = feedPost({ comments: (await loadFeed()).comments });
     const line = view.text(view.find(isPreview, "the latest comments"));
     expect(line).toMatch(/Riley\b.*Turn it up.*Casey\b.*On in the car.*View all 7 comments/);

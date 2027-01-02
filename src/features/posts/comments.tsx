@@ -4,18 +4,21 @@ import Link from "next/link";
 import { CAPS_LABEL } from "@/components/buttons";
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { postComment, removeComment } from "@/features/posts/actions";
+import { postComment, removeComment, setCommentLike } from "@/features/posts/actions";
 import { Avatar } from "@/components/avatar";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { ConfirmSheet } from "@/components/confirm-sheet";
 import { CommentGifImage, GifLabel } from "@/features/gifs/comment-gif";
 import { CommentBox } from "@/features/reactions/comment-box";
+import { CommentHeart, CommentLikeNotes } from "@/features/reactions/comment-heart";
+import { inOpenedOrder, mostLikedFirst } from "@/features/reactions/comment-order";
 import { CommentThreads, postedAgo } from "@/features/reactions/comment-threads";
 import { EMPTY_DRAFT, restoreDraft, threadOf, type CommentDraft } from "@/features/reactions/draft";
 import { AddFriend, NotFriendNote } from "@/features/reactions/not-friend";
 import { authorOf, isNotFriend } from "@/features/reactions/people";
 import { ReplyButton } from "@/features/reactions/replies";
 import type { Comment, Person } from "@/features/reactions/types";
+import { useCommentLike } from "@/features/reactions/use-comment-like";
 import { useInstantComments, useOpenThreads, type OpenThreads } from "@/features/reactions/use-comments";
 
 // Comments on a post. On the Feed they open in a sheet that slides up over
@@ -38,6 +41,10 @@ import { useInstantComments, useOpenThreads, type OpenThreads } from "@/features
 // picker; the GIF chosen goes with the words, or on its own, and shows under
 // them. The Feed's preview shows a "GIF" label rather than the picture.
 //
+// Likes on comments (Lewis, 2 January 2027): a small heart at the right of each
+// comment and reply, and the most liked comments first, here and in the
+// Feed's preview. The order is set when the sheet (or the post's page) opens.
+//
 // What it shares with the Midweek Mix's comments (saving in the background,
 // threads, the box) is in src/features/reactions.
 
@@ -45,6 +52,7 @@ export type PostComment = Comment;
 
 type Comments = {
   comments: PostComment[]; // oldest first, as shown now
+  opened: readonly string[]; // the order they're listed in (comment-order.ts)
   you: Person;
   author: string; // whose post it is
   isYourPick: boolean;
@@ -88,6 +96,7 @@ export function PostComments({
 }) {
   const { shown, ...saving } = useInstantComments(comments, you);
   const threads = useOpenThreads();
+  const [opened, setOpened] = useState(() => mostLikedFirst(comments));
   const [sheet, setSheet] = useState<"read" | "write" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<PostComment | null>(null); // asking "Delete this comment?"
@@ -105,7 +114,10 @@ export function PostComments({
     }
     // Opened (and its box focused) within this tap, so an iPhone brings up
     // the keyboard straight away.
-    flushSync(() => setSheet(withKeyboard && canComment ? "write" : "read"));
+    flushSync(() => {
+      setOpened(mostLikedFirst(shown));
+      setSheet(withKeyboard && canComment ? "write" : "read");
+    });
   }
 
   // Closing the sheet also leaves reply mode, so the next comment isn't a
@@ -153,6 +165,7 @@ export function PostComments({
     <CommentsContext
       value={{
         comments: shown,
+        opened,
         you,
         author,
         isYourPick,
@@ -227,7 +240,7 @@ export function CommentButton() {
   );
 }
 
-// Under a post on the Feed: the latest comments (each cut off after two
+// Under a post on the Feed: the two most liked comments (each cut off after two
 // lines), then "View all N comments" if there are more, or a quiet "Add a
 // comment…" if there are none. Tapping it opens the comments.
 export function CommentsPreview() {
@@ -235,7 +248,7 @@ export function CommentsPreview() {
   if (!comments || comments.inline) return null;
   const all = comments.comments;
   // Only original comments, never replies; "View all" counts both.
-  const latest = all.filter((comment) => comment.parentId === null).slice(-2);
+  const top = inOpenedOrder(all, comments.opened, comments.you.id).slice(0, 2);
   return (
     <button
       type="button"
@@ -243,14 +256,14 @@ export function CommentsPreview() {
       onClick={() => comments.open(all.length === 0)}
       className="mt-2 block w-full space-y-1 text-left text-[0.8125rem] leading-snug"
     >
-      {latest.map((comment) => (
+      {top.map((comment) => (
         <span key={comment.id} className="line-clamp-2 break-words text-text-muted">
           <PreviewName comment={comment} you={comments.you} />{" "}
           {comment.body.replace(/\s+/g, " ")}
           {comment.gif && <GifLabel />}
         </span>
       ))}
-      {all.length > latest.length && <span className="block text-text-muted">View all {all.length} comments</span>}
+      {all.length > top.length && <span className="block text-text-muted">View all {all.length} comments</span>}
       {all.length === 0 && <span className="block text-text-muted/80">Add a comment…</span>}
     </button>
   );
@@ -289,16 +302,13 @@ export function CommentsSection() {
 function CommentList() {
   const comments = useContext(CommentsContext);
   const listRef = useRef<HTMLUListElement>(null);
-  const shownBefore = useRef(0);
   const count = comments?.comments.length ?? 0;
+  const posting = comments?.comments.findLast((comment) => comment.pending)?.id;
 
-  // In the sheet, start at the newest comments (by the box), and follow any
-  // you add.
+  // Show the comment or reply you've just posted, if it's out of sight.
   useLayoutEffect(() => {
-    const body = listRef.current?.closest<HTMLElement>("[data-sheet-body]");
-    if (body && count >= shownBefore.current) body.scrollTop = body.scrollHeight;
-    shownBefore.current = count;
-  }, [count]);
+    if (posting) listRef.current?.querySelector(`[data-pending="${posting}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [posting]);
 
   if (!comments) return null;
   return (
@@ -316,20 +326,21 @@ function CommentList() {
         <CommentThreads
           ref={listRef}
           comments={comments.comments}
+          opened={comments.opened}
+          youId={comments.you.id}
           threads={comments.threads}
           indent="pl-11"
           className="flex flex-col gap-4 py-3"
         >
-          {(comment) => <CommentItem comment={comment} />}
+          {(comment) => <CommentItem comment={comment} comments={comments} />}
         </CommentThreads>
       )}
     </>
   );
 }
 
-function CommentItem({ comment }: { comment: PostComment }) {
-  const comments = useContext(CommentsContext);
-  if (!comments) return null;
+function CommentItem({ comment, comments }: { comment: PostComment; comments: Comments }) {
+  const like = useCommentLike(comment, { youId: comments.you.id, isYours: comments.isYourPick, save: (id, liked) => setCommentLike(id, liked) });
   const name = comment.name ?? "Someone";
   const profile = comment.name === null ? null : `/people/${comment.authorId}`;
   const notFriend = isNotFriend(authorOf(comment), comments.you.id);
@@ -338,6 +349,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
     <div
       data-comment
       data-not-friend={notFriend ? "" : undefined}
+      data-pending={comment.pending ? comment.id : undefined}
       className={`flex gap-3 ${comment.pending ? "opacity-60" : ""}`}
     >
       {profile ? (
@@ -375,31 +387,37 @@ function CommentItem({ comment }: { comment: PostComment }) {
         {comment.body && <p className="mt-0.5 break-words whitespace-pre-line text-text-2">{comment.body}</p>}
         {comment.gif && <CommentGifImage gif={comment.gif} />}
         {!comment.pending && comments.canComment && (
-          <p className="mt-1">
+          <p className="mt-1 flex flex-wrap items-center gap-x-3">
             <ReplyButton onReply={() => comments.replyTo(comment)} />
+            <CommentLikeNotes like={like} />
           </p>
         )}
       </div>
-      {canDelete && (
-        <button
-          type="button"
-          aria-label="Delete comment"
-          onClick={() => comments.remove(comment)}
-          className="-my-2.5 -mr-2.5 grid size-11 shrink-0 place-items-center self-start rounded-full text-text-muted transition hover:bg-surface-raised hover:text-rose"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            className="size-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
-          </svg>
-        </button>
+      {!comment.pending && (
+        <div className="-my-2.5 -mr-2.5 -ml-2 flex shrink-0 self-start">
+          {canDelete && (
+            <button
+              type="button"
+              aria-label="Delete comment"
+              onClick={() => comments.remove(comment)}
+              className="grid h-11 w-9 place-items-center rounded-full text-text-muted transition hover:bg-surface-raised hover:text-rose"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="size-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+              </svg>
+            </button>
+          )}
+          <CommentHeart name={name} like={like} />
+        </div>
       )}
     </div>
   );

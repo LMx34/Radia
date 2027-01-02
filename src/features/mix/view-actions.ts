@@ -2,12 +2,12 @@
 
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
-import { saveComment } from "@/features/reactions/save";
+import { saveComment, saveLike } from "@/features/reactions/save";
 import { recordMixView } from "@/lib/db";
 import type { CommentGif } from "@/lib/gifs";
 import { isUuid } from "@/lib/ids";
 import { createClient } from "@/lib/supabase/server";
-import { MIX_ANSWER } from "./target";
+import { MIX_ANSWER, MIX_COMMENT } from "./target";
 
 // Notes that the player has shown you an answer, so its CD turns from
 // rainbow to silver. Already noted is fine. It never refreshes the page: the
@@ -37,4 +37,10 @@ export async function postMixComment(
   gif?: CommentGif,
 ): Promise<{ error?: string }> {
   return saveComment(MIX_ANSWER, answerId, text, replyTo, gif);
+}
+
+// Likes (liked: true) or unlikes a comment or reply on a Midweek Mix answer, as you: any you can
+// see, your own included. Says whether it worked. Nobody is notified.
+export async function setMixCommentLike(commentId: string, liked: boolean): Promise<{ ok: boolean }> {
+  return saveLike(MIX_COMMENT, commentId, liked);
 }

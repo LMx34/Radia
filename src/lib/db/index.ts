@@ -17,7 +17,7 @@ export {
 export type { PostRow } from "./picks";
 export { listComments, getComment, addComment, deleteComment } from "./comments";
 export type { CommentRow, GifColumns, NewComment, RepliedRow } from "./comments";
-export { likePick, unlikePick, listLikes } from "./likes";
+export { likeComment, likeMixComment, likePick, listLikes, unlikeComment, unlikeMixComment, unlikePick } from "./likes";
 export { listFriendIds } from "./friends";
 export { listGoldenRecords } from "./golden-records";
 export type { GoldenRecordRow } from "./golden-records";

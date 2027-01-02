@@ -15,12 +15,14 @@ export function HeartIcon({
   pops,
   idle = "text-text hover:text-lilac-hover",
   festive = false,
+  size = "size-6",
   className = "",
 }: {
   liked: boolean;
   pops: number;
   idle?: string;
   festive?: boolean;
+  size?: string;
   className?: string;
 }) {
   const santaClip = useId();
@@ -31,7 +33,7 @@ export function HeartIcon({
       key={liked ? `on-${pops}` : "off"}
       viewBox="0 0 24 24"
       aria-hidden="true"
-      className={`size-6 ${className} ${colour} ${liked && pops > 0 ? "motion-safe:animate-heart-pop" : ""}`}
+      className={`${size} ${className} ${colour} ${liked && pops > 0 ? "motion-safe:animate-heart-pop" : ""}`}
     >
       <path
         d={HEART}

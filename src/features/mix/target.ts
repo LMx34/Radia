@@ -1,6 +1,6 @@
 import "server-only";
 import type { CommentTarget, LikeTarget } from "@/features/reactions/targets";
-import { addMixComment, getMixAnswerOwner, getMixComment, likeMixAnswer, unlikeMixAnswer } from "@/lib/db";
+import { addMixComment, getMixAnswerOwner, getMixComment, likeMixAnswer, likeMixComment, unlikeMixAnswer, unlikeMixComment } from "@/lib/db";
 
 // A Midweek Mix answer, as something to like and comment on. Its owner isn't
 // told about comments, only whoever is replied to, whose notification opens
@@ -15,3 +15,6 @@ export const MIX_ANSWER: CommentTarget & LikeTarget = {
   like: likeMixAnswer,
   unlike: unlikeMixAnswer,
 };
+
+// A comment or reply on an answer, as something to like.
+export const MIX_COMMENT: LikeTarget = { name: "a Midweek Mix comment", like: likeMixComment, unlike: unlikeMixComment };

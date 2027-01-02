@@ -7,9 +7,9 @@
 // ../mix/*actions.test.ts.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setMixLike } from "@/features/mix/actions";
-import { postMixComment } from "@/features/mix/view-actions";
+import { postMixComment, setMixCommentLike } from "@/features/mix/view-actions";
 import { sendNotifications } from "@/features/notifications/server";
-import { postComment, removeComment, setLike } from "@/features/posts/actions";
+import { postComment, removeComment, setCommentLike, setLike } from "@/features/posts/actions";
 import type { CommentGif } from "@/lib/gifs";
 import { createReplyDb, type ReplyDb } from "../posts/reply-db";
 import { fake } from "../support/fake-supabase";
@@ -45,6 +45,13 @@ const COULDNT_POST = "We couldn’t post your comment. Please try again.";
 const KINDS = [
   { kind: "a post", save: postComment, like: setLike, comments: "comments", likes: "likes", things: "picks", column: "pick_id" },
   { kind: "a mix answer", save: postMixComment, like: setMixLike, comments: "mix_comments", likes: "mix_likes", things: "mix_answers", column: "answer_id" },
+];
+
+// Everything that can be liked: those, and the comments on them.
+const LIKED = [
+  ...KINDS,
+  { kind: "a comment on a post", like: setCommentLike, likes: "comment_likes", column: "comment_id" },
+  { kind: "a comment on a mix answer", like: setMixCommentLike, likes: "mix_comment_likes", column: "comment_id" },
 ];
 
 let logged = vi.spyOn(console, "error");
@@ -160,7 +167,7 @@ describe.each(KINDS)("commenting on $kind", ({ save, comments, things }) => {
   });
 });
 
-describe.each(KINDS)("liking $kind", ({ like, likes, column }) => {
+describe.each(LIKED)("liking $kind", ({ like, likes, column }) => {
   const queries = () => db().queries.filter((query) => query.table === likes);
 
   it("saves one like as you, and refreshes the page once", async () => {
@@ -217,7 +224,7 @@ describe("an unlike or a delete that fails", () => {
     login.db = fake();
   });
 
-  it.each(KINDS)("reports unliking $kind as not saved, without refreshing", async ({ like, likes }) => {
+  it.each(LIKED)("reports unliking $kind as not saved, without refreshing", async ({ like, likes }) => {
     fake().answer(`table:${likes}`, { error: { code: "XX000", message: "down" } });
     expect(await like(THING, false)).toEqual({ ok: false });
     expect(nextState.refreshes).toBe(0);
@@ -248,9 +255,11 @@ describe("what a refusal by the database's rules says", () => {
 describe("logged out", () => {
   it("every action goes to log in, and saves nothing", async () => {
     signOut();
-    for (const { save, like } of KINDS) {
+    for (const { save } of KINDS) {
       await expect(save(THING, "Hello")).rejects.toMatchObject({ url: "/login" });
       await expect(save(THING, "Hello", SAMS_COMMENT, DANCE)).rejects.toMatchObject({ url: "/login" });
+    }
+    for (const { like } of LIKED) {
       await expect(like(THING, true)).rejects.toMatchObject({ url: "/login" });
       await expect(like(THING, false)).rejects.toMatchObject({ url: "/login" });
     }

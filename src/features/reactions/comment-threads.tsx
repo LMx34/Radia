@@ -2,15 +2,18 @@ import { Fragment, type ReactNode, type Ref } from "react";
 import { REVEAL_SCHEDULE } from "@/config";
 import { describeAgo } from "@/features/reveal/weekly-time";
 import { threadComments } from "@/lib/comment-threads";
+import { inOpenedOrder } from "./comment-order";
 import { RepliesList, ViewRepliesButton } from "./replies";
 import type { Comment } from "./types";
 import type { OpenThreads } from "./use-comments";
 
-// Every comment, oldest first, each with its replies under it once "View N
-// replies" is tapped. `children` draws one comment or reply, as posts and the
+// Every comment, in the order they were opened in (comment-order.ts), each with
+// its replies under it, oldest first, once "View N replies" is tapped. `children` draws one comment or reply, as posts and the
 // mix each have their own look; `indent` lines the replies up with its words.
 export function CommentThreads<C extends Comment>({
   comments,
+  opened,
+  youId,
   threads,
   indent,
   className,
@@ -18,25 +21,29 @@ export function CommentThreads<C extends Comment>({
   children,
 }: {
   comments: C[];
+  opened: readonly string[]; // mostLikedFirst(), when they were opened
+  youId: string;
   threads: OpenThreads;
   indent: string;
   className: string;
   ref?: Ref<HTMLUListElement>;
   children: (comment: C) => ReactNode;
 }) {
+  const replies = new Map(threadComments(comments).map((thread) => [thread.comment.id, thread.replies]));
   return (
     <ul ref={ref} data-comments className={className}>
-      {threadComments(comments).map(({ comment, replies }) => {
+      {inOpenedOrder(comments, opened, youId).map((comment) => {
+        const answers = replies.get(comment.id) ?? [];
         const open = threads.isOpen(comment.id);
         return (
           <li key={comment.id} data-thread>
             {children(comment)}
-            {replies.length > 0 && (
+            {answers.length > 0 && (
               <div className={indent}>
-                <ViewRepliesButton count={replies.length} open={open} onToggle={() => threads.toggle(comment.id)} />
+                <ViewRepliesButton count={answers.length} open={open} onToggle={() => threads.toggle(comment.id)} />
                 {open && (
                   <RepliesList to={comment.name ?? "Someone"}>
-                    {replies.map((reply) => (
+                    {answers.map((reply) => (
                       <Fragment key={reply.id}>{children(reply)}</Fragment>
                     ))}
                   </RepliesList>

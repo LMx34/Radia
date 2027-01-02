@@ -29,7 +29,7 @@ paths:
   4. an action row: a heart, comments, the golden record with its number, and a small "Open in Spotify" pill with Spotify's logo;
   5. "Liked by Sam and 3 others", with up to three small faces;
   6. the caption, after the person's name in bold, with no quotation marks, in white and a little larger than the comments;
-  7. the latest two original comments (never replies), smaller and muted, with names in lilac, each cut off after two lines;
+  7. the two most liked original comments (never replies), smaller and muted, with names in lilac, each cut off after two lines;
   8. then "View all N comments" (N counts replies too), or a quiet "Add a comment…" when there are none.
 - **Captions and comments must be easy to tell apart.** 
 - **Before the very first reveal,** the Feed shows a friendly empty state.
@@ -113,8 +113,13 @@ Each week, each person gives one golden record to their favourite of the songs o
 
 - **Where.** Comments open in the slide-up sheet over the Feed, never a new page.
 - **Opening.** The comment button and "Add a comment…" open the sheet with the box focused, so the keyboard comes up.
-- **The sheet** lists every comment oldest first, scrolled to the newest, with the box pinned at the bottom. With the iPhone keyboard up, it fits the space above the keyboard.
+- **The sheet** lists every comment, most liked first, from the top, with the box pinned at the bottom. With the iPhone keyboard up, it fits the space above the keyboard.
 - **Posting** keeps you in the sheet: the comment appears straight away, the box clears, and the post's inline comments update. If it fails, it disappears and the words go back in the box with a note.
+- **Liking comments** (Lewis, 2 January 2027), the same on posts and in the Midweek Mix (`comment-heart.tsx` and `use-comment-like.ts` in `src/features/reactions/`):
+  - A small heart at the right of every comment, reply and GIF comment, with the number beside it (nothing at 0). You can like any, your own included. No double-tap, and nobody is notified.
+  - Only the number is given, never who, except "♥ by author" when the person whose song or answer it is liked it. Never for their own comment.
+  - It changes at once and saves in the background. If it can't be saved, it goes back, with a note beside that comment.
+- **The order** (`comment-order.ts`) is most liked first, then oldest first, in the sheet, on the post's page, in the Feed's preview and in the Midweek Mix. Replies stay oldest first. It's set when they open and doesn't move as you like them. A comment you post goes on top until you open them again.
 - **Deleting** (your own comments, or any on your own post) asks first, and works the same way. Deleting a comment deletes its replies (the database does it), and the sheet adds "Its reply will be deleted too." or "Its N replies will be deleted too.".
 - **Replies** (Lewis, 20 December 2026), Instagram's look without @mentions, the same on posts and in the Midweek Mix (shared parts in `src/features/reactions/replies.tsx`, threading in `src/lib/comment-threads.ts`):
   - A small "Reply" under every comment and reply puts the box into reply mode: a "Replying to Sam ×" bar above it, with nothing added to the words. × leaves reply mode and keeps the words.

@@ -296,16 +296,17 @@ describe("scrolling to the comments", () => {
   it.each([
     ["smoothly", false, "smooth"],
     ["at once when the phone asks for reduced motion", true, "auto"],
-  ] as const)("posting a comment goes to the end %s, where it shows", async (_how, reducedMotion, behavior) => {
+  ] as const)("posting a comment goes to it %s, a little way down the story", async (_how, reducedMotion, behavior) => {
     device.reducedMotion = reducedMotion;
     const save = waiting<{ error?: string }>();
     posted.mockReturnValue(save.promise);
     const mix = await at(SAM, { comments: COMMENTS });
-    mix.scroller().scrollHeight = 1234;
+    Object.assign(mix.scroller(), { scrollTop: 600, clientHeight: 400 });
+    mix.scroller().box = { left: 0, top: 0, width: 390, height: 400 };
     await typing(mix, "Same");
     await mix.tap(mix.button("Post comment"));
     expect(posted.mock.calls.map((call) => call.slice(0, 2))).toEqual([[SAM.id, "Same"]]);
-    expect(last(mix)).toEqual({ top: 1234, behavior });
+    expect(last(mix)).toEqual({ top: 500, behavior });
     await save.finish({});
   });
 });
