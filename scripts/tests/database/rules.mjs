@@ -2775,9 +2775,11 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
 
     await leaver.client.rpc("remove_friend", { p_friend_id: sam.id });
     const apart = await seen();
+    // Everyone sees every comment on their own answer, whoever wrote it.
+    const onOwnAnswer = [false, false, true, false, false, false, true, false, false];
     check(
-      "Once they're no longer connected, they see none of it (nor their own comments on the other's answer)",
-      asFriends.every(Boolean) && !(await areFriends(sam.id, leaver.id)) && apart.every((visible) => !visible),
+      "Once they're no longer connected, they see only the other's comment on their own answer (not their own comments on the other's)",
+      asFriends.every(Boolean) && !(await areFriends(sam.id, leaver.id)) && sameJson(apart, onOwnAnswer),
       JSON.stringify(apart),
     );
     check(
