@@ -6,12 +6,7 @@ import { sendFriendRequest } from "@/features/people/send-friend-request";
 import type { Person } from "./types";
 
 // How someone who isn't your friend is marked in likes, golden records and
-// comments. Two looks, while one is being chosen (see names-look.tsx):
-// - Ben's: "+ Add" beside their name, which sends a friend request.
-// - Lewis's: their name in another colour.
-
-// For the name itself.
-export const NOT_FRIEND_NAME = "in-[[data-names=colour]]:text-shimmer-sky";
+// comments: "+ Add" beside their name, which sends a friend request.
 
 // For screen readers, straight after the name.
 export function NotFriendNote() {
@@ -25,7 +20,7 @@ export function AddFriend({ person, className = "" }: { person: Person; classNam
     relation: person.relation ?? "none",
   });
   const { relation, error } = state;
-  const look = `shrink-0 text-xs font-semibold whitespace-nowrap in-[[data-names=colour]]:hidden ${className}`;
+  const look = `shrink-0 text-xs font-semibold whitespace-nowrap ${className}`;
   if (relation === "sent" || relation === "friend") {
     return <span className={`${look} text-text-muted`}>{relation === "sent" ? "Requested" : "Friends"}</span>;
   }

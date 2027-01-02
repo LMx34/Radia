@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { CommentGifImage } from "@/features/gifs/comment-gif";
 import { CommentThreads, postedAgo } from "@/features/reactions/comment-threads";
-import { AddFriend, NOT_FRIEND_NAME, NotFriendNote } from "@/features/reactions/not-friend";
+import { AddFriend, NotFriendNote } from "@/features/reactions/not-friend";
 import { authorOf, isNotFriend } from "@/features/reactions/people";
 import { ReplyButton } from "@/features/reactions/replies";
 import type { Comment } from "@/features/reactions/types";
@@ -79,7 +79,7 @@ function MixComment({
       <div className="min-w-0 flex-1">
         <p className="text-sm leading-snug break-words whitespace-pre-line">
           {profile ? (
-            <Link href={profile} className={`font-semibold hover:text-lilac-hover${notFriend ? ` ${NOT_FRIEND_NAME}` : ""}`}>
+            <Link href={profile} className="font-semibold hover:text-lilac-hover">
               {comment.name}
               {notFriend && <NotFriendNote />}
             </Link>

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { Avatar } from "@/components/avatar";
 import { YouPill } from "@/components/you-pill";
-import { AddFriend, NOT_FRIEND_NAME, NotFriendNote } from "./not-friend";
+import { AddFriend, NotFriendNote } from "./not-friend";
 import { isNotFriend } from "./people";
 import type { Person } from "./types";
 
@@ -32,7 +32,7 @@ export function LikersList({
         const row = (
           <>
             <Avatar name={person.name ?? "?"} photo={person.photo} size="md" />
-            <span className={`min-w-0 truncate font-semibold${notFriend ? ` ${NOT_FRIEND_NAME}` : ""}`}>{person.name ?? "Someone"}</span>
+            <span className="min-w-0 truncate font-semibold">{person.name ?? "Someone"}</span>
             {notFriend && <NotFriendNote />}
             {person.id === you.id && <YouPill />}
             {mark && <span className="ml-auto shrink-0">{mark}</span>}

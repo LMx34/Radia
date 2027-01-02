@@ -19,7 +19,7 @@ import { SantaHeart } from "@/features/festive/santa";
 import { HeartIcon } from "@/features/reactions/heart";
 import { HEART } from "@/features/reactions/heart-shape";
 import { LikersList } from "@/features/reactions/likers-list";
-import { NOT_FRIEND_NAME, NotFriendNote } from "@/features/reactions/not-friend";
+import { NotFriendNote } from "@/features/reactions/not-friend";
 import { firstNamed, isNotFriend } from "@/features/reactions/people";
 import type { Person } from "@/features/reactions/types";
 import { LIKE_NOT_SAVED, useInstantLikes, type InstantLikes } from "@/features/reactions/use-likes";
@@ -199,7 +199,7 @@ export function LikedBy() {
           </span>
           <span className="min-w-0">
             Liked by{" "}
-            <span className={`font-semibold${notFriend ? ` ${NOT_FRIEND_NAME}` : ""}`}>{nameOf(named, you)}</span>
+            <span className="font-semibold">{nameOf(named, you)}</span>
             {notFriend && <NotFriendNote />}
             {others > 0 && (
               <>

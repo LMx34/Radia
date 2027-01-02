@@ -12,7 +12,7 @@ import { CommentGifImage, GifLabel } from "@/features/gifs/comment-gif";
 import { CommentBox } from "@/features/reactions/comment-box";
 import { CommentThreads, postedAgo } from "@/features/reactions/comment-threads";
 import { EMPTY_DRAFT, restoreDraft, threadOf, type CommentDraft } from "@/features/reactions/draft";
-import { AddFriend, NOT_FRIEND_NAME, NotFriendNote } from "@/features/reactions/not-friend";
+import { AddFriend, NotFriendNote } from "@/features/reactions/not-friend";
 import { authorOf, isNotFriend } from "@/features/reactions/people";
 import { ReplyButton } from "@/features/reactions/replies";
 import type { Comment, Person } from "@/features/reactions/types";
@@ -260,7 +260,7 @@ function PreviewName({ comment, you }: { comment: PostComment; you: Person }) {
   const notFriend = isNotFriend(authorOf(comment), you.id);
   return (
     <>
-      <span className={`font-semibold text-lilac${notFriend ? ` ${NOT_FRIEND_NAME}` : ""}`}>{comment.name ?? "Someone"}</span>
+      <span className="font-semibold text-lilac">{comment.name ?? "Someone"}</span>
       {notFriend && <NotFriendNote />}
     </>
   );
@@ -353,7 +353,7 @@ function CommentItem({ comment }: { comment: PostComment }) {
             <Link
               href={profile}
               onClick={comments.close}
-              className={`font-semibold hover:text-lilac-hover${notFriend ? ` ${NOT_FRIEND_NAME}` : ""}`}
+              className="font-semibold hover:text-lilac-hover"
             >
               {name}
               {notFriend && <NotFriendNote />}
