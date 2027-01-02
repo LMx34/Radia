@@ -17,12 +17,18 @@ export function mostLikedFirst(comments: Ordered[]): string[] {
     .map((comment) => comment.id);
 }
 
-// The same while they're closed (the Feed's preview), following every like as
-// it arrives. Yours since they were last opened (`opened`) are left out, so
-// inOpenedOrder() keeps them on top until they're opened again.
-export function whileClosed(comments: Ordered[], opened: readonly string[], youId: string): string[] {
+// The Feed's preview, which keeps up with new likes: most liked first too, but
+// then newest first, so new comments get seen (Lewis, 2 January 2027). Yours
+// since they were last opened (`opened`) stay on top until they're opened again.
+export function previewOrder<C extends Ordered>(comments: C[], opened: readonly string[], youId: string): C[] {
   const before = new Set(opened);
-  return mostLikedFirst(comments.filter((comment) => before.has(comment.id) || comment.authorId !== youId));
+  const isNew = (comment: C) => comment.authorId === youId && !before.has(comment.id);
+  return comments
+    .filter((comment) => comment.parentId === null)
+    .sort(
+      (a, b) =>
+        Number(isNew(b)) - Number(isNew(a)) || (b.likes?.count ?? 0) - (a.likes?.count ?? 0) || b.postedAt - a.postedAt,
+    );
 }
 
 // Original comments in the order they were opened in (`opened`). Any since

@@ -11,7 +11,7 @@ import { ConfirmSheet } from "@/components/confirm-sheet";
 import { CommentGifImage, GifLabel } from "@/features/gifs/comment-gif";
 import { CommentBox } from "@/features/reactions/comment-box";
 import { CommentHeart, CommentLikeNotes } from "@/features/reactions/comment-heart";
-import { inOpenedOrder, mostLikedFirst, whileClosed } from "@/features/reactions/comment-order";
+import { mostLikedFirst, previewOrder } from "@/features/reactions/comment-order";
 import { CommentThreads, postedAgo } from "@/features/reactions/comment-threads";
 import { EMPTY_DRAFT, restoreDraft, threadOf, type CommentDraft } from "@/features/reactions/draft";
 import { AddFriend, NotFriendNote } from "@/features/reactions/not-friend";
@@ -44,7 +44,7 @@ import { useInstantComments, useOpenThreads, type OpenThreads } from "@/features
 // Likes on comments (Lewis, 2 January 2027): a small heart at the right of each
 // comment and reply, and the most liked comments first, here and in the
 // Feed's preview. The order is set when the sheet (or the post's page) opens;
-// while the sheet is closed, the preview keeps up with new likes.
+// the preview keeps up with new likes, and shows the newest where they tie.
 //
 // What it shares with the Midweek Mix's comments (saving in the background,
 // threads, the box) is in src/features/reactions.
@@ -174,7 +174,7 @@ export function PostComments({
     <CommentsContext
       value={{
         comments: shown,
-        opened: sheet || inline ? opened : whileClosed(shown, opened, you.id),
+        opened,
         you,
         author,
         isYourPick,
@@ -257,7 +257,7 @@ export function CommentsPreview() {
   if (!comments || comments.inline) return null;
   const all = comments.comments;
   // Only original comments, never replies; "View all" counts both.
-  const top = inOpenedOrder(all, comments.opened, comments.you.id).slice(0, 2);
+  const top = previewOrder(all, comments.opened, comments.you.id).slice(0, 2);
   return (
     <button
       type="button"

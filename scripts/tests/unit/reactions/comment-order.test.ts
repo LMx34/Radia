@@ -1,7 +1,7 @@
 // The order comments are listed in (src/features/reactions/comment-order.ts):
 // most liked first, then oldest first, kept while they're open.
 import { describe, expect, it } from "vitest";
-import { inOpenedOrder, mostLikedFirst } from "@/features/reactions/comment-order";
+import { inOpenedOrder, mostLikedFirst, previewOrder } from "@/features/reactions/comment-order";
 
 const comment = (id: string, postedAt: number, likes = 0, changes: { parentId?: string; authorId?: string } = {}) => ({
   id,
@@ -40,5 +40,13 @@ describe("while they're open", () => {
   it("a comment that comes back (its delete failed) goes back to its place, even your own", () => {
     expect(ids(inOpenedOrder([comment("b", 2)], OPENED, "you"))).toEqual(["b"]);
     expect(ids(inOpenedOrder([comment("a", 1, 0, { authorId: "you" }), comment("b", 2)], OPENED, "you"))).toEqual(["b", "a"]);
+  });
+});
+
+describe("the Feed's preview", () => {
+  it("is most liked first, then newest, with yours since they were opened on top, and no replies", () => {
+    const mine = { authorId: "you" };
+    const given = [comment("old", 1), comment("liked", 2, 3), comment("new", 8), comment("reply", 9, 9, { parentId: "old" }), comment("mine-before", 3, 0, mine), comment("mine-new", 5, 0, mine)];
+    expect(ids(previewOrder(given, ["liked", "old", "mine-before"], "you"))).toEqual(["mine-new", "liked", "new", "mine-before", "old"]);
   });
 });

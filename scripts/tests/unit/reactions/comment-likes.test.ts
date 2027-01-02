@@ -154,13 +154,13 @@ describe("on the Feed", () => {
     postComment("c-1", ALEX, "First", 50),
     postComment("c-2", RILEY, "Second", 40),
     { ...postComment("c-3", SAM, "Third", 30), likes: likes(2) },
+    postComment("c-4", ALEX, "Fourth", 20),
   ];
 
-  it("previews the two most liked, with no heart in the line", () => {
+  it("previews the most liked, then the newest, with no heart in the line", () => {
     const view = feedPost({ comments: { list, now: NOW } });
     const preview = view.find((found) => "data-comments-preview" in found.props, "the preview");
-    expect(view.text(preview)).toMatch(/Third.*First.*View all 3 comments/);
-    expect(view.text(preview)).not.toContain("Second");
+    expect(view.text(preview)).toMatch(/Third.*Fourth.*View all 4 comments/);
     expect(view.has(isHeart)).toBe(false);
   });
 
@@ -172,12 +172,12 @@ describe("on the Feed", () => {
     const preview = () => view.text(view.find((found) => "data-comments-preview" in found.props, "the preview"));
     expect(preview()).toContain("First");
     fresh.push(postComment("c-2", RILEY, "Second", 40), { ...postComment("c-3", SAM, "Third", 30), likes: likes(5) });
-    expect(preview()).toMatch(/Third.*First/);
+    expect(preview()).toMatch(/Third.*Second/);
     fresh.push(postComment("c-4", YOU, "Brand new", 1));
     expect(preview()).toMatch(/Brand new.*Third/);
     openSheet(view);
     view.tap((found) => "data-sheet-close" in found.props);
-    expect(preview()).toMatch(/Third.*First/);
+    expect(preview()).toMatch(/Third.*Brand new/);
   });
 
   it("puts your new comment on top, in the sheet and the preview", () => {

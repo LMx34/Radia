@@ -357,7 +357,8 @@ describe("the Feed's preview under a post", () => {
     expect(labels(markup)).toEqual(["GIF"]);
     const label = markup.indexOf('data-part="gif-label"');
     expect(label).toBeGreaterThan(markup.indexOf(WITH_WORDS.body));
-    expect(label).toBeLessThan(markup.indexOf(PLAIN.body));
+    // The newer comment, without one, comes first.
+    expect(markup.indexOf(PLAIN.body)).toBeLessThan(markup.indexOf(WITH_WORDS.body));
     expect(words(markup)).toContain("Alex Never heard this before");
   });
 });
