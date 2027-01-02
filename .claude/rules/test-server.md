@@ -113,7 +113,8 @@ The key of a result is:
 - **No waiting.** It has no login limit, and nobody else's run can interfere. Never sleep before a run.
 - **It looks after itself.** It starts when it's needed, is rebuilt (about 35 seconds) when the migrations differ from the ones it was built with or a run was stopped part-way, and stays up for the next run. So a migration needn't be applied to the test project before its checks run.
 - **One per computer.** Worktrees share it and wait for each other.
-- **"Not run"** means Docker isn't running. Tell the user. If they can't start it, use `db-shared` (and `shared_db` for `red_check`), and say so in the pull request. Never switch silently.
+- **"Not run"** means this computer couldn't run it, usually because Docker isn't running: read the message and tell the user. (A migration that won't apply is a failure, with Postgres's error.) If they can't start it, use `db-shared` (and `shared_db` for `red_check`), and say so in the pull request. Never switch silently.
+- **Only `test:db` runs the rules.** `rules.mjs` refuses to run directly, as it must be told which database to use.
 - **`db-shared` once before merging** a pull request with a migration, after applying it to the test project. It catches what only the hosted project can show (settings, grants or a migration that wasn't applied).
 - **Its settings** are `scripts/local-db/config.json`. Never copy its raised limits into `supabase/config.jsonc`, which is for the hosted projects.
 - People can use `npm run db:local -- status`, `stop` (frees about 750 MB) or `rebuild`.

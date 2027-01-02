@@ -1,7 +1,7 @@
 // `npm run db:local -- status | stop | rebuild`: looks after the local test
 // database between runs. `npm run test:db` starts it by itself and leaves it
 // running (about 750 MB of memory), so the next run is quicker.
-import { LocalDbError, localDbStatus, lockLocalDb, prepareLocalDb, setMark, stopLocalDb } from "./stack.mjs";
+import { LocalDbError, localDbStatus, lockLocalDb, MigrationError, prepareLocalDb, setMark, stopLocalDb } from "./stack.mjs";
 
 const command = process.argv[2] ?? "status";
 
@@ -27,7 +27,7 @@ if (!["status", "stop", "rebuild"].includes(command)) {
     if (command === "status") console.log(`The local test database is ${localDbStatus()}.`);
     else await change();
   } catch (error) {
-    if (!(error instanceof LocalDbError)) throw error;
+    if (!(error instanceof LocalDbError || error instanceof MigrationError)) throw error;
     console.error(error.message);
     process.exitCode = 1;
   }

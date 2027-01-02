@@ -20,6 +20,7 @@ import {
 import { commitTree, diffTree, envHash, workingTreeTree } from "../../../test-server/fingerprint.mjs";
 import { cacheKey, isFresh, Store } from "../../../test-server/store.mjs";
 import { overallStatus, Runner } from "../../../test-server/runner.mjs";
+import { createTools } from "../../../test-server/server.mjs";
 import { renderRun } from "../../../test-server/report.mjs";
 import { NOT_RUN, PRESETS, redCheckSteps, STEPS, ttlFor } from "../../../test-server/steps.mjs";
 
@@ -161,12 +162,15 @@ describe("the cache", () => {
   it("runs the database rules once, before a red check that includes them, and not otherwise", () => {
     const rules = "scripts/tests/database/rules.mjs";
     const unit = "scripts/tests/unit/a.test.ts";
-    expect(redCheckSteps({ expect: "fail", files: [unit] })).toEqual([{ step: "red-check", args: { expect: "fail", files: [unit] } }]);
-    expect(redCheckSteps({ expect: "fail", files: [unit, rules.replaceAll("/", "\\")] })).toEqual([
+    expect(redCheckSteps({ dir: ROOT, expect: "fail", files: [unit] })).toEqual([{ step: "red-check", args: { expect: "fail", files: [unit] } }]);
+    expect(redCheckSteps({ dir: ROOT, expect: "fail", files: [unit, rules.replaceAll("/", "\\")] })).toEqual([
       { step: "db", args: {}, supporting: true },
       { step: "red-check", args: { expect: "fail", files: [unit, rules] }, after: "db" },
     ]);
-    expect(redCheckSteps({ expect: "fail", files: [rules], sharedDb: true })[0].step).toBe("db-shared");
+    expect(redCheckSteps({ dir: ROOT, expect: "fail", files: [rules], sharedDb: true })[0].step).toBe("db-shared");
+    for (const same of [`./${rules}`, `${ROOT}/${rules}`, "scripts/tests/../tests/database/rules.mjs", "scripts/tests/database/Rules.mjs"]) {
+      expect(redCheckSteps({ dir: ROOT, expect: "fail", files: [same] }), same).toEqual(redCheckSteps({ dir: ROOT, expect: "fail", files: [rules] }));
+    }
   });
 });
 
@@ -301,7 +305,7 @@ describe("the fingerprint and the runner, in a temporary repository", () => {
 
     it("don't keep a result when this computer couldn't run them, and stop the red check that needs it", { timeout: 60_000 }, async () => {
       const go = setUp(`process.exit(${NOT_RUN});`);
-      const run = await go(redCheckSteps({ expect: "fail", files: ["scripts/tests/database/rules.mjs"] }));
+      const run = await go(redCheckSteps({ dir: ROOT, expect: "fail", files: ["scripts/tests/database/rules.mjs"] }));
       expect(run.status).toBe("failed");
       expect(run.steps.map((s) => s.status)).toEqual(["error", "error"]);
       expect((await go([{ step: "db" }])).steps[0].cached).toBe(false);
@@ -312,15 +316,29 @@ describe("the fingerprint and the runner, in a temporary repository", () => {
       write("ignored/red.mjs", 'console.log(`Red check: passed (${process.env.RADIA_DB_RESULT})`);');
       STEPS["red-check"].command = (c: { before: object }) => ({ node: ["ignored/red.mjs"], env: { RADIA_DB_RESULT: JSON.stringify(c.before) } });
       const rules = "scripts/tests/database/rules.mjs";
-      const writer = await go(redCheckSteps({ expect: "fail", files: [rules] }));
+      const writer = await go(redCheckSteps({ dir: ROOT, expect: "fail", files: [rules] }));
       expect(writer.status).toBe("passed");
       expect(writer.steps[0]).toMatchObject({ step: "db", status: "fail", cached: false });
       expect(writer.steps[1].summary).toContain('"passed":false');
       expect(renderRun(writer)).toMatch(/^Run \S+: PASSED/);
 
-      const reviewer = await go(redCheckSteps({ expect: "fail", files: [rules, "scripts/tests/unit/a.test.ts"] }));
+      const reviewer = await go(redCheckSteps({ dir: ROOT, expect: "fail", files: [rules, "scripts/tests/unit/a.test.ts"] }));
       expect(reviewer.steps[0]).toMatchObject({ cached: true, fromRun: writer.id });
       expect(reviewer.steps[1].cached).toBe(false);
+    });
+
+    it("make a looked-up red check expire with them", { timeout: 60_000 }, async () => {
+      setUp('console.log("  PASS  works");');
+      STEPS["red-check"].command = () => ({ node: ["ignored/rules.mjs"] });
+      const store = new Store(join(repo, "ignored", "runs"));
+      const runner = new Runner({ projectDir: repo, store });
+      const tools = createTools({ projectDir: repo, store, runner });
+      const asked = { expect: "pass" as const, files: ["scripts/tests/database/rules.mjs"] };
+      const run = await runner.start({ dir: repo, kind: "red-check", steps: redCheckSteps({ dir: repo, ...asked }) }).done;
+      const line = async () => (await tools.lookup.handler({ red_check: asked })).content[0].text.split("\n").find((l: string) => l.includes("red check"));
+      expect(await line()).toMatch(/✓ red check/);
+      store.saveResult({ ...store.getResult(run.steps[0].key), expiresAt: new Date(Date.now() - 1000).toISOString() });
+      expect(await line()).toMatch(/⌛ red check/);
     });
   });
 

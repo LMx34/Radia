@@ -18,17 +18,16 @@ import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { createClient } from "@supabase/supabase-js";
-import { liveSettings, scriptSettings } from "../../lib/env-files.mjs";
+import { databaseSettings, liveSettings } from "../../lib/env-files.mjs";
 
 const projectDir = fileURLToPath(new URL("../../..", import.meta.url));
 const { weeklyTimesAround } = await import(pathToFileURL(`${projectDir}src/features/reveal/weekly-time.ts`).href);
 const { REVEAL_SCHEDULE } = await import(pathToFileURL(`${projectDir}src/config.ts`).href);
 
-// The test database's settings (.env.development.local only), or the live
-// ones with --live. Without --live it stops rather than fall back to the live
-// settings (see env-files.mjs).
+// The settings of the database test:db chose. It stops if it wasn't told which
+// (see databaseSettings in env-files.mjs).
 const liveEnv = liveSettings();
-const env = scriptSettings({ live: process.argv.includes("--live") });
+const env = databaseSettings();
 
 const SUPABASE_URL = env.NEXT_PUBLIC_SUPABASE_URL;
 const PUBLISHABLE_KEY = env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -38,7 +37,7 @@ if (!SUPABASE_URL || !PUBLISHABLE_KEY || !SECRET_KEY) {
   process.exit(1);
 }
 const IS_LIVE = SUPABASE_URL === liveEnv.NEXT_PUBLIC_SUPABASE_URL;
-console.log(`Checking the ${IS_LIVE ? "LIVE" : "TEST"} database.\n`);
+console.log(`Checking the ${IS_LIVE ? "LIVE" : process.env.RADIA_DB_TARGET === "local" ? "LOCAL" : "shared TEST"} database.\n`);
 
 // Test accounts and groups share these prefixes, so leftovers from an
 // interrupted run can be found and removed at the start of the next one.

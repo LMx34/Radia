@@ -97,7 +97,7 @@ export function createTools({ projectDir = PROJECT_DIR, store, runner }) {
       },
       handler: async (input) => {
         const dir = resolveWorktree(projectDir, input.worktree);
-        const steps = redCheckSteps({ expect: input.expect, files: input.files, sharedDb: input.shared_db });
+        const steps = redCheckSteps({ dir, expect: input.expect, files: input.files, sharedDb: input.shared_db });
         const { run, done } = runner.start({
           dir,
           kind: "red-check",
@@ -174,7 +174,7 @@ export function createTools({ projectDir = PROJECT_DIR, store, runner }) {
         commit: z.string().optional().describe("A commit (sha, branch or tag)."),
         base: z.string().optional().describe("With diff: the commit the diff applies to."),
         diff: z.string().optional().describe("With base: a unified diff, as git diff prints it (use --binary for binary files)."),
-        red_check: z.object({ expect: z.enum(["fail", "pass"]), files: z.array(z.string()).min(1) }).optional().describe("Also look up a red check."),
+        red_check: z.object({ expect: z.enum(["fail", "pass"]), files: z.array(z.string()).min(1), shared_db: z.boolean().optional() }).optional().describe("Also look up a red check (shared_db: one made on the shared test project)."),
         worktree,
       },
       handler: async (input) => {
@@ -202,7 +202,7 @@ export function createTools({ projectDir = PROJECT_DIR, store, runner }) {
         if (known) lines.push(`First seen on ${known.branch} @ ${String(known.head).slice(0, 7)}${known.dirty ? " + uncommitted changes" : ""}, ${known.files.length} file(s) changed from ${known.baseRef}.`);
         lines.push("");
         const wanted = CHECK_STEPS.map((step) => ({ step, args: {} }));
-        if (input.red_check) wanted.push(...redCheckSteps(input.red_check).filter((s) => s.step === "red-check"));
+        if (input.red_check) wanted.push(...redCheckSteps({ dir, expect: input.red_check.expect, files: input.red_check.files, sharedDb: input.red_check.shared_db }).filter((s) => s.step === "red-check"));
         let any = false;
         for (const { step, args, after } of wanted) {
           if (step === "lock-check" && !head) {
@@ -217,7 +217,8 @@ export function createTools({ projectDir = PROJECT_DIR, store, runner }) {
             continue;
           }
           any = true;
-          const state = isFresh(result) ? result.status : "expired";
+          // A red check is only as good as the database run it judged.
+          const state = isFresh(result) && (!after || isFresh(before)) ? result.status : "expired";
           lines.push(`  ${state === "pass" ? "✓" : state === "expired" ? "⌛" : "✗"} ${STEPS[step].label.padEnd(16)} ${state.padEnd(7)} ${result.summary ?? ""}  [run ${result.runId}]`);
         }
         const runs = store.listRuns().filter((r) => r.tree === tree).slice(0, 5);

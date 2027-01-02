@@ -24,7 +24,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PROJECT_DIR } from "./npm.mjs";
 
@@ -155,7 +155,8 @@ async function main() {
   const args = process.argv.slice(2);
   const expectIndex = args.indexOf("--expect");
   const expect = args[expectIndex + 1];
-  const files = args.filter((arg, i) => !arg.startsWith("--") && i !== expectIndex + 1).map((f) => f.replaceAll("\\", "/"));
+  const files = args.filter((arg, i) => !arg.startsWith("--") && i !== expectIndex + 1).map((f) => toRepoPath(resolve(PROJECT_DIR, f)))
+    .map((f) => (f.toLowerCase() === DATABASE_RULES ? DATABASE_RULES : f));
   if (expectIndex === -1 || !["fail", "pass"].includes(expect) || !files.length) {
     console.error("Usage: npm run red-check -- --expect fail|pass <test files…>");
     process.exit(2);

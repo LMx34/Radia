@@ -15,6 +15,7 @@
 // `inputs` lists the only files a check reads. Its result is then kept for
 // those files rather than for the whole code, so editing a page doesn't throw
 // away a database result.
+import { relative, resolve } from "node:path";
 import {
   parseAudit,
   parseBuild,
@@ -192,13 +193,16 @@ export const PRESETS = {
 // The steps run_checks accepts by name (the others have their own tools).
 export const CHECK_STEPS = ["lint", "typecheck", "unit", "logic", "build", "lock-check", "audit", "db", "db-shared"];
 
+const repoPath = (dir, file) => relative(dir, resolve(dir, file.replaceAll("\\", "/"))).replaceAll("\\", "/");
+
 const DATABASE_RULES = "scripts/tests/database/rules.mjs";
 
 // The steps of a red check: the database rules first, if they're among its
 // files. They're `supporting`: failing is often what a red check wants.
-/** @param {{ expect: string, files: string[], sharedDb?: boolean }} request */
-export function redCheckSteps({ expect, files: given, sharedDb = false }) {
-  const files = given.map((f) => f.replaceAll("\\", "/"));
+// However a file is named (./, absolute, other capitals), it's the same file.
+/** @param {{ dir: string, expect: string, files: string[], sharedDb?: boolean }} request */
+export function redCheckSteps({ dir, expect, files: given, sharedDb = false }) {
+  const files = given.map((f) => repoPath(dir, f)).map((f) => (f.toLowerCase() === DATABASE_RULES ? DATABASE_RULES : f));
   const check = { step: "red-check", args: { expect, files } };
   if (!files.includes(DATABASE_RULES)) return [check];
   const database = sharedDb ? "db-shared" : "db";
