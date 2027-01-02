@@ -269,6 +269,17 @@ declare
     'jsonb_build_object', 'make_timestamptz', 'now', 'overlaps', 'row_to_json', 'statement_timestamp', 'time',
     'timestamp', 'timestamptz', 'timezone', 'to_char', 'to_date', 'to_json', 'to_jsonb', 'to_number', 'to_timestamp',
     'transaction_timestamp'];
+  -- The parts a stored query may be made of, by Postgres's names for them:
+  -- ordinary selects, and nothing else. Anything not listed is refused, as
+  -- each part can name types and functions in its own way (xmltable and
+  -- json_table, for example), which the checks below wouldn't see.
+  parts constant text[] := array[
+    'AGGREF', 'ALIAS', 'ARRAYCOERCEEXPR', 'ARRAYEXPR', 'BOOLEANTEST', 'BOOLEXPR', 'CASEEXPR', 'CASETESTEXPR', 'CASEWHEN',
+    'COALESCEEXPR', 'COERCEVIAIO', 'COLLATEEXPR', 'COMMONTABLEEXPR', 'CONST', 'DISTINCTEXPR', 'FIELDSELECT', 'FROMEXPR',
+    'FUNCEXPR', 'GROUPINGFUNC', 'GROUPINGSET', 'JOINEXPR', 'MINMAXEXPR', 'NAMEDARGEXPR', 'NULLIFEXPR', 'NULLTEST',
+    'OPEXPR', 'QUERY', 'RANGETBLENTRY', 'RANGETBLFUNCTION', 'RANGETBLREF', 'RELABELTYPE', 'ROWEXPR', 'RTEPERMISSIONINFO',
+    'SCALARARRAYOPEXPR', 'SETOPERATIONSTMT', 'SORTGROUPCLAUSE', 'SQLVALUEFUNCTION', 'SUBLINK', 'SUBSCRIPTINGREF',
+    'TARGETENTRY', 'VAR', 'WINDOWCLAUSE', 'WINDOWFUNC'];
   parsed text;
   own oid;
   answer refcursor;
@@ -297,6 +308,16 @@ begin
 
   own := 'pg_temp.radia_agent_query'::pg_catalog.regclass;
   select rewrite.ev_action::text into strict parsed from pg_catalog.pg_rewrite as rewrite where rewrite.ev_class = own;
+
+  -- What it's made of. (current_date and the like are 0 to 8; the rest of that
+  -- part is current_user, current_schema and so on.)
+  if exists (
+    select 1
+      from pg_catalog.regexp_matches(parsed, '\{([A-Za-z_]+)', 'g') as mentioned(part)
+      where mentioned.part[1] <> all (parts)
+  ) or parsed ~ '\{SQLVALUEFUNCTION :op (9|\d\d)' then
+    raise exception 'That query uses SQL that isn''t allowed: keep to ordinary selects, joins, groups and windows' using errcode = '42501';
+  end if;
 
   -- Tables and views.
   if exists (
@@ -338,10 +359,15 @@ begin
   -- Built-in types only (and the views' own rows), and not the ones that look
   -- things up in the system catalogues: regclass and the like turn an ID into
   -- a table's name, and aclitem into a role's.
+  -- They're stored one by one (":vartype 23") or in lists ("(o 23 25)").
   if exists (
     select 1
-      from pg_catalog.regexp_matches(parsed, ':\w*type(?:id)? (\d+)', 'g') as mentioned(id)
-      join pg_catalog.pg_type as kind on kind.oid = mentioned.id[1]::oid
+      from (
+        select one.id[1] from pg_catalog.regexp_matches(parsed, ':\w*type(?:[iI]d)? (\d+)', 'g') as one(id)
+        union
+        select pg_catalog.regexp_split_to_table(list.ids[1], ' ') from pg_catalog.regexp_matches(parsed, '\(o ([\d ]+)\)', 'g') as list(ids)
+      ) as mentioned(id)
+      join pg_catalog.pg_type as kind on kind.oid = mentioned.id::oid
       where kind.typnamespace not in ('pg_catalog'::pg_catalog.regnamespace, 'reporting'::pg_catalog.regnamespace)
          or kind.typname ~ '^_?(reg|aclitem)'
   ) then
