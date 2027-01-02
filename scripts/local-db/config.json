@@ -1,0 +1,27 @@
+{
+  "project_id": "radia-local-db",
+  "api": {
+    "port": 55421,
+    "schemas": ["public", "graphql_public"],
+    "extra_search_path": ["public", "extensions"],
+    "max_rows": 1000,
+    "auto_expose_new_tables": false
+  },
+  "db": {
+    "port": 55422,
+    "shadow_port": 55420,
+    "major_version": 17,
+    "seed": { "enabled": false }
+  },
+  "storage": { "enabled": true, "file_size_limit": "50MiB" },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:3000",
+    "enable_signup": true,
+    "email": { "enable_signup": true, "enable_confirmations": false },
+    "rate_limit": { "sign_in_sign_ups": 100000, "token_refresh": 100000 },
+    "hook": {
+      "before_user_created": { "enabled": true, "uri": "pg-functions://postgres/public/before_user_created" }
+    }
+  }
+}

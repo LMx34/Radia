@@ -11,25 +11,37 @@
 //   skipped      it was skipped or marked todo
 //
 // With --expect fail, every NEW test (one not on main) must be "assertion",
-// and tests that were already on main must pass or fail on an assertion. An
+// and tests that were already on main must pass or fail on an assertion.
+// They're told apart by their full names, as Vitest lists them for main's own
+// copy of the file (main-tests.mjs), so a row added to an it.each is new. An
 // older .mjs script that has changed since main counts as new: its new cases
 // must print at least one FAIL line.
 // With --expect pass, everything must pass. Vitest files (*.test.ts) are
 // read from Vitest's JSON report; the older .mjs scripts (logic and database
 // rules) are judged by their PASS/FAIL lines and exit code.
+//
+// The database rules run on the local test database, as in npm run test:db
+// (add --shared for the shared test project). The test server runs them
+// first, as a check of their own, and gives their result in RADIA_DB_RESULT.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { fullName, testsAt } from "./main-tests.mjs";
 import { PROJECT_DIR } from "./npm.mjs";
 
 const toRepoPath = (path) => relative(PROJECT_DIR, path).replaceAll("\\", "/");
 
 // The failures of one Vitest JSON report. `mainSourceOf(path)` returns the
-// file's text on main, or null if the file is new.
-/** @param {(path: string) => string | null} [mainSourceOf] */
-export function classifyVitest(report, mainSourceOf = () => null) {
+// file's text on main, or null if the file is new. `mainTests` has the tests
+// of main's files (main-tests.mjs). For a file it doesn't have, a test is old
+// if its title is somewhere in main's text.
+/**
+ * @param {(path: string) => string | null} [mainSourceOf]
+ * @param {Map<string, Map<string, number>>} [mainTests]
+ */
+export function classifyVitest(report, mainSourceOf = () => null, mainTests = new Map()) {
   const results = [];
   for (const file of report.testResults ?? []) {
     const path = toRepoPath(file.name);
@@ -45,12 +57,14 @@ export function classifyVitest(report, mainSourceOf = () => null) {
       });
       continue;
     }
+    const onMain = mainTests.get(path);
+    const added = onMain ? addedTests(file.assertionResults, onMain) : null;
     for (const test of file.assertionResults) {
       results.push({
         path,
-        test: [...(test.ancestorTitles ?? []), test.title].join(" > "),
+        test: fullName(test),
         status: testStatus(test),
-        isNew: mainSource === null || !mainSource.includes(test.title),
+        isNew: mainSource === null || (added ? added.has(test) : !mainSource.includes(test.title)),
         detail: firstLine(test.failureMessages?.[0]),
       });
     }
@@ -60,6 +74,22 @@ export function classifyVitest(report, mainSourceOf = () => null) {
     }
   }
   return results;
+}
+
+// The tests a file has beyond main's. When several share a name, there's no
+// telling which was added, so those failing on an assertion are taken to be
+// the new ones, then the last ones: a problem is only raised if more of them
+// pass than main has.
+function addedTests(tests, onMain) {
+  const byName = new Map();
+  for (const test of tests) byName.set(fullName(test), [...(byName.get(fullName(test)) ?? []), test]);
+  const added = new Set();
+  for (const [name, same] of byName) {
+    const fails = (test) => testStatus(test) === "assertion";
+    const likeliestFirst = [...same.filter(fails), ...same.filter((test) => !fails(test)).reverse()];
+    for (const test of likeliestFirst.slice(0, Math.max(0, same.length - (onMain.get(name) ?? 0)))) added.add(test);
+  }
+  return added;
 }
 
 function testStatus(test) {
@@ -123,8 +153,26 @@ function runVitest(files) {
   }
 }
 
-function runScript(file) {
-  const result = spawnSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", file], {
+const DATABASE_RULES = "scripts/tests/database/rules.mjs";
+const NOT_RUN = 75; // scripts/local-db/test-db.mjs: this computer couldn't run it
+
+// What the test server's own run of the database rules gave, if it made one.
+// If its log has gone, this stops rather than run them again, perhaps on
+// another database than the one asked for.
+/** @param {string | undefined} value */
+export function recordedRun(value) {
+  if (!value) return null;
+  const { passed, log } = JSON.parse(value);
+  if (!existsSync(log)) return { code: NOT_RUN, output: "Not run: the recorded database run's log has gone. Ask for a fresh run." };
+  return { code: passed ? 0 : 1, output: readFileSync(log, "utf8") };
+}
+
+function runScript(file, shared) {
+  const isDatabase = file === DATABASE_RULES;
+  const recorded = isDatabase ? recordedRun(process.env.RADIA_DB_RESULT) : null;
+  if (recorded) return recorded;
+  const script = isDatabase ? ["scripts/local-db/test-db.mjs", ...(shared ? ["--shared"] : [])] : [file];
+  const result = spawnSync(process.execPath, ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", ...script], {
     cwd: PROJECT_DIR,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
@@ -136,7 +184,8 @@ async function main() {
   const args = process.argv.slice(2);
   const expectIndex = args.indexOf("--expect");
   const expect = args[expectIndex + 1];
-  const files = args.filter((arg, i) => !arg.startsWith("--") && i !== expectIndex + 1).map((f) => f.replaceAll("\\", "/"));
+  const files = args.filter((arg, i) => !arg.startsWith("--") && i !== expectIndex + 1).map((f) => toRepoPath(resolve(PROJECT_DIR, f)))
+    .map((f) => (f.toLowerCase() === DATABASE_RULES ? DATABASE_RULES : f));
   if (expectIndex === -1 || !["fail", "pass"].includes(expect) || !files.length) {
     console.error("Usage: npm run red-check -- --expect fail|pass <test files…>");
     process.exit(2);
@@ -146,9 +195,15 @@ async function main() {
   const mainSourceOf = (path) => gitShow(ref, path);
   const vitestFiles = files.filter((f) => /\.test\.ts$/.test(f));
   const scriptFiles = files.filter((f) => /\.mjs$/.test(f));
-  const results = vitestFiles.length ? classifyVitest(runVitest(vitestFiles), mainSourceOf) : [];
+  const main = testsAt({ projectDir: PROJECT_DIR, ref, files: vitestFiles.filter((f) => mainSourceOf(f) !== null) });
+  for (const [file, why] of main.problems) console.log(`Titles only: ${file} (couldn't list main's tests: ${why})`);
+  const results = vitestFiles.length ? classifyVitest(runVitest(vitestFiles), mainSourceOf, main.tests) : [];
   for (const file of scriptFiles) {
-    const { code, output } = runScript(file);
+    const { code, output } = runScript(file, args.includes("--shared"));
+    if (code === NOT_RUN && file === DATABASE_RULES) {
+      console.error(output.trim());
+      process.exit(NOT_RUN);
+    }
     const changed = spawnSync("git", ["diff", "--quiet", ref, "--", file], { cwd: PROJECT_DIR }).status !== 0;
     results.push(classifyScript(file, code, output, mainSourceOf(file) === null || changed));
   }

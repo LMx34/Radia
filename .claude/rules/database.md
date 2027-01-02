@@ -117,10 +117,11 @@ The structure is in `supabase/migrations/`, and `src/lib/database.types.ts` is g
 
 1. Agree it in the group chat first (one person at a time), and pull `main` before you start.
 2. Write it in `supabase/migrations/`.
-3. Apply it to the **test** project only (`supabase db push`).
-4. Regenerate `src/lib/database.types.ts`, then `supabase/schema.sql` with `npm run db:schema` (needs Docker running and `npx supabase login` once).
-5. Run `npm run test:db` (Claude: the test server's `run_checks` with `steps: ["db"]`). Add cases with a stranger, a friend and a group-mate for any new rule.
-6. **Never delete or rewrite real people's data.** 
+3. Run `npm run test:db` (Claude: the test server's `run_checks` with `steps: ["db"]`). It builds a local database from the migrations, this one included, so nothing needs applying first. Add cases with a stranger, a friend and a group-mate for any new rule.
+4. Apply it to the **test** project only (`supabase db push`). Previews and `npm run dev` use it.
+5. Regenerate `src/lib/database.types.ts`, then `supabase/schema.sql` with `npm run db:schema` (needs Docker running and `npx supabase login` once).
+6. Run `npm run test:db -- --shared` once before merging (Claude: `steps: ["db-shared"]`), to check the test project itself.
+7. **Never delete or rewrite real people's data.** 
 
 ## Rolling out in steps
 

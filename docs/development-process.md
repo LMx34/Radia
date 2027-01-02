@@ -68,7 +68,7 @@ If `main` moves on while you're working, update your branch from `main`, sort ou
 These need extra care, because the live database holds real people's accounts and picks.
 - **One person at a time,** agreed in the group chat first.
 - Pull `main`, write the migration in `supabase/migrations/`, and apply it to the **test** project only.
-- Regenerate `src/lib/database.types.ts`, then run `npm run test:db`. It checks the privacy rules with temporary accounts: a stranger, a friend and a group-mate for every rule.
+- Regenerate `src/lib/database.types.ts`, then run `npm run test:db`, and `npm run test:db -- --shared` once before merging. It checks the privacy rules with temporary accounts: a stranger, a friend and a group-mate for every rule.
 - A co-owner (Lewis, Ben or Sidd) applies the migration to the live database just before merging, and merges the pull request.
 - If code on `main` would break with the new database, release in steps:
   1. code that works with both the old and the new database;
@@ -120,7 +120,7 @@ flowchart TD
    - each test can actually fail;
    - the privacy cases are there.
 
-   It returns APPROVE or REJECT. After three rejections, Claude stops and asks you what to do.
+   It returns APPROVE or REJECT. After a rejection, the same agent checks the fixes, so it doesn't read everything again. After three rejections, Claude stops and asks you what to do.
 6. **Lock.** The approved tests are committed on their own, as `test(lock): <slug>`. From then on, on that branch, **nobody may change those tests, or the files that run the checks.**
 7. **Code.** Claude writes the code until the locked tests and the full gate pass. If a locked test looks wrong, Claude stops and asks you. It never works around it.
 8. **Code review.** The `code-reviewer` agent gets the spec as its task and judges the result. APPROVE or REJECT, again with a maximum of three rejections.
@@ -181,7 +181,7 @@ Claude doesn't type `npm run gate` itself. It runs every check through a small l
 
 - **Every run is recorded against a fingerprint of the exact code,** with that code's diff from `main`.
 - **The same code gets the recorded result back straight away.** So when the code-reviewer runs the gate on code the main session has just checked, it gets that result in a second instead of waiting minutes. It can still trust it, because the server ran it, not the author.
-- **The database rules are the exception.** They're reused for only 2 hours, as the shared test database can change without the code changing.
+- **The database rules are kept until something they read changes** (the migrations, their own tests and a few settings), for up to a day, so editing a page doesn't mean running them again. On the shared test project it's 2 hours, as that can change without the code changing.
 - **Every result looks the same:** each check's status and time, then each failure with its file and line. A run ID lets anyone look deeper (the full output, the diff it ran on).
 - **It doesn't change anything for you.** `npm run gate` works exactly as before. After pulling this change, restart Claude Code once. `/mcp` should then list `radia-tests` as connected.
 
@@ -193,7 +193,7 @@ Details for Claude: `.claude/rules/test-server.md`.
 |---|---|---|---|
 | Unit | `npm test` (`npm run test:watch` while editing) | `scripts/tests/unit/` | nothing: no database, server or internet |
 | Logic | `npm run test:logic` | `scripts/tests/logic/` | nothing |
-| Database rules | `npm run test:db` | `scripts/tests/database/rules.mjs` | the test project (it's shared: don't run it at the same time as someone else) |
+| Database rules | `npm run test:db` | `scripts/tests/database/rules.mjs` | Docker: it makes its own database on your computer (`-- --shared` uses the shared test project: don't run that at the same time as someone else) |
 | Notifications | `npm run test:notifications` | `scripts/tests/notifications/` | the test project and `npm run dev` |
 | Browser | `npm run test:feed-position` | `scripts/tests/browser/` | the test project, `npm run dev` (on the weekly schedule) and Chrome or Edge (found by itself, or set `RADIA_BROWSER` to its program file) |
 | Link previews | `npm run test:link-previews` (`-- <preview address>` for a branch's Vercel preview) | `scripts/tests/link-previews/` | the test project, and `npm run dev` or a branch's preview (never the live site) |
@@ -215,7 +215,7 @@ Every pull request runs `.github/workflows/ci.yml` and `.github/workflows/tdd-lo
 
 \* These block merging once a repository admin turns them on as required checks in GitHub's settings ("Protect main" ruleset). Until then they're shown but don't block.
 
-**Not in CI:** `test:db`, `test:notifications`, `test:feed-position` and `test:link-previews`. They need the test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications, the Feed or link previews.
+**Not in CI:** `test:db`, `test:notifications`, `test:feed-position` and `test:link-previews`. `test:db` needs Docker and isn't set up there yet, and the others need the test project's secret key and would collide with people's own runs, so run them yourself when your change touches the database, notifications, the Feed or link previews.
 
 **Dependabot** opens weekly pull requests to update dependencies (minor and patch updates grouped; no major upgrades of Next.js or React). They go through the same checks, and a co-owner merges them once they're green.
 
@@ -226,7 +226,8 @@ Every pull request runs `.github/workflows/ci.yml` and `.github/workflows/tdd-lo
 | Situation | What to do |
 |---|---|
 | The gate or CI fails | Read the failing step's output, fix it, commit, push again. CI runs on Linux, where file names are case-sensitive: an import whose case doesn't match the file passes on Windows but fails there. |
-| A check fails oddly in `test:db` | Someone else may be running it on the shared test database. Run it again. |
+| `test:db` says "Not run" | Start Docker Desktop and try again, or use `npm run test:db -- --shared`. |
+| A check fails oddly in `test:db -- --shared` | Someone else may be running it on the shared test project. Run it again. |
 | A reviewer rejects three times | Claude stops and asks: another round, accept as is, or stop. You decide. |
 | A locked test is wrong | Claude stops and asks. If the spec was wrong, a person deletes `.claude/tdd/<slug>/`, the spec is revised, and the tests are written and locked again. |
 | Claude says an edit is "locked" | That's the hook. It's working as intended during a `/feature` or `/refactor`. |
@@ -248,6 +249,7 @@ Every pull request runs `.github/workflows/ci.yml` and `.github/workflows/tdd-lo
 | `.claude/settings.json` | Permissions (what Claude must ask before doing) and the hook |
 | `.claude/tdd/` | A run's spec, state and reviews (on your computer only, ignored by Git) |
 | `scripts/gate/` | `npm run gate`, `red-check` and `lock-check` |
+| `scripts/local-db/` | The local database that `npm run test:db` runs on, in Docker |
 | `scripts/test-server/` | The `radia-tests` test server that Claude runs the checks through (listed in `.mcp.json`) |
 | `.test-runs/` | The test server's record of runs, results, logs and diffs (on your computer only, ignored by Git) |
 | `scripts/tdd/state.mjs` | Keeps track of a run (started, rejections, locked, done) |
@@ -267,7 +269,8 @@ npm run gate                       # every check, as CI runs them
 npm run gate -- --fast             # lint, types and unit tests only
 npm run gate -- --db               # everything, plus the database rules
 npm test                           # unit tests (npm run test:watch to re-run as you edit)
-npm run test:db                    # database privacy rules (test project)
+npm run test:db                    # database privacy rules (on your computer, needs Docker)
+npm run test:db -- --shared        # the same on the shared test project, before merging a migration
 npm run red-check -- --expect fail <test files>   # do new tests fail for the right reason?
 npm run lock-check                 # have locked tests stayed unchanged?
 node scripts/tdd/state.mjs show    # the current /feature or /refactor run on this branch

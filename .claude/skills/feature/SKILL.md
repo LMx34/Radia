@@ -41,6 +41,7 @@ Create `<name>/feat-<slug>`, then run `state start feature <slug>`.
   - `mode: feature`;
   - the branch name.
 - When it reports back, run `red_check` (`expect: "fail"`, its test files) yourself. Don't rely on its report: the server's result is the one that counts. If the writer's last red check was on this same code, it comes straight back.
+- If its summary says "older tests told by title only in <file>", it may object to an older test there that passes. If `git show origin/main:<file>` has that exact case, that isn't a failure.
 - If the red check fails, send the run ID and its report back to the same agent (SendMessage) and repeat. This counts as a rejection (`state reject tests`).
 
 ## 4. Test review
@@ -48,11 +49,16 @@ Create `<name>/feat-<slug>`, then run `state start feature <slug>`.
 - Launch the `test-reviewer` agent with **only**:
   - the spec path;
   - `mode: feature`;
-  - the list of test files.
+  - the list of test files, helpers and expected outputs included, each marked **new** or **updated**. Take this from Git, not from the writer's report:
+    - `git ls-files --others --exclude-standard scripts/tests` and the `A` lines of `git diff --name-status --no-renames --merge-base origin/main -- scripts/tests` are new;
+    - that diff's `M` lines are updated. Mention any `D` lines as deleted.
 - **REJECT:**
   1. Run `state reject tests`.
   2. Send the numbered findings to the same `test-writer` (SendMessage).
   3. Go back to step 3's red check.
+  4. Send the **same** `test-reviewer` (SendMessage) only: "The tests have been revised", the list again, and whether the spec has changed. Never the writer's report or its arguments. Keep its agent ID from the launch for this.
+     - Launch a new one only if that agent can't be reached (for example after a restart), or for a re-lock.
+  - If the writer says a finding is wrong because the spec is unclear, ask the user, and correct the spec before the next round.
 - **On the third rejection** (`state` exits with code 3), stop:
   - Summarise the open findings for the user.
   - Ask with AskUserQuestion: **another round** / **accept the tests as they are** / **stop here**.
@@ -70,7 +76,7 @@ From now on the tests and the check machinery can't change. The hook blocks it, 
 
 - Write the code that makes the locked tests pass, following CLAUDE.md and the area's rules. Replace the stubs.
 - Loop with `run_checks` (preset `fast`, or `unit_files` for the tests you're working on) and commit after each working step. Don't edit while a run is going, or its result comes back stale.
-- If the change includes a migration, follow `.claude/rules/database.md` (test project only).
+- If the change includes a migration, follow `.claude/rules/database.md` (local database first, then the test project, never the live one).
 - Finish with `run_checks` preset `gate` (`gate-db` for database changes). It must pass. Keep its run ID for the pull request.
 - **If a locked test looks wrong, stop and ask the user.** Never work around the lock, and never weaken a check.
 
@@ -90,6 +96,7 @@ From now on the tests and the check machinery can't change. The hook blocks it, 
 ## 8. Pull request
 
 - Make sure `main` hasn't moved on. If it has, merge it in, then run the gate again (`run_checks`: the code is new, so its checks run again).
+- If the change includes a migration, run `run_checks` with `steps: ["db-shared"]` once, now that it's applied to the test project, and give its run ID in the pull request too.
 - `git push -u origin <branch>`.
 - `gh pr create` with a body built from `.claude/skills/feature/pr-body.md`. The test review's `<!-- tdd-lock … -->` block must be copied exactly: CI's `tdd-lock` check compares it with the locked files.
 - Run `state done`.

@@ -5,7 +5,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   parseAudit,
@@ -20,8 +20,9 @@ import {
 import { commitTree, diffTree, envHash, workingTreeTree } from "../../../test-server/fingerprint.mjs";
 import { cacheKey, isFresh, Store } from "../../../test-server/store.mjs";
 import { overallStatus, Runner } from "../../../test-server/runner.mjs";
+import { createTools } from "../../../test-server/server.mjs";
 import { renderRun } from "../../../test-server/report.mjs";
-import { PRESETS, STEPS, ttlFor } from "../../../test-server/steps.mjs";
+import { NOT_RUN, PRESETS, redCheckSteps, STEPS, ttlFor } from "../../../test-server/steps.mjs";
 
 const ROOT = "C:/work/radia";
 
@@ -99,6 +100,11 @@ describe("reading each check's output", () => {
     ]);
   });
 
+  it("says when the red check could only go by titles in a file", () => {
+    const output = "Titles only: scripts/tests/unit/a.test.ts (couldn't list main's tests: Cannot find module)\npass        old  a › b\n\nRed check: passed (1 result(s), all failing for the right reason)";
+    expect(parseRedCheck(output).summary).toContain("older tests told by title only in scripts/tests/unit/a.test.ts");
+  });
+
   it("reads the lock check, the audit and a failed build", () => {
     expect(parseLockCheck("Lock check: FAILED (1 problem)\n  - scripts/tests/x.test.ts changed after the lock").failures[0].message).toBe(
       "scripts/tests/x.test.ts changed after the lock",
@@ -135,9 +141,9 @@ describe("the cache", () => {
     expect(isFresh(null, now)).toBe(false);
   });
 
-  it("lets database results last 2 hours, and code-only checks as long as the code is the same", () => {
-    expect(ttlFor("db", {})).toBe(120);
-    expect(ttlFor("red-check", { files: ["scripts/tests/database/rules.mjs"] })).toBe(120);
+  it("lets shared database results last 2 hours, local ones a day, and code-only checks as long as the code is the same", () => {
+    expect(ttlFor("db-shared", {})).toBe(120);
+    expect(ttlFor("db", {})).toBe(24 * 60);
     expect(ttlFor("red-check", { files: ["scripts/tests/unit/a.test.ts"] })).toBeNull();
     expect(ttlFor("unit", {})).toBeNull();
     expect(ttlFor("feed-position", {})).toBe(30);
@@ -150,6 +156,27 @@ describe("the cache", () => {
     expect(overallStatus([{ status: "pass" }, { status: "fail" }])).toBe("failed");
     expect(overallStatus([{ status: "fail" }, { status: "pass", stale: true }])).toBe("stale");
     expect(overallStatus([{ status: "pass" }])).toBe("passed");
+  });
+
+  it("doesn't count a supporting check's failure, but does count one that couldn't run", () => {
+    expect(overallStatus([{ status: "fail", supporting: true }, { status: "pass" }])).toBe("passed");
+    expect(overallStatus([{ status: "fail", supporting: true }, { status: "fail" }])).toBe("failed");
+    expect(overallStatus([{ status: "error", supporting: true }, { status: "error" }])).toBe("failed");
+  });
+
+  it("runs the database rules once, before a red check that includes them, and not otherwise", () => {
+    const rules = "scripts/tests/database/rules.mjs";
+    const unit = "scripts/tests/unit/a.test.ts";
+    const dir = resolve("/work/radia"); // absolute on Windows and Linux alike
+    expect(redCheckSteps({ dir, expect: "fail", files: [unit] })).toEqual([{ step: "red-check", args: { expect: "fail", files: [unit] } }]);
+    expect(redCheckSteps({ dir, expect: "fail", files: [unit, rules.replaceAll("/", "\\")] })).toEqual([
+      { step: "db", args: {}, supporting: true },
+      { step: "red-check", args: { expect: "fail", files: [unit, rules] }, after: "db" },
+    ]);
+    expect(redCheckSteps({ dir, expect: "fail", files: [rules], sharedDb: true })[0].step).toBe("db-shared");
+    for (const same of [`./${rules}`, `${dir}/${rules}`, "scripts/tests/../tests/database/rules.mjs", "scripts/tests/database/Rules.mjs"]) {
+      expect(redCheckSteps({ dir, expect: "fail", files: [same] }), same).toEqual(redCheckSteps({ dir, expect: "fail", files: [rules] }));
+    }
   });
 });
 
@@ -246,6 +273,79 @@ describe("the fingerprint and the runner, in a temporary repository", () => {
     expect(run.steps[0].stale).toBe(true);
     expect(store.getResult(run.steps[0].key)).toBeNull();
     expect(renderRun(run)).toMatch(/Not recorded: the code changed during the run/);
+  });
+
+  describe("the database rules", () => {
+    const usual = { db: STEPS.db.command, red: STEPS["red-check"].command };
+    afterEach(() => {
+      STEPS.db.command = usual.db;
+      STEPS["red-check"].command = usual.red;
+    });
+    const setUp = (script: string) => {
+      write("src/config.ts", "export {};\n");
+      write("ignored/rules.mjs", script);
+      STEPS.db.command = () => ({ node: ["ignored/rules.mjs"] });
+      const runner = new Runner({ projectDir: repo, store: new Store(join(repo, "ignored", "runs")) });
+      return (steps: { step: string }[]) => runner.start({ dir: repo, kind: "checks", steps }).done;
+    };
+
+    it("keep their result when other code changes, and run again when something they read does", { timeout: 60_000 }, async () => {
+      const go = setUp('console.log("  PASS  works");');
+      const first = await go([{ step: "db" }]);
+      expect(first.steps[0]).toMatchObject({ status: "pass", cached: false });
+
+      write("src/page.tsx", "a different page\n");
+      expect((await go([{ step: "db" }])).steps[0]).toMatchObject({ cached: true, fromRun: first.id });
+
+      write("supabase/migrations/1_new.sql", "select 1;\n");
+      expect((await go([{ step: "db" }])).steps[0].cached).toBe(false);
+    });
+
+    it("aren't stale when other code changes while they run, but are when something they read does", { timeout: 60_000 }, async () => {
+      const edit = (path: string) => `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(repo, path))}, "edited\\n");\nconsole.log("  PASS  ran");`;
+      expect((await setUp(edit("a.txt"))([{ step: "db" }])).status).toBe("passed");
+      write("supabase/migrations/1_new.sql", "select 1;\n"); // so there's no result to reuse
+      const run = await setUp(edit("src/config.ts"))([{ step: "db" }]);
+      expect(run.status).toBe("stale");
+    });
+
+    it("don't keep a result when this computer couldn't run them, and stop the red check that needs it", { timeout: 60_000 }, async () => {
+      const go = setUp(`process.exit(${NOT_RUN});`);
+      const run = await go(redCheckSteps({ dir: ROOT, expect: "fail", files: ["scripts/tests/database/rules.mjs"] }));
+      expect(run.status).toBe("failed");
+      expect(run.steps.map((s) => s.status)).toEqual(["error", "error"]);
+      expect((await go([{ step: "db" }])).steps[0].cached).toBe(false);
+    });
+
+    it("run once for several red checks, each judging that run", { timeout: 60_000 }, async () => {
+      const go = setUp('console.log("  FAIL  not built yet");\nprocess.exit(1);');
+      write("ignored/red.mjs", 'console.log(`Red check: passed (${process.env.RADIA_DB_RESULT})`);');
+      STEPS["red-check"].command = (c: { before: object }) => ({ node: ["ignored/red.mjs"], env: { RADIA_DB_RESULT: JSON.stringify(c.before) } });
+      const rules = "scripts/tests/database/rules.mjs";
+      const writer = await go(redCheckSteps({ dir: ROOT, expect: "fail", files: [rules] }));
+      expect(writer.status).toBe("passed");
+      expect(writer.steps[0]).toMatchObject({ step: "db", status: "fail", cached: false });
+      expect(writer.steps[1].summary).toContain('"passed":false');
+      expect(renderRun(writer)).toMatch(/^Run \S+: PASSED/);
+
+      const reviewer = await go(redCheckSteps({ dir: ROOT, expect: "fail", files: [rules, "scripts/tests/unit/a.test.ts"] }));
+      expect(reviewer.steps[0]).toMatchObject({ cached: true, fromRun: writer.id });
+      expect(reviewer.steps[1].cached).toBe(false);
+    });
+
+    it("make a looked-up red check expire with them", { timeout: 60_000 }, async () => {
+      setUp('console.log("  PASS  works");');
+      STEPS["red-check"].command = () => ({ node: ["ignored/rules.mjs"] });
+      const store = new Store(join(repo, "ignored", "runs"));
+      const runner = new Runner({ projectDir: repo, store });
+      const tools = createTools({ projectDir: repo, store, runner });
+      const asked = { expect: "pass" as const, files: ["scripts/tests/database/rules.mjs"] };
+      const run = await runner.start({ dir: repo, kind: "red-check", steps: redCheckSteps({ dir: repo, ...asked }) }).done;
+      const line = async () => (await tools.lookup.handler({ red_check: asked })).content[0].text.split("\n").find((l: string) => l.includes("red check"));
+      expect(await line()).toMatch(/✓ red check/);
+      store.saveResult({ ...store.getResult(run.steps[0].key), expiresAt: new Date(Date.now() - 1000).toISOString() });
+      expect(await line()).toMatch(/⌛ red check/);
+    });
   });
 
   it("doesn't keep a check that timed out, so the next request runs it again", { timeout: 60_000 }, async () => {

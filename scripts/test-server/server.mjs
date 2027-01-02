@@ -9,7 +9,7 @@
 // instead of repeating them. The how and why: .claude/rules/test-server.md.
 //
 // Tools:
-//   run_checks       lint, typecheck, unit, logic, build, lock-check, audit, db (or a preset)
+//   run_checks       lint, typecheck, unit, logic, build, lock-check, audit, db, db-shared (or a preset)
 //   red_check        npm run red-check for some test files
 //   run_script       test:notifications, test:feed-position, test:link-previews
 //   run_review_test  a code-reviewer's own script in .review-tests/
@@ -28,7 +28,7 @@ import { z } from "zod";
 import { commitTree, describePlace, git, diffTree, envHash, folderHash, resolveWorktree, treesChanged, workingTreeTree } from "./fingerprint.mjs";
 import { renderRun, renderRunLine } from "./report.mjs";
 import { Runner } from "./runner.mjs";
-import { CHECK_STEPS, PRESETS, STEPS } from "./steps.mjs";
+import { CHECK_STEPS, PRESETS, redCheckSteps, STEPS } from "./steps.mjs";
 import { isFresh, Store } from "./store.mjs";
 
 const capitalDrive = (path) => path.replace(/^[a-z]:/, (drive) => drive.toUpperCase());
@@ -60,7 +60,7 @@ export function createTools({ projectDir = PROJECT_DIR, store, runner }) {
   return {
     run_checks: {
       description:
-        "Run the project's checks (what npm run gate runs) on the code as it is now, or get back the recorded result if this exact code was already checked. Use this, not npm commands. Presets: fast (lint, typecheck, unit), gate, gate-db, no-build. Results for the same code are reused unless you ask for a fresh run and say why.",
+        "Run the project's checks (what npm run gate runs) on the code as it is now, or get back the recorded result if this exact code was already checked. Use this, not npm commands. Presets: fast (lint, typecheck, unit), gate, gate-db, no-build. Results for the same code are reused unless you ask for a fresh run and say why. db runs the database rules on this computer's own database (Docker); db-shared runs them on the shared test project, for once before a migration is merged, or when there's no Docker.",
       inputSchema: {
         preset: z.enum(Object.keys(PRESETS)).optional().describe("A group of checks, like npm run gate's options. Default: gate."),
         steps: z.array(z.enum(CHECK_STEPS)).optional().describe("Specific checks instead of a preset, in order."),
@@ -85,10 +85,11 @@ export function createTools({ projectDir = PROJECT_DIR, store, runner }) {
 
     red_check: {
       description:
-        "Run npm run red-check on some test files: with expect 'fail', every new test must fail on an assertion (a /feature before the code exists); with 'pass', everything must pass (a /refactor). Reuses the recorded result for the same code, files and main.",
+        "Run npm run red-check on some test files: with expect 'fail', every new test must fail on an assertion (a /feature before the code exists); with 'pass', everything must pass (a /refactor). Reuses the recorded result for the same code, files and main. With scripts/tests/database/rules.mjs among the files, the report also lists that script's own failures, so there's no need to run the db check as well.",
       inputSchema: {
         expect: z.enum(["fail", "pass"]),
         files: z.array(z.string()).min(1).describe("Test files, repo-relative (scripts/tests/…)."),
+        shared_db: z.boolean().optional().describe("Run the database rules on the shared test project instead of this computer's own database. Only when there's no Docker."),
         fresh_reason: z.string().min(10).optional().describe("Run again even if a valid result exists, and why."),
         worktree,
         requested_by: requestedBy,
@@ -96,12 +97,12 @@ export function createTools({ projectDir = PROJECT_DIR, store, runner }) {
       },
       handler: async (input) => {
         const dir = resolveWorktree(projectDir, input.worktree);
-        const files = input.files.map((f) => f.replaceAll("\\", "/"));
+        const steps = redCheckSteps({ dir, expect: input.expect, files: input.files, sharedDb: input.shared_db });
         const { run, done } = runner.start({
           dir,
           kind: "red-check",
-          steps: [{ step: "red-check", args: { expect: input.expect, files } }],
-          fresh: input.fresh_reason ? { "red-check": input.fresh_reason } : {},
+          steps,
+          fresh: input.fresh_reason ? Object.fromEntries(steps.map((s) => [s.step, input.fresh_reason])) : {},
           requestedBy: input.requested_by,
         });
         return report(ctx, run, done, input.wait_seconds ?? DEFAULT_WAIT);
@@ -173,7 +174,7 @@ export function createTools({ projectDir = PROJECT_DIR, store, runner }) {
         commit: z.string().optional().describe("A commit (sha, branch or tag)."),
         base: z.string().optional().describe("With diff: the commit the diff applies to."),
         diff: z.string().optional().describe("With base: a unified diff, as git diff prints it (use --binary for binary files)."),
-        red_check: z.object({ expect: z.enum(["fail", "pass"]), files: z.array(z.string()).min(1) }).optional().describe("Also look up a red check."),
+        red_check: z.object({ expect: z.enum(["fail", "pass"]), files: z.array(z.string()).min(1), shared_db: z.boolean().optional() }).optional().describe("Also look up a red check (shared_db: one made on the shared test project)."),
         worktree,
       },
       handler: async (input) => {
@@ -201,21 +202,23 @@ export function createTools({ projectDir = PROJECT_DIR, store, runner }) {
         if (known) lines.push(`First seen on ${known.branch} @ ${String(known.head).slice(0, 7)}${known.dirty ? " + uncommitted changes" : ""}, ${known.files.length} file(s) changed from ${known.baseRef}.`);
         lines.push("");
         const wanted = CHECK_STEPS.map((step) => ({ step, args: {} }));
-        if (input.red_check) wanted.push({ step: "red-check", args: { expect: input.red_check.expect, files: input.red_check.files.map((f) => f.replaceAll("\\", "/")) } });
+        if (input.red_check) wanted.push(...redCheckSteps({ dir, expect: input.red_check.expect, files: input.red_check.files, sharedDb: input.red_check.shared_db }).filter((s) => s.step === "red-check"));
         let any = false;
-        for (const { step, args } of wanted) {
+        for (const { step, args, after } of wanted) {
           if (step === "lock-check" && !head) {
             lines.push(`  ? ${STEPS[step].label.padEnd(16)} can't be looked up for a diff (it depends on the commits)`);
             continue;
           }
-          const key = runner.keyFor(snap, step, args);
+          const before = after ? store.getResult(runner.keyFor(snap, after, {})) : null;
+          const key = runner.keyFor(snap, step, args, before ? { before: before.runId } : {});
           const result = store.getResult(key);
           if (!result) {
             lines.push(`  · ${STEPS[step].label.padEnd(16)} not run on this code`);
             continue;
           }
           any = true;
-          const state = isFresh(result) ? result.status : "expired";
+          // A red check is only as good as the database run it judged.
+          const state = isFresh(result) && (!after || isFresh(before)) ? result.status : "expired";
           lines.push(`  ${state === "pass" ? "✓" : state === "expired" ? "⌛" : "✗"} ${STEPS[step].label.padEnd(16)} ${state.padEnd(7)} ${result.summary ?? ""}  [run ${result.runId}]`);
         }
         const runs = store.listRuns().filter((r) => r.tree === tree).slice(0, 5);

@@ -82,12 +82,13 @@ Run these before opening a pull request:
 ```
 npm run lint
 npx next build
-npm run test:db          # only if you changed the database
+npm run test:db          # only if you changed the database (needs Docker Desktop running)
 ```
 
 - **Your Claude Code runs these for you through the test server** (`radia-tests`, in `.mcp.json`), which records each result so its agents don't run the same checks twice. The first time you open the project, Claude Code may ask whether to trust the project's MCP servers: approve `radia-tests`. `/mcp` shows whether it's connected.
 - **Then run the code reviewer.** Ask your Claude Code to run the `code-reviewer` agent (`.claude/agents/code-review.md`) on your branch, fix what it finds, and mention its verdict in the pull request.
-- **The test database is shared,** so two people running `test:db` at the same moment can trip each other up. If a check fails oddly, run it again, or mention it in the group chat.
+- **`test:db` uses a database on your own computer,** in Docker ([Docker Desktop](https://www.docker.com/products/docker-desktop/) is free). The first run downloads a few GB, and later ones take a minute or two. `npm run db:local -- stop` frees its memory.
+- **Without Docker,** use `npm run test:db -- --shared`, which runs on the shared test project. It's slower, and two people running it at the same moment can trip each other up. If a check fails oddly, run it again, or mention it in the group chat.
 
 ## 6. How we work together (the short version)
 
