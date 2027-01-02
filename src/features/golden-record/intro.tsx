@@ -21,16 +21,16 @@ export function GoldenRecordIntro({
     <PopUp onClose={onClose}>
       <BigRecord />
       {firstWeek && <p className={`mt-6 text-center ${CAPS_LABEL}`}>New this week</p>}
-      <PopUpTitle className={firstWeek ? "mt-1.5" : "mt-6"}>Meet the golden record</PopUpTitle>
+      <PopUpTitle className={firstWeek ? "mt-1.5" : "mt-6"}>Meet the Golden Record</PopUpTitle>
       <p className="mt-2 text-center text-balance text-text-2">
-        Every week you get one to give, to your favourite of everyone’s songs.
+        Every week you get one Golden Record to give to your favourite song someone nominated.
       </p>
       <ul className="mt-5 flex flex-col gap-3.5 text-[15px] leading-snug">
         <Point icon={<RecordIcon gold={false} className="size-[22px]" />}>
-          Tap the record under a song to give it yours. The post turns gold for you.
+          Tap the record under a song to nominate it. The post turns gold for you.
         </Point>
         <Point icon={<span className="text-sm font-semibold text-gold-light">3</span>}>
-          Everyone sees how many a song has, and the person who picked it is told it was you.
+          Everyone sees how many Golden Records a song has, and the person who picked it is told it was you.
         </Point>
         <Point
           icon={
