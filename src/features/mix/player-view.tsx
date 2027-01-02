@@ -216,6 +216,7 @@ export function PlayerView({
         <MixCommentList
           ref={commentsRef}
           comments={discussion.comments}
+          youId={you.id}
           now={now}
           threads={discussion.threads}
           onReply={discussion.replyTo}

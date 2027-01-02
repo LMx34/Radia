@@ -19,7 +19,7 @@ import type { Person } from "@/features/reactions/types";
 import { LIKE_NOT_SAVED } from "@/features/reactions/use-likes";
 import { setGoldenRecord } from "./actions";
 import { RecordIcon } from "./record-icon";
-import { goldenRecordsLabel, hiddenGiversLine } from "./rules";
+import { goldenRecordsLabel } from "./rules";
 
 // Giving your golden record: one a week, to one post. Tapping a post's record
 // gives it yours (moving it there from another), and tapping it again takes it
@@ -159,8 +159,6 @@ export function GoldenRecordButton() {
   if (!choice || !card) return null;
   const { pickId, author, isYours, you, canChange, chosen, count, givers } = card;
   const canGive = canChange && !isYours;
-  // On your own post the database gives you everyone.
-  const hidden = isYours ? null : hiddenGiversLine(count, givers.length);
 
   return (
     <>
@@ -202,7 +200,6 @@ export function GoldenRecordButton() {
             onOpenProfile={() => setOpen(false)}
             mark={<RecordIcon gold className="size-5" />}
           />
-          {hidden && <p className="px-2 py-3 text-sm text-text-muted">{hidden}</p>}
         </BottomSheet>
       )}
     </>

@@ -13,14 +13,13 @@ import type { RackAnswer } from "./rack";
 
 // Likes on a Midweek Mix answer (Lewis, 20 December 2026): a heart on its own
 // row just above the song's title, lined up with its first letter, and beside
-// it how many likes you can see (nothing at all with none). Tap the heart to
+// it how many likes it has (nothing at all with none). Tap the heart to
 // like, again to unlike; tap the number for everyone who liked it, newest
 // first, in a sheet that slides up. Like a post's likes:
 // - You can't like your own answer: its heart shows, but does nothing.
 // - Liking is instant on screen and saved in the background; if saving
 //   fails, the heart goes back and a short note says so.
-// - The database decides which likes you see: only those from your people
-//   (and your own), or every like on your own answer.
+// - Everyone who can see the answer sees every like on it.
 // - Nobody is notified.
 // The heart and the number are buttons, so tapping them never moves the
 // story on (see the story's tap in use-story-steps.ts). Render it with
@@ -32,7 +31,7 @@ export function MixLikes({ answer, likes, you }: { answer: RackAnswer; likes: Ra
   const { likers, liked, pops, failed, setLiked } = useInstantLikes({
     likers: likes
       .filter((like) => like.answerId === answer.id)
-      .map(({ userId, name, photo }) => ({ id: userId, name, photo })),
+      .map(({ userId, name, photo, relation }) => ({ id: userId, name, photo, relation })),
     you,
     canLike,
     save: (next) => setMixLike(answer.id, next),
@@ -92,12 +91,12 @@ const keep = (event: SyntheticEvent) => event.stopPropagation();
 
 // Everyone who liked the answer, newest first. It's put straight into the
 // page (outside the pop-out), so the pop-out's own swipes and scrolling never
-// see it. Names aren't links: the stories stay open underneath.
+// see it. Names lead to profiles, leaving the stories: Back returns to the Mix.
 function LikesSheet({ likers, you, onClose }: { likers: Person[]; you: Person; onClose: () => void }) {
   return createPortal(
     <div onClick={keep} onPointerDown={keep} onTouchStart={keep}>
       <BottomSheet title="Likes" onClose={onClose}>
-        <LikersList likers={likers} you={you} />
+        <LikersList likers={likers} you={you} onOpenProfile={onClose} />
       </BottomSheet>
     </div>,
     document.body,

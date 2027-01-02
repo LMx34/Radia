@@ -1,7 +1,7 @@
 // Liking a Midweek Mix answer on screen: the heart and the number change at
 // once and go back if saving fails, your own answer's heart is disabled, and
-// the "Likes" sheet lists everyone without links and keeps its taps from the
-// story. Taps are followed with ../posts/hooks-kit.ts (see ./screen.ts).
+// the "Likes" sheet lists everyone, with links to their profiles, and keeps its
+// other taps from the story. Taps are followed with ../posts/hooks-kit.ts (see ./screen.ts).
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setMixLike } from "@/features/mix/actions";
@@ -128,12 +128,16 @@ describe("an answer's “Likes” sheet", () => {
   const sheet = (found: Found) => found.props["data-sheet"] === "Likes";
   const row = (name: string, view: Screen) => (found: Found) => found.type === "li" && view.text(found).includes(name);
 
-  it("lists everyone who liked that answer, newest first, with no links", () => {
+  it("lists everyone who liked that answer, newest first, each name and photo leading to their profile", () => {
     const view = samsStory(mixLike(RILEYS, SAM, 1), mixLike(SAMS, RILEY, 10), mixLike(SAMS, YOU, 15), mixLike(SAMS, GHOST, 20));
     expect(view.has(sheet)).toBe(false);
     view.tap(isCount);
     expect(view.likers()).toEqual(["Riley", "Test Person You", expect.stringMatching(/Someone$/)]);
-    expect(view.inside(sheet, (found) => found.type === "a")).toEqual([]);
+    const links = view.inside(sheet, (found) => found.type === "a");
+    expect([...new Set(links.map((link) => link.props.href))]).toEqual([RILEY, YOU].map(({ id }) => `/people/${id}`));
+    expect(links.map(view.text).join(" ")).toMatch(/Riley.*Test Person/);
+    // Back returns to the Mix, so the profile never takes its place.
+    expect(links.filter((link) => link.props.replace)).toEqual([]);
   });
 
   it("keeps its taps to itself, so the story never moves on", () => {

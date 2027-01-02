@@ -11,6 +11,8 @@
 //   one reply, and nobody is told about their own reply. Both go under the
 //   comments switch, after you've had your answer, and are looked up with
 //   your own login;
+// - someone who can no longer see the owner's posts isn't told (the server's
+//   key asks the database), nor is anyone when that can't be checked;
 // - if those people can't be looked up, or sending fails, the reply stands.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sendNotifications } from "@/features/notifications/server";
@@ -54,9 +56,10 @@ const comment = (id: string, userId: string, parentId: string | null = null) => 
 });
 
 // The pick (someone else's, the owner's) and its comments, as your login sees them.
-function setUp({ owner = OWNER } = {}) {
+function setUp({ owner = OWNER, gone = [] as string[] } = {}) {
   dbs.yours = createReplyDb();
   dbs.server = createReplyDb();
+  server().gives("can_see_posts_of", stillSees(owner, gone));
   yours().holds("picks", [{ id: PICK, user_id: owner, reveal_at: "2026-12-20T03:00:00+00:00" }]);
   yours().holds("comments", [
     comment(SAMS_COMMENT, SAM),
@@ -66,6 +69,10 @@ function setUp({ owner = OWNER } = {}) {
   ]);
   yours().givesIds("comments", NEW_REPLY);
 }
+
+// Whether someone can still see the owner's posts, as the database says.
+const stillSees = (owner: string, gone: string[]) => (asked: { p_viewer: string; p_owner: string }) =>
+  asked.p_owner === owner && !gone.includes(asked.p_viewer);
 
 beforeEach(() => {
   setUp();
@@ -210,6 +217,43 @@ describe("who is told about a reply", () => {
     ]);
     await runAfter();
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("doesn't tell the person replied to once they can no longer see the post, but still tells its owner", async () => {
+    setUp({ gone: [SAM] });
+    expect(await postComment(PICK, "Totally agree", SAMS_COMMENT)).toEqual({});
+    expect(yours().insertsInto("comments")).toHaveLength(1);
+    await runAfter();
+    expect(sends()).toEqual([{ to: [OWNER], kind: "comment", message: commentMessage(testUser.displayName, "Totally agree") }]);
+  });
+
+  it("doesn't tell the person replied to when it can't be checked whether they can still see the post, but still tells its owner", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    server().failRpc("can_see_posts_of", { code: "XX000", message: "down" });
+    expect(await postComment(PICK, "Totally agree", SAMS_COMMENT)).toEqual({});
+    expect(yours().insertsInto("comments")).toEqual([
+      { pick_id: PICK, user_id: testUser.id, body: "Totally agree", parent_id: SAMS_COMMENT },
+    ]);
+    expect(nextState.refreshes).toBe(1);
+    await runAfter();
+    expect(sends()).toEqual([{ to: [OWNER], kind: "comment", message: commentMessage(testUser.displayName, "Totally agree") }]);
+  });
+
+  it("tells nobody when the post's owner can't be looked up, as it can't be checked who still sees it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    yours().failReads("picks", { code: "XX000", message: "down" });
+    expect(await postComment(PICK, "Totally agree", SAMS_COMMENT)).toEqual({});
+    expect(yours().insertsInto("comments")).toHaveLength(1);
+    await runAfter();
+    expect(sends()).toEqual([]);
+  });
+
+  it("asks about the person replied to and the post's owner, with the server's key, and tells them when they can see it", async () => {
+    await postComment(PICK, "Ha, same", ALEXS_REPLY);
+    await runAfter();
+    expect(server().rpcCalls("can_see_posts_of")).toContainEqual({ p_viewer: ALEX, p_owner: OWNER });
+    expect(yours().rpcCalls("can_see_posts_of")).toEqual([]);
+    expect(sends()).toContainEqual({ to: [ALEX], kind: "comment", message: replyMessage(testUser.displayName, "Ha, same") });
   });
 
   it("looks people up with your own login, never the server's key", async () => {

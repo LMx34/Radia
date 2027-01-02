@@ -717,11 +717,11 @@ async function run() {
       .select()
       .single();
     check(
-      "You only see comments from people you're connected to",
+      "Everyone who can see a pick sees every comment on it, connected to the writer or not",
       Boolean(cComment) &&
         (await canSeeComment(a.client, cComment.id)) &&
-        !(await canSeeComment(b.client, cComment.id)) &&
-        !(await canSeeComment(c.client, bComment.id)),
+        (await canSeeComment(b.client, cComment.id)) &&
+        (await canSeeComment(c.client, bComment.id)),
     );
     if (cComment) await a.client.from("comments").delete().eq("id", cComment.id);
   }
@@ -814,10 +814,10 @@ async function run() {
     // C is A's friend but not B's.
     const { error } = await c.client.from("likes").insert({ pick_id: revealed.id, user_id: c.id });
     check(
-      "You only see likes from people you're connected to (and your own)",
+      "Everyone who can see a pick sees every like on it, connected to the liker or not",
       !error &&
-        JSON.stringify(await likesSeenBy(b.client, revealed.id)) === JSON.stringify([b.id]) &&
-        JSON.stringify(await likesSeenBy(c.client, revealed.id)) === JSON.stringify([c.id]),
+        JSON.stringify(await likesSeenBy(b.client, revealed.id)) === JSON.stringify([b.id, c.id].sort()) &&
+        JSON.stringify(await likesSeenBy(c.client, revealed.id)) === JSON.stringify([b.id, c.id].sort()),
       error?.message,
     );
     check(
@@ -940,6 +940,7 @@ async function run() {
   }
 
   const seeing = await whoCanSeeWhat();
+  await openReactions(seeing);
   if (IS_LIVE) {
     console.log("\nMidweek Mix: skipped on the live database (everyone signed in could read its test prompts).");
   } else {
@@ -1239,9 +1240,9 @@ async function whoCanSeeWhat() {
     JSON.stringify(await likesSeen(sam)) === JSON.stringify([friend.id, groupMate.id, exFriend.id, exGroupMate.id].sort()),
   );
   check(
-    "Sam's friend and group-mate each see only their own like (they aren't connected to each other)",
-    JSON.stringify(await likesSeen(friend)) === JSON.stringify([friend.id]) &&
-      JSON.stringify(await likesSeen(groupMate)) === JSON.stringify([groupMate.id]),
+    "...and so do Sam's friend and group-mate, though they aren't connected to each other or to those who left",
+    JSON.stringify(await likesSeen(friend)) === JSON.stringify([friend.id, groupMate.id, exFriend.id, exGroupMate.id].sort()) &&
+      JSON.stringify(await likesSeen(groupMate)) === JSON.stringify([friend.id, groupMate.id, exFriend.id, exGroupMate.id].sort()),
   );
   {
     const seen = await Promise.all([stranger, friendOfFriend, otherGroup, exFriend, exGroupMate].map(likesSeen));
@@ -1259,7 +1260,361 @@ async function whoCanSeeWhat() {
         .join("")}`,
     );
   }
-  return { sam, friend, groupMate, stranger };
+  return { sam, friend, groupMate, stranger, friendOfFriend };
+}
+
+// Everyone who can see a post (a revealed pick or a Midweek Mix answer) sees
+// every like, comment, reply and GIF comment on it, whoever wrote it, and can
+// reply to any of them; nobody else sees or adds anything. And the three
+// functions around it: people_cards() (names, photos and your link to them),
+// mutual_friends() and can_see_posts_of() (the server's key only).
+//
+// It reuses whoCanSeeWhat()'s Sam (whose posts they are), Sam's friend, Sam's
+// group-mate (not connected to the friend), a friend of Sam's friend and a
+// stranger. The rest never log in: someone who has unfriended Sam, two more
+// friends of Sam's friend's friend and someone who goes back to unconfirmed. Those,
+// and Sam's picks here, are removed at the end, for the checks after these.
+async function openReactions(seeing) {
+  console.log("\nEveryone who sees a post sees its likes and comments");
+  const made = { picks: [], people: [] };
+  const sections = [
+    ["likes and comments", openReactionsChecks],
+    ["names, photos and mutual friends", peopleCardsChecks],
+  ];
+  for (const [what, checks] of sections) {
+    try {
+      await checks(seeing, made);
+    } catch (error) {
+      check(`The open ${what} checks ran to the end`, false, error.message);
+    }
+  }
+  if (made.picks.length > 0) await admin.from("picks").delete().in("id", made.picks);
+  await admin.from("friend_requests").delete().eq("from_id", seeing.sam.id).eq("to_id", seeing.stranger.id);
+  for (const person of made.people) await deletePerson(person);
+}
+
+const befriendAsServer = async (one, other) => {
+  const { error } = await admin.from("friendships").insert([
+    { user_id: one.id, friend_id: other.id },
+    { user_id: other.id, friend_id: one.id },
+  ]);
+  if (error) throw new Error(`Couldn't make ${one.label} and ${other.label} friends: ${error.message}`);
+};
+const unfriendAsServer = async (one, other) => {
+  await admin.from("friendships").delete().eq("user_id", one.id).eq("friend_id", other.id);
+  await admin.from("friendships").delete().eq("user_id", other.id).eq("friend_id", one.id);
+};
+
+async function openReactionsChecks({ sam, friend, groupMate: mate, stranger, friendOfFriend }, made) {
+  const iso = (time) => new Date(time).toISOString();
+  const same = (one, other) => isDeepStrictEqual([...one].sort(), [...other].sort());
+  const past = await createTestPerson("OpenPast", { logIn: false });
+  made.people.push(past); // liked and commented, then unfriended Sam
+  const viewers = [
+    ["the owner", sam.client],
+    ["a friend", friend.client],
+    ["a group-mate", mate.client],
+  ];
+  const outsiders = [
+    ["a friend's friend", friendOfFriend.client],
+    ["a stranger", stranger.client],
+    ["a logged-out visitor", loggedOut],
+  ];
+
+  const addPick = async (time) => {
+    const { data, error } = await admin.from("picks").insert({ ...testPick(new Date(time)), user_id: sam.id }).select("id").single();
+    if (error) throw new Error(`Couldn't add a pick: ${error.message}`);
+    made.picks.push(data.id);
+    return data.id;
+  };
+  const places = [
+    {
+      what: "a revealed pick",
+      likes: "likes",
+      comments: "comments",
+      column: "pick_id",
+      id: await addPick(serverNow() - 36 * DAY),
+      hidden: { what: "a pick that isn't revealed", id: await addPick(serverNow() + 20 * DAY) },
+    },
+  ];
+  if (!IS_LIVE) {
+    const shown = await gifTestPrompt("OpenReactions", 2008);
+    const later = await gifTestPrompt("OpenReactionsLater", 2008);
+    const place = { what: "a Midweek Mix answer", likes: "mix_likes", comments: "mix_comments", column: "answer_id", id: await shown.answer(sam, { asServer: true }) };
+    places.push({ ...place, hidden: { what: "an answer to a prompt that hasn't opened", id: await later.answer(sam, { asServer: true }), prompt: later.prompt.id } });
+  }
+
+  for (const { what, likes, comments, column, id, hidden } of places) {
+    // What was there before, written with the server's key and dated weeks ago:
+    // a like from each, and a comment from each, one of them a GIF, with a
+    // reply to the friend's from the group-mate.
+    const fill = async (on) => {
+      const then = (minutes) => iso(serverNow() - 20 * DAY + minutes * 60_000);
+      const liked = await admin.from(likes).insert([friend, mate, past].map((one, index) => ({ [column]: on, user_id: one.id, created_at: then(index) })));
+      const row = (one, body, minutes, extra = {}) => ({ [column]: on, user_id: one.id, body, created_at: then(minutes), ...extra });
+      const said = await admin
+        .from(comments)
+        .insert([row(sam, "Open: Sam's", 1), row(friend, "Open: the friend's", 2), row(mate, "Open: the group-mate's", 3)])
+        .select("id, user_id");
+      const withGif = await admin.from(comments).insert(row(past, "", 4, gifColumns("OpenPast"))).select("id").single();
+      const friends = said.data?.find((one) => one.user_id === friend.id)?.id;
+      const replied = await admin.from(comments).insert(row(mate, "Open: a reply", 5, { parent_id: friends })).select("id").single();
+      const problem = liked.error ?? said.error ?? withGif.error ?? replied.error;
+      if (problem) throw new Error(`Couldn't add likes and comments to ${what}: ${problem.message}`);
+      return { all: [...said.data.map((one) => one.id), withGif.data.id, replied.data.id], friends, mates: said.data.find((one) => one.user_id === mate.id).id, pasts: withGif.data.id };
+    };
+    const likersSeen = async (client, on) => ((await client.from(likes).select("user_id").eq(column, on)).data ?? []).map((row) => row.user_id);
+    const commentsSeen = async (client, on) => ((await client.from(comments).select("id").eq(column, on)).data ?? []).map((row) => row.id);
+
+    const there = await fill(id);
+    for (const [who, client] of viewers) {
+      const seen = { likers: await likersSeen(client, id), comments: await commentsSeen(client, id) };
+      check(
+        `On ${what}, ${who} sees every like from before, one from someone who has since unfriended its owner included`,
+        same(seen.likers, [friend.id, mate.id, past.id]),
+        `${seen.likers.length} of 3`,
+      );
+      check(`...and every comment, reply and GIF comment (${who})`, same(seen.comments, there.all), `${seen.comments.length} of ${there.all.length}`);
+    }
+    {
+      const seen = [];
+      for (const [who, client] of outsiders) {
+        if ((await likersSeen(client, id)).length > 0 || (await commentsSeen(client, id)).length > 0) seen.push(who);
+      }
+      check(`A friend's friend, a stranger and a logged-out visitor see none of it on ${what}`, seen.length === 0, seen.join(", "));
+    }
+
+    // Replying to anyone's comment.
+    const reply = async (client, body, parent_id) => {
+      const { error } = await client.from(comments).insert({ [column]: id, body, parent_id });
+      const { data } = await admin.from(comments).select("id, user_id, parent_id").eq(column, id).eq("body", body).maybeSingle();
+      return { error, row: data };
+    };
+    for (const [who, person, parent, whose] of [
+      ["A friend", friend, there.mates, "the group-mate's comment"],
+      ["A friend", friend, there.pasts, "the GIF comment of someone who has unfriended the owner"],
+      ["A group-mate", mate, there.friends, "the friend's comment"],
+      ["A group-mate", mate, there.pasts, "the GIF comment of someone who has unfriended the owner"],
+    ]) {
+      const { error, row } = await reply(person.client, `Open: ${who} to ${whose}`, parent);
+      check(`${who} can reply to ${whose} on ${what}, as themselves`, !error && row?.user_id === person.id && row?.parent_id === parent, replyWhy(error));
+    }
+    {
+      const got = [];
+      for (const [who, client] of outsiders) {
+        const answer = await reply(client, `Open: ${who}`, there.friends);
+        if (!replyRefused(answer.error) || answer.row) got.push(`${who} replied`);
+      }
+      for (const [who, person] of [["a friend's friend", friendOfFriend], ["a stranger", stranger]]) {
+        const { error } = await person.client.from(likes).insert({ [column]: id, user_id: person.id });
+        if (!replyRefused(error)) got.push(`${who} liked it`);
+      }
+      check(`A friend's friend, a stranger and a logged-out visitor can't reply to or like ${what}`, got.length === 0, got.join("; "));
+    }
+    {
+      // Seeing someone's like or comment never lets you remove it.
+      await friend.client.from(likes).delete().eq(column, id).eq("user_id", mate.id);
+      await friend.client.from(comments).delete().eq("id", there.mates);
+      const { data: like } = await admin.from(likes).select("user_id").eq(column, id).eq("user_id", mate.id);
+      const { data: comment } = await admin.from(comments).select("id").eq("id", there.mates);
+      check(
+        `A friend who sees the group-mate's like and comment on ${what} still can't remove them`,
+        (await likersSeen(friend.client, id)).includes(mate.id) && (await commentsSeen(friend.client, id)).includes(there.mates) && like?.length === 1 && comment?.length === 1,
+      );
+    }
+
+    // The same numbers for everyone.
+    {
+      const numbers = [];
+      for (const [, client] of viewers) numbers.push(`${(await likersSeen(client, id)).length} likes, ${(await commentsSeen(client, id)).length} comments`);
+      const { count } = await admin.from(comments).select("id", { count: "exact", head: true }).eq(column, id);
+      check(`The owner, a friend and a group-mate count the same likes and comments on ${what}`, numbers.every((one) => one === `3 likes, ${count} comments`), numbers.join("; "));
+      if (likes === "likes") {
+        const counted = [];
+        for (const [, client] of viewers) {
+          const { data } = await client.rpc("post_counts", { pick_ids: [id] });
+          counted.push(`${data?.[0]?.likes} likes, ${data?.[0]?.comments} comments`);
+        }
+        check("...and the profile grid's numbers are the same ones", isDeepStrictEqual(counted, numbers), counted.join("; "));
+      }
+    }
+
+    // Before the reveal, or before the prompt opens.
+    const early = await fill(hidden.id);
+    if (hidden.prompt) {
+      const { error } = await admin.from("mix_prompts").update({ opens_at: "2090-01-09T14:00:00Z", closes_at: "2090-01-12T13:59:59Z" }).eq("id", hidden.prompt);
+      if (error) throw new Error(`Couldn't move a test prompt to 2090: ${error.message}`);
+    }
+    {
+      const seen = [];
+      for (const [who, client] of [...viewers.slice(1), ...outsiders]) {
+        if ((await likersSeen(client, hidden.id)).length > 0 || (await commentsSeen(client, hidden.id)).length > 0) seen.push(who);
+      }
+      for (const [who, person] of [["a friend", friend], ["a group-mate", mate]]) {
+        const { error } = await person.client.from(comments).insert({ [column]: hidden.id, body: `Open: early from ${who}`, parent_id: early.friends });
+        if (!replyRefused(error)) seen.push(`${who} replied`);
+      }
+      check(`Nobody but its owner sees or adds anything on ${hidden.what}, a friend and a group-mate included`, seen.length === 0, seen.join(", "));
+    }
+  }
+}
+
+async function peopleCardsChecks({ sam, friend, groupMate: mate, stranger, friendOfFriend }, made) {
+  const label = (person) => `Test ${person.label} ${runId}`;
+  const code = (error) => error?.code ?? "it answered";
+  // Both friends of Sam's friend's friend, and only the first is Sam's too.
+  const mutual = await createTestPerson("AMutual", { logIn: false });
+  const notMutual = await createTestPerson("BNotMutual", { logIn: false });
+  // Shares Sam's friend with Sam, then goes back to unconfirmed (only confirmed accounts can make friends).
+  const unconfirmed = await createTestPerson("OpenUnconfirmed", { logIn: false });
+  made.people.push(mutual, notMutual, unconfirmed);
+  await befriendAsServer(mutual, sam);
+  await befriendAsServer(mutual, friendOfFriend);
+  await befriendAsServer(notMutual, friendOfFriend);
+  await befriendAsServer(unconfirmed, friend);
+  const { error: notUnconfirmed } = await admin.from("profiles").update({ name_confirmed: false }).eq("id", unconfirmed.id);
+  if (notUnconfirmed) throw new Error(`Couldn't unconfirm an account: ${notUnconfirmed.message}`);
+
+  // --- people_cards() -------------------------------------------------------------------------------
+  const cards = async (client, people) => {
+    const { data, error } = await client.rpc("people_cards", { person_ids: people });
+    return { rows: data ?? [], error, of: (person) => data?.find((row) => row.person_id === person.id) };
+  };
+  const { data: profile } = await admin.from("profiles").select("avatar_url").eq("id", sam.id).single();
+  for (const [who, person, relation] of [
+    ["A friend", friend, "friend"],
+    ["A group-mate", mate, "none"],
+    ["A friend's friend", friendOfFriend, "none"],
+    ["A stranger", stranger, "none"],
+  ]) {
+    const { rows, error } = await cards(person.client, [sam.id]);
+    check(
+      `${who} can look up Sam's name, current photo and their own link to them ("${relation}"), and nothing else`,
+      !error && Boolean(profile?.avatar_url) && isDeepStrictEqual(rows, [{ person_id: sam.id, person_name: label(sam), person_photo: profile.avatar_url, relation }]),
+      error ? code(error) : JSON.stringify(rows),
+    );
+  }
+  {
+    const { rows, error, of } = await cards(friend.client, [sam.id, mate.id, stranger.id, unconfirmed.id, randomUUID()]);
+    check(
+      "Several can be looked up at once; an unconfirmed account and an unknown ID are left out",
+      !error && rows.length === 3 && of(sam)?.relation === "friend" && of(mate)?.person_name === label(mate) && of(stranger)?.person_name === label(stranger),
+      error ? code(error) : JSON.stringify(rows.map((row) => row.person_name)),
+    );
+  }
+  {
+    const { error: asked } = await sam.client.rpc("send_friend_request", { p_person_id: stranger.id });
+    const [sent, received] = [(await cards(sam.client, [stranger.id])).of(stranger), (await cards(stranger.client, [sam.id])).of(sam)];
+    check("A friend request shows as “sent” to who sent it and “received” to who got it", !asked && sent?.relation === "sent" && received?.relation === "received", `${sent?.relation}, ${received?.relation}`);
+    const other = (await cards(friend.client, [stranger.id])).of(stranger);
+    check("...and nobody else learns of it", other?.relation === "none" && !JSON.stringify(other).includes(sam.id), JSON.stringify(other));
+  }
+  {
+    const { data, error } = await stranger.client.from("profiles").select("id, created_at").eq("id", sam.id);
+    check(
+      "A stranger who can look up Sam's name still can't read their profile, when they joined included",
+      (await cards(stranger.client, [sam.id])).rows.length === 1 && !error && data.length === 0,
+      JSON.stringify(data),
+    );
+  }
+  {
+    const others = (count) => Array.from({ length: count }, () => randomUUID());
+    const most = await cards(friend.client, [...others(199), sam.id]);
+    const over = await cards(friend.client, [...others(200), sam.id]);
+    check("200 people can be looked up at once", !most.error && most.rows.length === 1, code(most.error));
+    check("...and more than 200 are refused (22023)", over.error?.code === "22023", code(over.error));
+  }
+  {
+    const { error } = await cards(loggedOut, [sam.id]);
+    check("Logged-out visitors can't look anyone up (42501)", error?.code === "42501", code(error));
+  }
+
+  // --- mutual_friends() -----------------------------------------------------------------------------
+  // (The owner account is everyone's friend while its switch is on.)
+  const mutuals = async (client, personId) => {
+    const { data, error } = await client.rpc("mutual_friends", { p_person_id: personId });
+    return { error, rows: data?.filter((row) => row.person_id !== ownerId) ?? null };
+  };
+  // For these two, Sam's group-mate is also friends with the friend's friend. They
+  // only share a group with Sam, so they aren't a mutual friend and aren't named.
+  await befriendAsServer(mate, friendOfFriend);
+  for (const [who, person, other] of [
+    ["Sam, about their friend's friend,", sam, friendOfFriend],
+    ["the friend's friend, about Sam,", friendOfFriend, sam],
+  ]) {
+    const { rows, error } = await mutuals(person.client, other.id);
+    check(
+      `Mutual friends gives ${who} the two they share, by name, with their photos and nothing else`,
+      !error &&
+        isDeepStrictEqual(rows, [
+          { person_id: mutual.id, person_name: label(mutual), person_photo: null },
+          { person_id: friend.id, person_name: label(friend), person_photo: null },
+        ]),
+      error ? code(error) : JSON.stringify(rows),
+    );
+  }
+  await unfriendAsServer(mate, friendOfFriend);
+  {
+    const { rows, error } = await mutuals(stranger.client, sam.id);
+    const ofMate = await mutuals(stranger.client, friendOfFriend.id);
+    check("A stranger with none in common is named nobody, so never someone else's friends", !error && rows?.length === 0 && ofMate.rows?.length === 0, error ? code(error) : JSON.stringify(rows));
+  }
+  {
+    const own = await mutuals(sam.client, sam.id);
+    check("It's empty about yourself", !own.error && own.rows?.length === 0, own.error ? code(own.error) : JSON.stringify(own.rows));
+    const { rows, error } = await mutuals(sam.client, unconfirmed.id);
+    check("...and about an unconfirmed account", !error && rows?.length === 0, error ? code(error) : JSON.stringify(rows));
+  }
+  {
+    const { error } = await mutuals(loggedOut, friendOfFriend.id);
+    check("Logged-out visitors can't ask for mutual friends (42501)", error?.code === "42501", code(error));
+  }
+
+  // --- can_see_posts_of() ---------------------------------------------------------------------------
+  const canSeePosts = async (client, viewer, owner) => {
+    const { data, error } = await client.rpc("can_see_posts_of", { p_viewer: viewer.id, p_owner: owner.id });
+    return error ? error.code : data;
+  };
+  {
+    const answers = {};
+    for (const [who, viewer, owner] of [
+      ["themself", sam, sam],
+      ["friend", friend, sam],
+      ["friend, the other way", sam, friend],
+      ["group-mate", mate, sam],
+      ["group-mate, the other way", sam, mate],
+      ["friend's friend", friendOfFriend, sam],
+      ["two people Sam knows", friend, mate],
+      ["stranger", stranger, sam],
+    ]) {
+      answers[who] = await canSeePosts(admin, viewer, owner);
+    }
+    check(
+      "The server can ask whose posts someone sees: their own, a friend's and a group-mate's, and nobody else's",
+      isDeepStrictEqual(answers, {
+        themself: true,
+        friend: true,
+        "friend, the other way": true,
+        "group-mate": true,
+        "group-mate, the other way": true,
+        "friend's friend": false,
+        "two people Sam knows": false,
+        stranger: false,
+      }),
+      JSON.stringify(answers),
+    );
+    const before = await canSeePosts(admin, mutual, sam);
+    await unfriendAsServer(mutual, sam);
+    check("...and it changes as soon as they disconnect", before === true && (await canSeePosts(admin, mutual, sam)) === false, String(before));
+  }
+  {
+    const answered = [];
+    for (const [who, client] of [["a friend", friend.client], ["the owner", sam.client], ["a stranger", stranger.client], ["a logged-out visitor", loggedOut]]) {
+      const { error } = await client.rpc("can_see_posts_of", { p_viewer: friend.id, p_owner: sam.id });
+      if (!replyRefused(error)) answered.push(`${who}: ${code(error)}`);
+    }
+    check("Nobody else can ask that, logged in or out", answered.length === 0, answered.join("; "));
+  }
 }
 
 // Midweek Mix (mix_prompts, mix_answers, mix_comments, mix_views and
@@ -1709,16 +2064,16 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
       (await canReadComment(sam.client, matesComment.id)),
   );
   check(
-    "A friend reads Sam's comment and their own, but not one from someone they aren't connected to",
+    "A friend reads them all too, one from someone they aren't connected to included",
     (await canReadComment(friend.client, samsOwnComment.id)) &&
       (await canReadComment(friend.client, friendsComment.id)) &&
-      (await commentHiddenFrom(friend.client, matesComment.id)),
+      (await canReadComment(friend.client, matesComment.id)),
   );
   check(
     "...and it's the same for a group-mate",
     (await canReadComment(mate.client, samsOwnComment.id)) &&
       (await canReadComment(mate.client, matesComment.id)) &&
-      (await commentHiddenFrom(mate.client, friendsComment.id)),
+      (await canReadComment(mate.client, friendsComment.id)),
   );
   {
     const error = await tryToComment(stranger, samsEarly.id, "Hello stranger");
@@ -1922,11 +2277,11 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
       written[who] = [original, replies?.[0]?.id];
     }
     check(
-      "The friend's and the group-mate's comments and replies stay hidden from each other, as they aren't connected",
-      (await commentHiddenFrom(friend.client, written["group-mate"][0])) &&
-        (await commentHiddenFrom(friend.client, written["group-mate"][1])) &&
-        (await commentHiddenFrom(mate.client, written.friend[0])) &&
-        (await commentHiddenFrom(mate.client, written.friend[1])),
+      "The friend and the group-mate read each other's comments and replies, though they aren't connected",
+      (await canReadComment(friend.client, written["group-mate"][0])) &&
+        (await canReadComment(friend.client, written["group-mate"][1])) &&
+        (await canReadComment(mate.client, written.friend[0])) &&
+        (await canReadComment(mate.client, written.friend[1])),
     );
     const strangersReply = await tryToComment(stranger, samsFirst.id, "Hello stranger", { parent_id: samsFirstComment.id });
     check(
@@ -2194,10 +2549,10 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
     (await canReadComment(friend.client, samOnFriends.id)) && (await commentHiddenFrom(mate.client, samOnFriends.id)),
   );
   check(
-    "A comment by someone you aren't connected to is hidden, even on an answer you can read",
+    "A comment by someone you aren't connected to shows on an answer you can read",
     (await canReadComment(sam.client, matesMainComment.id)) &&
-      (await commentHiddenFrom(friend.client, matesMainComment.id)) &&
-      (await commentHiddenFrom(mate.client, friendsMainComment.id)),
+      (await canReadComment(friend.client, matesMainComment.id)) &&
+      (await canReadComment(mate.client, friendsMainComment.id)),
   );
   {
     const error = await tryToComment(stranger, samsMain.id, "I answered too");
@@ -2420,9 +2775,11 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
 
     await leaver.client.rpc("remove_friend", { p_friend_id: sam.id });
     const apart = await seen();
+    // Everyone sees every comment on their own answer, whoever wrote it.
+    const onOwnAnswer = [false, false, true, false, false, false, true, false, false];
     check(
-      "Once they're no longer connected, they see none of it (nor their own comments on the other's answer)",
-      asFriends.every(Boolean) && !(await areFriends(sam.id, leaver.id)) && apart.every((visible) => !visible),
+      "Once they're no longer connected, they see only the other's comment on their own answer (not their own comments on the other's)",
+      asFriends.every(Boolean) && !(await areFriends(sam.id, leaver.id)) && sameJson(apart, onOwnAnswer),
       JSON.stringify(apart),
     );
     check(
@@ -2523,9 +2880,8 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
 // Midweek Mix likes (mix_likes: answer_id, user_id, created_at; one per
 // person per answer). You see a like only if you can see the answer (the
 // mix_answers rules: your own, or your people's once the prompt has opened,
-// whether or not you've answered it), and either it's on your own answer (every like on it,
-// connected or not) or the liker is you or one of your people. You like only
-// as yourself, only an answer you can see, and never your own; you unlike
+// whether or not you've answered it), and then you see every like on it,
+// connected to the liker or not. You like only as yourself, only an answer you can see, and never your own; you unlike
 // only your own likes, and likes can't be changed. An answer or account that
 // goes takes its likes with it.
 //
@@ -2537,9 +2893,9 @@ async function midweekMix({ sam, friend, groupMate: mate, stranger }) {
 // anyone's current mix), and removed at the end (cleanUp).
 // Replies to comments (comments.parent_id and mix_comments.parent_id): a
 // reply is a comment that answers an original comment on the same pick or
-// answer, one level deep. You see a reply only if you could see it as a
-// comment and you can see the comment it answers; you can reply only to an
-// original comment you can see, as yourself, on the same pick or answer.
+// answer, one level deep. You see every reply on a pick or answer you can
+// see, and can reply to any original comment there, as yourself, on the same
+// pick or answer.
 // On picks, deleting a comment deletes its replies; Midweek Mix comments and
 // replies can't be deleted. Uses whoCanSeeWhat()'s Sam, friend, group-mate
 // (connected to Sam, not to each other) and stranger.
@@ -2630,9 +2986,10 @@ async function commentRepliesChecks({ sam, friend, groupMate: mate, stranger }) 
     }
     {
       const error = await say(mate, pick.id, "Group-mate's reply to friend", { parent_id: friendsComment.id });
+      const row = await stored("Group-mate's reply to friend");
       check(
-        "A group-mate can't reply to a comment they can't see (Sam's friend's, who they aren't connected to)",
-        replyRefused(error) && (await stored("Group-mate's reply to friend")) === null,
+        "A group-mate can reply to a comment by someone they aren't connected to (Sam's friend's), as themselves",
+        !error && row?.parent_id === friendsComment.id && row?.user_id === mate.id,
         replyWhy(error),
       );
     }
@@ -2668,15 +3025,15 @@ async function commentRepliesChecks({ sam, friend, groupMate: mate, stranger }) 
       allThere && (await sees(sam.client, friendsReply.id)) && (await sees(sam.client, matesReply.id)) && (await sees(sam.client, samsReply.id)),
     );
     check(
-      "Sam's friend sees Sam's reply to them and their own reply, but not the group-mate's (they aren't connected)",
+      "Sam's friend sees every reply there too, the group-mate's included (they aren't connected)",
       allThere &&
         (await sees(friend.client, samsReply.id)) &&
         (await sees(friend.client, friendsReply.id)) &&
-        !(await sees(friend.client, matesReply.id)),
+        (await sees(friend.client, matesReply.id)),
     );
     check(
-      "A reply is hidden from someone who can't see the comment it answers: the group-mate doesn't see Sam's reply to Sam's friend",
-      allThere && (await sees(mate.client, samsReply.id)) === false && (await sees(mate.client, matesReply.id)),
+      "...and so does the group-mate, Sam's reply to Sam's friend included",
+      allThere && (await sees(mate.client, samsReply.id)) && (await sees(mate.client, friendsReply.id)) && (await sees(mate.client, matesReply.id)),
     );
     check(
       "A stranger sees none of the replies",
@@ -2843,9 +3200,10 @@ async function mixRepliesChecks({ sam, friend, groupMate: mate, stranger }) {
   }
   {
     const error = await say(mate, samsAnswer, "Group-mate's reply to friend", { parent_id: friendsComment.id });
+    const row = await stored("Group-mate's reply to friend");
     check(
-      "A group-mate can't reply to a comment they can't see (Sam's friend's)",
-      replyRefused(error) && (await stored("Group-mate's reply to friend")) === null,
+      "A group-mate can reply to a comment by someone they aren't connected to (Sam's friend's), as themselves",
+      !error && row?.parent_id === friendsComment.id && row?.user_id === mate.id,
       replyWhy(error),
     );
   }
@@ -2877,15 +3235,15 @@ async function mixRepliesChecks({ sam, friend, groupMate: mate, stranger }) {
     allThere && (await sees(sam.client, friendsReply.id)) && (await sees(sam.client, matesReply.id)) && (await sees(sam.client, samsReply.id)),
   );
   check(
-    "Sam's friend sees Sam's reply to them and their own reply, but not the group-mate's",
+    "Sam's friend sees every reply there too, the group-mate's included",
     allThere &&
       (await sees(friend.client, samsReply.id)) &&
       (await sees(friend.client, friendsReply.id)) &&
-      !(await sees(friend.client, matesReply.id)),
+      (await sees(friend.client, matesReply.id)),
   );
   check(
-    "A reply is hidden from someone who can't see the comment it answers: the group-mate doesn't see Sam's reply to Sam's friend",
-    allThere && (await sees(mate.client, samsReply.id)) === false && (await sees(mate.client, matesReply.id)),
+    "...and so does the group-mate, Sam's reply to Sam's friend included",
+    allThere && (await sees(mate.client, samsReply.id)) && (await sees(mate.client, friendsReply.id)) && (await sees(mate.client, matesReply.id)),
   );
   check(
     "A stranger sees none of the replies",
@@ -3101,12 +3459,12 @@ async function gifCommentsChecks({ sam, friend, groupMate: mate, stranger }) {
       bothThere && (await sees(sam.client, friendsGif.id)) && (await sees(sam.client, matesGif.id)),
     );
     check(
-      "Sam's friend sees their own GIF comment but not the group-mate's (they aren't connected)",
-      bothThere && (await sees(friend.client, friendsGif.id)) && !(await sees(friend.client, matesGif.id)),
+      "Sam's friend sees both too, the group-mate's included (they aren't connected)",
+      bothThere && (await sees(friend.client, friendsGif.id)) && (await sees(friend.client, matesGif.id)),
     );
     check(
-      "The group-mate sees their own GIF comment but not the friend's",
-      bothThere && (await sees(mate.client, matesGif.id)) && !(await sees(mate.client, friendsGif.id)),
+      "...and so does the group-mate, the friend's included",
+      bothThere && (await sees(mate.client, matesGif.id)) && (await sees(mate.client, friendsGif.id)),
     );
     check(
       "A stranger sees neither GIF comment",
@@ -3133,17 +3491,18 @@ async function gifCommentsChecks({ sam, friend, groupMate: mate, stranger }) {
     }
     {
       const error = await say(mate.client, { body: "", parent_id: friendsGif?.id, ...gifColumns("MateReply") });
+      const row = await stored("MateReply");
       check(
-        "A group-mate can't reply with a GIF to a comment they can't see (Sam's friend's)",
-        replyRefused(error) && (await stored("MateReply")) === null,
+        "A group-mate can reply with a GIF to a comment by someone they aren't connected to (Sam's friend's)",
+        Boolean(friendsGif) && !error && row?.parent_id === friendsGif.id && row?.user_id === mate.id,
         replyWhy(error),
       );
     }
     {
       const reply = await stored("SamReply");
       check(
-        "A GIF reply is seen by those who can see its comment (the friend), not by others (the group-mate)",
-        Boolean(reply) && (await sees(friend.client, reply.id)) && !(await sees(mate.client, reply.id)),
+        "A GIF reply is seen by everyone who can see the pick (the friend and the group-mate), and not by a stranger",
+        Boolean(reply) && (await sees(friend.client, reply.id)) && (await sees(mate.client, reply.id)) && !(await sees(stranger.client, reply.id)),
       );
     }
 
@@ -3331,12 +3690,12 @@ async function mixGifCommentsChecks({ sam, friend, groupMate: mate, stranger }) 
   const bothThere = Boolean(friendsGif && matesGif);
   check("Sam sees both GIF comments on their answer", bothThere && (await sees(sam.client, friendsGif.id)) && (await sees(sam.client, matesGif.id)));
   check(
-    "Sam's friend sees their own GIF comment but not the group-mate's",
-    bothThere && (await sees(friend.client, friendsGif.id)) && !(await sees(friend.client, matesGif.id)),
+    "Sam's friend sees both too, the group-mate's included",
+    bothThere && (await sees(friend.client, friendsGif.id)) && (await sees(friend.client, matesGif.id)),
   );
   check(
-    "The group-mate sees their own GIF comment but not the friend's",
-    bothThere && (await sees(mate.client, matesGif.id)) && !(await sees(mate.client, friendsGif.id)),
+    "...and so does the group-mate, the friend's included",
+    bothThere && (await sees(mate.client, matesGif.id)) && (await sees(mate.client, friendsGif.id)),
   );
   check("A stranger sees neither GIF comment", bothThere && !(await sees(stranger.client, friendsGif.id)) && !(await sees(stranger.client, matesGif.id)));
   {
@@ -5714,12 +6073,12 @@ async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
     );
   }
   {
-    const { ok, seen } = await seesExactly(friend, samsAnswer, [friend]);
-    check("Sam's friend sees only their own like on Sam's answer (the others aren't their people)", ok, JSON.stringify(seen));
+    const { ok, seen } = await seesExactly(friend, samsAnswer, [friend, mate, fan]);
+    check("Sam's friend sees every like on Sam's answer too (the others aren't their people)", ok, JSON.stringify(seen));
   }
   {
-    const { ok, seen } = await seesExactly(mate, samsAnswer, [mate]);
-    check("Sam's group-mate sees only their own like on Sam's answer", ok, JSON.stringify(seen));
+    const { ok, seen } = await seesExactly(mate, samsAnswer, [friend, mate, fan]);
+    check("...and so does Sam's group-mate", ok, JSON.stringify(seen));
   }
   {
     const { ok, seen } = await seesExactly(friend, friendsAnswer, [sam]);
@@ -5731,9 +6090,9 @@ async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
     );
   }
   {
-    const { ok, seen } = await seesExactly(both, samsAnswer, [friend]);
+    const { ok, seen } = await seesExactly(both, samsAnswer, [friend, mate, fan]);
     check(
-      "A friend of Sam and of one liker who hasn't answered the open prompt sees that liker's like on Sam's answer, and nobody else's",
+      "...and another friend of Sam who hasn't answered the open prompt",
       ok,
       JSON.stringify(seen),
     );
@@ -5813,9 +6172,9 @@ async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
     );
   }
   {
-    const { ok, seen } = await seesExactly(both, samsAnswer, [friend]);
+    const { ok, seen } = await seesExactly(both, samsAnswer, [friend, mate, fan]);
     check(
-      "Once it's closed, a friend who never answered still sees the likes from their own people on Sam's answer",
+      "Once it's closed, a friend who never answered still sees every like on Sam's answer",
       ok,
       JSON.stringify(seen),
     );
@@ -5838,8 +6197,8 @@ async function mixLikesChecks({ sam, friend, groupMate: mate, stranger }) {
     );
   }
   {
-    const { ok, seen } = await seesExactly(mate, samsAnswer, [mate]);
-    check("Sam's group-mate still sees only their own like once it's closed", ok, JSON.stringify(seen));
+    const { ok, seen } = await seesExactly(mate, samsAnswer, [friend, mate, fan, both]);
+    check("Sam's group-mate still sees every like once it's closed", ok, JSON.stringify(seen));
   }
   {
     const error = await like(sam, samsAnswer);
@@ -7591,8 +7950,8 @@ async function postCounts({ sam, friend, groupMate: mate, stranger }) {
     );
     const { data: likes } = await friend.client.from("likes").select("user_id").eq("pick_id", samsPost);
     check(
-      "...while the likes table still hides the group-mate's like from the friend",
-      !(likes ?? []).some((like) => like.user_id === mate.id),
+      "...and the likes table gives the friend the same two, the group-mate's included",
+      likes?.length === 2 && likes.some((like) => like.user_id === mate.id),
       JSON.stringify(likes),
     );
   }
@@ -8593,10 +8952,10 @@ async function goldenRecordsChecks({ sam, friend, groupMate: mate, stranger }, {
       connectedToTheGivers: await giversSeen(boss.client, sams),
       loggedOut: await giversSeen(loggedOut, sams),
     };
-    const expected = { owner: [friend.id, mate.id].sort(), friend: [friend.id], mate: [mate.id], stranger: [], connectedToTheGivers: [], loggedOut: [] };
+    const expected = { owner: [friend.id, mate.id].sort(), friend: [friend.id, mate.id].sort(), mate: [friend.id, mate.id].sort(), stranger: [], connectedToTheGivers: [], loggedOut: [] };
     check("The pick's owner sees every golden record on it, including one from a friend and one from a group-mate", same(seen.owner, expected.owner), JSON.stringify(seen.owner));
     check(
-      "A friend and a group-mate, not connected to each other, each see only their own",
+      "...and so do a friend and a group-mate, though they aren't connected to each other",
       same([seen.friend, seen.mate], [expected.friend, expected.mate]),
       JSON.stringify([seen.friend, seen.mate]),
     );
@@ -8605,11 +8964,11 @@ async function goldenRecordsChecks({ sam, friend, groupMate: mate, stranger }, {
       same([seen.stranger, seen.connectedToTheGivers, seen.loggedOut], [[], [], []]),
       JSON.stringify(seen),
     );
-    // Boss's pick, which the friend can see: the friend is connected to Boss only.
+    // Boss's pick, which the friend can see: the friend isn't connected to the giver.
     await give(mate, bosses);
     check(
-      "You see a golden record from someone you're connected to on a pick you can see",
-      same(await giversSeen(boss.client, bosses), [mate.id]) && same(await giversSeen(friend.client, bosses), []) && same(await giversSeen(friend.client, friends), [sam.id, boss.id].sort()),
+      "You see every golden record on a pick you can see, connected to the giver or not",
+      same(await giversSeen(boss.client, bosses), [mate.id]) && same(await giversSeen(friend.client, bosses), [mate.id]) && same(await giversSeen(friend.client, friends), [sam.id, boss.id].sort()),
       JSON.stringify([await giversSeen(boss.client, bosses), await giversSeen(friend.client, friends)]),
     );
     await give(mate, sams);
@@ -8773,7 +9132,12 @@ async function goldenRecordsChecks({ sam, friend, groupMate: mate, stranger }, {
       !unfriended && same(totals, [2, 2]) && (await giversSeen(friend.client, friends)).includes(boss.id),
       JSON.stringify(totals),
     );
-    check("...though the owner can no longer see who that is", !unfriended && (await giversSeen(friend.client, friends)).includes(boss.id) && !(await canSeeProfile(friend.client, boss.id)));
+    check(
+      "...as does a friend of the owner's, who isn't connected to them either",
+      !unfriended && same(await giversSeen(sam.client, friends), [sam.id, boss.id].sort()),
+      JSON.stringify(await giversSeen(sam.client, friends)),
+    );
+    check("...though the owner can no longer read their profile", !unfriended && (await giversSeen(friend.client, friends)).includes(boss.id) && !(await canSeeProfile(friend.client, boss.id)));
     check("...and you always see your own", same(await giversSeen(boss.client, friends), [boss.id]), JSON.stringify(await giversSeen(boss.client, friends)));
   }
 

@@ -205,6 +205,7 @@ describe("the Feed", () => {
     const { picks, comments = 0, likes = 0 } = database.requests();
     expect({ picks, comments, likes }).toEqual({ picks: 1, comments: 0, likes: 0 });
     expectAtMost({
+      people_cards: 3, // names of people you aren't connected to
       picks: 1,
       groups: 1,
       my_group_streaks: 1,
@@ -269,7 +270,7 @@ describe("a post's own page", () => {
     await drawPost();
     const { picks, comments, likes = 0 } = database.requests();
     expect({ picks, comments, likes }).toEqual({ picks: 1, comments: 1, likes: 0 });
-    expectAtMost({ picks: 1, comments: 1, groups: 1, my_group_streaks: 1, song_pick_counts: 1, post_listen_counts: 1 });
+    expectAtMost({ people_cards: 3, picks: 1, comments: 1, groups: 1, my_group_streaks: 1, song_pick_counts: 1, post_listen_counts: 1 });
     expectOwnLogin();
   });
 });
@@ -312,7 +313,9 @@ describe("the Midweek Mix's rack", () => {
 
   it("asks for each of them once, with your own login", async () => {
     await loadRackAndDetails(PROMPT.id);
-    expect(database.requests()).toEqual({ mix_answers: 1, mix_views: 1, mix_comments: 1, mix_likes: 1, profiles: 1 });
+    const { people_cards: names = 0, ...others } = database.requests();
+    expect(others).toEqual({ mix_answers: 1, mix_views: 1, mix_comments: 1, mix_likes: 1, profiles: 1 });
+    expect(names).toBeLessThanOrEqual(3); // of people you aren't connected to
     expectOwnLogin();
   });
 });

@@ -2,8 +2,9 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/features/auth/current-user";
 import { getProfile, listMixAnswers, listMixComments, listMixLikes, listMixViewedIds } from "@/lib/db";
+import { loadPeople } from "@/features/reactions/load-people";
 import { toAuthor, toComment, toPerson } from "@/features/reactions/rows";
-import type { Comment } from "@/features/reactions/types";
+import type { Comment, Person } from "@/features/reactions/types";
 import { isExplicitPick, previewSourcesForPick } from "@/lib/music/schema";
 import { createClient } from "@/lib/supabase/server";
 import { readClock } from "./home-cd";
@@ -13,13 +14,13 @@ import type { RackAnswer } from "./rack";
 export type RackComment = Comment & { answerId: string };
 
 // A like on an answer, as the heart and the "Likes" sheet show it. `name`
-// is null for someone whose profile you can no longer see (only on your own
-// answer, after they've unfriended you); they still count.
+// is null for someone who couldn't be looked up; they still count.
 export type RackLike = {
   answerId: string;
   userId: string;
   name: string | null;
   photo: string | null;
+  relation?: Person["relation"]; // their link to you
   likedAt: number; // milliseconds since 1970
 };
 
@@ -69,6 +70,7 @@ export async function loadRackAndDetails(
       getProfile(db, user.id).catch(() => null),
       readClock(),
     ]);
+    const people = await loadPeople(db, [...likes, ...comments].map(({ user_id }) => user_id));
     const seen = new Set(viewed);
 
     const details: Record<string, AnswerDetails> = {};
@@ -96,11 +98,11 @@ export async function loadRackAndDetails(
           mine: row.user_id === user.id,
           viewed: seen.has(row.id),
         })),
-        comments: comments.map((comment) => ({ ...toComment(comment), answerId: comment.answer_id })),
+        comments: comments.map((comment) => ({ ...toComment(comment, people), answerId: comment.answer_id })),
         likes: likes
           .map((like) => {
-            const { id: userId, name, photo } = toPerson(like.user_id, like.author);
-            return { answerId: like.answer_id, userId, name, photo, likedAt: Date.parse(like.created_at) };
+            const { id: userId, name, photo, relation } = toPerson(like.user_id, like.author, people);
+            return { answerId: like.answer_id, userId, name, photo, relation, likedAt: Date.parse(like.created_at) };
           })
           .sort((a, b) => b.likedAt - a.likedAt),
         you: {

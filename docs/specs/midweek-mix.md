@@ -9,7 +9,7 @@ Agreed with Lewis on 10 December 2026. Visual mock-ups (you may not be able to o
 Every week there is one prompt for everyone on Radia, such as "A song for driving home at 2am". People answer it with one song and an optional caption. It is a shared, group activity, separate from song of the week, which stays the main feature. The mix must never pull attention away from song of the week.
 
 - **See before you answer** (Lewis, 31 December 2026, in place of "answer to see"). As soon as the mix opens you can see, play, like and comment on your people's answers, whether or not you've submitted your own, so their songs can inspire yours.
-- **Visibility.** The usual Radia rule applies everywhere: you only see answers, comments, names and photos of people you are connected to (friends, or members of a group you share). Enforce this in the database with row-level security, like picks.
+- **Visibility.** The usual Radia rule applies everywhere: you only see answers of people you are connected to (friends, or members of a group you share). On an answer you can see, you see every like and comment, whoever made them (Lewis, 2 January 2027). Enforce this in the database with row-level security, like picks.
 - Use British English in all text users see.
 
 ## Timing (Australia/Brisbane, UTC+10, no daylight saving)

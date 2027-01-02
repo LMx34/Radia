@@ -152,11 +152,11 @@ describe.each(KINDS)("commenting on $kind", ({ save, comments, things }) => {
     for (const secret of ["Marmalade", testUser.displayName, testUser.email]) expect(lines).not.toContain(secret);
   });
 
-  it("uses only your own login, never the server's key", async () => {
+  it("uses only your own login, and the server's key only to ask whether the person replied to can still see it", async () => {
     await save(THING, "Lovely", SAMS_COMMENT);
     await runAfter();
     expect(db().insertsInto(comments)).toHaveLength(1);
-    expect(fake().calls).toEqual([]);
+    expect([...new Set(fake().calls.map((call) => call.key))]).toEqual(["rpc:can_see_posts_of"]);
   });
 });
 

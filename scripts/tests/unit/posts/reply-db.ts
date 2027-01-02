@@ -11,7 +11,9 @@
 //   the code asks for the row back (.select()), or an error set with
 //   failInserts().
 // - Reads of a table can be made to fail with failReads().
-// - rpc() answers { data: null }.
+// - rpc() answers { data: null }, or what gives() says: a value, or a function
+//   of the arguments; or an error set with failRpc(). Every call is in
+//   rpcCalls().
 import type { FakeError } from "../support/fake-supabase";
 
 type Row = Record<string, unknown>;
@@ -31,6 +33,9 @@ export function createReplyDb() {
   const insertErrors = new Map<string, FakeError>();
   const readErrors = new Map<string, FakeError>();
   const newIds = new Map<string, string[]>();
+  const functions = new Map<string, unknown>();
+  const functionErrors = new Map<string, FakeError>();
+  const asks: { name: string; args: unknown }[] = [];
 
   function kind(query: Query) {
     const methods = query.calls.map((call) => call.method);
@@ -100,13 +105,25 @@ export function createReplyDb() {
     rpc(name: string, args?: unknown) {
       const query: Query = { table: `rpc:${name}`, calls: [{ method: "rpc", args: [args] }] };
       queries.push(query);
-      const result = { data: null, error: null, count: null };
+      asks.push({ name, args });
+      const given = functions.get(name) ?? null;
+      const error = functionErrors.get(name) ?? null;
+      const data = error ? null : typeof given === "function" ? given(args) : given;
+      const result = { data, error, count: null };
       return { then: (resolve: (value: unknown) => unknown) => Promise.resolve(result).then(resolve) };
     },
   };
 
   return {
     client,
+    // What a database function answers.
+    gives(name: string, value: unknown) {
+      functions.set(name, value);
+    },
+    failRpc(name: string, error: FakeError) {
+      functionErrors.set(name, error);
+    },
+    rpcCalls: (name: string) => asks.filter((ask) => ask.name === name).map((ask) => ask.args),
     // The rows a table holds (as the signed-in person can read them).
     holds(table: string, tableRows: Row[]) {
       rows.set(table, tableRows);

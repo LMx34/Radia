@@ -15,6 +15,7 @@ import { GoldenGridBadge } from "@/features/golden-record/grid-badge";
 import { getGoldenRecordCounts } from "@/features/golden-record/load";
 import { goldenRecordsLabel, hasGoldenRecords } from "@/features/golden-record/rules";
 import { FriendButtons } from "@/features/people/friend-buttons";
+import { ProfileNotLoaded, StrangerProfile } from "@/features/people/stranger-profile";
 import { GroupTags } from "@/features/people/group-tag";
 import { ConfirmButton } from "@/features/people/forms";
 import { PullToRefresh } from "@/components/pull-to-refresh";
@@ -39,7 +40,8 @@ export const metadata: Metadata = { title: "Profile" };
 // cover shows its likes, listens and comments along the bottom, and a gold
 // record in its corner if anyone gave it theirs. The
 // database only shows profiles of people you're connected to (friends, or in
-// a group with you), so anyone else's is "not found".
+// a group with you). Anyone else's has only their name, photo, mutual friends
+// and "Add friend" (StrangerProfile).
 export default function ProfilePage({ params }: PageProps<"/people/[id]">) {
   return (
     <>
@@ -65,7 +67,7 @@ async function Profile({ id }: { id: string }) {
   // Their streak (none if you can't see their picks).
   const streaks = getStreaks([id]);
   const groupStreaks = getMyGroupStreaks();
-  const [{ data: profile }, { picks, error, postCounts, goldenCounts }, { data: friendship }, { data: memberships }, { data: requests }] =
+  const [{ data: profile, error: profileError }, { picks, error, postCounts, goldenCounts }, { data: friendship }, { data: memberships }, { data: requests }] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -107,6 +109,11 @@ async function Profile({ id }: { id: string }) {
         ? Promise.resolve({ data: [] })
         : supabase.from("friend_requests").select("from_id").or(`from_id.eq.${id},to_id.eq.${id}`),
     ]);
+  if (profileError) {
+    console.error("Loading a profile failed:", profileError.code, profileError.message);
+    return <ProfileNotLoaded />;
+  }
+  if (!profile && !isYou) return <StrangerProfile id={id} />;
   if (!profile) notFound();
   if (error) console.error("Loading a profile's picks failed:", error.code, error.message);
 
